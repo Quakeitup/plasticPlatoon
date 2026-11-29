@@ -1345,8 +1345,30 @@ Char_Event(int key)
  * anything else is handled by Char_Event().
  */
 const char *
-Key_QuartermasterCommand(int key)
+Key_QuartermasterCommand(int key, qboolean gamepad)
 {
+	if (gamepad)
+	{
+		switch (key)
+		{
+			case K_DPAD_UP:
+			case K_UPARROW: return "qm_nav up";
+			case K_DPAD_DOWN:
+			case K_DOWNARROW: return "qm_nav down";
+			case K_SHOULDER_LEFT:
+			case K_TRIG_LEFT:
+			case K_DPAD_LEFT:
+			case K_LEFTARROW: return "qm_nav prev";
+			case K_SHOULDER_RIGHT:
+			case K_DPAD_RIGHT:
+			case K_RIGHTARROW: return "qm_nav next";
+			/* An empty command consumes confirm while the intro is showing. */
+			case K_BTN_SOUTH:
+			case K_TRIG_RIGHT: return SCR_QuartermasterConfirm() ? "qm_nav select" : "";
+			default: return NULL;
+		}
+	}
+
 	switch (key)
 	{
 		case K_UPARROW: return "qm_nav up";
@@ -1366,7 +1388,9 @@ void
 Key_Event(int key, qboolean down, qboolean special)
 {
 	char cmd[1024];
-	char *kb;
+	const char *kb;
+	const char *profile_binding = NULL;
+	int event_key = key;
 	cvar_t *fullscreen;
 	unsigned int time = Sys_Milliseconds();
 
@@ -1419,11 +1443,20 @@ Key_Event(int key, qboolean down, qboolean special)
 			{
 				return;
 			}
+			profile_binding = SS_PadBindingOverride(primary, key);
+		}
+		else if (!down && keydown[key] && SS_IsSessionActive())
+		{
+			primary = SS_GetSlot(0);
+			if (primary && primary->device_index == key_event_gamepad_index + 2)
+			{
+				profile_binding = SS_PadBindingOverride(primary, key);
+			}
 		}
 	}
 
 	// evil hack for the joystick key altselector, which turns K_BTN_x into K_BTN_x_ALT
-	if(joy_altselector_pressed && key >= K_JOY_FIRST_BTN && key < K_JOY_FIRST_BTN_ALT)
+	if(!profile_binding && joy_altselector_pressed && key >= K_JOY_FIRST_BTN && key < K_JOY_FIRST_BTN_ALT)
 	{
 		// make sure key is not the altselector itself (which we won't turn into *_ALT)
 		if(keybindings[key] == NULL || strcmp(keybindings[key], "+joyaltselector") != 0)
@@ -1532,7 +1565,7 @@ Key_Event(int key, qboolean down, qboolean special)
 	}
 
 	/* Key is unbound */
-	if ((key >= K_MOUSE1) && !keybindings[key] && (cls.key_dest != key_console) &&
+	if ((key >= K_MOUSE1) && !profile_binding && !keybindings[key] && (cls.key_dest != key_console) &&
 		(cls.state == ca_active))
 	{
 		Com_Printf("%s (%d) is unbound, hit F4 to set.\n", Key_KeynumToString(key), key);
@@ -1635,7 +1668,7 @@ Key_Event(int key, qboolean down, qboolean special)
 	   kenum as a parameter, so multiple downs can be matched with ups */
 	if (!down)
 	{
-		kb = keybindings[key];
+		kb = profile_binding ? profile_binding : keybindings[key];
 
 		if (kb && (kb[0] == '+'))
 		{
@@ -1650,20 +1683,23 @@ Key_Event(int key, qboolean down, qboolean special)
 			((cls.key_dest == key_game) && ((cls.state == ca_active) ||
 			  !consolekeys[key])))
 	{
-		if (cls.key_dest == key_game && cls.state == ca_active && key_event_gamepad_index < 0 &&
+		if (cls.key_dest == key_game && cls.state == ca_active &&
 			(cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER))
 		{
-			const char *shop = Key_QuartermasterCommand(key);
+			const char *shop = Key_QuartermasterCommand(event_key, key_event_gamepad_index >= 0);
 
 			if (shop)
 			{
-				Cbuf_AddText(va("cmd %s\n", shop));
+				if (shop[0])
+				{
+					Cbuf_AddText(va("cmd %s\n", shop));
+				}
 				return;
 			}
 		}
-		kb = keybindings[key];
+		kb = profile_binding ? profile_binding : keybindings[key];
 
-		if (kb)
+		if (kb && kb[0])
 		{
 			if (kb[0] == '+')
 			{
@@ -1673,7 +1709,7 @@ Key_Event(int key, qboolean down, qboolean special)
 			}
 			else
 			{
-				Cbuf_AddText(kb);
+				Cbuf_AddText((char *)kb);
 				Cbuf_AddText("\n");
 			}
 		}

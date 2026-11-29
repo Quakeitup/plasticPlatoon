@@ -9,6 +9,8 @@ extern void SP_misc_platoon_dropship(edict_t *self);
 extern void platoon_dropship_think(edict_t *self);
 extern void SP_trigger_counter(edict_t *self);
 extern void SP_target_platoon_intermission(edict_t *self);
+extern void Killed(edict_t *target, edict_t *inflictor, edict_t *attacker,
+                   int damage, vec3_t point);
 
 static cvar_t clients, entities, zero, cooperative;
 static int center_calls[3];
@@ -18,6 +20,8 @@ static char model_names[64][MAX_QPATH];
 static int model_count;
 static int capture_media_rebind, capture_ship_index, media_rebind_calls;
 static edict_t before_media_rebind;
+static qboolean block_pickup_trace;
+static int pickup_sound;
 static void link_entity(edict_t *ent)
 {
     VectorAdd(ent->s.origin, ent->mins, ent->absmin);
@@ -26,9 +30,42 @@ static void link_entity(edict_t *ent)
 }
 static void set_model(edict_t *ent, char *model)
 {
-    (void)model;
-    VectorSet(ent->mins, -128, -128, 0);
-    VectorSet(ent->maxs, 128, 128, 128);
+    if (model[0] == '*')
+    {
+        VectorSet(ent->mins, -128, -128, 0);
+        VectorSet(ent->maxs, 128, 128, 128);
+    }
+    else
+    {
+        ent->s.modelindex = gi.modelindex(model);
+    }
+}
+static trace_t pickup_trace(vec3_t start, vec3_t mins, vec3_t maxs,
+                            vec3_t end, edict_t *pass, int mask)
+{
+    trace_t trace = {.fraction = block_pickup_trace ? 0 : 1, .ent = g_edicts};
+    const float *destination = block_pickup_trace ? start : end;
+    float bottom = mins ? mins[2] : 0;
+    VectorCopy(destination, trace.endpos);
+    if (!block_pickup_trace && end[2] + bottom < 0 && start[2] + bottom >= 0)
+    {
+        trace.fraction = (start[2] + bottom) / (start[2] - end[2]);
+        trace.endpos[2] = -bottom;
+        trace.plane.normal[2] = 1;
+        trace.plane.type = 2;
+    }
+    return trace;
+}
+static int empty_contents(vec3_t point) { return 0; }
+static int no_triggers(vec3_t mins, vec3_t maxs, edict_t **list, int maxcount, int type)
+{
+    return 0;
+}
+static void play_sound(edict_t *ent, int channel, int soundindex, float volume,
+                       float attenuation, float time_offset)
+{
+    if (channel == CHAN_ITEM)
+        pickup_sound = soundindex;
 }
 static int model_index(char *name)
 {
@@ -276,7 +313,15 @@ static void restore(const char *path)
 {
     int i;
     WriteLevel(path); ReadLevel(path);
-    for (i = 0; i < game.maxclients; i++) game.clients[i].pers.connected = true;
+    for (i = 0; i < game.maxclients; i++) {
+        edict_t *player = &g_edicts[i + 1];
+        if (Coop_HasSavedBody(player)) {
+            player->inuse = true;
+            player->svflags &= ~SVF_NOCLIENT;
+            gi.linkentity(player);
+        }
+        game.clients[i].pers.connected = true;
+    }
 }
 static void test_dropship_turn(const char *path)
 {
@@ -434,13 +479,112 @@ static void shop_input(edict_t *player, short move, short jump, int buttons)
     ClientThink(player, &released);
 }
 
+static void test_monster_die(edict_t *self, edict_t *inflictor, edict_t *attacker,
+                             int damage, vec3_t point)
+{
+    self->deadflag = DEAD_DEAD;
+}
+
+static void test_sprue_pickups(const char *path)
+{
+    gitem_t *single = FindItem("Sprues");
+    gitem_t *pack = FindItem("Sprue Pack");
+    edict_t *first = &g_edicts[1], *second = &g_edicts[2];
+    const int health[] = {99, 100, 400}, count[] = {2, 5, 15};
+    int saved_drop_index = 0;
+
+    reset();
+    coop->value = 1;
+    InitBodyQue();
+    Q_strlcpy(level.mapname, "pp_garden_infiltration", sizeof(level.mapname));
+
+    for (int i = 0; i < ARRLEN(health); i++)
+    {
+        edict_t *enemy = G_Spawn();
+        enemy->svflags = SVF_MONSTER;
+        enemy->max_health = health[i];
+        enemy->die = test_monster_die;
+        enemy->s.origin[2] = 24;
+        int first_drop = globals.num_edicts;
+        Killed(enemy, first, first, 100, vec3_origin);
+        assert(!first->client->quartermaster.progress.sprues);
+        assert(globals.num_edicts == first_drop + count[i]);
+        Killed(enemy, first, first, 100, vec3_origin);
+        assert(globals.num_edicts == first_drop + count[i]);
+        enemy->die = NULL;
+        for (int j = first_drop; j < globals.num_edicts; j++)
+        {
+            edict_t *drop = &g_edicts[j];
+            assert(drop->item == single && drop->spawnflags & DROPPED_ITEM);
+            if (i == 2 && j == first_drop)
+            {
+                saved_drop_index = j;
+                continue;
+            }
+            drop->touch(drop, second, NULL, NULL);
+            assert(!drop->inuse);
+        }
+    }
+    assert(!first->client->quartermaster.progress.sprues);
+    assert(second->client->quartermaster.progress.sprues == 21);
+    assert(second->client->quartermaster.progress.kills_earned == 21);
+    assert(!strcmp(model_names[pickup_sound], "items/sprue_pickup.wav"));
+
+    edict_t *loose = G_Spawn();
+    int loose_index = loose - g_edicts;
+    loose->classname = "item_sprue";
+    loose->count = 99;
+    VectorSet(loose->s.origin, 0, 0, 24);
+    ED_CallSpawn(loose);
+    assert(loose->item == single);
+    level.time += 2 * FRAMETIME;
+    G_RunEntity(loose);
+    loose->groundentity = &g_edicts[0];
+    restore(path);
+    loose = &g_edicts[loose_index];
+    assert(!strcmp(model_names[loose->s.modelindex], "models/items/sprues/single.md2"));
+    VectorSet(first->s.origin, 0, 200, 24);
+    VectorSet(second->s.origin, 0, 65, 24);
+    block_pickup_trace = true;
+    level.time += FRAMETIME;
+    G_RunEntity(loose);
+    assert(loose->s.origin[1] == 0 && loose->movetype == MOVETYPE_TOSS);
+    block_pickup_trace = false;
+    level.time += FRAMETIME;
+    G_RunEntity(loose);
+    assert(loose->s.origin[1] > 0 && loose->s.origin[1] < 65);
+    for (int i = 0; i < 4 && loose->inuse; i++)
+    {
+        level.time += FRAMETIME;
+        G_RunEntity(loose);
+    }
+    assert(!loose->inuse && !first->client->quartermaster.progress.sprues);
+    assert(second->client->quartermaster.progress.sprues == 22);
+    assert(second->client->quartermaster.progress.discoveries_earned == 1);
+
+    edict_t *cache = G_Spawn();
+    cache->classname = "item_sprues";
+    ED_CallSpawn(cache);
+    assert(cache->item == pack && pack == FindItemByClassname("item_sprue_pack"));
+    Touch_Item(cache, first, NULL, NULL);
+    assert(first->client->quartermaster.progress.sprues == 20);
+    assert(second->client->quartermaster.progress.sprues == 42);
+    assert(!strcmp(model_names[pickup_sound], "items/sprue_pack.wav"));
+
+    edict_t *saved_drop = &g_edicts[saved_drop_index];
+    assert(saved_drop->inuse && saved_drop->item == single);
+    assert(saved_drop->timestamp > level.time);
+    level.time = saved_drop->timestamp;
+    G_RunEntity(saved_drop);
+    assert(!saved_drop->inuse);
+    coop->value = 0;
+}
+
 static void test_quartermaster(const char *path)
 {
     edict_t *camera, *exit;
     edict_t *first = &g_edicts[1], *second = &g_edicts[2];
     gitem_t *light = FindItem("Light Bullets");
-    edict_t specialist = {.max_health = 180};
-    edict_t heavy = {.max_health = 500};
     gitem_t *sprues = FindItemByClassname("item_sprues");
     edict_t cache = {.item = sprues, .count = 20};
 
@@ -462,8 +606,7 @@ static void test_quartermaster(const char *path)
     assert(Add_Ammo(first, light, 200));
     assert(first->client->pers.inventory[ITEM_INDEX(light)] == 150);
     assert(!Add_Ammo(first, light, 1));
-    QM_KillReward(&specialist);
-    QM_KillReward(&heavy);
+    QM_AwardSprues(20, false);
     assert(sprues->pickup(&cache, second));
     assert(first->client->quartermaster.progress.sprues == 40);
     assert(second->client->quartermaster.progress.sprues == 40);
@@ -501,7 +644,7 @@ static void test_quartermaster(const char *path)
     shop_input(second, 0, 0, BUTTON_ANY); /* Any-key exit must stay disabled. */
     assert(!QM_Frame() && strstr(layouts[2], "Squad ready 1/2"));
     assert(strstr(layouts[1], "67 Sprues") && strstr(layouts[2], "940 Sprues"));
-    assert(strstr(layouts[1], "FIRE SELECT")); /* All resupply rows fit in the layout message. */
+    assert(strstr(layouts[1], "A/RT SELECT")); /* All resupply rows fit in the layout message. */
     shop_input(first, 0, 0, BUTTON_ATTACK); /* Unready while the squad shops. */
     assert(!QM_Frame() && strstr(layouts[2], "Squad ready 0/2"));
     shop_input(first, 0, 0, BUTTON_ATTACK);
@@ -680,15 +823,19 @@ static void test_quartermaster_resupply(void)
     assert(!QM_Frame() && strstr(layouts[1], "qmsupply light"));
     assert(strstr(layouts[1], "Grenades") && !strstr(layouts[1], "Rockets"));
     assert(!strstr(layouts[1], "Mortar Rounds") && !strstr(layouts[1], "Shells"));
-    assert(strstr(layouts[2], "Mortar Rounds") && strstr(layouts[2], "FIRE SELECT"));
+    assert(strstr(layouts[2], "Mortar Rounds") && strstr(layouts[2], "A/RT SELECT"));
     QM_Shortcut(second, "up"); /* Ready. */
     QM_Shortcut(second, "up"); /* Mortar is the last supply. */
     assert(!QM_Frame() && strstr(layouts[2], "qmsupply mortar"));
     assert(strstr(layouts[2], " 300"));
-    shop_input(second, 0, 0, 0);
-    shop_input(second, 0, 0, BUTTON_ATTACK);
+    QM_Shortcut(second, "select");
     assert(second->client->quartermaster.progress.sprues == 0);
     assert(second->client->pers.inventory[ITEM_INDEX(mortar)] == mortar->quantity);
+    QM_Shortcut(second, "down");
+    QM_Shortcut(second, "select");
+    assert(second->client->quartermaster.ready && !QM_Frame());
+    QM_Shortcut(second, "select");
+    assert(!second->client->quartermaster.ready);
 }
 
 int main(int argc, char **argv)
@@ -696,6 +843,8 @@ int main(int argc, char **argv)
     assert(argc == 2);
     gi.linkentity = link_entity; gi.unlinkentity = unlink_entity;
     gi.setmodel = set_model; gi.modelindex = gi.soundindex = gi.imageindex = model_index;
+    gi.trace = pickup_trace; gi.pointcontents = empty_contents; gi.BoxEdicts = no_triggers;
+    gi.sound = play_sound;
     gi.configstring = config_string;
     gi.TagMalloc = allocate; gi.FreeTags = no_free;
     gi.dprintf = print; gi.error = error;
@@ -706,6 +855,8 @@ int main(int argc, char **argv)
     clients.value = 2; maxclients = &clients;
     entities.value = 96; maxentities = &entities;
     deathmatch = &zero; coop = &cooperative;
+    static cvar_t velocity = {.value = 2000};
+    sv_maxvelocity = &velocity;
     game.clients = calloc(game.maxclients, sizeof(*game.clients));
     g_edicts = calloc(game.maxentities, sizeof(*g_edicts));
     InitItems();
@@ -714,6 +865,7 @@ int main(int argc, char **argv)
     test_dropship_turn(argv[1]);
     test_legacy_dropship_media_restore(argv[1]);
     test_outbound_flight_and_camera(argv[1]);
+    test_sprue_pickups(argv[1]);
     test_quartermaster(argv[1]);
     test_quartermaster_weapons(argv[1]);
     test_quartermaster_resupply();

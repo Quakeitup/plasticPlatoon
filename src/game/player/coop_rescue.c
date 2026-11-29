@@ -209,26 +209,19 @@ StartWaiting(edict_t *ent)
 static void
 RetrySquad(void)
 {
-	int i;
-
-	/* Remove downed bodies before any of the regular co-op spawns run. */
-	for (i = 1; i <= game.maxclients; ++i)
+	/* Carry the squad's recovered player state into the fresh map. */
+	for (int i = 1; i <= game.maxclients; ++i)
 	{
 		edict_t *ent = &g_edicts[i];
-		if (SquadMember(ent) && Coop_IsIncapacitated(ent))
+		if (SquadMember(ent))
 		{
-			StartWaiting(ent);
+			Coop_PrepareTransition(ent);
+			ent->health = ent->max_health;
+			ent->deadflag = DEAD_NO;
 		}
 	}
 	gi.bprintf(PRINT_HIGH, "Squad wiped. Retrying from the mission start.\n");
-	for (i = 1; i <= game.maxclients; ++i)
-	{
-		edict_t *ent = &g_edicts[i];
-		if (SquadMember(ent) && Coop_IsIncapacitated(ent))
-		{
-			respawn(ent);
-		}
-	}
+	gi.AddCommandString("coop_restart\n");
 }
 
 static qboolean
@@ -307,9 +300,9 @@ FindDownedTeammate(edict_t *ent, qboolean *in_reach)
 void
 Coop_RescueFrame(void)
 {
-	int i, standing = 0, incapacitated = 0;
+	int i, standing = 0, incapacitated = 0, dead = 0;
 
-	if (!Coop_RescueActive() || level.intermissiontime)
+	if (!coop->value || deathmatch->value || level.intermissiontime)
 	{
 		return;
 	}
@@ -318,16 +311,21 @@ Coop_RescueFrame(void)
 	{
 		edict_t *ent = &g_edicts[i];
 
+		if (!SquadMember(ent))
+		{
+			continue;
+		}
 		standing += Coop_IsStanding(ent);
-		incapacitated += SquadMember(ent) && Coop_IsIncapacitated(ent);
+		incapacitated += Coop_IsIncapacitated(ent);
+		dead += ent->deadflag != DEAD_NO;
 	}
-	if (!incapacitated)
-	{
-		return;
-	}
-	if (!standing)
+	if (!standing && (incapacitated || dead))
 	{
 		RetrySquad();
+		return;
+	}
+	if (!incapacitated || !Coop_RescueActive())
+	{
 		return;
 	}
 

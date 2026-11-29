@@ -107,7 +107,6 @@ CL_BenchLocal_f(void)
 			SS_GetSlot(i)->ready = true;
 		}
 		SS_EndLobby();
-		SS_ApplyPrimaryProfile();
 		SS_BeginSession();
 	}
 	M_ForceMenuOff();

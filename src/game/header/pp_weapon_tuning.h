@@ -109,6 +109,7 @@ typedef struct {
 	float spread_base;           /* Base spread multiplier (1.0 = default) */
 	float bloom_per_shot;        /* Spread increase per shot */
 	float bloom_recover_rate;    /* Bloom recovery rate per second */
+	float bloom_max;             /* Maximum increase over base spread */
 	int pellet_count;            /* For shotguns: number of pellets */
 	int hspread;                 /* Horizontal spread (for shotgun) */
 	int vspread;                 /* Vertical spread (for shotgun) */

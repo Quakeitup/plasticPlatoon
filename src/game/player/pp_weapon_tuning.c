@@ -184,9 +184,10 @@ static const pp_weapon_params_t default_weapons[WEAP_PP_MAX] = {
 		.hitscan = {
 			.rate_rps = 15.0f,
 			.damage = 4,
-			.spread_base = 1.85f,
-			.bloom_per_shot = 0.24f,
-			.bloom_recover_rate = 1.0f,
+			.spread_base = 1.0f,
+			.bloom_per_shot = 0.70f,
+			.bloom_recover_rate = 3.5f,
+			.bloom_max = 5.0f,
 			.pellet_count = 1,
 			.hspread = DEFAULT_BULLET_HSPREAD,
 			.vspread = DEFAULT_BULLET_VSPREAD
@@ -218,7 +219,7 @@ static const pp_weapon_params_t default_weapons[WEAP_PP_MAX] = {
 		.hitscan = {
 			.rate_rps = 10.0f,
 			.damage = 6,
-			.spread_base = 1.25f,
+			.spread_base = 0.85f,
 			.bloom_per_shot = 0.18f,
 			.bloom_recover_rate = 1.0f,
 			.pellet_count = 1,
@@ -573,6 +574,10 @@ PP_Weapon_LoadDefaults(void)
 	for (i = 0; i < WEAP_PP_MAX; i++)
 	{
 		memcpy(&g_weapon_profile.weapons[i], &default_weapons[i], sizeof(pp_weapon_params_t));
+		if (g_weapon_profile.weapons[i].hitscan.bloom_max == 0.0f)
+		{
+			g_weapon_profile.weapons[i].hitscan.bloom_max = 2.0f;
+		}
 	}
 
 	/* Throwables */
@@ -835,7 +840,6 @@ PP_Weapon_AddBloom(edict_t *ent, pp_weapon_id_t weapon_id)
 	const pp_weapon_params_t *params;
 	pp_client_weapon_state_t *ws;
 	float bloom;
-	float max_bloom = 2.0f;  /* Cap bloom at 200% increase */
 
 	if (!ent || !ent->client)
 	{
@@ -857,9 +861,9 @@ PP_Weapon_AddBloom(edict_t *ent, pp_weapon_id_t weapon_id)
 	}
 	ws->current_bloom += bloom;
 
-	if (ws->current_bloom > max_bloom)
+	if (ws->current_bloom > params->hitscan.bloom_max)
 	{
-		ws->current_bloom = max_bloom;
+		ws->current_bloom = params->hitscan.bloom_max;
 	}
 
 	ws->last_fire_time = level.time;
@@ -1142,6 +1146,9 @@ PP_ApplyFireModeOverrides(pp_hitscan_params_t *hitscan, json_value_t *fire_mode)
 
 	val = JSON_GetMember(fire_mode, "bloom_recover_rate");
 	if (val) hitscan->bloom_recover_rate = PP_ClampFloat(JSON_GetFloat(val, hitscan->bloom_recover_rate), 0.1f, 10.0f);
+
+	val = JSON_GetMember(fire_mode, "bloom_max");
+	if (val) hitscan->bloom_max = PP_ClampFloat(JSON_GetFloat(val, hitscan->bloom_max), 0.0f, 10.0f);
 
 	/* M60 special spread values */
 	val = JSON_GetMember(fire_mode, "spread_standing_hip");

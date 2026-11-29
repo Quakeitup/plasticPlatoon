@@ -39,6 +39,10 @@ void S_Shutdown(void);
 void S_StartSound(vec3_t origin, int entnum, int entchannel,
 		struct sfx_s *sfx, float fvol, float attenuation,
 		float timeofs);
+/* Spaced sounds from the same entity wait for this interval between starts. */
+void S_StartSoundSpaced(vec3_t origin, int entnum, int entchannel,
+		struct sfx_s *sfx, float fvol, float attenuation,
+		float timeofs, unsigned int spacing_ms);
 
 void S_StartLocalSound(char *sound);
 void S_RawSamples(int samples, int rate, int width, int channels,

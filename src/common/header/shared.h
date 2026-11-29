@@ -779,6 +779,7 @@ typedef struct
 #define RDF_NOWORLDMODEL 2          /* used for player configuration screen */
 #define RDF_IRGOGGLES 4
 #define RDF_UVGOGGLES 8
+#define RDF_SPLITSCREEN 16          /* local refdef flag for split-screen rendering */
 
 /* muzzle flashes / player effects */
 #define MZ_BLASTER 0
@@ -1126,6 +1127,21 @@ typedef enum
 #define SPLASH_SLIME 4
 #define SPLASH_LAVA 5
 #define SPLASH_BLOOD 6
+
+/* Colored plastic hits use the existing TE_SPLASH packet layout. */
+typedef enum
+{
+	SPLASH_PLASTIC_GREEN = 128,
+	SPLASH_PLASTIC_RED,
+	SPLASH_PLASTIC_BLUE,
+	SPLASH_PLASTIC_GRAY,
+	SPLASH_PLASTIC_ORANGE,
+	SPLASH_PLASTIC_PINK,
+	SPLASH_PLASTIC_PURPLE,
+	SPLASH_PLASTIC_OLIVE,
+	SPLASH_PLASTIC_TAN,
+	SPLASH_PLASTIC_WHITE
+} plastic_splash_t;
 
 /* sound channels:
  * channel 0 never willingly overrides

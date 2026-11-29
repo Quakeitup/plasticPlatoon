@@ -23,7 +23,7 @@ def main():
     parser.add_argument('--output', type=Path)
     parser.add_argument('--size', default='1280x720')
     parser.add_argument('--players', type=int, choices=(2, 3, 4), default=2)
-    parser.add_argument('--renderer', choices=('gl1', 'soft'), default='gl1')
+    parser.add_argument('--renderer', choices=('gl1', 'gl3', 'gles1', 'gles3', 'soft'), default='gl1')
     parser.add_argument('--menuscale', default='-1')
     parser.add_argument('--brief-captures', action='store_true',
                         help='capture only lobby, ready and started; still check every state')
@@ -34,7 +34,25 @@ def main():
                         help='use host cancel to revisit match settings and reenter')
     parser.add_argument('--rescue', action='store_true',
                         help='exercise campaign rescue input and HUD after launch')
+    parser.add_argument('--save-resume', action='store_true',
+                        help='save from the host pause menu, restart and continue')
+    parser.add_argument('--deathmatch', action='store_true',
+                        help='switch rules to deathmatch and select a level')
+    parser.add_argument('--input-parity', action='store_true',
+                        help='compare two controllers with render and packet rates separated')
+    parser.add_argument('--profiles', action='store_true',
+                        help='edit, play with, then reload a guest controller profile')
     args = parser.parse_args()
+    if args.save_resume and (args.from_match or args.players != 2):
+        parser.error('--save-resume requires a fresh two-player session')
+    if args.deathmatch and (args.rescue or args.save_resume):
+        parser.error('--deathmatch tests a separate game mode')
+    if args.input_parity and (args.deathmatch or args.rescue or args.save_resume or args.players != 2):
+        parser.error('--input-parity is a separate two-player co-op check')
+    if args.profiles and (args.players != 2 or args.rescue or args.save_resume or
+                          args.input_parity or args.deathmatch):
+        parser.error('--profiles is a separate two-player co-op check')
+    use_test_range = args.rescue or args.input_parity
     width, height = map(int, args.size.split('x'))
     output = (args.output or Path(tempfile.mkdtemp(prefix='pp-lobby-smoke-'))).resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -46,21 +64,26 @@ def main():
     for source, dest in [(ROOT/'release/quake2', runtime/'quake2'),
                          (ROOT/f'release/ref_{args.renderer}.so', runtime/f'ref_{args.renderer}.so'),
                          (ROOT/'release/baseq2/game.so', base/'game.so'),
-                         (ROOT/'baseq2/plastic-platoon.pk3', base/'plastic-platoon.pk3')]:
+                         (ROOT/'baseq2/plastic-platoon.pk3', base/'plastic-platoon.pk3'),
+                         (ROOT/'baseq2/operation-sandstorm-briefing.pk3', base/'operation-sandstorm-briefing.pk3')]:
         shutil.copy2(source, dest)
-    # Prefer a tiny known map over every user's loose maps/mission archives.
-    startmap = 'pp_quartermaster_test' if args.rescue else 'pp_sandbox_coop1'
-    (base/'maps.lst').write_text(f'{startmap} "Test range"\n')
+    (base/'maps.lst').write_text('pp_sandstorm_briefing "Briefing"\npp_sandbox_coop1 "Backyard test"\n')
     bindings = 'bind F12 "screenshot png 0"\nbind BTN_NORTH "screenshot png 0"\nbind F9 "menu_multiplayer"\n'
-    if args.rescue:
+    if use_test_range:
         shutil.copy2(ROOT/'baseq2/operation-quartermaster-test.pk3', base)
-        bindings += 'bind SHOULDR_RIGHT "kill"\nbind BTN_WEST "+use"\n'
+        bindings += ('bind SHOULDR_LEFT "gamemap pp_quartermaster_test"\n'
+                     'bind SHOULDR_RIGHT "kill"\nbind BTN_WEST "+use"\n')
+    if args.input_parity:
+        bindings += 'set cl_maxfps 25\nset joy_left_expo 2\nset joy_right_expo 2\nbind STICK_LEFT +walk\n'
+    if args.save_resume:
+        bindings += 'set cheats 1\nbind STICK_LEFT "give Sprues"\n'
     (base/'autoexec.cfg').write_text(bindings)
     symbols = subprocess.check_output(['nm', str(runtime/'quake2')], text=True)
     match = re.search(r'^([0-9a-fA-F]+) [bd] ss_state$', symbols, re.M)
     client = re.search(r'^([0-9a-fA-F]+) [bdB] cl$', symbols, re.M)
     static = re.search(r'^([0-9a-fA-F]+) [bdB] cls$', symbols, re.M)
-    if not match or not client or not static:
+    cvars = re.search(r'^([0-9a-fA-F]+) [bdB] cvar_vars$', symbols, re.M)
+    if not match or not client or not static or not cvars:
         raise SystemExit('Client must retain its local symbol table (make client).')
     shim = output/'virtual_gamepads.so'
     sdl_flags = subprocess.check_output(['sdl2-config', '--cflags', '--libs'], text=True).split()
@@ -96,14 +119,22 @@ def main():
     if args.from_match:
         action('state', 'solo')
         key('F9')
-    key('Right'); key('Right'); key('Down')
-    for _ in range(args.players-2):
-        key('Right')
     key('Down'); key('Return')
-    # Up wraps from map selector to the last action, regardless of hidden rows.
-    key('Up'); key('Return')
+    if args.deathmatch:
+        key('Right'); key('Down'); key('Right')  # Rules -> Level -> second map.
+        key('Up'); key('Up')  # Wrap from Rules to Next.
+    else:
+        key('Down')  # Difficulty.
+        if args.save_resume:
+            key('Right'); key('Right')  # Start on Hard+ and verify it is restored on load.
+        key('Down')  # New Game.
+    button(0, 0)
     shot('lobby')
+    for pad in range(1, args.players):
+        button(pad, 0)
+    action('state', 'joined')
     if args.from_match:
+        key('Tab')
         key('Down'); key('Right')
         action('state', 'swapped')
         key('Left'); key('Up')
@@ -113,6 +144,25 @@ def main():
         shot('back')
         button(0, 0)
         shot('reopened')
+        for pad in range(1, args.players):
+            button(pad, 0)
+    if args.players > 2:
+        button(1, 11); button(1, 14); button(1, 12)  # Skin -> next -> Ready.
+        action('state', 'customized')
+    if args.profiles:
+        button(1, 11); button(1, 14)  # Color.
+        button(1, 11); button(1, 0)  # Options.
+        button(1, 0); button(1, 3); button(1, 0); button(1, 6)  # Player 2 -> Player A.
+        button(1, 12); button(0, 14); button(1, 13)  # Only the guest can change Invert Y.
+        button(1, 12); button(1, 14); button(1, 14)  # Fast look.
+        shot('player_options')
+        button(1, 12); button(1, 0)  # Button mappings.
+        button(1, 0); button(1, 2)  # Fire -> X.
+        shot('button_mappings')
+        button(1, 1)
+        button(1, 12); button(1, 12); button(1, 0)  # Save profile in slot 2.
+        button(1, 1); button(1, 12); button(1, 12)
+        action('state', 'custom_profile')
     # Each pad confirms its own slot; Start cannot launch until everyone is ready.
     button(1, 0)
     button(0, 6)
@@ -127,7 +177,7 @@ def main():
     button(1, 0)
     action('detach', 1, delay=700)
     shot('disconnected')
-    action('attach', 1, delay=700)
+    action('attach', 1, delay=1800)
     shot('reconnected')
     button(1, 0)
     shot('ready')
@@ -136,7 +186,41 @@ def main():
     else:
         button(0, 6)
     now += 7000
+    if use_test_range:
+        button(0, 9)  # Take both players from the briefing room to the rescue range.
+        now += 5000
     shot('started', gameplay=True)
+    if args.profiles:
+        action('state', 'before_pitch', delay=0)
+        action('axis', 0, 3, 23000, delay=0)
+        action('axis', 1, 3, 23000, delay=450)
+        action('state', 'profile_pitch', delay=0)
+        action('axis', 0, 3, 0, delay=0)
+        action('axis', 1, 3, 0)
+        action('button', 1, 2, 1, delay=450)
+        action('state', 'profile_fire')
+        action('button', 1, 2, 0)
+        action('state', 'profile_release')
+    if args.input_parity:
+        action('state', 'before_stride')
+        action('axis', 0, 1, -32768, delay=0)
+        action('axis', 1, 1, -32768, delay=300)
+        action('state', 'running', delay=0)
+        action('button', 0, 7, 1, delay=275)
+        action('state', 'host_walking', delay=0)
+        action('button', 0, 7, 0, delay=0)
+        action('button', 1, 7, 1, delay=275)
+        action('state', 'guest_walking', delay=0)
+        action('button', 1, 7, 0, delay=250)
+        action('state', 'released_walk', delay=0)
+        action('axis', 0, 1, 0, delay=0)
+        action('axis', 1, 1, 0, delay=250)
+        action('state', 'before_turn', delay=0)
+        action('axis', 0, 2, 20000, delay=0)
+        action('axis', 1, 2, 20000, delay=700)
+        action('state', 'turned', delay=0)
+        action('axis', 0, 2, 0, delay=0)
+        action('axis', 1, 2, 0, delay=250)
     if args.rescue:
         if args.players == 4:
             action('axis', 1, 2, 32767, delay=560)
@@ -175,6 +259,13 @@ def main():
         action('axis', pad, 5, -32768, delay=50)
         action('axis', pad, 4, -32768, delay=50)
         action('button', pad, 0, 0, delay=50)
+    if args.save_resume:
+        now += 900
+        button(0, 7)  # Give the host a distinct Quartermaster balance.
+        button(0, 6)  # Host pause menu.
+        button(0, 11)  # Wrap to Save Campaign.
+        button(0, 0)
+        action('state', 'saved')
     action('quit', delay=0)
     input_script = output/'input.txt'
     input_script.write_text('\n'.join(script)+'\n')
@@ -187,13 +278,14 @@ def main():
                '+set', 'vid_maxfps', '120', '+set', 'logfile', '2',
                *(['+set', 'coop', '1', '+set', 'deathmatch', '0', '+set', 'pp_coop_bleedout_seconds', '8',
                   '+set', 'con_notifytime', '0'] if args.rescue else []),
-               *(['+map', startmap] if args.from_match else ['+menu_multiplayer'])]
+               *(['+map', 'pp_sandstorm_briefing'] if args.from_match else ['+menu_multiplayer'])]
     env = {**os.environ, 'SDL_VIDEODRIVER': 'offscreen', 'SDL_AUDIODRIVER': 'dummy',
            'LIBGL_ALWAYS_SOFTWARE': '1', 'LP_NUM_THREADS': '2',
            'SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS': '1',
            'LD_PRELOAD': str(shim), 'PP_SMOKE_SCRIPT': str(input_script),
            'PP_SMOKE_PADS': str(args.players), 'PP_SMOKE_STATE_OFFSET': match[1],
-           'PP_SMOKE_CLIENT_OFFSET': client[1], 'PP_SMOKE_STATIC_OFFSET': static[1]}
+           'PP_SMOKE_CLIENT_OFFSET': client[1], 'PP_SMOKE_STATIC_OFFSET': static[1],
+           'PP_SMOKE_CVARS_OFFSET': cvars[1]}
     with (output/'console.log').open('w') as log:
         result = subprocess.run(command, cwd=runtime, env=env, stdout=log,
                                 stderr=subprocess.STDOUT, timeout=now/1000+90)
@@ -211,7 +303,7 @@ def main():
         if not condition: errors.append(message)
     def state(name):
         check(name in snapshots, f'missing state: {name}')
-        return snapshots.get(name, {'slots': [], 'lobby': 0, 'session': 0})
+        return snapshots.get(name, {'slots': [], 'lobby': 0, 'session': 0, 'map': ''})
     if args.from_match:
         check(state('solo')['primary_connection'] == 4, 'solo map never became active')
         check(not state('solo')['session'], 'solo fixture already had a split session')
@@ -221,8 +313,16 @@ def main():
               'manual device selection did not restore controllers')
     initial = state('lobby')
     check(initial['lobby'] == 1, 'did not reach lobby through menus')
-    check([s['device'] for s in initial['slots']] == list(range(2, args.players+2)),
-          'gamepads not assigned one per player')
+    check([s['device'] for s in initial['slots']] == [2, 0], 'lobby did not start with one host')
+    check([s['device'] for s in state('joined')['slots']] == list(range(2, args.players+2)),
+          'unassigned pads did not join successive seats')
+    check(not any(s['ready'] for s in state('joined')['slots']), 'joining should not also ready a seat')
+    if args.players > 2:
+        original = [s['skin_index'] for s in state('joined')['slots']]
+        customized = [s['skin_index'] for s in state('customized')['slots']]
+        check(len(original) == len(customized) == args.players and original[1] != customized[1]
+              and original[:1] + original[2:] == customized[:1] + customized[2:],
+              'changing player 2 skin affected another seat or did not take effect')
     if args.check_back:
         check(not state('back')['lobby'] and not state('back')['session'],
               'host cancel did not return to match settings')
@@ -239,13 +339,42 @@ def main():
         check(len(slots) > 1 and not slots[1]['ready'], f'{label}: player 2 was still ready')
     check(all(s['ready'] for s in state('ready')['slots']), 'ready state not reached by all pads')
     check(state('started')['session'] == 1, 'host Start did not launch match')
+    check(state('started')['map'] == ('pp_quartermaster_test' if use_test_range else
+          'pp_sandbox_coop1' if args.deathmatch else 'pp_sandstorm_briefing'),
+          'session did not launch the expected map')
     slots = state('moving')['slots']
     check(len(slots) > 1 and slots[1]['snapshot'], 'player 2 never received gameplay snapshot')
     check(len(slots) > 1 and slots[0]['forward'] > 0 and slots[1]['side'] > 0,
           'independent sticks did not produce movement for both players')
-    check(all(s['buttons'] & 1 and s['buttons'] & 4 and s['up'] > 0
-              for s in state('controls')['slots'][:2]),
+    expected = [1, 2] if args.profiles else [1, 1]
+    check(all(s['buttons'] & action_bit and s['buttons'] & 4 and s['up'] > 0
+              for s, action_bit in zip(state('controls')['slots'][:2], expected)),
           'simultaneous attack/ADS/jump did not reach both players')
+    if args.input_parity:
+        prediction_leads = []
+        for label, expected in (('running', [400, 400]), ('host_walking', [200, 400]),
+                                ('guest_walking', [400, 200]), ('released_walk', [400, 400])):
+            running_slots = state(label)['slots']
+            check([s['forward'] for s in running_slots] == expected,
+                  f'{label}: hold-to-walk input did not stay with the assigned controller')
+            if len(running_slots) == 2 and running_slots[1]['prediction_valid']:
+                guest = running_slots[1]
+                prediction_leads.append(guest['predicted_y'] - guest['origin'][1])
+        check(len(prediction_leads) == 4 and max(prediction_leads) > 2,
+              f'guest camera did not predict movement ahead of server snapshots {prediction_leads}')
+        before, during = state('before_stride')['slots'], state('running')['slots']
+        if len(before) == len(during) == 2:
+            distance = [end['origin'][1]-start['origin'][1] for start, end in zip(before, during)]
+            check(min(distance) > 30 and abs(distance[0]-distance[1]) <= 14,
+                  f'identical running input moved the players different distances {distance}')
+        before, after = state('before_turn')['slots'], state('turned')['slots']
+        if len(before) == len(after) == 2:
+            degrees = [(b['yaw']-a['yaw']+180) % 360-180 for a, b in zip(before, after)]
+            packets = [b['packets']-a['packets'] for a, b in zip(before, after)]
+            check(min(map(abs, degrees)) > 10 and abs(degrees[0]-degrees[1]) < 4,
+                  f'identical stick input did not turn both players equally {degrees}')
+            check(min(packets) > 5 and abs(packets[0]-packets[1]) <= 1,
+                  f'the two clients sent different numbers of movement packets {packets}')
     if args.rescue:
         downed = state('downed')['slots']
         partial = state('partial_revive')['slots']
@@ -273,6 +402,86 @@ def main():
                       'guest did not redeploy the host at a checkpoint pad')
     check(result.returncode == 0, f'client exited {result.returncode}')
     check(len(report['screenshots']) == len(screenshot_labels), 'missing rendered screenshots')
+    if args.profiles:
+        profile = state('custom_profile')['slots']
+        check(len(profile) == 2 and profile[0]['invert_y'] == 0 and profile[0]['look_speed'] == 0
+              and profile[0]['west'] == 0 and profile[1]['invert_y'] == 2
+              and profile[1]['look_speed'] == 2 and profile[1]['west'] == 2
+              and profile[1]['name'] == 'Player A', 'controls or name did not stay with seat 2')
+        started = state('started')['slots']
+        check(len(started) == 2 and started[1]['wire_name'] == 'Player A',
+              'the server did not receive the guest name')
+        start, end = state('before_pitch')['slots'], state('profile_pitch')['slots']
+        if len(start) == len(end) == 2:
+            delta = [after['pitch'] - before['pitch'] for before, after in zip(start, end)]
+            check(delta[0] * delta[1] < 0 and abs(delta[1]) > abs(delta[0]),
+                  f'guest pitch was not inverted and scaled {delta}')
+        firing, released = state('profile_fire')['slots'], state('profile_release')['slots']
+        check(len(firing) == len(released) == 2 and not firing[0]['buttons'] & 1
+              and firing[1]['buttons'] & 1 and not released[1]['buttons'] & 1,
+              'remapped Fire did not press and release exclusively on the guest')
+        check((base/'splitprofiles'/'profile2.txt').is_file(), 'guest profile was never saved')
+        script.clear()
+        now = 1300
+        key('Down'); key('Return'); key('Down'); key('Down'); button(0, 0)
+        button(1, 0); button(1, 11); button(1, 11); button(1, 0)
+        button(1, 11); button(1, 11); button(1, 0)  # Load profile.
+        action('state', 'loaded_profile')
+        action('quit', delay=0)
+        profile_script = output/'profile-input.txt'
+        profile_script.write_text('\n'.join(script)+'\n')
+        with (output/'profile.log').open('w') as profile_log:
+            reload_env = {**env, 'PP_SMOKE_SCRIPT': str(profile_script)}
+            reload = subprocess.run(command, cwd=runtime, env=reload_env, stdout=profile_log,
+                                    stderr=subprocess.STDOUT, timeout=now/1000+90)
+        snapshots.update((s['label'], s) for s in (json.loads(line) for line in
+            re.findall(r'PP_SMOKE_STATE (.+)', (output/'profile.log').read_text(errors='replace'))))
+        loaded = state('loaded_profile')['slots']
+        check(reload.returncode == 0 and len(loaded) == len(profile) == 2, 'profile reload failed')
+        for before, after in zip(profile, loaded):
+            for setting in ('name', 'invert_y', 'look_speed', 'west', 'skin_index'):
+                check(before[setting] == after[setting], f'profile did not restore {setting}')
+    if args.save_resume:
+        save = base/'save'/'coopquick'
+        check('Game saved.' in log and (save/'game.ssv').is_file(), 'host pause menu did not save the campaign')
+        if (save/'server.ssv').is_file():
+            records = (save/'server.ssv').read_bytes()
+            check(all(f'local{i}'.encode() + b'\0' in records for i in (1, 2)),
+                  'co-op save did not record both local seats')
+        script.clear()
+        now = 1400
+        key('Up'); key('Return')  # Wrap from Rules to Continue Game.
+        key('Down'); button(0, 0)  # Continue with the selected quick save.
+        action('state', 'resume_lobby')
+        button(1, 0); button(0, 0); button(1, 0); button(0, 6)
+        now += 6500
+        action('state', 'continued')
+        action('quit', delay=0)
+        resume_script = output/'resume-input.txt'
+        resume_script.write_text('\n'.join(script)+'\n')
+        (base/'autoexec.cfg').write_text(bindings + 'set skill 0\n')
+        with (output/'resume.log').open('w') as resume_log:
+            resume_env = {**env, 'PP_SMOKE_SCRIPT': str(resume_script)}
+            resume = subprocess.run([*command[:-1], '+menu_startserver'], cwd=runtime, env=resume_env,
+                                    stdout=resume_log, stderr=subprocess.STDOUT, timeout=now/1000+90)
+        resumed = (output/'resume.log').read_text(errors='replace')
+        snapshots.update((s['label'], s) for s in
+                         (json.loads(line) for line in re.findall(r'PP_SMOKE_STATE (.+)', resumed)))
+        check(resume.returncode == 0, f'continued client exited {resume.returncode}')
+        check(state('resume_lobby')['lobby'] and state('continued')['session'], 'could not continue via the lobby')
+        check('Savegame: coopquick' in resumed, 'continue did not load the selected quick save')
+        check(state('started').get('skill') == state('continued').get('skill') == 3,
+              'Hard+ was not applied to the campaign and restored on continue')
+        saved, continued = state('saved')['slots'], state('continued')['slots']
+        check(len(saved) == len(continued) == 2 and continued[1]['snapshot'] and
+              state('saved')['map'] == state('continued')['map'],
+              'both saved players did not connect')
+        check(len(saved) == 2 and saved[0]['sprues'] > saved[1]['sprues'],
+              'the players did not have distinct Quartermaster balances at save time')
+        for i, (before, after) in enumerate(zip(saved, continued), 1):
+            check(before['origin'][:2] == after['origin'][:2], f'player {i} position was not restored')
+            for stat in ('health', 'armor', 'ammo', 'gun', 'sprues'):
+                check(before[stat] == after[stat], f'player {i} {stat} was not restored')
     report['errors'] = errors
     (output/'report.json').write_text(json.dumps(report, indent=2)+'\n')
     print(json.dumps({'output': str(output), 'errors': errors}, indent=2))

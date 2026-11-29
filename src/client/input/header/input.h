@@ -44,6 +44,22 @@ void IN_Init(void);
  */
 void IN_Move(usercmd_t *cmd);
 
+#define GAMEPAD_SMOOTH_SAMPLES 8
+typedef struct
+{
+	int layout;
+	float extra_scale, extra_elapsed;
+	qboolean extra_active, is_flicking;
+	float target_angle, last_stick_angle, flick_progress, flick_elapsed;
+	unsigned int front_sample;
+	float flick_samples[GAMEPAD_SMOOTH_SAMPLES];
+} gamepad_motion_t;
+
+/* Applies ordinary stick look and movement, returning the separately timed flick yaw. */
+float IN_GamepadMove(gamepad_motion_t *state, const int axes[4], vec3_t angles,
+	usercmd_t *cmd, float seconds, float ads_scale, qboolean walk, float pitch_speed,
+	float turn_scale);
+
 /*
  * Shuts the backend down
  */

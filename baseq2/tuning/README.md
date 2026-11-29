@@ -1,6 +1,6 @@
 # Release weapon and muzzle-flash tuning
 
-`default.json` is the approved laptop profile, captured unchanged from
+The original `default.json` was the approved laptop profile, captured from
 `release/baseq2/tuning/default.json` on 2026-11-04. Its SHA-256 is
 `219e0f1ec97fa6b944336f263726564a3eb0a176351f5fd19f805913d24a22ea`.
 
@@ -15,6 +15,11 @@ The laptop log confirmed that the game loaded this release file. The old
 The older source copy has been removed. Edit `baseq2/tuning/default.json` for
 future intentional changes; the release regression pins the approved bytes.
 The desktop's copy has not been inspected.
+
+The SMG opens with a tighter pattern, blooms quickly under sustained fire, and
+recovers between short bursts. The M16 also opens with a tighter pattern.
+In `fire_mode`, `bloom_max` caps the increase over base spread. A value of `5.0`
+allows the SMG to reach six times its opening spread before recovery.
 
 ## How the game loads it
 
@@ -53,15 +58,13 @@ The runtime tests use the real engine and game module in a temporary portable
 installation. They verify the M60 values from the release folder, another
 working directory, executable-directory fallback, an explicit custom profile
 directory, and a separately selected data directory. Logs go to
-`build/tuning-qa/`. The original laptop JSON values are preserved, including
-fields whose existing handling is outside this packaging change.
-The [validation record](../../tools/assets/review/tuning-validation.json)
-includes the profile, package and binary hashes and the GL1/GL3 checks.
+`build/tuning-qa/`. The original laptop profile's validation record includes
+the profile, package and binary hashes and the GL1/GL3 checks.
+[Validation record](../../tools/assets/review/tuning-validation.json)
 
 ## Third-person barrel attachment
 
 Bundled soldier weapons now attach third-person flashes to reviewed barrel
 points in every model animation frame. Their historic position/height/velocity
 tuning fields remain custom-model fallbacks; they do not override those barrel
-attachments. First-person and ADS placement, flash styles and this approved JSON
-remain unchanged. See [attachment coverage, regeneration and validation](../../doc/third-person-muzzle-flashes.md).
+attachments. See [attachment coverage, regeneration and validation](../../doc/third-person-muzzle-flashes.md).

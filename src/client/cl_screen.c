@@ -920,6 +920,8 @@ static char *sb_nums[2][11] = {
 #define ICON_HEIGHT 24
 #define CHARACTER_WIDTH 16
 #define ICON_SPACE 8
+#define HUD_DIGIT_HEIGHT 24
+#define HUD_STAT_ICON_SIZE 32
 
 /*
  * Allow embedded \n in the string
@@ -1031,12 +1033,22 @@ DrawHUDString(char *string, int x, int y, int centerwidth, int xor)
 	DrawHUDStringScaled(string, x, y, centerwidth, xor, 1.0f);
 }
 
+static void
+SCR_DrawNumberScaled(int x, int y, int color, const char *number, int length, float scale)
+{
+	for (int i = 0; i < length; i++)
+	{
+		int digit = number[i] == '-' ? STAT_MINUS : number[i] - '0';
+
+		Draw_PicScaled(x + (int)(i * CHARACTER_WIDTH * scale), y, sb_nums[color][digit], scale);
+	}
+}
+
 void
 SCR_DrawFieldScaled(int x, int y, int color, int width, int value, float factor)
 {
-	char num[16], *ptr;
+	char num[16];
 	int l;
-	int frame;
 
 	if (width < 1)
 	{
@@ -1061,26 +1073,7 @@ SCR_DrawFieldScaled(int x, int y, int color, int width, int value, float factor)
 	}
 
 	x += (2 + CHARACTER_WIDTH * (width - l)) * factor;
-
-	ptr = num;
-
-	while (*ptr && l)
-	{
-		if (*ptr == '-')
-		{
-			frame = STAT_MINUS;
-		}
-
-		else
-		{
-			frame = *ptr - '0';
-		}
-
-		Draw_PicScaled(x, y, sb_nums[color][frame], factor);
-		x += CHARACTER_WIDTH * factor;
-		ptr++;
-		l--;
-	}
+	SCR_DrawNumberScaled(x, y, color, num, l, factor);
 }
 
 void
@@ -1536,86 +1529,110 @@ SCR_ExecuteViewportLayout(char *s, int left, int top, int width, int height,
 	}
 }
 
-void
-SCR_DrawGrenadeHUD(const player_state_t *ps, int right, int y, float scale)
+static const char *
+SCR_HUDStatIcon(int index)
 {
-	int index = ps->stats[STAT_GRENADE_ICON];
-	const char *icon;
-	int icon_w, icon_h;
-	int icon_x, count_x, count_y;
-	const int digits = 3;
+	return index > 0 && index < MAX_IMAGES ? cl.configstrings[CS_IMAGES + index] : "";
+}
 
-	if (scale <= 0 || index <= 0 || index >= MAX_IMAGES)
+static void
+SCR_DrawHUDCount(int x, int y, const char *icon, const char *label, const char *count,
+	qboolean right_aligned, float scale, float count_scale)
+{
+	int icon_w = 0, icon_h = 0;
+	float icon_scale = scale;
+	int digits = strlen(count);
+	int count_w = (int)(digits * CHARACTER_WIDTH * count_scale);
+	int count_h = (int)(HUD_DIGIT_HEIGHT * count_scale);
+	int row_h = (int)(HUD_STAT_ICON_SIZE * scale);
+	int label_h = (int)(8 * scale);
+	int label_w = 0;
+	int gap, width, count_x, icon_x;
+
+	if (scale <= 0)
 	{
 		return;
 	}
 
+	if (icon[0])
+	{
+		Draw_GetPicSize(&icon_w, &icon_h, icon);
+	}
+	if (icon_w > 0 && icon_h > 0)
+	{
+		icon_scale = HUD_STAT_ICON_SIZE * scale / Q_max(icon_w, icon_h);
+		icon_w = (int)(icon_w * icon_scale);
+		icon_h = (int)(icon_h * icon_scale);
+	}
+	else
+	{
+		icon_w = icon_h = 0;
+		if (!label)
+		{
+			return;
+		}
+		label_w = (int)(strlen(label) * 8 * scale);
+	}
+
+	gap = (int)(4 * scale);
+	width = count_w + gap + icon_w + label_w;
+	if (right_aligned)
+	{
+		x -= width;
+	}
+	count_x = right_aligned ? x : x + icon_w + label_w + gap;
+	icon_x = right_aligned ? x + count_w + gap : x;
+	SCR_AddDirtyPoint(x, y);
+	SCR_AddDirtyPoint(x + width - 1, y + row_h - 1);
+	SCR_DrawNumberScaled(count_x, y + (row_h - count_h) / 2, 0, count, digits, count_scale);
+	if (icon_w > 0)
+	{
+		Draw_PicScaled(icon_x, y + (row_h - icon_h) / 2, icon, icon_scale);
+	}
+	else if (label_w > 0)
+	{
+		DrawStringScaled(icon_x, y + (row_h - label_h) / 2, label, scale);
+	}
+}
+
+void
+SCR_DrawHUDStat(int x, int y, int icon_index, const char *label, int value,
+	qboolean right_aligned, float scale)
+{
+	SCR_DrawHUDCount(x, y, SCR_HUDStatIcon(icon_index), label, va("%d", value),
+		right_aligned, scale, scale);
+}
+
+void
+SCR_DrawGrenadeHUD(const player_state_t *ps, int right, int y, float scale)
+{
+	const char *icon = SCR_HUDStatIcon(ps->stats[STAT_GRENADE_ICON]);
+
 	/* Other game modules may use this stat slot for a different purpose. */
-	icon = cl.configstrings[CS_IMAGES + index];
 	if (strcmp(icon, "a_grenades") && strncmp(icon, "a_throwable_", sizeof("a_throwable_") - 1))
 	{
 		return;
 	}
 
-	Draw_GetPicSize(&icon_w, &icon_h, icon);
-	if (icon_w <= 0 || icon_h <= 0)
-	{
-		return;
-	}
-
-	icon_x = right - (int)(icon_w * scale);
-	count_x = icon_x - (int)((digits * CHARACTER_WIDTH + 2) * scale);
-	count_y = y + (int)((icon_h - 24) * scale / 2);
-	Draw_PicScaled(count_x, count_y, "field_3", scale);
-	SCR_DrawFieldScaled(count_x, count_y, 0, digits, ps->stats[STAT_GRENADES], scale);
-
-	SCR_AddDirtyPoint(icon_x, y);
-	SCR_AddDirtyPoint(right - 1, y + (int)(icon_h * scale) - 1);
-	Draw_PicScaled(icon_x, y, icon, scale);
+	SCR_DrawHUDCount(right, y, icon, NULL, va("%d", ps->stats[STAT_GRENADES]),
+		true, scale, scale);
 }
 
 void
-SCR_DrawSpruesHUD(const player_state_t *ps, int right, int y, float scale)
+SCR_DrawSpruesHUD(const player_state_t *ps, int right, int y, float scale, qboolean compact)
 {
-	int index = ps->stats[STAT_SPRUES_ICON];
-	const char *icon;
-	const char *text;
+	const char *icon = SCR_HUDStatIcon(ps->stats[STAT_SPRUES_ICON]);
 	uint32_t balance;
-	int icon_w, icon_h, width, height, left;
-	float icon_scale, text_scale;
 
-	if (scale <= 0 || index <= 0 || index >= MAX_IMAGES)
-	{
-		return;
-	}
-
-	icon = cl.configstrings[CS_IMAGES + index];
 	if (strcmp(icon, PP_SPRUES_ICON))
-	{
-		return;
-	}
-
-	Draw_GetPicSize(&icon_w, &icon_h, icon);
-	if (icon_w <= 0 || icon_h <= 0)
 	{
 		return;
 	}
 
 	balance = ((uint32_t)(uint16_t)ps->stats[STAT_SPRUES_HIGH] << 16) |
 		(uint16_t)ps->stats[STAT_SPRUES_LOW];
-	text = va("%u", (unsigned)balance);
-	icon_scale = 24 * scale / icon_h;
-	text_scale = 1.5f * scale;
-	width = (int)(12 * scale + strlen(text) * 8 * text_scale + icon_w * icon_scale);
-	height = (int)(26 * scale);
-	left = right - width;
-
-	SCR_AddDirtyPoint(left, y);
-	SCR_AddDirtyPoint(right - 1, y + height - 1);
-	Draw_Fill(left, y, width, height, 0);
-	Draw_PicScaled(left + (int)(4 * scale), y + (int)scale, icon, icon_scale);
-	DrawStringScaled(left + (int)(8 * scale + icon_w * icon_scale),
-		y + (height - (int)(8 * text_scale)) / 2, text, text_scale);
+	SCR_DrawHUDCount(right, y, icon, NULL, va("%u", (unsigned)balance),
+		true, scale, compact ? scale * 0.5f : scale);
 }
 
 void
@@ -1637,7 +1654,7 @@ SCR_DrawRescueHUD(const player_state_t *ps, int x, int y, int w, int h, float sc
 	switch (state)
 	{
 		case COOP_RESCUE_DOWNED:
-			Com_sprintf(title, sizeof(title), "DOWNED %ds", seconds);
+			Com_sprintf(title, sizeof(title), "DOWNED %d", seconds);
 			hint = progress ? "BEING REVIVED" : "";
 			break;
 		case COOP_RESCUE_WAITING:
@@ -1659,7 +1676,7 @@ SCR_DrawRescueHUD(const player_state_t *ps, int x, int y, int w, int h, float sc
 				Q_strlcpy(name, cl.configstrings[CS_PLAYERSKINS + teammate - 1], sizeof(name));
 				name[strcspn(name, "\\")] = '\0';
 			}
-			Com_sprintf(title, sizeof(title), "+ %s %ds", name[0] ? name : "ALLY", seconds);
+			Com_sprintf(title, sizeof(title), "+ %s %d", name[0] ? name : "ALLY", seconds);
 			if (state == COOP_RESCUE_IN_REACH)
 			{
 				hint = progress ? "REVIVING" :
@@ -2107,7 +2124,7 @@ SCR_QMHeader(const quartermaster_canvas_t *canvas, qboolean wide, const char *po
 
 static void
 SCR_DrawQuartermasterPanel(const quartermaster_panel_t *panel, int left, int top,
-	int width, int height, qboolean wide, const char *tiers, const char *weapon)
+	int width, int height, qboolean wide, qboolean gamepad, const char *tiers, const char *weapon)
 {
 	int upgrade = panel->page == QM_PAGE_UPGRADES ? panel->focus : -1;
 	int equipped = upgrade >= 0 ? tiers[upgrade] - '0' : 0;
@@ -2240,8 +2257,8 @@ SCR_DrawQuartermasterPanel(const quartermaster_panel_t *panel, int left, int top
 			208, squad, 19, 1.0f, true);
 	}
 	SCR_QMText(&canvas, 20, 221, panel->feedback, 36, 1.0f, true);
-	SCR_QMText(&canvas, 20, 232, !Key_UsingGamepad() && !SS_IsSessionActive() ?
-		"UP/DN ROW  A/D OR 1-3 TAB  FIRE" : panel->controls, 38, 0.875f, false);
+	SCR_QMText(&canvas, 20, 232, gamepad ? panel->controls :
+		"UP/DN ROW  A/D OR 1-3 TAB  FIRE", 38, 0.875f, false);
 
 	if (wide && portrait[0])
 	{
@@ -2269,7 +2286,8 @@ SCR_DrawQuartermasterPanel(const quartermaster_panel_t *panel, int left, int top
 }
 
 static void
-SCR_QMDrawMenu(char *layout, int left, int top, int width, int height, qboolean wide)
+SCR_QMDrawMenu(char *layout, int left, int top, int width, int height, qboolean wide,
+	qboolean gamepad)
 {
 	char *data;
 	char tiers[ARRLEN(qm_art_keys) + 1];
@@ -2280,7 +2298,7 @@ SCR_QMDrawMenu(char *layout, int left, int top, int width, int height, qboolean 
 	page = COM_Parse(&data);
 	if (!strcmp(page, "qmres") && SCR_QMReadPanel(data, &panel, QM_PAGE_RESUPPLY))
 	{
-		SCR_DrawQuartermasterPanel(&panel, left, top, width, height, wide, NULL, NULL);
+		SCR_DrawQuartermasterPanel(&panel, left, top, width, height, wide, gamepad, NULL, NULL);
 		return;
 	}
 	if (!strcmp(page, "qmweap"))
@@ -2296,7 +2314,7 @@ SCR_QMDrawMenu(char *layout, int left, int top, int width, int height, qboolean 
 		}
 		if (SCR_QMReadPanel(data, &panel, QM_PAGE_WEAPONS))
 		{
-			SCR_DrawQuartermasterPanel(&panel, left, top, width, height, wide, NULL,
+			SCR_DrawQuartermasterPanel(&panel, left, top, width, height, wide, gamepad, NULL,
 				weapon[0] ? weapon : NULL);
 			return;
 		}
@@ -2310,7 +2328,7 @@ SCR_QMDrawMenu(char *layout, int left, int top, int width, int height, qboolean 
 			Q_strlcpy(tiers, values, sizeof(tiers));
 			if (SCR_QMReadPanel(data, &panel, QM_PAGE_UPGRADES))
 			{
-				SCR_DrawQuartermasterPanel(&panel, left, top, width, height, wide, tiers, NULL);
+				SCR_DrawQuartermasterPanel(&panel, left, top, width, height, wide, gamepad, tiers, NULL);
 				return;
 			}
 		}
@@ -2366,26 +2384,44 @@ SCR_QMUpdateIntro(void)
 	quartermaster_intro.time = Q_max(quartermaster_intro.time, elapsed);
 }
 
+static qboolean
+SCR_QuartermasterCanSelect(void)
+{
+	return quartermaster_intro.active &&
+		quartermaster_intro.time >= QM_TITLE_END + QM_MENU_DELAY + QM_MENU_FADE;
+}
+
+qboolean
+SCR_QuartermasterConfirm(void)
+{
+	if (SCR_QuartermasterCanSelect())
+	{
+		return true;
+	}
+	if (cls.key_dest == key_game && quartermaster_intro.active &&
+		!quartermaster_intro.skipped && quartermaster_intro.time < QM_TITLE_END)
+	{
+		quartermaster_intro.skipped = true;
+		quartermaster_intro.skip_at = cls.realtime;
+	}
+	return false;
+}
+
 void
 SCR_QuartermasterInput(int slot, const player_state_t *ps, usercmd_t *cmd)
 {
 	qboolean fire = (cmd->buttons & BUTTON_ATTACK) != 0;
 	qboolean in_shop = (ps->stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER) != 0;
-	qboolean showing_intro = !quartermaster_intro.active ||
-		quartermaster_intro.time < QM_TITLE_END + QM_MENU_DELAY + QM_MENU_FADE;
 
 	if (!fire || !in_shop)
 	{
 		quartermaster_buttons[slot].block_fire = false;
 	}
-	else if (showing_intro)
+	else if (!SCR_QuartermasterCanSelect())
 	{
-		if (!quartermaster_buttons[slot].fire && cls.key_dest == key_game &&
-			quartermaster_intro.active && !quartermaster_intro.skipped &&
-			quartermaster_intro.time < QM_TITLE_END)
+		if (!quartermaster_buttons[slot].fire)
 		{
-			quartermaster_intro.skipped = true;
-			quartermaster_intro.skip_at = cls.realtime;
+			SCR_QuartermasterConfirm();
 		}
 		quartermaster_buttons[slot].block_fire = true;
 	}
@@ -2445,7 +2481,7 @@ SCR_QMDrawTitle(int left, int top, int width, int height, int time)
 }
 
 void
-SCR_DrawQuartermaster(char *layout, int left, int top, int width, int height)
+SCR_DrawQuartermaster(char *layout, int left, int top, int width, int height, qboolean gamepad)
 {
 	static const char prefix[] = "quartermaster ";
 	qboolean wide = width >= 560 && width >= height * 1.48f;
@@ -2491,19 +2527,16 @@ SCR_DrawQuartermaster(char *layout, int left, int top, int width, int height)
 	}
 
 	Draw_SetUIOpacity(SCR_QMFade((float)(elapsed - QM_MENU_DELAY) / QM_MENU_FADE));
-	SCR_QMDrawMenu(layout + sizeof(prefix) - 1, left, top, width, height, wide);
+	SCR_QMDrawMenu(layout + sizeof(prefix) - 1, left, top, width, height, wide, gamepad);
 	Draw_SetUIOpacity(1.0f);
 }
 
 static const char *
 SCR_GameBirdStatIcon(const player_state_t *ps, int stat, const char *fallback)
 {
-	int index = ps->stats[stat];
-	if (index > 0 && index < MAX_IMAGES && cl.configstrings[CS_IMAGES + index][0])
-	{
-		return cl.configstrings[CS_IMAGES + index];
-	}
-	return fallback;
+	const char *icon = SCR_HUDStatIcon(ps->stats[stat]);
+
+	return icon[0] ? icon : fallback;
 }
 
 static void
@@ -2567,7 +2600,8 @@ SCR_DrawGameBirdStats(void)
 			ammo_color, 4, scale, margin);
 	}
 	SCR_DrawGrenadeHUD(ps, viddef.width - margin, margin, scale);
-	SCR_DrawSpruesHUD(ps, viddef.width - margin, margin + (int)(36 * scale), scale);
+	SCR_DrawSpruesHUD(ps, viddef.width - margin, margin + (int)(SCR_HUD_STAT_ROW_STEP * scale),
+		scale, true);
 
 	/* Keep transient status information above the bottom row. */
 	if (ps->stats[STAT_TIMER] > 0)
@@ -2637,7 +2671,7 @@ SCR_DrawStats(void)
 		SCR_DrawGrenadeHUD(&cl.frame.playerstate, viddef.width / 2 + (int)(122 * scale),
 			viddef.height - (int)(84 * scale), scale);
 		SCR_DrawSpruesHUD(&cl.frame.playerstate, viddef.width - (int)(8 * scale),
-			(int)(22 * scale), scale);
+			(int)(22 * scale), scale, false);
 	}
 }
 
@@ -2774,28 +2808,40 @@ SCR_DrawScreenImageOverlay(const cl_screen_image_t *image,
 void
 CL_StartBriefingSubtitles(int sound_num)
 {
+	/* Portrait times cover the whole recording, including pauses between cues. */
+	static const struct
+	{
+		const char *sound;
+		const char *subtitles;
+		unsigned int portrait_duration_ms;
+	} briefings[] = {
+		{"briefing/sandstorm.wav", "sound/briefing/sandstorm.sub", 0},
+		{"briefing/general_2.wav", "sound/briefing/general_2.sub", 15440},
+		{"briefing/level3_start_alt.wav", "sound/briefing/level3_start_alt.sub", 8438},
+		{"briefing/level3_tire_swing_alt.wav", "sound/briefing/level3_tire_swing_alt.sub", 8124},
+		{"briefing/level3_ambush.wav", "sound/briefing/level3_ambush.sub", 2351},
+	};
 	fileHandle_t file;
 	char data[4096];
 	char *cursor = data;
 	const char *token;
 	const char *sound = cl.configstrings[CS_SOUNDS + sound_num];
-	const char *subtitle_path;
+	const char *subtitle_path = NULL;
 	unsigned int portrait_duration_ms = 0;
 	int size, count = 0;
 	long previous_end = 0;
 
 	/* Use the same event that starts the voice, even with audio disabled. */
-	if (!strcmp(sound, "briefing/sandstorm.wav"))
+	for (size_t i = 0; i < sizeof(briefings) / sizeof(briefings[0]); ++i)
 	{
-		subtitle_path = "sound/briefing/sandstorm.sub";
+		if (!strcmp(sound, briefings[i].sound))
+		{
+			subtitle_path = briefings[i].subtitles;
+			portrait_duration_ms = briefings[i].portrait_duration_ms;
+			break;
+		}
 	}
-	else if (!strcmp(sound, "briefing/general_2.wav"))
-	{
-		subtitle_path = "sound/briefing/general_2.sub";
-		/* Keep the portrait visible for the full WAV, including subtitle gaps. */
-		portrait_duration_ms = 15440;
-	}
-	else
+	if (!subtitle_path)
 	{
 		return;
 	}
@@ -3267,7 +3313,8 @@ SCR_UpdateScreen(void)
 				V_RenderView(separation[i]);
 				if (cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER)
 				{
-					SCR_DrawQuartermaster(cl.layout, 0, 0, viddef.width, viddef.height);
+					SCR_DrawQuartermaster(cl.layout, 0, 0, viddef.width, viddef.height,
+						Key_UsingGamepad());
 				}
 				else
 				{
@@ -3397,7 +3444,7 @@ SCR_DrawCrosshair(void)
 		scale = SCR_ClampScale(crosshair_scale->value);
 	}
 
-	PP_AimAssistReticle(&cl.frame.playerstate, scr_vrect.width, scr_vrect.height,
+	PP_AimAssistReticle(&cl.frame.playerstate, cl.refdef.viewangles, scr_vrect.width, scr_vrect.height,
 		cl.refdef.fov_x, cl.refdef.fov_y, Key_UsingGamepad() &&
 		!CL_IsKnifeEquipped(&cl.frame.playerstate) && !CL_IsADSActive() &&
 		Cvar_VariableValue("cl_aimassist") > 0, &assist_x, &assist_y);

@@ -135,10 +135,7 @@ Killed(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 		{
 			level.killed_monsters++;
 
-			if (attacker->client)
-			{
-				QM_KillReward(targ);
-			}
+			DropMonsterSprues(targ);
 
 			if (coop->value && attacker->client)
 			{
@@ -179,6 +176,49 @@ SpawnDamage(int type, vec3_t origin, vec3_t normal)
 	gi.WritePosition(origin);
 	gi.WriteDir(normal);
 	gi.multicast(origin, MULTICAST_PVS);
+}
+
+static plastic_splash_t
+PlayerImpactColor(gclient_t *client)
+{
+	static const struct
+	{
+		const char *skin;
+		plastic_splash_t color;
+	} colors[] = {
+		{"soldier/blue", SPLASH_PLASTIC_BLUE},
+		{"soldier/gray", SPLASH_PLASTIC_GRAY},
+		{"soldier/orange", SPLASH_PLASTIC_ORANGE},
+		{"soldier/pink", SPLASH_PLASTIC_PINK},
+		{"soldier/purple", SPLASH_PLASTIC_PURPLE},
+		{"soldier/red", SPLASH_PLASTIC_RED},
+		{"soldier/skin", SPLASH_PLASTIC_OLIVE},
+		{"soldier/tan", SPLASH_PLASTIC_TAN},
+		{"soldier/white", SPLASH_PLASTIC_WHITE}
+	};
+	const char *skin = Info_ValueForKey(client->pers.userinfo, "skin");
+	size_t i;
+
+	for (i = 0; i < sizeof(colors) / sizeof(colors[0]); ++i)
+	{
+		if (!Q_stricmp(skin, colors[i].skin))
+		{
+			return colors[i].color;
+		}
+	}
+	return SPLASH_PLASTIC_GREEN;
+}
+
+static void
+SpawnPlasticImpact(plastic_splash_t color, vec3_t point, vec3_t normal)
+{
+	gi.WriteByte(svc_temp_entity);
+	gi.WriteByte(TE_SPLASH);
+	gi.WriteByte(60);
+	gi.WritePosition(point);
+	gi.WriteDir(normal);
+	gi.WriteByte(color);
+	gi.multicast(point, MULTICAST_PVS);
 }
 
 /*
@@ -673,11 +713,25 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 	/* do the damage */
 	if (take)
 	{
-		if ((targ->svflags & SVF_MONSTER) || (client))
+		if (client)
 		{
-			/* Plastic Platoon blood colors:
-			 * players -> green, enemies -> tan */
-			SpawnDamage(client ? TE_GREENBLOOD : TE_BLOOD, point, normal);
+			SpawnPlasticImpact(PlayerImpactColor(client), point, normal);
+		}
+		else if (targ->svflags & SVF_MONSTER)
+		{
+			if (targ->classname && (!strcmp(targ->classname, "monster_ant") ||
+				!strcmp(targ->classname, "monster_spider")))
+			{
+				SpawnDamage(TE_GREENBLOOD, point, normal);
+			}
+			else if (targ->monsterinfo.aiflags & AI_GOOD_GUY)
+			{
+				SpawnPlasticImpact(SPLASH_PLASTIC_GREEN, point, normal);
+			}
+			else
+			{
+				SpawnDamage(TE_BLOOD, point, normal);
+			}
 		}
 		else
 		{

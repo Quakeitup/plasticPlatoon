@@ -957,6 +957,19 @@ InitClientResp(gclient_t *client)
  * be mirrored out to the client structure before all the
  * edicts are wiped.
  */
+static void
+SavePlayerData(edict_t *ent)
+{
+	gclient_t *client = ent->client;
+	client->pers.health = Coop_IsIncapacitated(ent) ? ent->max_health : ent->health;
+	client->pers.max_health = ent->max_health;
+	client->pers.savedFlags = ent->flags & (FL_GODMODE | FL_NOTARGET | FL_POWER_ARMOR);
+	if (coop->value)
+	{
+		client->pers.score = client->resp.score;
+	}
+}
+
 void
 SaveClientData(void)
 {
@@ -972,15 +985,7 @@ SaveClientData(void)
 			continue;
 		}
 
-		game.clients[i].pers.health = Coop_IsIncapacitated(ent) ? ent->max_health : ent->health;
-		game.clients[i].pers.max_health = ent->max_health;
-		game.clients[i].pers.savedFlags =
-			(ent->flags & (FL_GODMODE | FL_NOTARGET | FL_POWER_ARMOR));
-
-		if (coop->value)
-		{
-			game.clients[i].pers.score = ent->client->resp.score;
-		}
+		SavePlayerData(ent);
 	}
 }
 
@@ -1646,7 +1651,7 @@ PutClientAtSpawn(edict_t *ent, const vec3_t origin, const vec3_t angles)
 	else
 	{
 		SelectSpawnPoint(ent, spawn_origin, spawn_angles);
-		if (recovering)
+		if (recovering || coop->value)
 		{
 			FindRetrySpace(ent, spawn_origin, mins, maxs);
 		}
@@ -1887,10 +1892,28 @@ ClientBeginDeathmatch(edict_t *ent)
 	ClientEndServerFrame(ent);
 }
 
-/*
- * called when a client has finished connecting, and is ready
- * to be placed into the game.  This will happen every level load.
- */
+void
+Coop_StashBody(edict_t *ent)
+{
+	coop_rescue_t *rescue = &ent->client->coop_rescue;
+	ent->inuse = false;
+	ent->svflags |= SVF_NOCLIENT;
+	if (rescue->bleedout_frame)
+	{
+		rescue->bleedout_frame = Q_max(1, rescue->bleedout_frame - level.framenum);
+	}
+	rescue->revive_target = 0;
+	rescue->last_use_frame = 0;
+	rescue->require_use_release = false;
+}
+
+qboolean
+Coop_HasSavedBody(const edict_t *ent)
+{
+	return coop->value && !ent->inuse && ent->classname && !strcmp(ent->classname, "player");
+}
+
+/* Called when a client is ready to be placed in the game, including level changes. */
 void
 ClientBegin(edict_t *ent)
 {
@@ -1902,12 +1925,29 @@ ClientBegin(edict_t *ent)
 	}
 
 	ent->client = game.clients + (ent - g_edicts - 1);
+	ent->client->pers.connected = true;
 	PP_AimAssist_ResetClient(ent);
 
 	if (deathmatch->value)
 	{
 		ClientBeginDeathmatch(ent);
 		return;
+	}
+
+	if (Coop_HasSavedBody(ent))
+	{
+		ent->inuse = true;
+		if (!ent->client->coop_rescue.awaiting_redeploy)
+		{
+			ent->svflags &= ~SVF_NOCLIENT;
+			FindRetrySpace(ent, ent->s.origin, ent->mins, ent->maxs);
+			VectorCopy(ent->s.origin, ent->s.old_origin);
+		}
+		if (ent->client->coop_rescue.bleedout_frame)
+		{
+			ent->client->coop_rescue.bleedout_frame += level.framenum;
+		}
+		gi.linkentity(ent);
 	}
 
 	/* if there is already a body waiting for us (a loadgame),
@@ -1929,13 +1969,11 @@ ClientBegin(edict_t *ent)
 		/* a spawn point will completely reinitialize the entity
 		   except for the persistant data that was initialized at
 		   ClientConnect() time */
-		if (!QM_Campaign())
+		if (!coop->value && !QM_Campaign())
 		{
 			gitem_t *light_bullets = FindItem("Light Bullets");
 			ent->client->pers.inventory[ITEM_INDEX(light_bullets)] = light_bullets->quantity;
 		}
-		ent->client->quartermaster.progress.kills_earned = 0;
-		ent->client->quartermaster.progress.discoveries_earned = 0;
 		G_InitEdict(ent);
 		ent->classname = "player";
 		InitClientResp(ent->client);
@@ -2119,16 +2157,14 @@ ClientConnect(edict_t *ent, char *userinfo)
 
 	/* if there is already a body waiting for us (a loadgame),
 	   just take it, otherwise spawn one from scratch */
-	if (ent->inuse == false)
+	if (!ent->inuse && !Coop_HasSavedBody(ent))
 	{
 		memset(&ent->client->coop_rescue, 0, sizeof(ent->client->coop_rescue));
-		/* clear the respawning variables */
-		InitClientResp(ent->client);
-
-		if (!game.autosaved || !ent->client->pers.weapon)
+		if (!(coop->value || game.autosaved) || !ent->client->pers.weapon)
 		{
 			InitClientPersistant(ent->client);
 		}
+		InitClientResp(ent->client);
 	}
 
 	ClientUserinfoChanged(ent, userinfo);
@@ -2138,7 +2174,10 @@ ClientConnect(edict_t *ent, char *userinfo)
 		gi.dprintf("%s connected\n", ent->client->pers.netname);
 	}
 
-	ent->svflags = ent->client->coop_rescue.awaiting_redeploy ? SVF_NOCLIENT : 0;
+	if (!Coop_HasSavedBody(ent))
+	{
+		ent->svflags = ent->client->coop_rescue.awaiting_redeploy ? SVF_NOCLIENT : 0;
+	}
 	ent->client->pers.connected = true;
 	return true;
 }
@@ -2163,6 +2202,10 @@ ClientDisconnect(edict_t *ent)
 	}
 
 	gi.bprintf(PRINT_HIGH, "%s disconnected\n", ent->client->pers.netname);
+	if (coop->value && ent->inuse)
+	{
+		SavePlayerData(ent);
+	}
 	PP_RemoveOwnedMines(ent);
 
 	/* send effect */
@@ -2172,18 +2215,12 @@ ClientDisconnect(edict_t *ent)
 	gi.multicast(ent->s.origin, MULTICAST_PVS);
 
 	gi.unlinkentity(ent);
-	ent->s.modelindex = 0;
-	ent->solid = SOLID_NOT;
-	ent->inuse = false;
-	ent->classname = "disconnected";
-	ent->client->pers.connected = false;
 
 	if (Coop_RescueActive())
 	{
 		int i;
 
 		Coop_InterruptRevive(ent);
-		memset(&ent->client->coop_rescue, 0, sizeof(ent->client->coop_rescue));
 		ent->client->chase_target = NULL;
 		for (i = 1; i <= game.maxclients; ++i)
 		{
@@ -2194,6 +2231,18 @@ ClientDisconnect(edict_t *ent)
 			}
 		}
 	}
+	if (coop->value && ent->inuse)
+	{
+		Coop_StashBody(ent);
+	}
+	else
+	{
+		ent->s.modelindex = 0;
+		ent->solid = SOLID_NOT;
+		ent->inuse = false;
+		ent->classname = "disconnected";
+	}
+	ent->client->pers.connected = false;
 
 	playernum = ent - g_edicts - 1;
 	gi.configstring(CS_PLAYERSKINS + playernum, "");
@@ -2525,9 +2574,10 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 	if (client->pers.weapon)
 	{
 		pp_weapon_id_t weap_id = PP_Weapon_FromQ2Weapon(client->pers.weapon->weapmodel);
-		/* Thunderhead bloom decays during weapon ticks so usercmd rate
+		/* SMG and Thunderhead bloom decay during weapon ticks so usercmd rate
 		 * does not change how quickly a burst spreads. */
-		if (weap_id != WEAP_PP_NONE && weap_id != WEAP_PP_THUNDERHEAD)
+		if (weap_id != WEAP_PP_NONE && weap_id != WEAP_PP_SMG &&
+			weap_id != WEAP_PP_THUNDERHEAD)
 		{
 			PP_Weapon_UpdateBloom(ent, weap_id, FRAMETIME);
 		}

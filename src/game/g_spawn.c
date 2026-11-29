@@ -332,7 +332,6 @@ ED_CallSpawn(edict_t *ent)
 {
 	spawn_t *s;
 	gitem_t *item;
-	int i;
 
 	if (!ent)
 	{
@@ -347,19 +346,11 @@ ED_CallSpawn(edict_t *ent)
 	}
 
 	/* check item spawn functions */
-	for (i = 0, item = itemlist; i < game.num_items; i++, item++)
+	item = FindItemByClassname(ent->classname);
+	if (item)
 	{
-		if (!item->classname)
-		{
-			continue;
-		}
-
-		if (!strcmp(item->classname, ent->classname))
-		{
-			/* found it */
-			SpawnItem(ent, item);
-			return;
-		}
+		SpawnItem(ent, item);
+		return;
 	}
 
 	/* check normal spawn functions */
@@ -664,6 +655,14 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 	}
 
 	SaveClientData();
+	if (level.mapname[0] && Q_stricmp(level.mapname, mapname))
+	{
+		for (i = 0; i < game.maxclients; ++i)
+		{
+			game.clients[i].quartermaster.progress.kills_earned = 0;
+			game.clients[i].quartermaster.progress.discoveries_earned = 0;
+		}
+	}
 
 	gi.FreeTags(TAG_LEVEL);
 
@@ -999,10 +998,7 @@ SP_worldspawn(edict_t *ent)
 	/* help icon for statusbar */
 	gi.imageindex("i_help");
 	level.pic_health = gi.imageindex("i_health");
-	if (QM_Campaign())
-	{
-		gi.imageindex(PP_SPRUES_ICON);
-	}
+	PrecacheSprues();
 	gi.imageindex("help");
 	gi.imageindex("field_3");
 

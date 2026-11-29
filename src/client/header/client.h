@@ -129,8 +129,10 @@ typedef struct
 void CL_ParseScreenImage(cl_screen_image_t *image, sizebuf_t *msg);
 void SCR_DrawScreenImageOverlay(const cl_screen_image_t *image,
 	int x, int y, int width, int height);
-void SCR_DrawQuartermaster(char *layout, int left, int top, int width, int height);
+void SCR_DrawQuartermaster(char *layout, int left, int top, int width, int height,
+	qboolean gamepad);
 void SCR_QuartermasterInput(int slot, const player_state_t *ps, usercmd_t *cmd);
+qboolean SCR_QuartermasterConfirm(void);
 
 #define MAX_BRIEFING_SUBTITLE_CUES 24
 #define MAX_BRIEFING_SUBTITLE_TEXT 128
@@ -441,6 +443,7 @@ void CL_ParticleSteamEffect2(cl_sustain_t *self);
 
 void CL_TeleporterParticles (entity_state_t *ent);
 void CL_ParticleEffect (vec3_t org, vec3_t dir, int color, int count);
+void CL_ParticleEffectShades (vec3_t org, vec3_t dir, const byte shades[4], int count);
 void CL_ParticleEffect2 (vec3_t org, vec3_t dir, int color, int count);
 
 void CL_ParticleEffect3 (vec3_t org, vec3_t dir, int color, int count);
@@ -541,11 +544,16 @@ void CL_RunDLights (void);
 void CL_RunLightStyles (void);
 
 void CL_CalcViewValues(void);
+float CL_AdaptFov(float fov, float width, float height);
+const player_state_t *CL_PreviousPlayerState(const frame_t *frame, const frame_t *frames);
+qboolean CL_WalkHeld(void);
+int CL_UserCommandMsec(void);
 void CL_AddEntities (void);
 void CL_AddPacketEntities(frame_t *frame);
 extern qboolean cl_skip_view_weapon;
 void CL_AddDLights (void);
 void CL_AddTEnts (void);
+void CL_AddViewTEnts(const entity_t *view_weapon);
 void CL_AddLightStyles (void);
 qboolean CL_IsKnifeEquipped(const player_state_t *ps);
 qboolean CL_IsADSActive(void);

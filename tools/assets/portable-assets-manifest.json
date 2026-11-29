@@ -30,9 +30,9 @@
     {
       "path": "pics/a_grenades.png",
       "source_sha256": "f599fa2f3859c8c21b1d2d86972d4845a5161e18af4b69b1ade61a06cb4198cf",
-      "sha256": "f599fa2f3859c8c21b1d2d86972d4845a5161e18af4b69b1ade61a06cb4198cf",
-      "bytes": 2226,
-      "conversion": "unchanged bytes"
+      "sha256": "abb0db220fc384a287a86bb1679e6951d74c024b048f4bf0dd3e910aaa7171a5",
+      "bytes": 1353,
+      "conversion": "Transparent render of project geometry by tools/assets/build_hud_icons.py"
     },
     {
       "path": "pics/a_mortar.png",
@@ -177,9 +177,9 @@
     {
       "path": "pics/w_blaster.png",
       "source_sha256": "c315751d4b2c7ee141e734617b6ff299aa4a2de5ba61640e84185439818092b8",
-      "sha256": "c315751d4b2c7ee141e734617b6ff299aa4a2de5ba61640e84185439818092b8",
-      "bytes": 2240,
-      "conversion": "unchanged bytes"
+      "sha256": "8e41e065cdd29678f5b2492f43b2e5b6c3e63bc3e9a43bda4dfdd9d48e208432",
+      "bytes": 1213,
+      "conversion": "Transparent render of project geometry by tools/assets/build_hud_icons.py"
     },
     {
       "path": "pics/w_chaingun.png",

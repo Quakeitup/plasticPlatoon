@@ -880,6 +880,9 @@ GL3_DrawSpriteModel(entity_t *e, gl3model_t *currentmodel)
 	dsprite_t *psprite;
 	gl3image_t *skin;
 	float scale = 1.0f;
+	qboolean weapon_sprite = e->flags & RF_WEAPONMODEL;
+	GLboolean cull_enabled = GL_FALSE;
+	hmm_mat4 previous_projection;
 
 	/* don't even bother culling, because it's just
 	   a single polygon without a surface cache */
@@ -1008,17 +1011,30 @@ GL3_DrawSpriteModel(entity_t *e, gl3model_t *currentmodel)
 	GL3_BindVAO(gl3state.vao3D);
 	GL3_BindVBO(gl3state.vbo3D);
 
-	/* Disable backface culling for oriented sprites so both sides render */
-	if (e->flags & RF_ORIENTED_SPRITE)
+	if (weapon_sprite)
 	{
+		previous_projection = gl3state.uni3DData.transProjViewMat4;
+		gl3state.uni3DData.transProjViewMat4 = GL3_WeaponProjection();
+		GL3_UpdateUBO3D();
+		glDepthRange(gl3depthmin, gl3depthmin + 0.3 * (gl3depthmax - gl3depthmin));
+	}
+	if (e->flags & (RF_ORIENTED_SPRITE | RF_WEAPONMODEL))
+	{
+		cull_enabled = glIsEnabled(GL_CULL_FACE);
 		glDisable(GL_CULL_FACE);
 	}
 
 	GL3_BufferAndDraw3D(verts, 4, GL_TRIANGLE_FAN);
 
-	if (e->flags & RF_ORIENTED_SPRITE)
+	if (cull_enabled)
 	{
 		glEnable(GL_CULL_FACE);
+	}
+	if (weapon_sprite)
+	{
+		glDepthRange(gl3depthmin, gl3depthmax);
+		gl3state.uni3DData.transProjViewMat4 = previous_projection;
+		GL3_UpdateUBO3D();
 	}
 
 	if (alpha != 1.0F)
@@ -1090,7 +1106,7 @@ GL3_DrawParticles(void)
 		YQ2_ALIGNAS_TYPE(unsigned) byte color[4];
 		const particle_t *p;
 		// assume the size looks good with window height 480px and scale according to real resolution
-		float pointSize = gl3_particle_size->value * (float)r_newrefdef.height/480.0f;
+		float pointSize = gl3_particle_size->value * R_ParticleViewportHeight(&r_newrefdef, vid.height) / 480.0f;
 
 		typedef struct part_vtx {
 			GLfloat pos[3];
@@ -1471,6 +1487,22 @@ GL3_SetPerspective(GLdouble fovy, qboolean weapon_model)
 
 	return ret;
 }
+
+hmm_mat4
+GL3_WeaponProjection(void)
+{
+	hmm_mat4 projection = GL3_SetPerspective(
+		r_gunfov->value < 0 ? r_newrefdef.fov_y : r_gunfov->value, true);
+	if (gl_lefthand->value == 1.0f)
+	{
+		for (int i = 0; i < 4; ++i)
+		{
+			projection.Elements[0][i] = -projection.Elements[0][i];
+		}
+	}
+	return HMM_MultiplyMat4(projection, gl3state.viewMat3D);
+}
+
 
 static void GL3_Clear(void);
 

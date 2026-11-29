@@ -666,6 +666,18 @@ R_FindPic(const char *name, findimage_t find_image)
 		char	pathname[MAX_QPATH];
 		const char *ext = COM_FileExtension(name);
 
+		/* Prefer the remastered item art without changing networked pic names. */
+		if ((name[0] == 'a' || name[0] == 'w') && name[1] == '_' &&
+			!strchr(name, '/') && (ext[0] == '\0' || !Q_stricmp(ext, "png")))
+		{
+			Com_sprintf(pathname, sizeof(pathname), "pics/hud/%s%s", name, ext[0] ? "" : ".png");
+			image = find_image(pathname, it_pic);
+			if (image)
+			{
+				return image;
+			}
+		}
+
 		if (ext[0])
 		{
 			/* Explicit extension: load exactly from pics/<name> */

@@ -235,14 +235,20 @@ V_TestLights(void)
 static struct
 {
 	char name[MAX_QPATH];
-	vec3_t mins, maxs;
+	struct
+	{
+		vec3_t mins, maxs;
+	} boxes[2];
+	int num_boxes;
 	qboolean selected;
 } sky_region;
 
 static float map_sky_rotate;
 static vec3_t map_sky_axis;
 
-/* Worldspawn format: "_sky_region" "skyname minx miny minz maxx maxy maxz". */
+/* Worldspawn _sky_region names a sky and one or two boxes (mins then maxs).
+ * Two overlapping boxes can follow a bend without covering the outside of it.
+ */
 void
 CL_LoadSkyRegion(void)
 {
@@ -270,26 +276,48 @@ CL_LoadSkyRegion(void)
 		}
 
 		size_t length = strcspn(value, " \t\r\n");
-		char extra;
 		if (!length || length > MAX_QPATH - sizeof("env/ft.png") ||
-			strspn(value, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != length ||
-			sscanf(value + length, "%f %f %f %f %f %f %c",
-				&sky_region.mins[0], &sky_region.mins[1], &sky_region.mins[2],
-				&sky_region.maxs[0], &sky_region.maxs[1], &sky_region.maxs[2], &extra) != 6)
+			strspn(value, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != length)
 		{
 			return;
 		}
 
-		for (int i = 0; i < 3; ++i)
+		const char *bounds = value + length;
+		int num_boxes = 0;
+		while (*bounds)
 		{
-			if (!isfinite(sky_region.mins[i]) || !isfinite(sky_region.maxs[i]) ||
-				sky_region.mins[i] >= sky_region.maxs[i])
+			if (num_boxes == sizeof(sky_region.boxes) / sizeof(sky_region.boxes[0]))
 			{
 				return;
 			}
+
+			float *mins = sky_region.boxes[num_boxes].mins;
+			float *maxs = sky_region.boxes[num_boxes].maxs;
+			int consumed = 0;
+			if (sscanf(bounds, "%f %f %f %f %f %f %n",
+				&mins[0], &mins[1], &mins[2], &maxs[0], &maxs[1], &maxs[2], &consumed) != 6 ||
+				!consumed)
+			{
+				return;
+			}
+
+			for (int i = 0; i < 3; ++i)
+			{
+				if (!isfinite(mins[i]) || !isfinite(maxs[i]) || mins[i] >= maxs[i])
+				{
+					return;
+				}
+			}
+
+			bounds += consumed;
+			++num_boxes;
 		}
 
-		memcpy(sky_region.name, value, length);
+		if (num_boxes)
+		{
+			sky_region.num_boxes = num_boxes;
+			memcpy(sky_region.name, value, length);
+		}
 		return;
 	}
 }
@@ -308,13 +336,18 @@ CL_UpdateSkyForView(const vec3_t origin)
 		return;
 	}
 
-	qboolean inside = true;
-	for (int i = 0; i < 3; ++i)
+	qboolean inside = false;
+	for (int box = 0; box < sky_region.num_boxes && !inside; ++box)
 	{
-		if (origin[i] < sky_region.mins[i] || origin[i] >= sky_region.maxs[i])
+		inside = true;
+		for (int i = 0; i < 3; ++i)
 		{
-			inside = false;
-			break;
+			if (origin[i] < sky_region.boxes[box].mins[i] ||
+				origin[i] >= sky_region.boxes[box].maxs[i])
+			{
+				inside = false;
+				break;
+			}
 		}
 	}
 

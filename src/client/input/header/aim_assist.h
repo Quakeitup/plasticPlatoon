@@ -65,7 +65,7 @@ PP_AimAssistADS(vec3_t angles, const player_state_t *ps, float seconds,
 }
 
 static inline void
-PP_AimAssistReticle(const player_state_t *ps, int width, int height,
+PP_AimAssistReticle(const player_state_t *ps, const vec3_t view_angles, int width, int height,
 	float fov_x, float fov_y, qboolean enabled, float *x, float *y)
 {
 	vec3_t shot_angles, forward, right, up, direction;
@@ -74,15 +74,21 @@ PP_AimAssistReticle(const player_state_t *ps, int width, int height,
 	if (!enabled || !ps || width <= 0 || height <= 0 ||
 		ps->pmove.pm_type >= PM_DEAD ||
 		!(ps->stats[STAT_AIMASSIST_FLAGS] & AIMASSIST_ACTIVE) ||
+		(!ps->stats[STAT_AIMASSIST_HIP_PITCH] && !ps->stats[STAT_AIMASSIST_HIP_YAW]) ||
 		!isfinite(fov_x) || !isfinite(fov_y) ||
 		fov_x <= 1 || fov_x >= 179 || fov_y <= 1 || fov_y >= 179)
+	{
+		return;
+	}
+	if (hypotf(PP_AimAngleDelta(view_angles[PITCH] - ps->viewangles[PITCH]),
+		PP_AimAngleDelta(view_angles[YAW] - ps->viewangles[YAW])) > 14.0f)
 	{
 		return;
 	}
 	VectorCopy(ps->viewangles, shot_angles);
 	shot_angles[PITCH] += ps->stats[STAT_AIMASSIST_HIP_PITCH] * 0.01f;
 	shot_angles[YAW] += ps->stats[STAT_AIMASSIST_HIP_YAW] * 0.01f;
-	AngleVectors(ps->viewangles, forward, right, up);
+	AngleVectors(view_angles, forward, right, up);
 	AngleVectors(shot_angles, direction, NULL, NULL);
 	depth = DotProduct(direction, forward);
 	if (!isfinite(depth) || depth <= 0.01f) return;

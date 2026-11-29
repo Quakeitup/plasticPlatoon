@@ -25,7 +25,7 @@ InsectGib(edict_t *self, int damage, qboolean spider)
 		VectorSet(direction, crandom(), crandom(), .5 + random());
 		VectorNormalize(direction);
 		gi.WriteByte(svc_temp_entity);
-		gi.WriteByte(TE_BLOOD);
+		gi.WriteByte(TE_GREENBLOOD);
 		gi.WritePosition(self->s.origin);
 		gi.WriteDir(direction);
 		gi.multicast(self->s.origin, MULTICAST_PVS);

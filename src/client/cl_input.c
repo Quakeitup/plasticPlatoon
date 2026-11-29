@@ -67,6 +67,7 @@ static kbutton_t in_left, in_right, in_forward, in_back;
 static kbutton_t in_lookup, in_lookdown, in_moveleft, in_moveright;
 static kbutton_t in_up, in_down;
 static kbutton_t in_klook, in_speed, in_use, in_attack, in_ads;
+static kbutton_t in_walk;
 kbutton_t in_strafe;
 
 /* Separate buttons let a held D-pad change modes without rebinding keys or
@@ -342,6 +343,24 @@ IN_SpeedUp(void)
 }
 
 static void
+IN_WalkDown(void)
+{
+	KeyDown(&in_walk);
+}
+
+static void
+IN_WalkUp(void)
+{
+	KeyUp(&in_walk);
+}
+
+qboolean
+CL_WalkHeld(void)
+{
+	return (in_walk.state & 1) != 0;
+}
+
+static void
 IN_StrafeDown(void)
 {
 	KeyDown(&in_strafe);
@@ -546,11 +565,11 @@ CL_AdjustAngles(void)
 
 	if (in_speed.state & 1)
 	{
-		speed = cls.nframetime * cl_anglespeedkey->value;
+		speed = (frame_msec * 0.001f) * cl_anglespeedkey->value;
 	}
 	else
 	{
-		speed = cls.nframetime;
+		speed = frame_msec * 0.001f;
 	}
 	speed *= CL_ADSLookScale();
 
@@ -598,7 +617,8 @@ CL_AdjustAngles(void)
 static void
 CL_GameBirdMove(usercmd_t *cmd)
 {
-	float look_scale = CL_ADSLookScale();
+	const ss_local_player_t *slot = SS_IsSessionActive() ? SS_GetSlot(0) : NULL;
+	float look_scale = CL_ADSLookScale() * SS_ProfileLookScale(slot);
 	float up = CL_KeyState(&in_gb_up);
 	float down = CL_KeyState(&in_gb_down);
 	float left = CL_KeyState(&in_gb_left);
@@ -612,12 +632,12 @@ CL_GameBirdMove(usercmd_t *cmd)
 
 	if (!(in_gb_modifier.state & 1))
 	{
-		cl.viewangles[YAW] += look_scale * cls.nframetime * cl_yawspeed->value * (left - right);
+		cl.viewangles[YAW] += look_scale * (frame_msec * 0.001f) * cl_yawspeed->value * (left - right);
 		if (in_ads.state & 1)
 		{
-			/* The gamepad menu encodes pitch inversion in this cvar's sign. */
-			cl.viewangles[PITCH] += look_scale * cls.nframetime *
-				Cvar_VariableValue("joy_pitchspeed") * (down - up);
+			float pitch_speed = Cvar_VariableValue("joy_pitchspeed");
+			cl.viewangles[PITCH] += look_scale * (frame_msec * 0.001f) *
+				pitch_speed * SS_ProfilePitchFactor(slot, pitch_speed) * (down - up);
 		}
 		else
 		{
@@ -678,7 +698,7 @@ CL_BaseMove(usercmd_t *cmd)
 	CL_GameBirdMove(cmd);
 
 	/* adjust for speed key / running */
-	if ((in_speed.state & 1) ^ (int)(cl_run->value))
+	if (!CL_WalkHeld() && ((in_speed.state & 1) ^ (cl_run->value != 0)))
 	{
 		cmd->forwardmove *= 2;
 		cmd->sidemove *= 2;
@@ -773,6 +793,8 @@ CL_InitInput(void)
 	Cmd_AddCommand("-moveright", IN_MoverightUp);
 	Cmd_AddCommand("+speed", IN_SpeedDown);
 	Cmd_AddCommand("-speed", IN_SpeedUp);
+	Cmd_AddCommand("+walk", IN_WalkDown);
+	Cmd_AddCommand("-walk", IN_WalkUp);
 	Cmd_AddCommand("+attack", IN_AttackDown);
 	Cmd_AddCommand("-attack", IN_AttackUp);
 	Cmd_AddCommand("+ads", IN_ADSDown);
@@ -855,7 +877,7 @@ CL_InitInput(void)
 			{K_BTN_WEST, "+use"},
 			{K_BTN_NORTH, "quickgrenade"},
 			{K_SHOULDER_LEFT, "weapprev"},
-			{K_STICK_LEFT, "+speed"},
+			{K_STICK_LEFT, "+walk"},
 			{K_DPAD_UP, "invuse"},
 			{K_DPAD_DOWN, "inven"},
 			{K_DPAD_LEFT, "weapprev"},
@@ -887,12 +909,26 @@ CL_InitInput(void)
 		}
 		Cvar_Set("pp_controller_bindings", "3");
 	}
+	if (Cvar_Get("pp_controller_bindings", "0", CVAR_ARCHIVE)->value < 4)
+	{
+		if (keybindings[K_STICK_LEFT] && !strcmp(keybindings[K_STICK_LEFT], "+speed"))
+		{
+			Key_SetBinding(K_STICK_LEFT, (char *)"+walk");
+		}
+		Cvar_Set("pp_controller_bindings", "4");
+	}
+}
+
+int
+CL_UserCommandMsec(void)
+{
+	int ms = (int)(cls.nframetime * 1000.0f);
+	return ms > 250 ? 100 : ms;
 }
 
 void
 CL_RefreshCmd(void)
 {
-	int ms;
 	usercmd_t *cmd;
 	vec3_t before_look;
 
@@ -930,14 +966,7 @@ CL_RefreshCmd(void)
 	cmd->angles[2] = ANGLE2SHORT(cl.viewangles[2]);
 
 	// Update time for prediction
-	ms = (int)(cls.nframetime * 1000.0f);
-
-	if (ms > 250)
-	{
-		ms = 100;
-	}
-
-	cmd->msec = ms;
+	cmd->msec = CL_UserCommandMsec();
 
 	// Update frame time for the next call
 	old_sys_frame_time = sys_frame_time;
@@ -1084,7 +1113,7 @@ CL_SendCmd(void)
 		CL_FixUpGender();
 		userinfo_modified = false;
 		MSG_WriteByte(&cls.netchan.message, clc_userinfo);
-		MSG_WriteString(&cls.netchan.message, Cvar_Userinfo());
+		MSG_WriteString(&cls.netchan.message, SS_PrimaryUserinfo());
 	}
 
 	SZ_Init(&buf, data, sizeof(data));
@@ -1145,5 +1174,5 @@ CL_SendCmd(void)
 	cmd = &cl.cmds[cls.netchan.outgoing_sequence & (CMD_BACKUP - 1)];
 	memset(cmd, 0, sizeof(*cmd));
 
-	SS_RunLocalClients();
+	SS_RunLocalClients(true);
 }

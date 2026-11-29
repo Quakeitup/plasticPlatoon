@@ -22,7 +22,17 @@ python3 tests/splitscreen/smoke_lobby.py --size 1280x720 --players 2 --output /t
 Use `--check-back` to exercise controller-only back/reentry, `--launch f10`
 for the keyboard launch shortcut, and `--from-match` to verify switching from
 an active solo game (including manual controller swaps). `--players 3` and
-`--players 4` cover the larger lobbies; `--menuscale 8` checks scale fitting.
+`--players 4` cover the larger lobbies. `--menuscale 8` checks scale fitting.
+
+Use `--deathmatch` to check the level selector and `--save-resume --rescue`
+to save from Player 1's pause menu, restart the game and verify that both
+players regain their position, loadout and Sprue balance. The rescue fixture
+enters its test range from the campaign briefing via the host's left shoulder button.
+
+Use `--input-parity` with two controllers to compare travel, turn angle and
+movement packet counts at 120 render FPS and 25 packet FPS. Both controllers
+run by default. The test holds and releases each left-stick click independently
+to verify walking and the return to running.
 
 Use `--rescue` to start the Quartermaster test range in campaign co-op. The
 test uses separate virtual pads to down and revive the host and checks that
@@ -37,7 +47,8 @@ python3 tests/splitscreen/smoke_lobby.py --rescue --players 2 --size 640x360 --o
 python3 tests/splitscreen/smoke_lobby.py --rescue --players 4 --size 240x240 --output /tmp/platoon-rescue-four
 ~~~
 
-For a manual playtest, host `pp_quartermaster_test` with Cooperative rules.
+For a manual playtest, start a new co-op game and enter `gamemap pp_quartermaster_test`
+in the host console.
 Use `kill` in the host console after five seconds to down the host in the
 staging area. An adjacent teammate can hold Use with E, controller West, or
 Game Bird Modifier + B. Release partway through, then hold for a full revive.

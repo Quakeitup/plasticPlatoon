@@ -85,6 +85,12 @@ FindItemByClassname(const char *classname)
 		return NULL;
 	}
 
+	/* Existing campaign maps use this classname for packs. */
+	if (!Q_stricmp(classname, "item_sprues"))
+	{
+		classname = "item_sprue_pack";
+	}
+
 	it = itemlist;
 
 	for (i = 0; i < game.num_items; i++, it++)
@@ -349,7 +355,13 @@ Pickup_CampaignAmmoPack(edict_t *player, qboolean backpack)
 }
 
 static qboolean
-Pickup_Sprues(edict_t *ent, edict_t *other /* unused */)
+Pickup_Sprue(edict_t *ent, edict_t *other)
+{
+	return QM_CollectSprue(other, !(ent->spawnflags & DROPPED_ITEM));
+}
+
+static qboolean
+Pickup_SpruePack(edict_t *ent, edict_t *other /* unused */)
 {
 	if (!QM_Campaign() || level.intermissiontime)
 	{
@@ -358,6 +370,126 @@ Pickup_Sprues(edict_t *ent, edict_t *other /* unused */)
 
 	QM_AwardSprues(ent->count > 0 ? ent->count : 20, true);
 	return true;
+}
+
+void
+Sprue_Attract(edict_t *ent)
+{
+	edict_t *nearest = NULL;
+	vec3_t direction;
+	float distance = 80;
+	int i;
+
+	if (ent->timestamp && level.time >= ent->timestamp)
+	{
+		G_FreeEdict(ent);
+		return;
+	}
+
+	ent->nextthink = level.time + FRAMETIME;
+	if (ent->solid != SOLID_TRIGGER || ent->touch != Touch_Item || level.intermissiontime)
+	{
+		return;
+	}
+
+	for (i = 1; i <= game.maxclients; ++i)
+	{
+		edict_t *player = &g_edicts[i];
+		vec3_t center, delta;
+		float range;
+
+		if (!Coop_IsStanding(player))
+		{
+			continue;
+		}
+
+		VectorAdd(player->mins, player->maxs, center);
+		VectorMA(player->s.origin, 0.5f, center, center);
+		VectorSubtract(center, ent->s.origin, delta);
+		range = VectorLength(delta);
+		if (range >= distance || gi.trace(ent->s.origin, ent->mins, ent->maxs,
+				center, ent, MASK_SOLID).fraction < 1)
+		{
+			continue;
+		}
+
+		nearest = player;
+		distance = range;
+		VectorCopy(delta, direction);
+	}
+
+	if (!nearest)
+	{
+		if (ent->movetype == MOVETYPE_FLY)
+		{
+			ent->movetype = MOVETYPE_TOSS;
+			VectorClear(ent->velocity);
+		}
+		return;
+	}
+
+	if (distance <= 12)
+	{
+		Touch_Item(ent, nearest, NULL, NULL);
+		return;
+	}
+
+	ent->movetype = MOVETYPE_FLY;
+	ent->groundentity = NULL;
+	VectorScale(direction, Q_min(260 / distance, 1 / FRAMETIME), ent->velocity);
+}
+
+void
+DropMonsterSprues(edict_t *monster)
+{
+	gitem_t *item;
+	vec3_t origin, mins = {-6, -6, -6}, maxs = {6, 6, 6};
+	trace_t trace;
+	int i, count;
+
+	if (!QM_Campaign() || level.intermissiontime)
+	{
+		return;
+	}
+
+	item = FindItemByClassname("item_sprue");
+	VectorCopy(monster->s.origin, origin);
+	origin[2] += Q_min(monster->mins[2] + 12, 0);
+	trace = gi.trace(monster->s.origin, mins, maxs, origin, monster, MASK_SOLID);
+
+	count = monster->max_health >= 400 ? 15 : monster->max_health >= 100 ? 5 : 2;
+	for (i = 0; i < count; ++i)
+	{
+		edict_t *drop = G_SpawnOptional();
+		float angle, speed;
+
+		if (!drop)
+		{
+			return;
+		}
+
+		drop->classname = item->classname;
+		drop->item = item;
+		drop->spawnflags = DROPPED_ITEM;
+		drop->s.effects = item->world_model_flags;
+		drop->s.renderfx = RF_GLOW;
+		drop->s.modelindex = gi.modelindex(item->world_model);
+		VectorCopy(mins, drop->mins);
+		VectorCopy(maxs, drop->maxs);
+		VectorCopy(trace.endpos, drop->s.origin);
+
+		angle = (i + frandk()) * (2 * M_PI / count);
+		speed = 60 + frandk() * 55;
+		VectorSet(drop->velocity, cosf(angle) * speed, sinf(angle) * speed,
+				175 + frandk() * 55);
+		drop->solid = SOLID_TRIGGER;
+		drop->movetype = MOVETYPE_TOSS;
+		drop->touch = Touch_Item;
+		drop->think = Sprue_Attract;
+		drop->nextthink = level.time + 0.4f;
+		drop->timestamp = level.time + 45;
+		gi.linkentity(drop);
+	}
 }
 
 qboolean
@@ -1508,10 +1640,18 @@ droptofloor(edict_t *ent)
 		return;
 	}
 
-	v = tv(-15, -15, -15);
-	VectorCopy(v, ent->mins);
-	v = tv(15, 15, 15);
-	VectorCopy(v, ent->maxs);
+	if (ent->item->pickup == Pickup_Sprue)
+	{
+		VectorSet(ent->mins, -6, -6, -6);
+		VectorSet(ent->maxs, 6, 6, 6);
+		ent->think = Sprue_Attract;
+		ent->nextthink = level.time + FRAMETIME;
+	}
+	else
+	{
+		VectorSet(ent->mins, -15, -15, -15);
+		VectorSet(ent->maxs, 15, 15, 15);
+	}
 
 	if (ent->model)
 	{
@@ -1705,6 +1845,21 @@ PrecacheAddedWeapons(void)
 	}
 }
 
+void
+PrecacheSprues(void)
+{
+	if (QM_Campaign())
+	{
+		gitem_t *pack = FindItemByClassname("item_sprue_pack");
+		gitem_t *sprue = FindItemByClassname("item_sprue");
+
+		gi.configstring(CS_ITEMS + ITEM_INDEX(pack), pack->pickup_name);
+		gi.configstring(CS_ITEMS + ITEM_INDEX(sprue), sprue->pickup_name);
+		PrecacheItem(pack);
+		PrecacheItem(sprue);
+	}
+}
+
 /*
  * ============
  * Sets the clipping size and
@@ -1723,7 +1878,7 @@ SpawnItem(edict_t *ent, gitem_t *item)
 		return;
 	}
 
-	if (item->pickup == Pickup_Sprues && !QM_Campaign())
+	if ((item->pickup == Pickup_Sprue || item->pickup == Pickup_SpruePack) && !QM_Campaign())
 	{
 		G_FreeEdict(ent);
 		return;
@@ -2816,7 +2971,8 @@ static const gitem_t gameitemlist[] = {
 		WEAP_SMG,
 		NULL,
 		0,
-		"weapons/machgf1b.wav weapons/machgf2b.wav weapons/machgf3b.wav weapons/machgf4b.wav weapons/machgf5b.wav"
+		"weapons/smg_fire.wav weapons/smg_fire_down1.wav weapons/smg_fire_down2.wav "
+		"weapons/smg_fire_up1.wav weapons/smg_fire_up2.wav"
 	},
 
 	/* QUAKED ammo_light_bullets (.3 .3 1) (-16 -16 -16) (16 16 16) */
@@ -2863,19 +3019,19 @@ static const gitem_t gameitemlist[] = {
 		"weapons/shotgf1b.wav"
 	},
 
-	/* QUAKED item_sprues (.3 .3 1) (-8 -8 -8) (8 8 8)
-	   Awards the squad "count" Sprues (default 20). */
+	/* QUAKED item_sprue_pack (.3 .3 1) (-15 -15 -15) (15 15 15)
+	   Awards the squad "count" Sprues (default 20). Legacy classname: item_sprues. */
 	{
-		"item_sprues",
-		Pickup_Sprues,
+		"item_sprue_pack",
+		Pickup_SpruePack,
 		NULL,
 		NULL,
 		NULL,
-		"items/pkup.wav",
+		"items/sprue_pack.wav",
 		"models/items/sprues/tris.md2", EF_ROTATE,
 		NULL,
 		PP_SPRUES_ICON,
-		"Sprues",
+		"Sprue Pack",
 		3,
 		0,
 		NULL,
@@ -2907,6 +3063,29 @@ static const gitem_t gameitemlist[] = {
 		NULL,
 		AMMO_PROX_MINES,
 		PP_PROX_MINE_MODEL " weapons/hgrent1a.wav weapons/hgrenb1a.wav"
+	},
+
+	/* QUAKED item_sprue (.3 .3 1) (-6 -6 -6) (6 6 6)
+	   Awards one Sprue to the player who collects it. */
+	{
+		"item_sprue",
+		Pickup_Sprue,
+		NULL,
+		NULL,
+		NULL,
+		"items/sprue_pickup.wav",
+		"models/items/sprues/single.md2", EF_ROTATE,
+		NULL,
+		"i_sprue",
+		"Sprues",
+		3,
+		0,
+		NULL,
+		0,
+		0,
+		NULL,
+		0,
+		""
 	},
 
 	/* end of list marker */

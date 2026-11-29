@@ -55,19 +55,18 @@ def main():
 
     # Navigate exclusively with the physical pad into a two-player lobby.
     button(12); button(0)  # Main -> Multiplayer.
-    button(14); button(14); button(12); button(12); button(0)
-    button(11); button(0)  # Match settings -> lobby.
+    button(12); button(0)
+    button(12); button(12); button(0)  # Match settings -> New Game.
     snapshot('one-pad-lobby')
-    button(0); snapshot('guest-ready')
-    button(1); snapshot('guest-unready')
+    button(0); snapshot('host-ready')
+    button(1); snapshot('host-unready')
     button(1); snapshot('cancel-back')
     button(0); snapshot('reopened-select')
     button(4); snapshot('select-back')
-    button(0); button(6); snapshot('start-blocked')
-    button(1); button(1); button(1); snapshot('main-menu')
+    button(0); button(0); button(6); snapshot('start-blocked')
+    button(1); button(1); button(1); button(1); snapshot('main-menu')
     # Reenter, then cancel from a newly attached, unassigned pad as well.
-    # Normal menus retain their selected actions when revisited.
-    button(0); button(0); button(0)
+    button(0); button(0); button(12); button(12); button(0)
     snapshot('reopened-unassigned')
     # SDL debounces hotplug for 30 input updates; allow the 30-FPS Pi preset
     # to finish registration before pressing the new controller's button.
@@ -102,14 +101,14 @@ def main():
     for label in labels:
         check(label in states, 'missing '+label)
     if all(label in states for label in labels):
-        check([s['device'] for s in states['one-pad-lobby']['slots']] == [1,2], 'one pad not assigned as guest')
+        check([s['device'] for s in states['one-pad-lobby']['slots']] == [2,0], 'opening pad did not become host')
         check(states['one-pad-lobby']['connected_pads'] == 1, 'initial lobby does not have exactly one controller')
-        check(states['guest-ready']['lobby'] and states['guest-ready']['slots'][1]['ready'], 'guest ready failed')
-        check(states['guest-unready']['lobby'] and not states['guest-unready']['slots'][1]['ready'], 'first cancel must only unready')
+        check(states['host-ready']['lobby'] and states['host-ready']['slots'][0]['ready'], 'host ready failed')
+        check(states['host-unready']['lobby'] and not states['host-unready']['slots'][0]['ready'], 'first cancel must only unready')
         for label in ('cancel-back','select-back','unassigned-back'):
             check(not states[label]['lobby'] and states[label]['menu_depth'] == 3, label+' did not return to match settings')
         check(states['reopened-select']['lobby'], 'could not reopen after cancel')
-        check(states['start-blocked']['lobby'] and not states['start-blocked']['session'], 'guest Start launched without host/all ready')
+        check(states['start-blocked']['lobby'] and not states['start-blocked']['session'], 'Start launched without a second player')
         check(states['main-menu']['menu_depth'] == 1 and not states['main-menu']['lobby'], 'pad could not return to main menu')
         check(states['reopened-unassigned']['lobby'], 'could not reenter for unassigned pad case')
         check(states['unassigned-connected']['connected_pads'] == 2, 'new unassigned controller not registered')

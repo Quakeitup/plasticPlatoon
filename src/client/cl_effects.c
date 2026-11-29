@@ -36,6 +36,9 @@ void CL_ClearLightStyles(void);
 void CL_ClearDlights(void);
 void CL_ClearParticles(void);
 
+/* Eight dark gray shades in the Plastic Platoon palette. */
+#define PP_SMOKE_GRAY 224
+
 int pp_viewmodel_muzzle_seq = 0;
 int cl_effect_render_slot = -1;
 int cl_effect_only_slot = 0;
@@ -808,6 +811,12 @@ CL_InitMuzzleFlashCvars(void)
 }
 
 static qboolean cl_muzzle_sound_suppressed;
+static byte cl_smg_last_sound[MAX_CL_ENTNUM + 1];
+static const char *const cl_smg_sounds[] = {
+	"weapons/smg_fire_down2.wav", "weapons/smg_fire_down1.wav",
+	"weapons/smg_fire.wav",
+	"weapons/smg_fire_up1.wav", "weapons/smg_fire_up2.wav"
+};
 
 static void
 CL_StartMuzzleSound(vec3_t origin, int entnum, int entchannel,
@@ -817,6 +826,28 @@ CL_StartMuzzleSound(vec3_t origin, int entnum, int entchannel,
 	{
 		S_StartSound(origin, entnum, entchannel, sfx, volume, attenuation, timeofs);
 	}
+}
+
+static void
+CL_StartSMGSound(int entnum, float volume, float timeofs)
+{
+	unsigned int previous, sound;
+
+	if (cl_muzzle_sound_suppressed)
+	{
+		return;
+	}
+
+	/* Stored indexes start at one so zero represents a first shot. */
+	previous = cl_smg_last_sound[entnum];
+	sound = CL_EffectNoise(entnum, previous) % (ARRLEN(cl_smg_sounds) - (previous != 0));
+	if (previous && sound >= previous - 1)
+	{
+		++sound;
+	}
+	cl_smg_last_sound[entnum] = sound + 1;
+	S_StartSoundSpaced(NULL, entnum, CHAN_AUTO, S_RegisterSound(cl_smg_sounds[sound]),
+		volume, ATTN_NORM, timeofs, 50);
 }
 
 void
@@ -881,7 +912,7 @@ CL_AddMuzzleFlash(void)
 	 * A primary-stream third-person flash must not leak into the shooter's
 	 * own viewport alongside its separate first-person flash. */
 	split_primary_scope = (cl_effect_only_slot == 0) && (cl_effect_exclude_slot == 0) &&
-		SS_IsSplitScreenSelected() && (SS_GetPlayerCount() > 1);
+		SS_IsSessionActive();
 	saved_effect_only_slot = cl_effect_only_slot;
 	saved_effect_exclude_slot = cl_effect_exclude_slot;
 	saved_force_unique_dlight_keys = cl_effect_force_unique_dlight_keys;
@@ -969,7 +1000,6 @@ CL_AddMuzzleFlash(void)
 				S_RegisterSound("weapons/hyprbf1a.wav"), volume, ATTN_NORM, 0);
 			break;
 		case MZ_MACHINEGUN:
-		case MZ_SMG:
 			dl->color[0] = 1;
 			dl->color[1] = 1;
 			dl->color[2] = 0;
@@ -977,10 +1007,15 @@ CL_AddMuzzleFlash(void)
 				(randk() % 5) + 1);
 			CL_StartMuzzleSound(NULL, i, CHAN_WEAPON, S_RegisterSound(
 						soundname), volume, ATTN_NORM, 0);
+			break;
+		case MZ_SMG:
+			dl->color[0] = 1;
+			dl->color[1] = 1;
+			dl->color[2] = 0;
+			CL_StartSMGSound(i, volume, 0);
 			if (smg_double)
 			{
-				CL_StartMuzzleSound(NULL, i, CHAN_AUTO, S_RegisterSound(
-					soundname), volume, ATTN_NORM, 0.05f);
+				CL_StartSMGSound(i, volume, 0.05f);
 			}
 			break;
 		case MZ_SHOTGUN:
@@ -1343,8 +1378,7 @@ CL_AddMuzzleFlash2(void)
 	saved_effect_only_slot = cl_effect_only_slot;
 	saved_effect_exclude_slot = cl_effect_exclude_slot;
 	saved_force_unique_dlight_keys = cl_effect_force_unique_dlight_keys;
-	if (!cl_effect_only_slot && !cl_effect_exclude_slot &&
-		SS_IsSplitScreenSelected() && SS_GetPlayerCount() > 1)
+	if (!cl_effect_only_slot && !cl_effect_exclude_slot && SS_IsSessionActive())
 	{
 		CL_SetEffectScope(0, -1, true);
 	}
@@ -1394,7 +1428,7 @@ CL_AddMuzzleFlash2(void)
 			dl->color[0] = 1;
 			dl->color[1] = 1;
 			dl->color[2] = 0;
-			CL_ParticleEffect(origin, vec3_origin, 0, 40);
+			CL_ParticleEffect(origin, vec3_origin, PP_SMOKE_GRAY, 40);
 			CL_SmokeAndFlash(origin);
 			CL_StartMuzzleSound(NULL, entnum, CHAN_WEAPON,
 				S_RegisterSound("infantry/infatck1.wav"), 1, ATTN_NORM, 0);
@@ -1440,7 +1474,7 @@ CL_AddMuzzleFlash2(void)
 			dl->color[0] = 1;
 			dl->color[1] = 1;
 			dl->color[2] = 0;
-			CL_ParticleEffect(origin, vec3_origin, 0, 40);
+			CL_ParticleEffect(origin, vec3_origin, PP_SMOKE_GRAY, 40);
 			CL_SmokeAndFlash(origin);
 			Com_sprintf(soundname, sizeof(soundname), "soldier/player/machgf%ib.wav", 1 + randk() % 5);
 			CL_StartMuzzleSound(NULL, entnum, CHAN_WEAPON,
@@ -1458,7 +1492,7 @@ CL_AddMuzzleFlash2(void)
 			dl->color[0] = 1;
 			dl->color[1] = 1;
 			dl->color[2] = 0;
-			CL_ParticleEffect(origin, vec3_origin, 0, 40);
+			CL_ParticleEffect(origin, vec3_origin, PP_SMOKE_GRAY, 40);
 			CL_SmokeAndFlash(origin);
 			CL_StartMuzzleSound(NULL, entnum, CHAN_WEAPON,
 				S_RegisterSound("gunner/gunatck2.wav"), 1, ATTN_NORM, 0);
@@ -1478,7 +1512,7 @@ CL_AddMuzzleFlash2(void)
 			dl->color[1] = 1;
 			dl->color[2] = 0;
 
-			CL_ParticleEffect(origin, vec3_origin, 0, 40);
+			CL_ParticleEffect(origin, vec3_origin, PP_SMOKE_GRAY, 40);
 			CL_SmokeAndFlash(origin);
 			CL_StartMuzzleSound(NULL, entnum, CHAN_WEAPON,
 				S_RegisterSound("infantry/infatck1.wav"), 1, ATTN_NORM, 0);
@@ -1495,7 +1529,7 @@ CL_AddMuzzleFlash2(void)
 			dl->color[1] = 1;
 			dl->color[2] = 0;
 
-			CL_ParticleEffect(origin, vec3_origin, 0, 40);
+			CL_ParticleEffect(origin, vec3_origin, PP_SMOKE_GRAY, 40);
 			CL_SmokeAndFlash(origin);
 			CL_StartMuzzleSound(NULL, entnum, CHAN_WEAPON,
 				S_RegisterSound("infantry/infatck1.wav"), 1, ATTN_NONE, 0);
@@ -1608,7 +1642,7 @@ CL_AddMuzzleFlash2(void)
 			dl->color[0] = 1;
 			dl->color[1] = 1;
 			dl->color[2] = 0;
-			CL_ParticleEffect(origin, vec3_origin, 0, 40);
+			CL_ParticleEffect(origin, vec3_origin, PP_SMOKE_GRAY, 40);
 			CL_SmokeAndFlash(origin);
 			Com_sprintf(soundname, sizeof(soundname), "tank/tnkatk2%c.wav",
 				'a' + (char)(randk() % 5));
@@ -1708,7 +1742,7 @@ CL_AddMuzzleFlash2(void)
 			dl->color[0] = 1;
 			dl->color[1] = 1;
 			dl->color[2] = 0;
-			CL_ParticleEffect(origin, vec3_origin, 0, 40);
+			CL_ParticleEffect(origin, vec3_origin, PP_SMOKE_GRAY, 40);
 			CL_SmokeAndFlash(origin);
 			CL_StartMuzzleSound(NULL, entnum, CHAN_WEAPON,
 				S_RegisterSound("boss3/xfire.wav"), 1, ATTN_NORM, 0);
@@ -1723,7 +1757,7 @@ CL_AddMuzzleFlash2(void)
 			dl->color[0] = 1;
 			dl->color[1] = 1;
 			dl->color[2] = 0;
-			CL_ParticleEffect(origin, vec3_origin, 0, 40);
+			CL_ParticleEffect(origin, vec3_origin, PP_SMOKE_GRAY, 40);
 			CL_SmokeAndFlash(origin);
 			break;
 
@@ -1745,7 +1779,7 @@ CL_AddMuzzleFlash2(void)
 			dl->color[1] = 1;
 			dl->color[2] = 0;
 
-			CL_ParticleEffect(origin, vec3_origin, 0, 40);
+			CL_ParticleEffect(origin, vec3_origin, PP_SMOKE_GRAY, 40);
 			CL_SmokeAndFlash(origin);
 			break;
 
@@ -2017,8 +2051,7 @@ CL_SmokeParticles(vec3_t org, int count)
 		p = CL_AllocParticle();
 
 		p->time = time;
-		/* Grey smoke colors (palette indices for grey tones) */
-		p->color = 0x0 + (randk() & 7);  /* dark grey range */
+		p->color = PP_SMOKE_GRAY + (randk() & 7);
 
 		for (j = 0; j < 3; j++)
 		{
@@ -3065,6 +3098,7 @@ CL_EntityEvent(entity_state_t *ent)
 void
 CL_ClearEffects(void)
 {
+	memset(cl_smg_last_sound, 0, sizeof(cl_smg_last_sound));
 	CL_ClearParticles();
 	CL_ClearDlights();
 	CL_ClearLightStyles();

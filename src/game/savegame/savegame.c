@@ -72,6 +72,8 @@
 /* Keep the version readers in sync with changes to saved fields. */
 #define SAVEGAMEVER "YQ2-7"
 
+static cvar_t *save_player_bodies;
+
 #ifndef BUILD_DATE
 #define BUILD_DATE __DATE__
 #endif
@@ -238,6 +240,7 @@ InitGame(void)
 	maxspectators = gi.cvar("maxspectators", "4", CVAR_SERVERINFO);
 	deathmatch = gi.cvar("deathmatch", "0", CVAR_LATCH);
 	coop = gi.cvar("coop", "0", CVAR_LATCH);
+	save_player_bodies = gi.cvar("sv_save_player_bodies", "0", 0);
 	Coop_RescueInit();
 	coop_pickup_weapons = gi.cvar("coop_pickup_weapons", "1", CVAR_ARCHIVE);
 	coop_elevator_delay = gi.cvar("coop_elevator_delay", "1.0", CVAR_ARCHIVE);
@@ -756,13 +759,17 @@ ReadField(FILE *f, field_t *field, byte *base)
  * Write the client struct into a file.
  */
 static void
-WriteClient(FILE *f, gclient_t *client)
+WriteClient(FILE *f, gclient_t *client, qboolean saved_body)
 {
 	field_t *field;
 	gclient_t temp;
 
 	/* all of the ints, floats, and vectors stay as they are */
 	temp = *client;
+	if (saved_body && temp.coop_rescue.bleedout_frame)
+	{
+		temp.coop_rescue.bleedout_frame += level.framenum;
+	}
 	if (temp.coop_rescue.awaiting_redeploy)
 	{
 		/* The chase target is reacquired from the connected squad. */
@@ -880,10 +887,14 @@ WriteGame(const char *filename, qboolean autosave)
 
 	for (i = 0; i < game.maxclients; i++)
 	{
-		WriteClient(f, &game.clients[i]);
+		WriteClient(f, &game.clients[i], !autosave && Coop_HasSavedBody(&g_edicts[i + 1]));
 	}
 
-	fclose(f);
+	qboolean ok = !ferror(f);
+	if (fclose(f) != 0 || !ok)
+	{
+		gi.error("%s: Couldn't write %s", __func__, filename);
+	}
 }
 
 /*
@@ -1071,6 +1082,7 @@ WriteEdict(FILE *f, edict_t *ent)
 
 	/* all of the ints, floats, and vectors stay as they are */
 	temp = *ent;
+	temp.inuse = true;
 
 	/* change the pointers to lengths or indexes */
 	for (field = fields; field->name; field++)
@@ -1128,6 +1140,7 @@ WriteLevel(const char *filename)
 	int i;
 	edict_t *ent;
 	FILE *f;
+	qboolean include_players = coop->value && save_player_bodies && save_player_bodies->value;
 
 	f = Q_fopen(filename, "wb");
 
@@ -1149,7 +1162,7 @@ WriteLevel(const char *filename)
 	{
 		ent = &g_edicts[i];
 
-		if (!ent->inuse)
+		if (!ent->inuse && !(include_players && i > 0 && i <= game.maxclients && Coop_HasSavedBody(ent)))
 		{
 			continue;
 		}
@@ -1161,7 +1174,11 @@ WriteLevel(const char *filename)
 	i = -1;
 	fwrite(&i, sizeof(i), 1, f);
 
-	fclose(f);
+	qboolean ok = !ferror(f);
+	if (fclose(f) != 0 || !ok)
+	{
+		gi.error("%s: Couldn't write %s", __func__, filename);
+	}
 }
 
 /* ========================================================== */
@@ -1297,6 +1314,13 @@ ReadLevel(const char *filename)
 
 		/* let the server rebuild world links for this ent */
 		memset(&ent->area, 0, sizeof(ent->area));
+		if (coop->value && entnum > 0 && entnum <= game.maxclients)
+		{
+			/* Leave saved bodies out of the world until their player returns. */
+			ent->client = &game.clients[entnum - 1];
+			Coop_StashBody(ent);
+			continue;
+		}
 		gi.linkentity(ent);
 	}
 
@@ -1304,8 +1328,10 @@ ReadLevel(const char *filename)
 
 	/* The server restores saved configstrings before reading the level. */
 	PrecacheAddedWeapons();
+	PrecacheSprues();
 	gitem_t *heavy_bullets = FindItem("Heavy Bullets");
-	gitem_t *sprues = FindItem("Sprues");
+	gitem_t *sprue = FindItem("Sprues");
+	gitem_t *sprue_pack = FindItem("Sprue Pack");
 	gi.configstring(CS_ITEMS + ITEM_INDEX(heavy_bullets), heavy_bullets->pickup_name);
 
 	/* mark all clients as unconnected */
@@ -1342,9 +1368,10 @@ ReadLevel(const char *filename)
 				ent->s.modelindex2 = gi.modelindex("models/monsters/plastic_boss/main_rotor.md2");
 		}
 
-		if (sprues && ent->item == sprues && ent->s.modelindex && !ent->model)
+		if (ent->item && (ent->item == sprue || ent->item == sprue_pack) &&
+				ent->s.modelindex && !ent->model)
 		{
-			ent->s.modelindex = gi.modelindex(sprues->world_model);
+			ent->s.modelindex = gi.modelindex(ent->item->world_model);
 		}
 
 		/* Older saves predate the insects' idle and alert callbacks. Keep

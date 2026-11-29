@@ -20,6 +20,7 @@ static ss_state_t *state;
 static client_state_t *primary;
 static client_static_t *client_static;
 static int *menu_depth;
+static cvar_t **cvars;
 
 static int find_main(struct dl_phdr_info *info, size_t size, void *data)
 {
@@ -29,6 +30,8 @@ static int find_main(struct dl_phdr_info *info, size_t size, void *data)
         client_static = (client_static_t *)(info->dlpi_addr + strtoull(getenv("PP_SMOKE_STATIC_OFFSET"), NULL, 16));
         if (getenv("PP_SMOKE_MENU_OFFSET"))
             menu_depth = (int *)(info->dlpi_addr + strtoull(getenv("PP_SMOKE_MENU_OFFSET"), NULL, 16));
+        if (getenv("PP_SMOKE_CVARS_OFFSET"))
+            cvars = (cvar_t **)(info->dlpi_addr + strtoull(getenv("PP_SMOKE_CVARS_OFFSET"), NULL, 16));
         return 1;
     }
     return 0;
@@ -74,24 +77,54 @@ int SDL_Init(Uint32 flags)
 static void snapshot(const char *label)
 {
     int connected_pads = 0;
+    int skill = -1;
+    for (const cvar_t *var = cvars ? *cvars : NULL; var; var = var->next) {
+        if (!strcmp(var->name, "skill")) {
+            skill = var->value;
+            break;
+        }
+    }
     for (int i = 2; i < SS_MAX_INPUT_DEVICES; i++)
         if (state->device_connected[i]) connected_pads++;
-    fprintf(stderr, "PP_SMOKE_STATE {\"label\":\"%s\",\"lobby\":%d,\"session\":%d,\"players\":%d,\"primary_connection\":%d,\"menu_depth\":%d,\"connected_pads\":%d,\"slots\":[",
+    const char *model = primary->configstrings[CS_MODELS + 1];
+    char map[MAX_QPATH] = {0};
+    if (!strncmp(model, "maps/", 5)) {
+        snprintf(map, sizeof(map), "%s", model + 5);
+        char *extension = strrchr(map, '.');
+        if (extension) *extension = 0;
+    }
+    fprintf(stderr, "PP_SMOKE_STATE {\"label\":\"%s\",\"lobby\":%d,\"session\":%d,\"players\":%d,\"primary_connection\":%d,\"menu_depth\":%d,\"connected_pads\":%d,\"map\":\"%s\",\"skill\":%d,\"slots\":[",
             label, state->lobby_active, state->session_active, state->requested_players, client_static->state,
-            menu_depth ? *menu_depth : -1, connected_pads);
+            menu_depth ? *menu_depth : -1, connected_pads, map, skill);
     for (int i = 0; i < state->requested_players; i++) {
         ss_local_player_t *slot = &state->slots[i];
         const player_state_t *ps = i ? &slot->frame.playerstate : &primary->frame.playerstate;
         const short *stats = ps->stats;
-        fprintf(stderr, "%s{\"device\":%d,\"ready\":%d,\"connection\":%d,\"snapshot\":%d,\"forward\":%d,\"side\":%d,\"attack\":%d,\"buttons\":%d,\"up\":%d,\"health\":%d,\"rescue\":%d,\"bleedout\":%d,\"progress\":%d,\"teammate\":%d,\"origin\":[%d,%d,%d]}",
+        unsigned sprues = (unsigned short)stats[STAT_SPRUES_LOW] |
+                          ((unsigned)(unsigned short)stats[STAT_SPRUES_HIGH] << 16);
+        const float *predicted_origin = i ? slot->prediction.origin : primary->predicted_origin;
+        fprintf(stderr, "%s{\"device\":%d,\"ready\":%d,\"connection\":%d,\"snapshot\":%d,\"forward\":%d,\"side\":%d,\"attack\":%d,\"buttons\":%d,\"up\":%d,\"health\":%d,\"armor\":%d,\"ammo\":%d,\"gun\":%d,\"sprues\":%u,\"rescue\":%d,\"bleedout\":%d,\"progress\":%d,\"teammate\":%d,\"origin\":[%d,%d,%d],\"yaw\":%.3f,\"packets\":%d,\"prediction_valid\":%d,\"predicted_y\":%.3f,\"skin_index\":%d",
                 i ? "," : "", slot->device_index, slot->ready, slot->connection_state,
                 slot->snapshot_valid, i ? slot->cmd.forwardmove : primary->cmd.forwardmove,
                 i ? slot->cmd.sidemove : primary->cmd.sidemove, slot->attack_down,
                 i ? slot->cmd.buttons : primary->cmd.buttons,
                 i ? slot->cmd.upmove : primary->cmd.upmove,
-                stats[STAT_HEALTH], stats[STAT_COOP_RESCUE], stats[STAT_COOP_BLEEDOUT],
+                stats[STAT_HEALTH], stats[STAT_ARMOR], stats[STAT_AMMO], ps->gunindex, sprues,
+                stats[STAT_COOP_RESCUE], stats[STAT_COOP_BLEEDOUT],
                 stats[STAT_COOP_REVIVE], stats[STAT_COOP_TEAMMATE],
-                ps->pmove.origin[0] / 8, ps->pmove.origin[1] / 8, ps->pmove.origin[2] / 8);
+                ps->pmove.origin[0] / 8, ps->pmove.origin[1] / 8, ps->pmove.origin[2] / 8,
+                i ? slot->viewangles[YAW] : primary->viewangles[YAW],
+                i ? slot->netchan.outgoing_sequence : client_static->netchan.outgoing_sequence,
+                i ? slot->prediction.valid : primary->frame.valid, predicted_origin[1], slot->skin_index);
+        int playernum = i ? slot->playernum : primary->playernum;
+        const char *info = playernum >= 0 && playernum < MAX_CLIENTS ?
+            primary->configstrings[CS_PLAYERSKINS + playernum] : "";
+        int name_length = strcspn(info, "\\\"");
+        fprintf(stderr, ",\"pitch\":%.3f,\"name\":\"%s\",\"wire_name\":\"%.*s\","
+                "\"invert_y\":%d,\"look_speed\":%d,\"west\":%d}",
+                i ? slot->viewangles[PITCH] : primary->viewangles[PITCH],
+                slot->profile.name, name_length, info, slot->profile.invert_y,
+                slot->profile.look_speed, slot->profile.buttons[K_BTN_WEST - K_JOY_FIRST_BTN]);
     }
     fprintf(stderr, "]}\n");
     fflush(stderr);

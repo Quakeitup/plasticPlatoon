@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build an original model-kit sprue pickup and an icon from the same mesh.
+"""Build the original sprue pack and single-piece pickup models and icons.
 
 The geometry and atlas are Plastic Platoon source artwork under GPL-2.0-or-later.
 """
@@ -34,7 +34,7 @@ def chamfered_rectangle(width, height, corner):
             (-x, z - corner), (-x, -z + corner)]
 
 
-def build_mesh():
+def build_pack():
     mesh = Mesh()
     mesh.ring_profile('sprue frame', chamfered_rectangle(27, 21, 2.8),
                       chamfered_rectangle(22, 16, 1.5), 1.25)
@@ -59,6 +59,20 @@ def build_mesh():
                  [(4.7, 9.1), (9.5, 9.1), (9.5, 11.4),
                   (8.9, 12), (5.3, 12), (4.7, 11.4)], 1.35, 'part', 'edge')
 
+    return pickup_pose(mesh)
+
+
+def build_single():
+    mesh = Mesh()
+    # A single molded hub with a squared-off key around its open center.
+    outer = [(-3, -5), (3, -5), (5, -3), (5, 3),
+             (3, 5.5), (-3, 5.5), (-5, 3), (-5, -3)]
+    inner = chamfered_rectangle(4.8, 4.8, 1.15)
+    mesh.ring_profile('molded hub', outer, inner, 2.15, 'part')
+    return pickup_pose(mesh)
+
+
+def pickup_pose(mesh):
     asset = mesh.finish('pickup')
     tip = math.radians(14)
     c, s = math.cos(tip), math.sin(tip)
@@ -74,24 +88,30 @@ def png(image):
     return result.getvalue()
 
 
-def make_skin_and_uvs(mesh):
+def make_skin():
     image = Image.new('RGB', (ATLAS_SIZE, ATLAS_SIZE), MATERIALS['plastic'])
     tiles = {}
-    for index, (name, color) in enumerate(MATERIALS.items()):
+    for index, color in enumerate(MATERIALS.values()):
         x, y = index % 4 * TILE, index // 4 * TILE
-        tiles[name] = (x, y)
         # Subtle molded-plastic flecks at texture resolution.
         tile = Image.new('RGB', (TILE, TILE))
         tile.putdata([tuple(channel + ((u * 13 + v * 7) % 5) - 2 for channel in color)
                       for v in range(TILE) for u in range(TILE)])
         image.paste(tile, (x, y))
+    return png(image)
 
+
+def make_model(mesh):
+    tiles = {name: (index % 4 * TILE, index // 4 * TILE)
+             for index, name in enumerate(MATERIALS)}
     uvs = []
     for coordinates, material in zip(mesh['uvs'], mesh['materials']):
         x, y = tiles[material]
         uvs.append([((x + 5 + u * (TILE - 11)) / ATLAS_SIZE,
                      (y + 5 + v * (TILE - 11)) / ATLAS_SIZE) for u, v in coordinates])
-    return png(image), uvs
+    model, _ = encode_md2([mesh['vertices']], [mesh['normals']], mesh['faces'],
+                         uvs, [PICKUP + '/skin.png'], ['idle'])
+    return model
 
 
 def make_icon(mesh):
@@ -136,14 +156,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--verify', action='store_true')
     args = parser.parse_args()
-    mesh = build_mesh()
-    skin, uvs = make_skin_and_uvs(mesh)
-    model, _ = encode_md2([mesh['vertices']], [mesh['normals']], mesh['faces'],
-                         uvs, [PICKUP + '/skin.png'], ['idle'])
+    pack = build_pack()
+    single = build_single()
     assets = {
-        BASE / PICKUP / 'tris.md2': model,
-        BASE / PICKUP / 'skin.png': skin,
-        BASE / 'pics/i_sprues.png': make_icon(mesh),
+        BASE / PICKUP / 'tris.md2': make_model(pack),
+        BASE / PICKUP / 'single.md2': make_model(single),
+        BASE / PICKUP / 'skin.png': make_skin(),
+        BASE / 'pics/i_sprues.png': make_icon(pack),
+        BASE / 'pics/i_sprue.png': make_icon(single),
     }
     for path, contents in assets.items():
         if args.verify:

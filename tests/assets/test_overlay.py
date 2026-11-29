@@ -139,10 +139,10 @@ class OverlayVerificationTests(unittest.TestCase):
                 build_overlay(self.source, self.output)
             self.assertEqual(self.output.read_bytes(), before)
 
-    def test_release_tuning_preserves_the_audited_laptop_profile(self):
+    def test_release_tuning_matches_the_pinned_profile(self):
         data = (ROOT / 'baseq2/tuning/default.json').read_bytes()
         self.assertEqual(hashlib.sha256(data).hexdigest(),
-                         '289b9b1453cf1d07f8b3a1f29b1b299152aea7978ead935faae241c71e55f200')
+                         '9cc6a41f49da6da2d64edbabcd3d0ec8cfe267f2c98befe9dcfa58c9c9995955')
         fire_mode = json.loads(data)['weapon_overrides']['M60']['fire_mode']
         self.assertEqual(fire_mode['rate_rps'], 35)
         self.assertEqual(fire_mode['spread_standing_hip'], 3)

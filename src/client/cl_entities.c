@@ -1571,7 +1571,7 @@ CL_AddPacketEntities(frame_t *frame)
 }
 
 void
-CL_AddViewWeapon(player_state_t *ps, player_state_t *ops)
+CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops)
 {
 	entity_t gun = {0}; /* view model */
 	vec3_t base_origin;
@@ -1859,12 +1859,12 @@ CL_AddViewWeapon(player_state_t *ps, player_state_t *ops)
 /*
  * Adapts a 4:3 aspect FOV to the current aspect (Hor+)
  */
-static inline float
-AdaptFov(float fov, float w, float h)
+float
+CL_AdaptFov(float fov, float w, float h)
 {
 	static const float pi = M_PI; /* float instead of double */
 
-	if (w <= 0 || h <= 0)
+	if (!horplus->value || w <= 0 || h <= 0)
 		return fov;
 
 	/*
@@ -1878,6 +1878,28 @@ AdaptFov(float fov, float w, float h)
 	return (atanf(tanf(fov / 360.0f * pi) * (w / h * 0.75f)) / pi * 360.0f);
 }
 
+const player_state_t *
+CL_PreviousPlayerState(const frame_t *frame, const frame_t *frames)
+{
+	const frame_t *previous = &frames[(frame->serverframe - 1) & UPDATE_MASK];
+	const player_state_t *ps = &frame->playerstate;
+	const player_state_t *ops = &previous->playerstate;
+
+	if (!previous->valid || previous->serverframe != frame->serverframe - 1)
+	{
+		return ps;
+	}
+
+	for (int i = 0; i < 3; ++i)
+	{
+		if (abs(ops->pmove.origin[i] - ps->pmove.origin[i]) > 256 * 8)
+		{
+			return ps; /* Teleport. */
+		}
+	}
+	return ops;
+}
+
 /*
  * Sets cl.refdef view values
  */
@@ -1886,30 +1908,10 @@ CL_CalcViewValues(void)
 {
 	int i;
 	float lerp, backlerp, ifov;
-	frame_t *oldframe;
-	player_state_t *ps, *ops;
+	player_state_t *ps = &cl.frame.playerstate;
+	const player_state_t *ops = CL_PreviousPlayerState(&cl.frame, cl.frames);
 	vec3_t player_origin;
 	vec3_t base_viewangles;
-
-	/* find the previous frame to interpolate from */
-	ps = &cl.frame.playerstate;
-	i = (cl.frame.serverframe - 1) & UPDATE_MASK;
-	oldframe = &cl.frames[i];
-
-	if ((oldframe->serverframe != cl.frame.serverframe - 1) || !oldframe->valid)
-	{
-		oldframe = &cl.frame; /* previous frame was dropped or invalid */
-	}
-
-	ops = &oldframe->playerstate;
-
-	/* see if the player entity was teleported this frame */
-	if ((abs(ops->pmove.origin[0] - ps->pmove.origin[0]) > 256 * 8) ||
-		(abs(ops->pmove.origin[1] - ps->pmove.origin[1]) > 256 * 8) ||
-		(abs(ops->pmove.origin[2] - ps->pmove.origin[2]) > 256 * 8))
-	{
-		ops = ps; /* don't interpolate */
-	}
 
 	if(cl_paused->value){
 		lerp = 1.0f;
@@ -2042,14 +2044,7 @@ CL_CalcViewValues(void)
 
 	/* interpolate field of view */
 	ifov = ops->fov + lerp * (ps->fov - ops->fov);
-	if (horplus->value)
-	{
-		cl.refdef.fov_x = AdaptFov(ifov, cl.refdef.width, cl.refdef.height);
-	}
-	else
-	{
-		cl.refdef.fov_x = ifov;
-	}
+	cl.refdef.fov_x = CL_AdaptFov(ifov, cl.refdef.width, cl.refdef.height);
 
 	/* don't interpolate blend color */
 	for (i = 0; i < 4; i++)

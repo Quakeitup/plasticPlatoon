@@ -532,6 +532,8 @@ extern qboolean userinfo_modified;
 #define MAX_MSGLEN 4096             /* max length of a message */
 #define PACKET_HEADER 10            /* two ints and a short */
 #define MAX_LOOPBACK_CLIENTS 4
+#define COOP_MAX_PLAYERS 4
+#define COOP_PLAYER_ID_LENGTH 32
 
 typedef enum
 {
@@ -850,6 +852,7 @@ void SCR_BeginLoadingPlaque(void);
 
 void SV_Init(void);
 void SV_Shutdown(char *finalmsg, qboolean reconnect);
+qboolean SV_CoopSaveInfo(const char *slot, char *title, size_t title_size, int local_players);
 void SV_Frame(int usec);
 
 /* ======================================================================= */
@@ -865,6 +868,7 @@ void Sys_Init(void);
 char *Sys_GetHomeDir(void);
 void Sys_Remove(const char *path);
 int Sys_Rename(const char *from, const char *to);
+qboolean Sys_RandomBytes(void *buffer, size_t size);
 void Sys_RemoveDir(const char *path);
 long long Sys_Microseconds(void);
 void Sys_Nanosleep(int);

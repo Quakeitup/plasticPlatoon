@@ -181,6 +181,7 @@ typedef struct
 	byte demo_multicast_buf[MAX_MSGLEN];
 
 	int gamemode;
+	char coop_players[COOP_MAX_PLAYERS][COOP_PLAYER_ID_LENGTH + 1];
 } server_static_t;
 
 #define GAMEMODE_SP 1
@@ -226,6 +227,7 @@ void Master_Packet(void);
 
 void SV_InitGame(void);
 void SV_Map(qboolean attractloop, char *levelstring, qboolean loadgame, qboolean isautosave);
+void SV_RestartCoop_f(void);
 
 void SV_PrepWorldFrame(void);
 
@@ -262,10 +264,10 @@ void SV_ShutdownGameProgs(void);
 void SV_InitEdict(edict_t *e);
 
 /* server side savegame stuff */
-void SV_WipeSavegame(char *savename);
-void SV_CopySaveGame(char *src, char *dst);
-void SV_WriteLevelFile(void);
-void SV_WriteServerFile(qboolean autosave);
+void SV_WipeSavegame(const char *savename);
+qboolean SV_CopySaveGame(const char *src, const char *dst);
+qboolean SV_WriteLevelFile(qboolean include_players);
+qboolean SV_WriteServerFile(qboolean autosave);
 void SV_Loadgame_f(void);
 void SV_Savegame_f(void);
 

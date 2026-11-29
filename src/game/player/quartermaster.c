@@ -82,6 +82,28 @@ QM_IsPlayer(const edict_t *ent)
 		(!ent->client->resp.spectator || ent->client->coop_rescue.awaiting_redeploy);
 }
 
+static void
+QM_CreditSprues(edict_t *player, int amount, qboolean discovery)
+{
+	quartermaster_progress_t *progress = &player->client->quartermaster.progress;
+	int *earned = discovery ? &progress->discoveries_earned : &progress->kills_earned;
+
+	progress->sprues += Q_min(amount, INT_MAX - progress->sprues);
+	*earned += Q_min(amount, INT_MAX - *earned);
+}
+
+qboolean
+QM_CollectSprue(edict_t *player, qboolean discovery)
+{
+	if (!QM_Campaign() || level.intermissiontime || !Coop_IsStanding(player))
+	{
+		return false;
+	}
+
+	QM_CreditSprues(player, 1, discovery);
+	return true;
+}
+
 void
 QM_AwardSprues(int amount, qboolean discovery)
 {
@@ -95,43 +117,18 @@ QM_AwardSprues(int amount, qboolean discovery)
 	for (i = 1; i <= game.maxclients; ++i)
 	{
 		edict_t *player = &g_edicts[i];
-		quartermaster_progress_t *progress;
 
 		if (!QM_IsPlayer(player))
 		{
 			continue;
 		}
 
-		progress = &player->client->quartermaster.progress;
-		progress->sprues += Q_min(amount, INT_MAX - progress->sprues);
+		QM_CreditSprues(player, amount, discovery);
 		if (discovery)
 		{
-			progress->discoveries_earned += Q_min(amount, INT_MAX - progress->discoveries_earned);
 			gi.cprintf(player, PRINT_HIGH, "Squad found %d Sprues.\n", amount);
 		}
-		else
-		{
-			progress->kills_earned += Q_min(amount, INT_MAX - progress->kills_earned);
-		}
 	}
-}
-
-void
-QM_KillReward(const edict_t *monster)
-{
-	int health = monster->max_health;
-	int reward = 2;
-
-	if (health >= 400)
-	{
-		reward = 15;
-	}
-	else if (health >= 100)
-	{
-		reward = 5;
-	}
-
-	QM_AwardSprues(reward, false);
 }
 
 static int
@@ -666,7 +663,7 @@ QM_SendLayout(edict_t *ent)
 		QM_LayoutLine(layout, 206, shop->feedback[0] ? shop->feedback :
 			"* Need more Sprues", false);
 	}
-	QM_LayoutLine(layout, 220, "UP/DOWN ROW  JUMP TAB  FIRE SELECT", false);
+	QM_LayoutLine(layout, 220, "LB/LT PREV  RB NEXT  A/RT SELECT", false);
 	Q_strlcat(layout, "qmweapons ", sizeof(layout));
 	if (resupply && focus < rows)
 	{
@@ -719,17 +716,66 @@ QM_Move(quartermaster_t *shop, int rows, int direction, int page)
 	shop->redraw = true;
 }
 
+static void
+QM_Select(edict_t *ent, gitem_t *offers[], int refills[], int rows)
+{
+	quartermaster_t *shop = &ent->client->quartermaster;
+
+	shop->row = Q_clamp(shop->row, 0, rows);
+	if (shop->row == rows)
+	{
+		shop->ready = !shop->ready;
+		Q_strlcpy(shop->feedback, shop->ready ? "Waiting for the squad" : "",
+			sizeof(shop->feedback));
+	}
+	else if (!shop->ready)
+	{
+		const char *result;
+
+		switch (shop->page)
+		{
+			case QM_PAGE_WEAPONS:
+			{
+				gitem_t *weapon = offers[shop->row];
+
+				result = QM_BuyWeapon(ent, weapon);
+				if (ent->client->pers.inventory[ITEM_INDEX(weapon)])
+				{
+					shop->row = Q_min(shop->row, Q_max(0, rows - 2));
+				}
+				break;
+			}
+			case QM_PAGE_RESUPPLY:
+				result = QM_BuyRefill(ent, refills[shop->row]);
+				break;
+			default:
+				result = QM_BuyUpgrade(ent, shop->row);
+				break;
+		}
+		Q_strlcpy(shop->feedback, result, sizeof(shop->feedback));
+	}
+	shop->redraw = true;
+}
+
 void
 QM_Shortcut(edict_t *ent, const char *action)
 {
 	quartermaster_t *shop = &ent->client->quartermaster;
 
-	if (!QM_IsOpen() || !QM_IsPlayer(ent) || shop->ready)
+	if (!QM_IsOpen() || !QM_IsPlayer(ent))
 	{
 		return;
 	}
 
-	if (!strcmp(action, "prev") || !strcmp(action, "next"))
+	if (!strcmp(action, "select"))
+	{
+		gitem_t *offers[MAX_ITEMS];
+		int refills[QM_RESUPPLY_COUNT];
+		int rows = QM_ShopRows(ent, offers, refills);
+
+		QM_Select(ent, offers, refills, rows);
+	}
+	else if (!strcmp(action, "prev") || !strcmp(action, "next"))
 	{
 		int page = (shop->page + QM_PAGE_COUNT + (!strcmp(action, "prev") ? -1 : 1))
 			% QM_PAGE_COUNT;
@@ -785,41 +831,9 @@ QM_Input(edict_t *ent, const usercmd_t *cmd)
 	}
 
 	rows = QM_ShopRows(ent, offers, refills);
-	shop->row = Q_clamp(shop->row, 0, rows);
 	if (pressed & QM_INPUT_SELECT)
 	{
-		if (shop->row == rows)
-		{
-			shop->ready = !shop->ready;
-			Q_strlcpy(shop->feedback, shop->ready ? "Waiting for the squad" : "",
-				sizeof(shop->feedback));
-		}
-		else if (!shop->ready)
-		{
-			const char *result;
-
-			switch (shop->page)
-			{
-				case QM_PAGE_WEAPONS:
-				{
-					gitem_t *weapon = offers[shop->row];
-
-					result = QM_BuyWeapon(ent, weapon);
-					if (ent->client->pers.inventory[ITEM_INDEX(weapon)])
-					{
-						shop->row = Q_min(shop->row, Q_max(0, rows - 2));
-					}
-					break;
-				}
-				case QM_PAGE_RESUPPLY:
-					result = QM_BuyRefill(ent, refills[shop->row]);
-					break;
-				default:
-					result = QM_BuyUpgrade(ent, shop->row);
-					break;
-			}
-			Q_strlcpy(shop->feedback, result, sizeof(shop->feedback));
-		}
+		QM_Select(ent, offers, refills, rows);
 	}
 	else if (pressed & QM_INPUT_TAB)
 	{
@@ -829,7 +843,6 @@ QM_Input(edict_t *ent, const usercmd_t *cmd)
 	{
 		QM_Move(shop, rows, (pressed & QM_INPUT_UP) ? -1 : 1, -1);
 	}
-	shop->redraw = true;
 }
 
 qboolean

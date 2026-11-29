@@ -24,6 +24,15 @@ extern polydesc_t r_polydesc;
 
 extern vec5_t	r_clip_verts[2][MAXWORKINGVERTS+2];
 
+static void
+R_ScaleWeaponSpriteVector(vec3_t direction, float horizontal, float vertical)
+{
+	float x = DotProduct(direction, vright);
+	float y = DotProduct(direction, vup);
+	VectorMA(direction, x * (horizontal - 1.0f), vright, direction);
+	VectorMA(direction, y * (vertical - 1.0f), vup, direction);
+}
+
 /*
 ** R_DrawSprite
 **
@@ -34,7 +43,7 @@ void
 R_DrawSprite(entity_t *currententity, const model_t *currentmodel)
 {
 	vec5_t		*pverts;
-	vec3_t		left, up, right, down, sprite_up, sprite_right;
+	vec3_t		left, up, right, down, sprite_up, sprite_right, origin;
 	dsprite_t	*s_psprite;
 	dsprframe_t	*s_psprframe;
 	image_t		*skin;
@@ -91,6 +100,29 @@ R_DrawSprite(entity_t *currententity, const model_t *currentmodel)
 	VectorScale(sprite_up, -1.0f / scale, r_polydesc.vup);
 	VectorScale(sprite_right, 1.0f / scale, r_polydesc.vright);
 
+	VectorCopy(r_entorigin, origin);
+	if (currententity->flags & RF_WEAPONMODEL)
+	{
+		/* Apply the same horizontal FOV as the alias viewmodel in this renderer.
+		 * Texture gradients and the plane transform inversely to the polygon. */
+		float ratio = r_gunfov->value > 0.0f ?
+			tanf(r_newrefdef.fov_x * (M_PI / 360.0f)) /
+			tanf(r_gunfov->value * (M_PI / 360.0f)) : 1.0f;
+		float horizontal = r_lefthand->value == 1.0f ? -ratio : ratio;
+		VectorSubtract(origin, r_origin, origin);
+		R_ScaleWeaponSpriteVector(origin, horizontal, ratio);
+		VectorAdd(r_origin, origin, origin);
+		R_ScaleWeaponSpriteVector(sprite_up, horizontal, ratio);
+		R_ScaleWeaponSpriteVector(sprite_right, horizontal, ratio);
+		R_ScaleWeaponSpriteVector(r_polydesc.vup, 1.0f / horizontal, 1.0f / ratio);
+		R_ScaleWeaponSpriteVector(r_polydesc.vright, 1.0f / horizontal, 1.0f / ratio);
+		R_ScaleWeaponSpriteVector(r_polydesc.vpn, 1.0f / horizontal, 1.0f / ratio);
+		if (horizontal < 0.0f)
+		{
+			reverse = !reverse;
+		}
+	}
+
 	// build the sprite poster in worldspace
 	VectorScale(sprite_right, scale * (s_psprframe->width - s_psprframe->origin_x), right);
 	VectorScale(sprite_up, scale * (s_psprframe->height - s_psprframe->origin_y), up);
@@ -99,27 +131,27 @@ R_DrawSprite(entity_t *currententity, const model_t *currentmodel)
 
 	pverts = r_clip_verts[0];
 
-	pverts[0][0] = r_entorigin[0] + up[0] + left[0];
-	pverts[0][1] = r_entorigin[1] + up[1] + left[1];
-	pverts[0][2] = r_entorigin[2] + up[2] + left[2];
+	pverts[0][0] = origin[0] + up[0] + left[0];
+	pverts[0][1] = origin[1] + up[1] + left[1];
+	pverts[0][2] = origin[2] + up[2] + left[2];
 	pverts[0][3] = 0;
 	pverts[0][4] = 0;
 
-	pverts[1][0] = r_entorigin[0] + up[0] + right[0];
-	pverts[1][1] = r_entorigin[1] + up[1] + right[1];
-	pverts[1][2] = r_entorigin[2] + up[2] + right[2];
+	pverts[1][0] = origin[0] + up[0] + right[0];
+	pverts[1][1] = origin[1] + up[1] + right[1];
+	pverts[1][2] = origin[2] + up[2] + right[2];
 	pverts[1][3] = s_psprframe->width;
 	pverts[1][4] = 0;
 
-	pverts[2][0] = r_entorigin[0] + down[0] + right[0];
-	pverts[2][1] = r_entorigin[1] + down[1] + right[1];
-	pverts[2][2] = r_entorigin[2] + down[2] + right[2];
+	pverts[2][0] = origin[0] + down[0] + right[0];
+	pverts[2][1] = origin[1] + down[1] + right[1];
+	pverts[2][2] = origin[2] + down[2] + right[2];
 	pverts[2][3] = s_psprframe->width;
 	pverts[2][4] = s_psprframe->height;
 
-	pverts[3][0] = r_entorigin[0] + down[0] + left[0];
-	pverts[3][1] = r_entorigin[1] + down[1] + left[1];
-	pverts[3][2] = r_entorigin[2] + down[2] + left[2];
+	pverts[3][0] = origin[0] + down[0] + left[0];
+	pverts[3][1] = origin[1] + down[1] + left[1];
+	pverts[3][2] = origin[2] + down[2] + left[2];
 	pverts[3][3] = 0;
 	pverts[3][4] = s_psprframe->height;
 
@@ -134,7 +166,7 @@ R_DrawSprite(entity_t *currententity, const model_t *currentmodel)
 	r_polydesc.nump = 4;
 	r_polydesc.s_offset = ( r_polydesc.pixel_width  >> 1);
 	r_polydesc.t_offset = ( r_polydesc.pixel_height >> 1);
-	VectorCopy( modelorg, r_polydesc.viewer_position );
+	VectorSubtract(r_origin, origin, r_polydesc.viewer_position);
 
 	r_polydesc.stipple_parity = 1;
 	if ( currententity->flags & RF_TRANSLUCENT )

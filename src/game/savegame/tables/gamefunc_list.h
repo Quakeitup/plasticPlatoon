@@ -939,6 +939,7 @@
 {"drop_make_touchable", (byte *)drop_make_touchable},
 {"drop_temp_touch", (byte *)drop_temp_touch},
 {"Touch_Item", (byte *)Touch_Item},
+{"Sprue_Attract", (byte *)Sprue_Attract},
 {"Drop_PowerArmor", (byte *)Drop_PowerArmor},
 {"Pickup_PowerArmor", (byte *)Pickup_PowerArmor},
 {"Use_PowerArmor", (byte *)Use_PowerArmor},

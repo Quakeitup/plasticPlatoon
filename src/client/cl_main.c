@@ -27,6 +27,7 @@
 
 #include <errno.h>
 #include "header/client.h"
+#include "cl_splitscreen.h"
 #include "header/performance.h"
 #include "input/header/input.h"
 
@@ -589,7 +590,7 @@ CL_InitLocal(void)
 	cl_pitchspeed = Cvar_Get("cl_pitchspeed", "150", 0);
 	cl_anglespeedkey = Cvar_Get("cl_anglespeedkey", "1.5", 0);
 
-	cl_run = Cvar_Get("cl_run", "0", CVAR_ARCHIVE);
+	cl_run = Cvar_Get("cl_run", "1", CVAR_ARCHIVE);
 
 	cl_shownet = Cvar_Get("cl_shownet", "0", 0);
 	cl_showmiss = Cvar_Get("cl_showmiss", "0", 0);
@@ -606,6 +607,7 @@ CL_InitLocal(void)
 
 	rcon_client_password = Cvar_Get("rcon_password", "", 0);
 	rcon_address = Cvar_Get("rcon_address", "", 0);
+	Cvar_Get("cl_coop_player_id", "", CVAR_ARCHIVE);
 
 	cl_lightlevel = Cvar_Get("r_lightlevel", "0", 0);
 	cl_r1q2_lightstyle = Cvar_Get("cl_r1q2_lightstyle", "1", CVAR_ARCHIVE);
@@ -890,6 +892,7 @@ CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, 
 		if (cls.state > ca_connecting)
 		{
 			CL_RefreshCmd();
+			SS_UpdateLocalCommands();
 		}
 		else
 		{
@@ -918,6 +921,7 @@ CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, 
 	{
 		VID_CheckChanges();
 		CL_PredictMovement();
+		SS_PredictLocalViews();
 
 		if (!cl.refresh_prepped && (cls.state == ca_active))
 		{

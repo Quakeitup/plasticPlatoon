@@ -243,7 +243,7 @@ SV_CheckForSavegame(qboolean isautosave)
  */
 static void
 SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
-		qboolean attractloop, qboolean loadgame, qboolean isautosave)
+		qboolean attractloop, qboolean loadgame, qboolean isautosave, qboolean restart)
 {
 	int i;
 	unsigned checksum;
@@ -359,8 +359,10 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
 	/* create a baseline for more efficient communications */
 	SV_CreateBaseline();
 
-	/* check for a savegame */
-	SV_CheckForSavegame(isautosave);
+	if (!restart)
+	{
+		SV_CheckForSavegame(isautosave);
+	}
 
 	/* set serverinfo variable */
 	Cvar_FullSet("mapname", sv.name, CVAR_SERVERINFO | CVAR_NOSET);
@@ -481,7 +483,7 @@ SV_InitGame(void)
 	}
 	else if (gamemode == GAMEMODE_COOP)
 	{
-		if ((maxclients->value <= 1) || (maxclients->value > 4))
+		if ((maxclients->value <= 1) || (maxclients->value > COOP_MAX_PLAYERS))
 		{
 			Cvar_FullSet("maxclients", "4", CVAR_SERVERINFO | CVAR_LATCH);
 		}
@@ -511,7 +513,7 @@ SV_InitGame(void)
 	}
 	else
 	{
-		NET_Config((maxclients->value > 1));
+		NET_Config((maxclients->value > 1) && !Cvar_VariableValue("ss_active"));
 	}
 
 	/* heartbeats will always be sent to the id master */
@@ -541,8 +543,9 @@ SV_InitGame(void)
  *
  *  map tram.cin+jail_e3
  */
-void
-SV_Map(qboolean attractloop, char *levelstring, qboolean loadgame, qboolean isautosave)
+static void
+SV_ChangeMap(qboolean attractloop, const char *levelstring, qboolean loadgame,
+		qboolean isautosave, qboolean restart)
 {
 	char level[MAX_QPATH];
 	char *ch;
@@ -612,7 +615,7 @@ SV_Map(qboolean attractloop, char *levelstring, qboolean loadgame, qboolean isau
 		SCR_BeginLoadingPlaque(); /* for local system */
 #endif
 		SV_BroadcastCommand("changing\n");
-		SV_SpawnServer(level, spawnpoint, ss_cinematic, attractloop, loadgame, isautosave);
+		SV_SpawnServer(level, spawnpoint, ss_cinematic, attractloop, loadgame, isautosave, false);
 	}
 	else if (ext && !strcmp(ext, ".dm2"))
 	{
@@ -620,7 +623,7 @@ SV_Map(qboolean attractloop, char *levelstring, qboolean loadgame, qboolean isau
 		SCR_BeginLoadingPlaque(); /* for local system */
 #endif
 		SV_BroadcastCommand("changing\n");
-		SV_SpawnServer(level, spawnpoint, ss_demo, attractloop, loadgame, isautosave);
+		SV_SpawnServer(level, spawnpoint, ss_demo, attractloop, loadgame, isautosave, false);
 	}
 	else if (ext && (!strcmp(ext, ".pcx") ||
 					!strcmp(ext, ".tga") ||
@@ -631,7 +634,7 @@ SV_Map(qboolean attractloop, char *levelstring, qboolean loadgame, qboolean isau
 		SCR_BeginLoadingPlaque(); /* for local system */
 #endif
 		SV_BroadcastCommand("changing\n");
-		SV_SpawnServer(level, spawnpoint, ss_pic, attractloop, loadgame, isautosave);
+		SV_SpawnServer(level, spawnpoint, ss_pic, attractloop, loadgame, isautosave, false);
 	}
 	else
 	{
@@ -647,10 +650,25 @@ SV_Map(qboolean attractloop, char *levelstring, qboolean loadgame, qboolean isau
 			SV_SendPrepClientMessages();
 		}
 
-		SV_SpawnServer(level, spawnpoint, ss_game, attractloop, loadgame, isautosave);
+		SV_SpawnServer(level, spawnpoint, ss_game, attractloop, loadgame, isautosave, restart);
 		Cbuf_CopyToDefer();
 	}
 
 	SV_BroadcastCommand("reconnect\n");
+}
+
+void
+SV_Map(qboolean attractloop, char *levelstring, qboolean loadgame, qboolean isautosave)
+{
+	SV_ChangeMap(attractloop, levelstring, loadgame, isautosave, false);
+}
+
+void
+SV_RestartCoop_f(void)
+{
+	if (sv.state == ss_game && svs.gamemode == GAMEMODE_COOP && svs.mapcmd[0])
+	{
+		SV_ChangeMap(false, svs.mapcmd, false, false, true);
+	}
 }
 

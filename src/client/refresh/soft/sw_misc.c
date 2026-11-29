@@ -46,17 +46,19 @@ D_ViewChanged
 static void
 D_ViewChanged (void)
 {
+	int particle_height = (r_newrefdef.rdflags & RDF_SPLITSCREEN) ?
+		vid_buffer_height : r_refdef.vrect.height;
 	scale_for_mip = sqrt(xscale*xscale + yscale*yscale);
 
-	d_pix_min = r_refdef.vrect.height / 240;
+	d_pix_min = particle_height / 240;
 	if (d_pix_min < 1)
 		d_pix_min = 1;
 
-	d_pix_max = (int)((float)r_refdef.vrect.height / (240.0 / 4.0) + 0.5);
+	d_pix_max = (int)(particle_height / (240.0 / 4.0) + 0.5);
 	if (d_pix_max < 1)
 		d_pix_max = 1;
 
-	d_pix_mul = (int)((float)r_refdef.vrect.height / 240.0 + 0.5);
+	d_pix_mul = (int)(particle_height / 240.0 + 0.5);
 
 	d_vrectx = r_refdef.vrect.x;
 	d_vrecty = r_refdef.vrect.y;

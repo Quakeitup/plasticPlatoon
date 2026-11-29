@@ -220,7 +220,10 @@ SV_GameMap_f(void)
 				clent->inuse = false;
 			}
 
-			SV_WriteLevelFile();
+			if (!SV_WriteLevelFile(false))
+			{
+				Com_Printf("Could not archive the previous level.\n");
+			}
 
 			/* we must restore these for clients to transfer over correctly */
 			for (i = 0; i < maxclients->value; i++)
@@ -270,10 +273,13 @@ SV_GameMap_f(void)
 	Q_strlcpy(svs.mapcmd, map, sizeof(svs.mapcmd));
 
 	/* copy off the level to the autosave slot */
-	if (!dedicated->value)
+	if (svs.gamemode == GAMEMODE_COOP || (!dedicated->value && svs.gamemode != GAMEMODE_DM))
 	{
-		SV_WriteServerFile(true);
-		SV_CopySaveGame("current", "save0");
+		if (!SV_WriteServerFile(true) ||
+			!SV_CopySaveGame("current", svs.gamemode == GAMEMODE_COOP ? "coopauto" : "save0"))
+		{
+			Com_Printf("Could not autosave.\n");
+		}
 	}
 }
 
@@ -769,6 +775,7 @@ SV_InitOperatorCommands(void)
 	Cmd_AddCommand("listmaps", SV_ListMaps_f);
 	Cmd_AddCommand("demomap", SV_DemoMap_f);
 	Cmd_AddCommand("gamemap", SV_GameMap_f);
+	Cmd_AddCommand("coop_restart", SV_RestartCoop_f);
 	Cmd_AddCommand("setmaster", SV_SetMaster_f);
 
 	if (dedicated->value)

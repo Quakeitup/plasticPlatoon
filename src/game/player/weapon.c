@@ -1824,6 +1824,7 @@ Weapon_SMG(edict_t *ent)
 {
 	static int fire_frames[] = {4, 5, 0};
 
+	PP_Weapon_UpdateBloom(ent, WEAP_PP_SMG, FRAMETIME);
 	Weapon_Generic(ent, 3, 6, 14, 18, NULL, fire_frames, Machinegun_Fire);
 }
 

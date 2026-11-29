@@ -1105,6 +1105,15 @@ S_FreePlaysound(playsound_t *ps)
 	s_freeplays.next = ps;
 }
 
+static void
+S_InsertPlaysound(playsound_t *ps, playsound_t *before)
+{
+	ps->next = before;
+	ps->prev = before->prev;
+	ps->next->prev = ps;
+	ps->prev->next = ps;
+}
+
 /*
  * Take the next playsound and begin it on the channel
  * This is never called directly by S_Play*, but only
@@ -1130,6 +1139,33 @@ S_IssuePlaysound(playsound_t *ps)
 	{
 		S_FreePlaysound(ps);
 		return;
+	}
+
+	/* A late mixer update can make several scheduled reports due at once.
+	 * Keep their actual starts apart so their attacks can play at full gain. */
+	if (ps->spacing)
+	{
+		unsigned int next_start = paintedtime;
+		for (int i = 0; i < s_numchannels; ++i)
+		{
+			if (channels[i].sfx && channels[i].entnum == ps->entnum)
+			{
+				next_start = Q_max(next_start, channels[i].next_spaced_start);
+			}
+		}
+		if (next_start > (unsigned int)paintedtime)
+		{
+			playsound_t *sort = ps->next;
+			ps->prev->next = ps->next;
+			ps->next->prev = ps->prev;
+			ps->begin = next_start;
+			while (sort != &s_pendingplays && sort->begin <= next_start)
+			{
+				sort = sort->next;
+			}
+			S_InsertPlaysound(ps, sort);
+			return;
+		}
 	}
 
 	/* pick a channel to play on */
@@ -1185,6 +1221,7 @@ S_IssuePlaysound(playsound_t *ps)
 
 	ch->pos = 0;
 	ch->end = paintedtime + sc->length;
+	ch->next_spaced_start = ps->spacing ? paintedtime + ps->spacing : 0;
 
 	/* free the playsound */
 	S_FreePlaysound(ps);
@@ -1197,8 +1234,8 @@ S_IssuePlaysound(playsound_t *ps)
  * override a playing sound.
  */
 void
-S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
-		float fvol, float attenuation, float timeofs)
+S_StartSoundSpaced(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
+		float fvol, float attenuation, float timeofs, unsigned int spacing_ms)
 {
 	sfxcache_t *sc;
 	playsound_t *ps, *sort;
@@ -1370,6 +1407,7 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
 	{
 		ps->begin = paintedtime + timeofs * 1000;
 		ps->volume = fvol;
+		ps->spacing = spacing_ms;
 	}
 	else
 #endif
@@ -1378,6 +1416,19 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
 		{
 			ps->begin = SDL_DriftBeginofs(timeofs);
 			ps->volume = fvol * 255;
+			ps->spacing = spacing_ms * sound.speed / 1000;
+		}
+	}
+
+	if (ps->spacing)
+	{
+		for (sort = s_pendingplays.prev; sort != &s_pendingplays; sort = sort->prev)
+		{
+			if (sort->spacing && sort->entnum == entnum)
+			{
+				ps->begin = Q_max(ps->begin, sort->begin + ps->spacing);
+				break;
+			}
 		}
 	}
 
@@ -1412,11 +1463,14 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
 		sort = s_pendingplays.prev;
 	}
 
-	ps->next = sort;
-	ps->prev = sort->prev;
+	S_InsertPlaysound(ps, sort);
+}
 
-	ps->next->prev = ps;
-	ps->prev->next = ps;
+void
+S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
+		float fvol, float attenuation, float timeofs)
+{
+	S_StartSoundSpaced(origin, entnum, entchannel, sfx, fvol, attenuation, timeofs, 0);
 }
 
 /*

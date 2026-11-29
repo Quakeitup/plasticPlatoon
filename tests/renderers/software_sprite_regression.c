@@ -8,6 +8,9 @@ polydesc_t r_polydesc;
 vec5_t r_clip_verts[2][MAXWORKINGVERTS+2];
 vec3_t vup = {0, 0, 1}, vright = {0, -1, 0}, vpn = {1, 0, 0};
 vec3_t modelorg = {-20, 0, 0}, r_entorigin = {20, 0, 0};
+vec3_t r_origin;
+refdef_t r_newrefdef;
+cvar_t *r_lefthand, *r_gunfov;
 image_t *r_notexture_mip;
 static int draws;
 void R_ClipAndDrawPoly(float alpha, int turbulent, qboolean textured)
@@ -47,6 +50,14 @@ int main(void)
     R_DrawSprite(&ent, &model);
     assert(fabsf(r_polydesc.vpn[2]) > 0.99f);
     assert(fabsf(length_between(r_clip_verts[0][0], r_clip_verts[0][1]) - 100.0f * 26 / 255) < 0.001f);
+    ent.angles[1] = 0;
+    cvar_t zero = {0}, fov = {.value = 90};
+    r_lefthand = &zero; r_gunfov = &fov;
+    r_newrefdef.fov_x = 2 * atan(2.0) * 180 / M_PI;
+    ent.flags = RF_WEAPONMODEL;
+    R_DrawSprite(&ent, &model);
+    assert(fabsf(length_between(r_clip_verts[0][0], r_clip_verts[0][1]) - 200.0f * 26 / 255) < 0.001f);
+    assert(fabsf(VectorLength(r_polydesc.vright) - 255.0f / (2 * 26)) < 0.001f);
     puts("software sprites preserve tuned scale, texture gradients and orientation");
     return 0;
 }

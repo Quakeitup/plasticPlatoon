@@ -581,6 +581,19 @@ Sys_Remove(const char *path)
 	}
 }
 
+qboolean
+Sys_RandomBytes(void *buffer, size_t size)
+{
+	FILE *random = fopen("/dev/urandom", "rb");
+	if (!random)
+	{
+		return false;
+	}
+	qboolean ok = fread(buffer, 1, size, random) == size;
+	fclose(random);
+	return ok;
+}
+
 int
 Sys_Rename(const char *from, const char *to)
 {
@@ -601,6 +614,10 @@ Sys_RemoveDir(const char *path)
 		{
 			while ((file = readdir(directory)) != NULL)
 			{
+				if (!strcmp(file->d_name, ".") || !strcmp(file->d_name, ".."))
+				{
+					continue;
+				}
 				snprintf(filepath, MAX_OSPATH, "%s/%s", path, file->d_name);
 				Sys_Remove(filepath);
 			}

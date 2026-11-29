@@ -118,8 +118,8 @@ CL_ClearParticles(void)
 	particles[cl_numparticles - 1].next = NULL;
 }
 
-void
-CL_ParticleEffect(vec3_t org, vec3_t dir, int color, int count)
+static void
+CL_ParticleBurst(vec3_t org, vec3_t dir, int color, const byte *shades, int count)
 {
 	int i, j;
 	cparticle_t *p;
@@ -135,7 +135,7 @@ CL_ParticleEffect(vec3_t org, vec3_t dir, int color, int count)
 		p = CL_AllocParticle();
 
 		p->time = cl.time;
-		p->color = color + (randk() & 7);
+		p->color = shades ? shades[randk() & 3] : color + (randk() & 7);
 		d = randk() & 31;
 
 		for (j = 0; j < 3; j++)
@@ -150,6 +150,18 @@ CL_ParticleEffect(vec3_t org, vec3_t dir, int color, int count)
 
 		p->alphavel = -1.0 / (0.5 + frandk() * 0.3);
 	}
+}
+
+void
+CL_ParticleEffect(vec3_t org, vec3_t dir, int color, int count)
+{
+	CL_ParticleBurst(org, dir, color, NULL, count);
+}
+
+void
+CL_ParticleEffectShades(vec3_t org, vec3_t dir, const byte shades[4], int count)
+{
+	CL_ParticleBurst(org, dir, 0, shades, count);
 }
 
 void

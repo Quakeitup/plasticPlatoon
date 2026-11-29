@@ -57,35 +57,6 @@
 
 typedef enum
 {
-	LAYOUT_NONE = -1,
-	LAYOUT_DEFAULT,
-	LAYOUT_SOUTHPAW,
-	LAYOUT_LEGACY,
-	LAYOUT_LEGACY_SOUTHPAW,
-	LAYOUT_FLICK_STICK,
-	LAYOUT_FLICK_STICK_SOUTHPAW
-} sticklayout_t;
-
-typedef struct
-{
-	float x;
-	float y;
-} thumbstick_t;
-
-typedef struct
-{
-	thumbstick_t left;
-	thumbstick_t right;
-	float *forwardmove;
-	float *sidemove;
-	float *yaw;
-	float *pitch;
-	float extra_scale;
-	qboolean extra_active;
-} joystate_t;
-
-typedef enum
-{
 	REASON_NONE,
 	REASON_CONTROLLERINIT,
 	REASON_GYROCALIBRATION
@@ -185,7 +156,7 @@ static cvar_t *joy_sidesensitivity;
 void IN_ApplyJoyPreset(void);
 
 // Joystick's analog sticks configuration
-static sticklayout_t joy_active_layout;
+static gamepad_motion_t primary_gamepad;
 cvar_t *joy_layout;
 static cvar_t *joy_left_expo;
 static cvar_t *joy_left_snapaxis;
@@ -273,19 +244,6 @@ static unsigned short int updates_countdown = 30;
 
 // Reason for the countdown
 static updates_countdown_reasons countdown_reason = REASON_CONTROLLERINIT;
-
-// Flick Stick
-#define FLICK_TIME 100		// time it takes for a flick to execute, in ms
-static float target_angle;	// angle to end up facing at the end of a flick
-static float flick_progress = 1.0f;	// from 0.0 to 1.0
-static int flick_update_time;
-static float flick_elapsed;
-static float frame_flick_yaw;
-
-// Flick Stick's rotation input samples to smooth out
-#define MAX_SMOOTH_SAMPLES 8
-static float flick_samples[MAX_SMOOTH_SAMPLES];
-static unsigned short int front_sample = 0;
 
 // Threshold at which a trigger press is registered, in SDL units
 static int trig_thresh;
@@ -1536,451 +1494,7 @@ IN_Update(void)
 	IN_CheckGyroModified();
 }
 
-/*
- * Joystick vector magnitude
- */
-static float
-IN_StickMagnitude(thumbstick_t stick)
-{
-	return sqrtf((stick.x * stick.x) + (stick.y * stick.y));
-}
-
-/*
- * Scales "v" from [deadzone, 1] range to [0, 1] range, then inherits sign
- */
-static float
-IN_MapRange(float v, float deadzone, float sign)
-{
-	return ((v - deadzone) / (1 - deadzone)) * sign;
-}
-
-/*
- * Radial deadzone based on github.com/jeremiah-sypult/Quakespasm-Rift
- */
-static thumbstick_t
-IN_RadialDeadzone(thumbstick_t stick, float deadzone, float threshold)
-{
-	thumbstick_t result = {0};
-	float magnitude = Q_min(IN_StickMagnitude(stick), 1.0f);
-
-	if (magnitude >= threshold)
-	{
-		result.x = stick.x / magnitude;
-		result.y = stick.y / magnitude;
-	}
-	else if (magnitude > deadzone)
-	{
-		const float scale =
-			((magnitude - deadzone) / (threshold - deadzone)) / magnitude;
-		result.x = stick.x * scale;
-		result.y = stick.y * scale;
-	}
-
-	return result;
-}
-
-/*
- * Sloped axial deadzone based on github.com/Minimuino/thumbstick-deadzones
- * Provides a "snap-to-axis" feeling, without losing precision near the center of the stick
- */
-static thumbstick_t
-IN_SlopedAxialDeadzone(thumbstick_t stick, float deadzone)
-{
-	thumbstick_t result = {0};
-	float abs_x = fabsf(stick.x);
-	float abs_y = fabsf(stick.y);
-	float sign_x = copysignf(1.0f, stick.x);
-	float sign_y = copysignf(1.0f, stick.y);
-	float deadzone_x = deadzone * abs_y;	// deadzone of one axis depends...
-	float deadzone_y = deadzone * abs_x;	// ...on the value of the other axis
-
-	if (abs_x > deadzone_x)
-	{
-		result.x = IN_MapRange(abs_x, deadzone_x, sign_x);
-	}
-	if (abs_y > deadzone_y)
-	{
-		result.y = IN_MapRange(abs_y, deadzone_y, sign_y);
-	}
-
-	return result;
-}
-
-/*
- * Exponent applied on stick magnitude
- */
-static thumbstick_t
-IN_ApplyExpo(thumbstick_t stick, float exponent)
-{
-	thumbstick_t result = {0};
-	float magnitude = IN_StickMagnitude(stick);
-	if (magnitude == 0)
-	{
-		return result;
-	}
-
-	const float eased = powf(magnitude, exponent) / magnitude;
-	result.x = stick.x * eased;
-	result.y = stick.y * eased;
-	return result;
-}
-
-/*
- * Delete flick stick's buffer of angle samples for smoothing
- */
-static void
-IN_ResetSmoothSamples()
-{
-	front_sample = 0;
-	for (int i = 0; i < MAX_SMOOTH_SAMPLES; i++)
-	{
-		flick_samples[i] = 0.0f;
-	}
-}
-
-/*
- * Soft tiered smoothing for angle rotations with Flick Stick
- * http://gyrowiki.jibbsmart.com/blog:tight-and-smooth:soft-tiered-smoothing
- */
-static float
-IN_SmoothedStickRotation(float value)
-{
-	float top_threshold = joy_flick_smoothed->value;
-	float bottom_threshold = top_threshold / 2.0f;
-	if (top_threshold == 0)
-	{
-		return value;
-	}
-
-	// sample in the circular smoothing buffer we want to write over
-	front_sample = (front_sample + 1) % MAX_SMOOTH_SAMPLES;
-
-	// if input > top threshold, it'll all be consumed immediately
-	//				0 gets put into the smoothing buffer
-	// if input < bottom threshold, it'll all be put in the smoothing buffer
-	//				0 for immediate consumption
-	float immediate_weight = (fabsf(value) - bottom_threshold)
-					/ (top_threshold - bottom_threshold);
-	immediate_weight = Q_min( Q_max(immediate_weight, 0.0f), 1.0f ); // clamp to [0, 1] range
-
-	// now we can push the smooth sample
-	float smooth_weight = 1.0f - immediate_weight;
-	flick_samples[front_sample] = value * smooth_weight;
-
-	// calculate smoothed result
-	float average = 0;
-	for (int i = 0; i < MAX_SMOOTH_SAMPLES; i++)
-	{
-		average += flick_samples[i];
-	}
-	average /= MAX_SMOOTH_SAMPLES;
-
-	// finally, add immediate portion (original input)
-	return average + value * immediate_weight;
-}
-
-/*
- * Flick Stick handling: detect if the player just started one, or return the
- * player rotation if stick was already flicked
- */
-static float
-IN_FlickStick(thumbstick_t stick, float axial_deadzone)
-{
-	static qboolean is_flicking;
-	static float last_stick_angle;
-	thumbstick_t processed = stick;
-	float angle_change = 0;
-
-	if (IN_StickMagnitude(stick) > Q_min(joy_flick_threshold->value, 1.0f))	// flick!
-	{
-		// Snap-to-axis only if player just started to flick. With x < 0.4,
-		// f(x)=1-(1-x)^2 → < 0.64; this might mean a "tap" to the stick, so
-		// treat it as a possible attempt to turn 90º / 180º.
-		if (!is_flicking || flick_progress < 0.64f)
-		{
-			processed = IN_SlopedAxialDeadzone(stick, axial_deadzone);
-		}
-
-		const float stick_angle = (180 / M_PI) * atan2f(-processed.x, -processed.y);
-
-		if (!is_flicking)
-		{
-			// Flicking begins now, with a new target
-			is_flicking = true;
-			flick_progress = 0.0f;
-			flick_update_time = sys_frame_time;
-			flick_elapsed = 0.0f;
-			target_angle = stick_angle;
-			IN_ResetSmoothSamples();
-		}
-		else
-		{
-			// Was already flicking, just turning now
-			angle_change = stick_angle - last_stick_angle;
-
-			// angle wrap: https://stackoverflow.com/a/11498248/1130520
-			angle_change = fmod(angle_change + 180.0f, 360.0f);
-			if (angle_change < 0)
-			{
-				angle_change += 360.0f;
-			}
-			angle_change -= 180.0f;
-			angle_change = IN_SmoothedStickRotation(angle_change);
-		}
-
-		last_stick_angle = stick_angle;
-	}
-	else
-	{
-		is_flicking = false;
-	}
-
-	return angle_change;
-}
-
-static void
-IN_AdvanceFlickStick(void)
-{
-	// Flick Stick: flick in progress, changing the yaw angle to the target
-	// progressively
-	if (flick_progress < 1.0f)
-	{
-		float cur_progress;
-		float delta;
-		/* Slow the scripted turn's clock, preserving its full 90/180 degree
-		 * destination even if ADS is pressed or released during the turn. */
-		flick_elapsed += (sys_frame_time - flick_update_time) * CL_ADSLookScale();
-		flick_update_time = sys_frame_time;
-		cur_progress = flick_elapsed / FLICK_TIME;
-
-		if (cur_progress > 1.0f)
-		{
-			cur_progress = 1.0f;
-		}
-		else
-		{
-			// "Ease out" warp processing: f(x)=1-(1-x)^2 , 0 <= x <= 1
-			// http://gyrowiki.jibbsmart.com/blog:good-gyro-controls-part-2:the-flick-stick#toc0
-			cur_progress = 1.0f - cur_progress;
-			cur_progress *= cur_progress;
-			cur_progress = 1.0f - cur_progress;
-		}
-
-		delta = (cur_progress - flick_progress) * target_angle;
-		cl.viewangles[YAW] += delta;
-		frame_flick_yaw += delta;
-		flick_progress = cur_progress;
-	}
-}
-
-static void
-IN_UpdateStickLayout(joystate_t *joy)
-{
-	switch (joy_active_layout)
-	{
-		case LAYOUT_SOUTHPAW:
-			joy->forwardmove = &joy->right.y;
-			joy->sidemove = &joy->right.x;
-			joy->yaw = &joy->left.x;
-			joy->pitch = &joy->left.y;
-			break;
-
-		case LAYOUT_LEGACY:
-			joy->forwardmove = &joy->left.y;
-			joy->sidemove = &joy->right.x;
-			joy->yaw = &joy->left.x;
-			joy->pitch = &joy->right.y;
-			break;
-
-		case LAYOUT_LEGACY_SOUTHPAW:
-			joy->forwardmove = &joy->right.y;
-			joy->sidemove = &joy->left.x;
-			joy->yaw = &joy->right.x;
-			joy->pitch = &joy->left.y;
-			break;
-
-		case LAYOUT_FLICK_STICK:
-			joy->forwardmove = &joy->left.y;
-			joy->sidemove = &joy->left.x;
-			joy->yaw = &joy->right.x;			// Unused, must be zero
-			joy->pitch = &joy->right.y;			// Unused, must be zero
-			break;
-
-		case LAYOUT_FLICK_STICK_SOUTHPAW:
-			joy->forwardmove = &joy->right.y;
-			joy->sidemove = &joy->right.x;
-			joy->yaw = &joy->left.x;			// Unused, must be zero
-			joy->pitch = &joy->left.y;			// Unused, must be zero
-			break;
-
-		default: // LAYOUT_DEFAULT or LAYOUT_NONE
-			joy->forwardmove = &joy->left.y;
-			joy->sidemove = &joy->left.x;
-			joy->yaw = &joy->right.x;
-			joy->pitch = &joy->right.y;
-			break;
-	}
-}
-
-static qboolean
-IN_CrossedThreshold(joystate_t *joy, float outer_threshold)
-{
-	const float magnitude = Q_magnitude(*joy->yaw, *joy->pitch);
-	return (magnitude >= outer_threshold);
-}
-
-static void
-IN_UpdateExtraSpeed(float delta_time, float outer_threshold, joystate_t *joy)
-{
-	if ((joy_extra_yawspeed->value > 0.0f || joy_extra_pitchspeed->value > 0.0f)
-		&& joy_active_layout < LAYOUT_FLICK_STICK
-		&& IN_CrossedThreshold(joy, outer_threshold))
-	{
-		const float ramp_time = Q_clamp(joy_ramp_time->value, 0.0f, 1.0f);
-
-		if (ramp_time > 1.0e-6f)
-		{
-			static float elapsed_time;
-
-			if (joy->extra_active)
-			{
-				if (elapsed_time < ramp_time)
-				{
-					// Continue ramp
-					elapsed_time += delta_time;
-					joy->extra_scale = elapsed_time / ramp_time;
-					joy->extra_scale = Q_min(joy->extra_scale, 1.0f);
-				}
-			}
-			else
-			{
-				// Start ramp
-				elapsed_time = 0.0f;
-				joy->extra_scale = 0.0f;
-				joy->extra_active = true;
-			}
-		}
-		else
-		{
-			// Instant ramp
-			joy->extra_scale = 1.0f;
-			joy->extra_active = true;
-		}
-	}
-	else
-	{
-		// Reset ramp
-		joy->extra_scale = 0.0f;
-		joy->extra_active = false;
-	}
-}
-
-static void
-IN_GamepadMove(usercmd_t *cmd)
-{
-	static joystate_t joy;
-
-	// Factor used to transform from SDL joystick input ([-32768, 32767]) to
-	// [-1, 1] range
-	static const float normalize_sdl_axis = 1.0f / 32768.0f;
-
-	// Left thumbstick settings
-	const float left_expo = Q_clamp(joy_left_expo->value, 1.0f, 5.0f);
-	const float left_snapaxis = Q_clamp(joy_left_snapaxis->value, 0.0f, 0.5f);
-	const float left_deadzone = Q_clamp(joy_left_deadzone->value, 0.0f, 0.5f);
-
-	// Right thumbstick settings
-	const float right_expo = Q_clamp(joy_right_expo->value, 1.0f, 5.0f);
-	const float right_snapaxis = Q_clamp(joy_right_snapaxis->value, 0.0f, 0.5f);
-	const float right_deadzone = Q_clamp(joy_right_deadzone->value, 0.0f, 0.5f);
-
-	// Shared settings
-	const float outer_threshold =
-		1.0f - Q_clamp(joy_outer_threshold->value, 0.0f, 0.3f);
-
-	// Update stick layout
-	const int layout = lroundf(Q_clamp(joy_layout->value, LAYOUT_DEFAULT,
-									   LAYOUT_FLICK_STICK_SOUTHPAW));
-	if (joy_active_layout != layout)
-	{
-		joy_active_layout = layout;
-		memset(&joy, 0, sizeof(joy));
-		IN_UpdateStickLayout(&joy);
-	}
-
-	// Joystick reading and processing
-	joy.left.x = joystick_left_x * normalize_sdl_axis;
-	joy.left.y = joystick_left_y * normalize_sdl_axis;
-	joy.right.x = joystick_right_x * normalize_sdl_axis;
-	joy.right.y = joystick_right_y * normalize_sdl_axis;
-
-	IN_UpdateExtraSpeed(cls.rframetime, outer_threshold, &joy);
-
-	if (joy.left.x || joy.left.y)
-	{
-		joy.left = IN_RadialDeadzone(joy.left, left_deadzone, outer_threshold);
-
-		if (joy_active_layout == LAYOUT_FLICK_STICK_SOUTHPAW)
-		{
-			cl.viewangles[YAW] += IN_FlickStick(joy.left, left_snapaxis);
-			IN_AdvanceFlickStick();
-			joy.left.x = joy.left.y = 0.0f;
-		}
-		else
-		{
-			joy.left = IN_SlopedAxialDeadzone(joy.left, left_snapaxis);
-			joy.left = IN_ApplyExpo(joy.left, left_expo);
-		}
-	}
-
-	if (joy.right.x || joy.right.y)
-	{
-		joy.right =
-			IN_RadialDeadzone(joy.right, right_deadzone, outer_threshold);
-
-		if (joy_active_layout == LAYOUT_FLICK_STICK)
-		{
-			cl.viewangles[YAW] += IN_FlickStick(joy.right, right_snapaxis);
-			IN_AdvanceFlickStick();
-			joy.right.x = joy.right.y = 0.0f;
-		}
-		else
-		{
-			joy.right = IN_SlopedAxialDeadzone(joy.right, right_snapaxis);
-			joy.right = IN_ApplyExpo(joy.right, right_expo);
-		}
-	}
-
-	if (*joy.yaw)
-	{
-		const float speed =
-			joy_yawspeed->value + joy.extra_scale * joy_extra_yawspeed->value;
-		cl.viewangles[YAW] -= (*joy.yaw) * speed * cls.rframetime;
-	}
-
-	if (*joy.pitch)
-	{
-		const float speed = joy_pitchspeed->value
-							+ joy.extra_scale * joy_extra_pitchspeed->value
-								  * Q_signf(joy_pitchspeed->value);
-		cl.viewangles[PITCH] += (*joy.pitch) * speed * cls.rframetime;
-	}
-
-	if (*joy.forwardmove)
-	{
-		// We need to be twice as fast because with joystick we run...
-		cmd->forwardmove -= m_forward->value * joy_forwardsensitivity->value
-							* cl_forwardspeed->value * 2.0f
-							* (*joy.forwardmove);
-	}
-
-	if (*joy.sidemove)
-	{
-		// We need to be twice as fast because with joystick we run...
-		cmd->sidemove += m_side->value * joy_sidesensitivity->value
-						 * cl_sidespeed->value * 2.0f * (*joy.sidemove);
-	}
-}
+#include "gamepad_move.inc"
 
 /*
  * Move handling
@@ -1992,7 +1506,9 @@ IN_Move(usercmd_t *cmd)
 	static float old_mouse_y;
 	vec3_t before_look;
 	VectorCopy(cl.viewangles, before_look);
-	frame_flick_yaw = 0.0f;
+	float flick_yaw = 0.0f;
+	const ss_local_player_t *primary = SS_IsSessionActive() ? SS_GetSlot(0) : NULL;
+	float turn_scale = SS_ProfileLookScale(primary);
 
 	if (m_filter->value)
 	{
@@ -2045,15 +1561,10 @@ IN_Move(usercmd_t *cmd)
 			}
 		}
 
-		if (SS_IsSessionActive())
+		if (primary && primary->device_index != 1)
 		{
-			ss_local_player_t *primary = SS_GetSlot(0);
-			if (!primary || primary->device_index != 1)
-			{
-				SS_AddDeviceMouseMotion(1, -m_yaw->value * mouse_x,
-					m_pitch->value * mouse_y);
-				mouse_x = mouse_y = 0;
-			}
+			SS_AddDeviceMouseMotion(1, -m_yaw->value * mouse_x, m_pitch->value * mouse_y);
+			mouse_x = mouse_y = 0;
 		}
 
 		// add mouse X/Y movement to cmd
@@ -2063,12 +1574,13 @@ IN_Move(usercmd_t *cmd)
 		}
 		else
 		{
-			cl.viewangles[YAW] -= m_yaw->value * mouse_x;
+			cl.viewangles[YAW] -= m_yaw->value * mouse_x * turn_scale;
 		}
 
 		if ((mlooking || freelook->value) && !(in_strafe.state & 1))
 		{
-			cl.viewangles[PITCH] += m_pitch->value * mouse_y;
+			cl.viewangles[PITCH] += m_pitch->value * mouse_y * turn_scale *
+				SS_ProfilePitchFactor(primary, m_pitch->value);
 		}
 		else
 		{
@@ -2080,7 +1592,10 @@ IN_Move(usercmd_t *cmd)
 
 	if (controller)
 	{
-		IN_GamepadMove(cmd);
+		const int axes[] = {joystick_left_x, joystick_left_y, joystick_right_x, joystick_right_y};
+		flick_yaw = IN_GamepadMove(&primary_gamepad, axes, cl.viewangles, cmd,
+			cls.rframetime, CL_ADSLookScale(), CL_WalkHeld(),
+			joy_pitchspeed->value * SS_ProfilePitchFactor(primary, joy_pitchspeed->value), turn_scale);
 	}
 
 	if (gyro_enabled)
@@ -2110,9 +1625,8 @@ IN_Move(usercmd_t *cmd)
 		}
 	}
 	/* The flick clock already slows its target turn; scale only free look. */
-	cl.viewangles[YAW] -= frame_flick_yaw;
 	PP_ScaleADSLook(before_look, cl.viewangles, CL_ADSLookScale());
-	cl.viewangles[YAW] += frame_flick_yaw;
+	cl.viewangles[YAW] += flick_yaw;
 }
 
 /* ------------------------------------------------------------------ */
@@ -2629,7 +2143,7 @@ Controller_Rumble(const char *name, vec3_t source, qboolean from_player,
 		{
 			duration *= 0.6;	// the opposite for super shotgun
 		}
-		else if (strstr(name, "/machgf") || strstr(name, "/disint"))
+		else if (strstr(name, "/machgf") || strstr(name, "/smg_fire") || strstr(name, "/disint"))
 		{
 			intens = 1.125f;	// machine gun & disruptor fire
 		}
@@ -3166,7 +2680,7 @@ IN_Init(void)
 
 	mouse_x = mouse_y = 0;
 	joystick_left_x = joystick_left_y = joystick_right_x = joystick_right_y = 0;
-	joy_active_layout = LAYOUT_NONE;
+	memset(&primary_gamepad, 0, sizeof(primary_gamepad));
 	gyro_active = gyro_enabled = false;
 
 	exponential_speedup = Cvar_Get("exponential_speedup", "0", CVAR_ARCHIVE);
@@ -3294,7 +2808,7 @@ IN_Controller_Shutdown(qboolean notify_user)
 	memset(registered_controller_names, 0, sizeof(registered_controller_names));
 	show_gamepad = show_gyro = show_haptic = gyro_active = gyro_enabled = false;
 	joystick_left_x = joystick_left_y = joystick_right_x = joystick_right_y = 0;
-	joy_active_layout = LAYOUT_NONE;
+	memset(&primary_gamepad, 0, sizeof(primary_gamepad));
 
 #ifdef NO_SDL_GYRO
 	if (imu_joystick)

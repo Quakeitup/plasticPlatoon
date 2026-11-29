@@ -82,7 +82,6 @@ R_EndWorldArrayScope(void)
 	world_array_scope = false;
 }
 
-extern void R_SetPerspective(GLdouble fovy, qboolean weapon_model);
 
 void
 R_ResetGLBuffer(void)
@@ -162,23 +161,7 @@ R_ApplyGLBuffer(void)
 
 		if (gl_buf.flags & RF_WEAPONMODEL)
 		{
-			glMatrixMode(GL_PROJECTION);
-			glPushMatrix();
-			glLoadIdentity();
-
-			if (gl_lefthand->value == 1.0f)
-			{
-				glScalef(-1, 1, 1);
-			}
-
-			R_SetPerspective( (r_gunfov->value < 0) ? r_newrefdef.fov_y : r_gunfov->value, true );
-
-			glMatrixMode(GL_MODELVIEW);
-
-			if (gl_lefthand->value == 1.0f)
-			{
-				glCullFace(GL_BACK);
-			}
+			R_PushWeaponProjection();
 		}
 
 		glShadeModel(GL_SMOOTH);
@@ -352,13 +335,7 @@ R_ApplyGLBuffer(void)
 
 		if (gl_buf.flags & RF_WEAPONMODEL)
 		{
-			glMatrixMode(GL_PROJECTION);
-			glPopMatrix();
-			glMatrixMode(GL_MODELVIEW);
-			if (gl_lefthand->value == 1.0F)
-			{
-				glCullFace(GL_FRONT);
-			}
+			R_PopWeaponProjection();
 		}
 
 		if (gl_buf.flags & RF_DEPTHHACK)

@@ -979,27 +979,12 @@ GL3_DrawAliasModel(entity_t *entity, const gl3model_t *model)
 
 	if (entity->flags & RF_WEAPONMODEL)
 	{
-		extern hmm_mat4 GL3_SetPerspective(GLdouble fovy, qboolean weapon_model);
-
 		origProjViewMat = gl3state.uni3DData.transProjViewMat4;
-
-		// render weapon with a different FOV (r_gunfov) so it's not distorted at high view FOV
-		hmm_mat4 projMat = GL3_SetPerspective( (r_gunfov->value < 0)?
-				r_newrefdef.fov_y : r_gunfov->value, true );
-
-		if(gl_lefthand->value == 1.0F)
+		gl3state.uni3DData.transProjViewMat4 = GL3_WeaponProjection();
+		if (gl_lefthand->value == 1.0f)
 		{
-			// to mirror gun so it's rendered left-handed, just invert X-axis column
-			// of projection matrix
-			for(int i=0; i<4; ++i)
-			{
-				projMat.Elements[0][i] = - projMat.Elements[0][i];
-			}
-			//GL3_UpdateUBO3D(); Note: GL3_RotateForEntity() will call this,no need to do it twice before drawing
-
 			glCullFace(GL_BACK);
 		}
-		gl3state.uni3DData.transProjViewMat4 = HMM_MultiplyMat4(projMat, gl3state.viewMat3D);
 	}
 
 

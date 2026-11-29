@@ -654,6 +654,7 @@ void PP_ThrowQuickGrenade(edict_t *ent, const gitem_t *item);
 /* g_items.c */
 void PrecacheItem(gitem_t *it);
 void PrecacheAddedWeapons(void);
+void PrecacheSprues(void);
 void InitItems(void);
 void SetItemNames(void);
 gitem_t *FindItem(const char *pickup_name);
@@ -662,6 +663,7 @@ gitem_t *FindItemByClassname(const char *classname);
 #define ITEM_INDEX(x) ((x) - itemlist)
 
 edict_t *Drop_Item(edict_t *ent, gitem_t *item);
+void DropMonsterSprues(edict_t *monster);
 void SetRespawn(edict_t *ent, float delay);
 void ChangeWeapon(edict_t *ent);
 void SpawnItem(edict_t *ent, gitem_t *item);
@@ -871,7 +873,7 @@ void QM_Enter(edict_t *ent);
 void QM_Shortcut(edict_t *ent, const char *action);
 void QM_Input(edict_t *ent, const usercmd_t *cmd);
 qboolean QM_Frame(void);
-void QM_KillReward(const edict_t *monster);
+qboolean QM_CollectSprue(edict_t *player, qboolean discovery);
 void QM_AwardSprues(int amount, qboolean discovery);
 int QM_AmmoCap(const gclient_t *client, int ammo_tag);
 int QM_ArmorCap(const gclient_t *client);
@@ -893,6 +895,8 @@ void G_RunEntity(edict_t *ent);
 
 /* g_main.c */
 void SaveClientData(void);
+qboolean Coop_HasSavedBody(const edict_t *ent);
+void Coop_StashBody(edict_t *ent);
 
 /* g_chase.c */
 void UpdateChaseCam(edict_t *ent);

@@ -8,6 +8,9 @@ viddef_t viddef;
 
 static cvar_t hud_scale, compact_hud;
 static int draws, icon_x[4], icon_y[4], last_x, last_y, last_w, last_h;
+static int fills, fields, digit_count;
+static char digits[64];
+static float digit_scale;
 static qboolean check_bounds;
 static qboolean check_text_bounds;
 static int text_rows, text_y, text_length;
@@ -27,6 +30,14 @@ void Draw_PicScaled(int x, int y, const char *name, float scale)
     Draw_GetPicSize(&w, &h, name);
     w = (int)(w * scale); h = (int)(h * scale);
     ++draws;
+    if (!strcmp(name, "field_3")) ++fields;
+    if (!strncmp(name, "num_", 4))
+    {
+        assert(digit_count + 1 < sizeof(digits));
+        digits[digit_count++] = name[4] == 'm' ? '-' : name[4];
+        digits[digit_count] = '\0';
+        digit_scale = scale;
+    }
     last_x = x; last_y = y; last_w = w; last_h = h;
     if (check_bounds)
         assert(x >= 0 && y >= 0 && x + w <= viddef.width && y + h <= viddef.height);
@@ -40,6 +51,7 @@ void Draw_PicScaled(int x, int y, const char *name, float scale)
 void Draw_Fill(int x, int y, int w, int h, int c)
 {
     (void)c;
+    ++fills;
     if (check_bounds)
         assert(x >= 0 && y >= 0 && x + w <= viddef.width && y + h <= viddef.height);
 }
@@ -67,7 +79,8 @@ static void setup(int width, int height)
 {
     memset(&cl, 0, sizeof(cl));
     memset(icon_x, -1, sizeof(icon_x));
-    draws = 0;
+    draws = fills = fields = digit_count = 0;
+    digits[0] = '\0';
     text_rows = text_length = 0;
     rendered_text[0] = 0;
     viddef.width = width; viddef.height = height;
@@ -119,6 +132,23 @@ int main(void)
     setup(320, 240);
     SCR_DrawStats();
     assert(icon_x[0] >= 0 && icon_x[2] + 32 <= 320 && icon_y[3] == 4);
+
+    setup(240, 240);
+    player_state_t *ps = &cl.frame.playerstate;
+    ps->stats[STAT_SPRUES_ICON] = 5;
+    ps->stats[STAT_SPRUES_LOW] = -1;
+    ps->stats[STAT_SPRUES_HIGH] = -1;
+    Q_strlcpy(cl.configstrings[CS_IMAGES + 5], PP_SPRUES_ICON, MAX_QPATH);
+    SCR_DrawGrenadeHUD(ps, 236, 4, 0.75f);
+    assert(!strcmp(digits, "999") && digit_scale == 0.75f);
+    SCR_DrawSpruesHUD(ps, 236, 31, 0.75f, false);
+    assert(!strcmp(digits, "9994294967295") && digit_scale == 0.75f);
+    assert(last_x == icon_x[3] && last_y == 31);
+    SCR_DrawSpruesHUD(ps, 236, 31, 0.75f, true);
+    assert(digit_scale == 0.375f);
+    SCR_DrawHUDStat(236, 4, 4, "AM", 50, true, 0.75f);
+    assert(digit_scale == 0.75f && !strcmp(digits + digit_count - 2, "50"));
+    assert(fills == 0 && fields == 0);
 
     setup(240, 240);
     SCR_ExecuteLayoutString("xv 32 yv 8 picn help");

@@ -938,6 +938,7 @@ extern edict_t * Drop_Item ( edict_t * ent , gitem_t * item ) ;
 extern void drop_make_touchable ( edict_t * ent ) ;
 extern void drop_temp_touch ( edict_t * ent , edict_t * other , cplane_t * plane , csurface_t * surf ) ;
 extern void Touch_Item ( edict_t * ent , edict_t * other , cplane_t * plane , csurface_t * surf ) ;
+extern void Sprue_Attract ( edict_t * ent ) ;
 extern void Drop_PowerArmor ( edict_t * ent , gitem_t * item ) ;
 extern qboolean Pickup_PowerArmor ( edict_t * ent , edict_t * other ) ;
 extern void Use_PowerArmor ( edict_t * ent , gitem_t * item ) ;

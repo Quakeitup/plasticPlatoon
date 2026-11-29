@@ -116,6 +116,12 @@ typedef struct {
 	particle_t	*particles;
 } refdef_t;
 
+static inline int
+R_ParticleViewportHeight(const refdef_t *view, int drawable_height)
+{
+	return (view->rdflags & RDF_SPLITSCREEN) ? drawable_height : view->height;
+}
+
 // Renderer restart type.
 typedef enum {
 	RESTART_UNDEF,

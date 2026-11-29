@@ -56,6 +56,8 @@ typedef struct
 	int muzzle_entity;     /* third-person attachment, resolved per observer at submission */
 	int muzzle_weapon;
 	qboolean muzzle_attached;
+	int muzzle_view_gun;
+	vec3_t muzzle_view_offset;
 	int muzzle_modelindex, muzzle_modelindex2, muzzle_skinnum;
 	vec3_t dir_forward;    /* weapon forward direction for cone sprites */
 	vec3_t dir_right;      /* weapon right direction for cone sprites */
@@ -403,27 +405,22 @@ CL_ClearTEntModels(void)
 	CL_ClearTEntModelVars();
 }
 
-/*
- * Parse temp ent messages
- */
-void
-CL_SmokeAndFlash(vec3_t origin)
+static void
+CL_SpawnSmokeAndFlash(vec3_t origin, struct model_s *smoke_model, struct model_s *flash_model)
 {
 	explosion_t *ex;
 
-	/* The original Quake II impact models are optional in the standalone
-	 * release. Use the shipped sprites at bullet-impact size if absent. */
-	if (cl_mod_smoke || cl_mod_smoke_sprite)
+	if (smoke_model || cl_mod_smoke_sprite)
 	{
 		ex = CL_AllocExplosion();
 		VectorCopy(origin, ex->ent.origin);
 		ex->ent.flags = RF_TRANSLUCENT;
-		if (cl_mod_smoke)
+		if (smoke_model)
 		{
 			ex->type = ex_misc;
 			ex->frames = 4;
 			ex->start = cl.frame.servertime - 100.0f;
-			ex->ent.model = cl_mod_smoke;
+			ex->ent.model = smoke_model;
 		}
 		else
 		{
@@ -435,17 +432,17 @@ CL_SmokeAndFlash(vec3_t origin)
 		}
 	}
 
-	if (cl_mod_flash || cl_mod_explosion_sprite)
+	if (flash_model || cl_mod_explosion_sprite)
 	{
 		ex = CL_AllocExplosion();
 		VectorCopy(origin, ex->ent.origin);
 		ex->ent.flags = RF_FULLBRIGHT;
-		if (cl_mod_flash)
+		if (flash_model)
 		{
 			ex->type = ex_flash;
 			ex->frames = 2;
 			ex->start = cl.frame.servertime - 100.0f;
-			ex->ent.model = cl_mod_flash;
+			ex->ent.model = flash_model;
 		}
 		else
 		{
@@ -459,6 +456,20 @@ CL_SmokeAndFlash(vec3_t origin)
 	}
 }
 
+void
+CL_SmokeAndFlash(vec3_t origin)
+{
+	CL_SpawnSmokeAndFlash(origin, cl_mod_smoke, cl_mod_flash);
+}
+
+static void
+CL_BulletImpactSprites(vec3_t origin)
+{
+	/* The legacy models' indexed skins pick up the game's palette, which
+	 * turns their smoke blue. The shipped impact sprites carry their own RGB. */
+	CL_SpawnSmokeAndFlash(origin, NULL, NULL);
+}
+
 /* Muzzle flash cvars (defined in cl_effects.c) */
 extern cvar_t *cl_mflash_forward;
 extern cvar_t *cl_mflash_right;
@@ -469,10 +480,22 @@ extern cvar_t *cl_mflash_vel_scale;
 extern cvar_t *cl_mflash_enabled;
 
 
+static void
+CL_OrientMuzzleCone(entity_t *entity, exptype_t type, const vec3_t forward)
+{
+	if (type == ex_mflash_cone_h || type == ex_mflash_cone_v)
+	{
+		entity->angles[YAW] = atan2f(forward[1], forward[0]) * (180.0f / M_PI) + 90.0f;
+		entity->angles[PITCH] = type == ex_mflash_cone_v ?
+			atan2f(-forward[2], hypotf(forward[0], forward[1])) * (180.0f / M_PI) : 0.0f;
+		entity->angles[ROLL] = type == ex_mflash_cone_v ? 90.0f : 0.0f;
+	}
+}
+
 /*
  * Helper to spawn a single cone sprite with orientation
  */
-static void
+static explosion_t *
 CL_SpawnConeSprite(vec3_t spawn_origin, vec3_t forward, vec3_t right, vec3_t up,
                    vec3_t velocity, float vel_scale, float duration, int scale,
                    exptype_t type, struct model_s *model)
@@ -506,12 +529,8 @@ CL_SpawnConeSprite(vec3_t spawn_origin, vec3_t forward, vec3_t right, vec3_t up,
 	ex->ent.alpha = 0.95f;
 	ex->ent.frame = 0;
 
-	/* Set angles based on weapon orientation for non-billboarded rendering */
-	/* Horizontal plane: sprite lies flat, faces up */
-	/* Vertical plane: sprite stands up, faces forward */
-	ex->ent.angles[0] = 0;
-	ex->ent.angles[1] = 0;
-	ex->ent.angles[2] = 0;
+	CL_OrientMuzzleCone(&ex->ent, type, forward);
+	return ex;
 }
 
 static float
@@ -545,11 +564,8 @@ CL_SpawnMuzzleFlashSprite(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up
 	vec3_t spawn_origin, spawn_origin2;
 	float fwd_offset, right_offset, up_offset;
 	float flash2_forward_offset, flash2_right_offset, flash2_up_offset;
-	float local_split_up_nudge = 0.0f;
 	float vel_scale, duration;
 	float ads_size_scale = 1.0f;
-	float local_split_scale = 1.0f;
-	float local_split_flash2_scale = 1.0f;
 	float render_scale;
 	float flash2_render_scale;
 	int scale;
@@ -558,7 +574,8 @@ CL_SpawnMuzzleFlashSprite(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up
 	explosion_t *ex;
 	struct model_s *cone_model = NULL;
 	struct model_s *billboard_model = NULL;
-	qboolean local_split_firstperson = false;
+	int view_gun = 0;
+	vec3_t model_muzzle = {0};
 	qboolean attached_muzzle = false;
 	qboolean launcher_flash = false;
 
@@ -604,37 +621,11 @@ CL_SpawnMuzzleFlashSprite(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up
 	flash2_forward_offset = cfg->flash2_forward;
 	flash2_right_offset = cfg->flash2_right;
 	flash2_up_offset = cfg->flash2_up;
-	local_split_firstperson = !thirdperson && (cl_effect_only_slot > 0) &&
-		SS_IsSplitScreenSelected() && (SS_GetPlayerCount() > 1);
-
-	if (local_split_firstperson)
-	{
-		local_split_scale = 0.72f;
-		local_split_flash2_scale = 0.55f;
-		local_split_up_nudge = 2.0f;
-		fwd_offset += 10.0f;
-		right_offset *= 0.6f;
-		up_offset *= 0.92f;
-		flash2_forward_offset += 10.0f;
-		flash2_right_offset *= 0.6f;
-		flash2_up_offset *= 0.92f;
-	}
 
 	if (!thirdperson && ads_active)
 	{
 		up_offset = cfg->ads_up;
 		flash2_up_offset = cfg->flash2_ads_up;
-
-		if (local_split_firstperson)
-		{
-			up_offset *= 0.92f;
-			flash2_up_offset *= 0.92f;
-		}
-	}
-	if (local_split_firstperson)
-	{
-		up_offset += local_split_up_nudge;
-		flash2_up_offset += local_split_up_nudge;
 	}
 	if (!thirdperson && (weapon == MZ_MACHINEGUN || weapon == MZ_SMG || weapon == MZ_BLASTER ||
 		weapon == MZ_SHOTGUN || weapon == MZ_SSHOTGUN || weapon == MZ_THUNDERHEAD ||
@@ -642,12 +633,6 @@ CL_SpawnMuzzleFlashSprite(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up
 		weapon == MZ_HYPERBLASTER || weapon == MZ_BFG ||
 		weapon == MZ_CHAINGUN1 || weapon == MZ_CHAINGUN2 || weapon == MZ_CHAINGUN3 || launcher_flash))
 	{
-		/* This model now supplies its own sights. Use the same continuously
-		 * blended model-space muzzle for hip fire and ADS in every viewport,
-		 * rather than the old image-overlay/split-screen nudges. */
-		/* Effect scope is one-based (zero means unscoped), slot indices are
-		 * zero-based. Decode before reading independent player ADS state. */
-		float blend = CL_GetModelADSBlend(PP_ModelADSSlotForEffectScope(cl_effect_only_slot));
 		pp_model_ads_config_t pose = PP_ModelADSConfig(launcher_flash ? PP_MODEL_ADS_GLAUNCHER :
 			weapon == MZ_SMG ? PP_MODEL_ADS_SMG :
 			weapon == MZ_THUNDERHEAD ? PP_MODEL_ADS_THUNDERHEAD :
@@ -658,6 +643,13 @@ CL_SpawnMuzzleFlashSprite(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up
 			weapon == MZ_CHAINGUN2 || weapon == MZ_CHAINGUN3) ? PP_MODEL_ADS_M60 : weapon == MZ_SSHOTGUN ?
 			PP_MODEL_ADS_SSHOTGUN : weapon == MZ_SHOTGUN ? PP_MODEL_ADS_SHOTGUN :
 			weapon == MZ_BLASTER ? PP_MODEL_ADS_PISTOL : PP_MODEL_ADS_RIFLE);
+		float blend = CL_GetModelADSBlend(PP_ModelADSSlotForEffectScope(cl_effect_only_slot));
+		if (SS_IsSessionActive() && cl_effect_only_slot > 0)
+		{
+			/* Split-screen submission has this observer's final gun transform. */
+			view_gun = cl.frame.playerstate.gunindex;
+			VectorSet(model_muzzle, pose.muzzle_forward, pose.muzzle_right, pose.muzzle_up);
+		}
 		fwd_offset = pose.muzzle_forward + blend * pose.forward;
 		right_offset = pose.muzzle_right + blend * pose.right;
 		up_offset = pose.muzzle_up + blend * pose.up;
@@ -673,11 +665,6 @@ CL_SpawnMuzzleFlashSprite(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up
 	{
 		ads_size_scale = CL_GetADSMuzzleFlashSizeScale();
 		render_scale *= ads_size_scale;
-	}
-
-	if (local_split_firstperson)
-	{
-		render_scale *= local_split_scale;
 	}
 
 	scale = CL_MFlashRenderScaleToSkinNum(render_scale);
@@ -730,13 +717,16 @@ CL_SpawnMuzzleFlashSprite(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up
 	}
 	else
 	{
-		/* Spawn horizontal cone sprite (lies in the horizontal plane) */
-		CL_SpawnConeSprite(spawn_origin, forward, right, up, velocity, vel_scale,
-		                   duration, scale, ex_mflash_cone_h, cone_model);
-
-		/* Spawn vertical cone sprite (stands in the vertical plane) */
-		CL_SpawnConeSprite(spawn_origin, forward, right, up, velocity, vel_scale,
-		                   duration, scale, ex_mflash_cone_v, cone_model);
+		for (int type = ex_mflash_cone_h; type <= ex_mflash_cone_v; ++type)
+		{
+			ex = CL_SpawnConeSprite(spawn_origin, forward, right, up, velocity, vel_scale,
+				duration, scale, type, cone_model);
+			if (view_gun)
+			{
+				ex->muzzle_view_gun = view_gun;
+				VectorCopy(model_muzzle, ex->muzzle_view_offset);
+			}
+		}
 	}
 
 	/* Spawn optional billboard flash (muzzle_flash2) if configured */
@@ -767,10 +757,6 @@ CL_SpawnMuzzleFlashSprite(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up
 		{
 			flash2_render_scale *= ads_size_scale;
 		}
-		if (local_split_firstperson)
-		{
-			flash2_render_scale *= local_split_flash2_scale;
-		}
 		flash2_scale = CL_MFlashRenderScaleToSkinNum(flash2_render_scale);
 
 		ex = CL_AllocExplosion();
@@ -780,6 +766,12 @@ CL_SpawnMuzzleFlashSprite(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up
 
 		VectorCopy(spawn_origin2, ex->ent.origin);
 		VectorCopy(spawn_origin2, ex->ent.oldorigin);
+
+		if (view_gun)
+		{
+			ex->muzzle_view_gun = view_gun;
+			VectorCopy(model_muzzle, ex->muzzle_view_offset);
+		}
 
 		ex->velocity[0] = velocity[0] * cfg->flash2_velocity_scale;
 		ex->velocity[1] = velocity[1] * cfg->flash2_velocity_scale;
@@ -1089,8 +1081,32 @@ CL_ParseNuke(void)
 }
 
 static byte splash_color[] = {0x00, 0xe0, 0xb0, 0x50, 0xd0, 0xe0, 0xe8};
-#define PP_BLOOD_COLOR_TAN 0x50
-#define PP_BLOOD_COLOR_HUNTER_GREEN 0xd0
+
+/* The shipped palette is a 6x6x6 RGB cube followed by a gray ramp.
+ * Consecutive cube indices vary blue first, so pick shades by hue. */
+#define PP_RGB_INDEX(r, g, b) ((r) * 36 + (g) * 6 + (b))
+static const byte plastic_impact_shades[][4] = {
+	[SPLASH_PLASTIC_GREEN - SPLASH_PLASTIC_GREEN] = {PP_RGB_INDEX(0, 1, 0), PP_RGB_INDEX(0, 2, 0), PP_RGB_INDEX(1, 2, 0), PP_RGB_INDEX(1, 3, 1)},
+	[SPLASH_PLASTIC_RED - SPLASH_PLASTIC_GREEN] = {PP_RGB_INDEX(2, 0, 0), PP_RGB_INDEX(3, 0, 0), PP_RGB_INDEX(4, 0, 0), PP_RGB_INDEX(5, 1, 1)},
+	[SPLASH_PLASTIC_BLUE - SPLASH_PLASTIC_GREEN] = {PP_RGB_INDEX(0, 0, 2), PP_RGB_INDEX(0, 0, 3), PP_RGB_INDEX(1, 1, 4), PP_RGB_INDEX(2, 2, 5)},
+	[SPLASH_PLASTIC_GRAY - SPLASH_PLASTIC_GREEN] = {226, 231, 236, 241},
+	[SPLASH_PLASTIC_ORANGE - SPLASH_PLASTIC_GREEN] = {PP_RGB_INDEX(3, 1, 0), PP_RGB_INDEX(4, 2, 0), PP_RGB_INDEX(5, 2, 0), PP_RGB_INDEX(5, 3, 1)},
+	[SPLASH_PLASTIC_PINK - SPLASH_PLASTIC_GREEN] = {PP_RGB_INDEX(3, 1, 2), PP_RGB_INDEX(4, 1, 3), PP_RGB_INDEX(5, 2, 4), PP_RGB_INDEX(5, 3, 4)},
+	[SPLASH_PLASTIC_PURPLE - SPLASH_PLASTIC_GREEN] = {PP_RGB_INDEX(1, 0, 2), PP_RGB_INDEX(2, 0, 3), PP_RGB_INDEX(3, 1, 4), PP_RGB_INDEX(4, 2, 5)},
+	[SPLASH_PLASTIC_OLIVE - SPLASH_PLASTIC_GREEN] = {PP_RGB_INDEX(1, 2, 1), PP_RGB_INDEX(2, 3, 1), PP_RGB_INDEX(2, 4, 1), PP_RGB_INDEX(3, 4, 2)},
+	[SPLASH_PLASTIC_TAN - SPLASH_PLASTIC_GREEN] = {PP_RGB_INDEX(2, 1, 0), PP_RGB_INDEX(3, 2, 1), PP_RGB_INDEX(4, 3, 1), PP_RGB_INDEX(5, 4, 2)},
+	[SPLASH_PLASTIC_WHITE - SPLASH_PLASTIC_GREEN] = {242, 246, 250, 254}
+};
+static const byte insect_impact_shades[4] = {
+	PP_RGB_INDEX(1, 3, 0), PP_RGB_INDEX(1, 4, 0), PP_RGB_INDEX(2, 4, 0), PP_RGB_INDEX(2, 5, 1)
+};
+#undef PP_RGB_INDEX
+
+enum
+{
+	PP_IMPACT_DUST_GRAY = 230,
+	PP_IMPACT_SPARK_GRAY = 236
+};
 
 void
 CL_ParseTEnt(void)
@@ -1109,10 +1125,12 @@ CL_ParseTEnt(void)
 
 	switch (type)
 	{
-		case TE_BLOOD: /* bullet hitting flesh */
+		case TE_BLOOD:
+		case TE_MOREBLOOD:
 			MSG_ReadPos(&net_message, pos);
 			MSG_ReadDir(&net_message, dir);
-			CL_ParticleEffect(pos, dir, PP_BLOOD_COLOR_TAN, 60);
+			CL_ParticleEffectShades(pos, dir, plastic_impact_shades[SPLASH_PLASTIC_RED - SPLASH_PLASTIC_GREEN],
+				type == TE_BLOOD ? 60 : 250);
 			break;
 
 		case TE_MORTAR_EXPLOSION:
@@ -1169,16 +1187,16 @@ CL_ParseTEnt(void)
 
 			if (type == TE_GUNSHOT)
 			{
-				CL_ParticleEffect(pos, dir, 0, 40);
+				CL_ParticleEffect(pos, dir, PP_IMPACT_DUST_GRAY, 40);
 			}
 			else
 			{
-				CL_ParticleEffect(pos, dir, 0xe0, 6);
+				CL_ParticleEffect(pos, dir, PP_IMPACT_SPARK_GRAY, 6);
 			}
 
 			if (type != TE_SPARKS)
 			{
-				CL_SmokeAndFlash(pos);
+				CL_BulletImpactSprites(pos);
 				/* impact sound */
 				cnt = randk() & 15;
 
@@ -1250,15 +1268,21 @@ CL_ParseTEnt(void)
 		case TE_SHOTGUN: /* bullet hitting wall */
 			MSG_ReadPos(&net_message, pos);
 			MSG_ReadDir(&net_message, dir);
-			CL_ParticleEffect(pos, dir, 0, 20);
-			CL_SmokeAndFlash(pos);
+			CL_ParticleEffect(pos, dir, PP_IMPACT_DUST_GRAY, 20);
+			CL_BulletImpactSprites(pos);
 			break;
 
-		case TE_SPLASH: /* bullet hitting water */
+		case TE_SPLASH:
 			cnt = MSG_ReadByte(&net_message);
 			MSG_ReadPos(&net_message, pos);
 			MSG_ReadDir(&net_message, dir);
 			r = MSG_ReadByte(&net_message);
+
+			if (r >= SPLASH_PLASTIC_GREEN && r <= SPLASH_PLASTIC_WHITE)
+			{
+				CL_ParticleEffectShades(pos, dir, plastic_impact_shades[r - SPLASH_PLASTIC_GREEN], cnt);
+				break;
+			}
 
 			if (r > 6 || r < 0)
 			{
@@ -1563,7 +1587,7 @@ CL_ParseTEnt(void)
 		case TE_GREENBLOOD:
 			MSG_ReadPos(&net_message, pos);
 			MSG_ReadDir(&net_message, dir);
-			CL_ParticleEffect(pos, dir, PP_BLOOD_COLOR_HUNTER_GREEN, 60);
+			CL_ParticleEffectShades(pos, dir, insect_impact_shades, 60);
 			break;
 
 		case TE_TUNNEL_SPARKS:
@@ -1731,12 +1755,6 @@ CL_ParseTEnt(void)
 			MSG_ReadPos(&net_message, pos2);
 			CL_BubbleTrail2(pos, pos2, 8);
 			S_StartSound(pos, 0, 0, cl_sfx_lashit, 1, ATTN_NORM, 0);
-			break;
-
-		case TE_MOREBLOOD:
-			MSG_ReadPos(&net_message, pos);
-			MSG_ReadDir(&net_message, dir);
-			CL_ParticleEffect(pos, dir, PP_BLOOD_COLOR_TAN, 250);
 			break;
 
 		case TE_CHAINFIST_SMOKE:
@@ -2227,14 +2245,7 @@ CL_PrepareExplosions(void)
 				ent->origin[1] = ex->spawn_origin[1] + ex->velocity[1] * dt;
 				ent->origin[2] = ex->spawn_origin[2] + ex->velocity[2] * dt;
 
-				/* Orient sprite to point forward along weapon direction, lying flat (horizontal plane) */
-				{
-					float yaw = atan2(ex->dir_forward[1], ex->dir_forward[0]) * 180.0f / M_PI;
-					/* Pitch 0, yaw+90 rotates 90 degrees clockwise when viewed from above */
-					ent->angles[0] = 0;
-					ent->angles[1] = yaw + 90;
-					ent->angles[2] = 0;
-				}
+				CL_OrientMuzzleCone(ent, ex->type, ex->dir_forward);
 
 				ent->alpha = 0.95f * (1.0f - progress);
 				ent->flags |= RF_TRANSLUCENT | RF_FULLBRIGHT | RF_NOSHADOW | RF_ORIENTED_SPRITE;
@@ -2260,17 +2271,7 @@ CL_PrepareExplosions(void)
 				ent->origin[1] = ex->spawn_origin[1] + ex->velocity[1] * dt;
 				ent->origin[2] = ex->spawn_origin[2] + ex->velocity[2] * dt;
 
-				/* Orient sprite to point forward along weapon direction, standing vertical */
-				{
-					float forward_len = sqrt(ex->dir_forward[0] * ex->dir_forward[0] +
-					                         ex->dir_forward[1] * ex->dir_forward[1]);
-					float pitch = atan2(-ex->dir_forward[2], forward_len) * 180.0f / M_PI;
-					float yaw = atan2(ex->dir_forward[1], ex->dir_forward[0]) * 180.0f / M_PI;
-					/* Pitch follows weapon angle, yaw+90 rotates clockwise, roll 90 to stand vertical */
-					ent->angles[0] = pitch;
-					ent->angles[1] = yaw + 90;
-					ent->angles[2] = 90;
-				}
+				CL_OrientMuzzleCone(ent, ex->type, ex->dir_forward);
 
 				ent->alpha = 0.95f * (1.0f - progress);
 				ent->flags |= RF_TRANSLUCENT | RF_FULLBRIGHT | RF_NOSHADOW | RF_ORIENTED_SPRITE;
@@ -2462,7 +2463,7 @@ CL_PrepareExplosions(void)
 }
 
 static void
-CL_AddExplosions(void)
+CL_AddExplosions(const entity_t *view_weapon)
 {
 	int i;
 	for (i = 0; i < MAX_EXPLOSIONS; ++i)
@@ -2476,6 +2477,23 @@ CL_AddExplosions(void)
 		}
 		entity = ex->ent;
 		entity.backlerp = 1.0f - cl.lerpfrac;
+		if (ex->muzzle_view_gun)
+		{
+			vec3_t angles, forward, right, up;
+			if (!view_weapon || cl.frame.playerstate.gunindex != ex->muzzle_view_gun)
+			{
+				continue;
+			}
+			VectorCopy(view_weapon->angles, angles);
+			angles[ROLL] = -angles[ROLL]; /* MD2 draw transform. */
+			AngleVectors(angles, forward, right, up);
+			VectorMA(view_weapon->origin, ex->muzzle_view_offset[0], forward, entity.origin);
+			VectorMA(entity.origin, ex->muzzle_view_offset[1], right, entity.origin);
+			VectorMA(entity.origin, ex->muzzle_view_offset[2], up, entity.origin);
+			VectorCopy(entity.origin, entity.oldorigin);
+			CL_OrientMuzzleCone(&entity, ex->type, forward);
+			entity.flags |= RF_WEAPONMODEL | RF_DEPTHHACK;
+		}
 		if (ex->muzzle_entity)
 		{
 			vec3_t forward, right, up;
@@ -2599,12 +2617,18 @@ CL_PrepareTEnts(void)
 }
 
 void
-CL_AddTEnts(void)
+CL_AddViewTEnts(const entity_t *view_weapon)
 {
 	CL_AddBeams();
 	CL_AddHeatBeams();
-	CL_AddExplosions();
+	CL_AddExplosions(view_weapon);
 	CL_AddLasers();
+}
+
+void
+CL_AddTEnts(void)
+{
+	CL_AddViewTEnts(NULL);
 }
 
 struct sfx_s *

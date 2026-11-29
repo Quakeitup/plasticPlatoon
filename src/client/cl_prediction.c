@@ -26,6 +26,11 @@
  */
 
 #include "header/client.h"
+#include "cl_splitscreen.h"
+
+/* Pmove's trace callbacks have no context argument. Use the guest's own
+ * snapshot during its replay and the main client's everywhere else. */
+static ss_local_player_t *predicting_slot;
 
 void
 CL_CheckPredictionError(void)
@@ -89,18 +94,21 @@ CL_ClipMoveToEntities(vec3_t start, vec3_t mins, vec3_t maxs,
 	int num;
 	cmodel_t *cmodel;
 	vec3_t bmins, bmaxs;
+	const frame_t *snapshot = predicting_slot ? &predicting_slot->frame : &cl.frame;
+	entity_state_t *entities = predicting_slot ? predicting_slot->parse_entities : cl_parse_entities;
+	int playernum = predicting_slot ? predicting_slot->playernum : cl.playernum;
 
-	for (i = 0; i < cl.frame.num_entities; i++)
+	for (i = 0; i < snapshot->num_entities; i++)
 	{
-		num = (cl.frame.parse_entities + i) & (MAX_PARSE_ENTITIES - 1);
-		ent = &cl_parse_entities[num];
+		num = (snapshot->parse_entities + i) & (MAX_PARSE_ENTITIES - 1);
+		ent = &entities[num];
 
 		if (!ent->solid)
 		{
 			continue;
 		}
 
-		if (ent->number == cl.playernum + 1)
+		if (ent->number == playernum + 1)
 		{
 			continue;
 		}
@@ -188,13 +196,15 @@ CL_PMpointcontents(vec3_t point)
 	int num;
 	cmodel_t *cmodel;
 	int contents;
+	const frame_t *snapshot = predicting_slot ? &predicting_slot->frame : &cl.frame;
+	entity_state_t *entities = predicting_slot ? predicting_slot->parse_entities : cl_parse_entities;
 
 	contents = CM_PointContents(point, 0);
 
-	for (i = 0; i < cl.frame.num_entities; i++)
+	for (i = 0; i < snapshot->num_entities; i++)
 	{
-		num = (cl.frame.parse_entities + i) & (MAX_PARSE_ENTITIES - 1);
-		ent = &cl_parse_entities[num];
+		num = (snapshot->parse_entities + i) & (MAX_PARSE_ENTITIES - 1);
+		ent = &entities[num];
 
 		if (ent->solid != 31) /* special value for bmodel */
 		{
@@ -215,6 +225,28 @@ CL_PMpointcontents(vec3_t point)
 	return contents;
 }
 
+static void
+CL_ReplayMovement(pmove_t *pm, const netchan_t *channel, const usercmd_t *cmds,
+	const usercmd_t *pending, short origins[CMD_BACKUP][3], int *sequences)
+{
+	int current = channel->outgoing_sequence;
+	for (int seq = channel->incoming_acknowledged + 1; seq <= current; ++seq)
+	{
+		int index = seq & (CMD_BACKUP - 1);
+		const usercmd_t *cmd = pending && seq == current ? pending : &cmds[index];
+		if (cmd->msec)
+		{
+			pm->cmd = *cmd;
+			Pmove(pm);
+			VectorCopy(pm->s.origin, origins[index]);
+			if (sequences)
+			{
+				sequences[index] = seq;
+			}
+		}
+	}
+}
+
 /*
  * Sets cl.predicted_origin and cl.predicted_angles
  */
@@ -222,8 +254,6 @@ void
 CL_PredictMovement(void)
 {
 	int ack, current;
-	int frame;
-	usercmd_t *cmd;
 	pmove_t pm;
 	int i;
 	int step;
@@ -273,24 +303,7 @@ CL_PredictMovement(void)
 	pm_airaccelerate = atof(cl.configstrings[CS_AIRACCEL]);
 	pm.s = cl.frame.playerstate.pmove;
 
-	/* run frames */
-	while (++ack <= current)
-	{
-		frame = ack & (CMD_BACKUP - 1);
-		cmd = &cl.cmds[frame];
-
-		// Ignore null entries
-		if (!cmd->msec)
-		{
-			continue;
-		}
-
-		pm.cmd = *cmd;
-		Pmove(&pm);
-
-		/* save for debug checking */
-		VectorCopy(pm.s.origin, cl.predicted_origins[frame]);
-	}
+	CL_ReplayMovement(&pm, &cls.netchan, cl.cmds, NULL, cl.predicted_origins, NULL);
 
 	// step is used for movement prediction on stairs
 	// (so moving up/down stairs is smooth)
@@ -313,3 +326,49 @@ CL_PredictMovement(void)
 	VectorCopy(pm.viewangles, cl.predicted_angles);
 }
 
+void
+SS_PredictLocalViews(void)
+{
+	if (!SS_IsSessionActive() || cls.state != ca_active || cl_paused->value)
+	{
+		return;
+	}
+	for (int i = 1; i < SS_GetPlayerCount(); ++i)
+	{
+		ss_local_player_t *slot = SS_GetSlot(i);
+		ss_prediction_t *prediction = &slot->prediction;
+		const pmove_state_t *state = &slot->frame.playerstate.pmove;
+		const netchan_t *channel = &slot->netchan;
+		if (!cl_predict->value || !slot->active || slot->state == SS_SLOT_DROPPED ||
+			slot->connection_state != ca_active || !slot->snapshot_valid ||
+			slot->servercount != cl.servercount || (state->pm_flags & PMF_NO_PREDICTION) ||
+			channel->outgoing_sequence - channel->incoming_acknowledged >= CMD_BACKUP)
+		{
+			prediction->valid = false;
+			prediction->step = 0;
+			VectorClear(prediction->error);
+			continue;
+		}
+
+		pmove_t pm = {.s = *state, .trace = CL_PMTrace, .pointcontents = CL_PMpointcontents};
+		pm_airaccelerate = atof(cl.configstrings[CS_AIRACCEL]);
+		predicting_slot = slot;
+		CL_ReplayMovement(&pm, channel, slot->cmds, &slot->cmd, prediction->origins,
+			prediction->sequences);
+		predicting_slot = NULL;
+
+		int step = pm.s.origin[2] - (int)(prediction->origin[2] * 8);
+		if (prediction->valid && ((step > 62 && step < 66) || (step > 94 && step < 98) ||
+			(step > 126 && step < 130)) && (pm.s.pm_flags & PMF_ON_GROUND) &&
+			(pm.s.velocity[0] || pm.s.velocity[1] || pm.s.velocity[2]))
+		{
+			prediction->step = step * 0.125f;
+			prediction->step_time = cls.realtime - (int)(cls.nframetime * 500);
+		}
+		for (int axis = 0; axis < 3; ++axis)
+		{
+			prediction->origin[axis] = pm.s.origin[axis] * 0.125f;
+		}
+		prediction->valid = true;
+	}
+}

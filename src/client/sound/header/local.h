@@ -94,6 +94,7 @@ typedef struct playsound_s
 	qboolean fixed_origin;
 	vec3_t origin;
 	unsigned begin;
+	unsigned spacing;
 } playsound_t;
 
 /*
@@ -124,6 +125,7 @@ typedef struct
 	int leftvol;                /* 0-255 volume */
 	int rightvol;               /* 0-255 volume */
 	int end;                    /* end time in global paintsamples */
+	unsigned next_spaced_start; /* earliest start for another spaced sound */
 	int pos;                    /* sample position in sfx */
 	int looping;                /* where to loop, -1 = no looping */
 	int entnum;                 /* to allow overriding a specific sound */

@@ -7,7 +7,7 @@ extern game_export_t *GetGameAPI(game_import_t *import);
 void Com_DPrintf(const char *format, ...) {}
 
 static cvar_t vars[128];
-static int var_count, retries;
+static int var_count, retries, restart_commands;
 static const char *command;
 static qboolean block_reach, block_first_pad;
 static edict_t *patient, *medic, *third, *objective;
@@ -37,6 +37,13 @@ Broadcast(int priority, const char *format, ...)
 {
 	if (!strncmp(format, "Squad wiped.", 12))
 		++retries;
+}
+
+static void
+QueueCommand(char *text)
+{
+	assert(!strcmp(text, "coop_restart\n"));
+	++restart_commands;
 }
 
 static void
@@ -155,7 +162,7 @@ Start(int players)
 	deathmatch->value = 0;
 	block_reach = block_first_pad = false;
 	objective = NULL;
-	retries = 0;
+	retries = restart_commands = 0;
 	strcpy(level.mapname, "pp_coop_test");
 	level.framenum = 80;
 	level.time = 8;
@@ -389,8 +396,12 @@ CheckWipesAndDisconnects(void)
 	Tick(NULL, 0, 1);
 	assert(!Progress(patient) && !retries);
 	Damage(third, 500);
+	float last_x = third->s.origin[0];
 	Tick(NULL, 0, 1);
-	assert(retries == 1 && Coop_IsStanding(patient) && Coop_IsStanding(third));
+	assert(retries == 1 && restart_commands == 1 && third->s.origin[0] == last_x);
+	assert(patient->health == patient->max_health && third->health == third->max_health);
+	Tick(NULL, 0, 1);
+	assert(restart_commands == 1);
 
 	Start(3);
 	Damage(patient, 500);
@@ -399,13 +410,13 @@ CheckWipesAndDisconnects(void)
 	assert(!retries && Coop_IsIncapacitated(patient) && Coop_IsIncapacitated(medic));
 	Damage(third, 500);
 	Tick(NULL, 0, 1);
-	assert(retries == 1 && Coop_IsStanding(patient) && Coop_IsStanding(medic) && Coop_IsStanding(third));
+	assert(retries == 1 && restart_commands == 1 && medic->health == medic->max_health);
 
 	Start(2);
 	BleedOut(patient);
 	ClientDisconnect(medic);
 	Tick(NULL, 0, 1);
-	assert(retries == 1 && Coop_IsStanding(patient));
+	assert(retries == 1 && restart_commands == 1 && patient->health == patient->max_health);
 
 	Start(3);
 	Damage(patient, 500);
@@ -428,7 +439,8 @@ main(void)
 		.WriteByte = WriteInt, .WriteShort = WriteInt, .WriteString = WriteString,
 		.WritePosition = WriteVector, .WriteDir = WriteVector,
 		.unicast = Unicast, .multicast = Multicast, .linkentity = Link, .unlinkentity = Unlink,
-		.trace = Trace, .pointcontents = Contents, .BoxEdicts = BoxEdicts, .Pmove = Pmove, .cvar = Cvar
+		.trace = Trace, .pointcontents = Contents, .BoxEdicts = BoxEdicts, .Pmove = Pmove,
+		.cvar = Cvar, .AddCommandString = QueueCommand
 	};
 	GetGameAPI(&imports);
 	maxclients = Cvar("maxclients", "4", 0);

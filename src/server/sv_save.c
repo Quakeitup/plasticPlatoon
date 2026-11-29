@@ -28,11 +28,133 @@
 
 void CM_ReadPortalState(fileHandle_t f);
 
+#define COOP_SEAT_RECORD "pp_coop_seat_"
+
+static qboolean
+SV_ValidSaveSlot(const char *slot)
+{
+	return slot[0] && strlen(slot) < MAX_QPATH && strspn(slot,
+		"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") == strlen(slot);
+}
+
+static const char *
+SV_PublishedSaveSlot(const char *slot, char alternate[MAX_QPATH + 10])
+{
+	char path[MAX_OSPATH];
+	Com_sprintf(path, sizeof(path), "%s/save/%s", FS_Gamedir(), slot);
+	if (!Sys_IsDir(path))
+	{
+		Com_sprintf(alternate, MAX_QPATH + 10, "%s.previous", slot);
+		Com_sprintf(path, sizeof(path), "%s/save/%s", FS_Gamedir(), alternate);
+		if (Sys_IsDir(path))
+		{
+			return alternate;
+		}
+	}
+	return slot;
+}
+
+static int
+SV_CoopSeatRecord(const char *name)
+{
+	size_t prefix = sizeof(COOP_SEAT_RECORD) - 1;
+	if (strncmp(name, COOP_SEAT_RECORD, prefix) || !name[prefix] || name[prefix + 1])
+	{
+		return -1;
+	}
+	int seat = name[prefix] - '1';
+	return seat >= 0 && seat < COOP_MAX_PLAYERS ? seat : -1;
+}
+
+qboolean
+SV_CoopSaveInfo(const char *slot, char *title, size_t title_size, int local_players)
+{
+	char path[MAX_OSPATH], comment[32], mapcmd[MAX_SAVE_TOKEN_CHARS];
+	char alternate[MAX_QPATH + 10];
+	char name[LATCH_CVAR_SAVELENGTH], value[128];
+	qboolean coop = false;
+	int seats = COOP_MAX_PLAYERS;
+	int free_seats = 0, returning_seats = 0;
+	qboolean occupied[COOP_MAX_PLAYERS] = {false};
+	FILE *f;
+
+	if (!SV_ValidSaveSlot(slot))
+	{
+		return false;
+	}
+	slot = SV_PublishedSaveSlot(slot, alternate);
+	Com_sprintf(path, sizeof(path), "%s/save/%s/server.ssv", FS_Gamedir(), slot);
+	f = Q_fopen(path, "rb");
+	if (!f)
+	{
+		return false;
+	}
+	if (fread(comment, sizeof(comment), 1, f) != 1 ||
+		fread(mapcmd, sizeof(mapcmd), 1, f) != 1 || !mapcmd[0])
+	{
+		fclose(f);
+		return false;
+	}
+	while (fread(name, sizeof(name), 1, f) == 1 && fread(value, sizeof(value), 1, f) == 1)
+	{
+		name[sizeof(name) - 1] = value[sizeof(value) - 1] = '\0';
+		if (!strcmp(name, "coop"))
+		{
+			coop = strtod(value, NULL) != 0;
+		}
+		else if (!strcmp(name, "maxclients"))
+		{
+			seats = atoi(value);
+		}
+		else
+		{
+			int seat = SV_CoopSeatRecord(name);
+			if (seat >= 0 && value[0])
+			{
+				occupied[seat] = true;
+				if (!strncmp(value, "local", 5) && value[5] >= '1' &&
+					value[5] < '1' + local_players && !value[6])
+				{
+					++returning_seats;
+				}
+			}
+		}
+	}
+	fclose(f);
+
+	if (!coop || seats < 2 || seats > COOP_MAX_PLAYERS)
+	{
+		return false;
+	}
+	for (int i = 0; i < seats; ++i)
+	{
+		free_seats += !occupied[i];
+	}
+	if (local_players > returning_seats + free_seats)
+	{
+		return false;
+	}
+	Com_sprintf(path, sizeof(path), "%s/save/%s/game.ssv", FS_Gamedir(), slot);
+	f = Q_fopen(path, "rb");
+	if (!f)
+	{
+		return false;
+	}
+	qboolean has_game = fgetc(f) != EOF;
+	fclose(f);
+	if (has_game && title)
+	{
+		comment[sizeof(comment) - 1] = '\0';
+		Q_strlcpy(title, comment, title_size);
+	}
+	return has_game;
+}
+
 /*
  * Delete save/<XXX>/
  */
 void
-SV_WipeSavegame(char *savename)
+SV_WipeSavegame(const char *savename)
 {
 	char name[MAX_OSPATH];
 	char *s;
@@ -71,8 +193,8 @@ SV_WipeSavegame(char *savename)
 	Sys_FindClose();
 }
 
-static void
-CopyFile(char *src, char *dst)
+static qboolean
+CopyFile(const char *src, const char *dst)
 {
 	FILE *f1, *f2;
 	size_t l;
@@ -84,7 +206,7 @@ CopyFile(char *src, char *dst)
 
 	if (!f1)
 	{
-		return;
+		return false;
 	}
 
 	f2 = Q_fopen(dst, "wb");
@@ -92,27 +214,26 @@ CopyFile(char *src, char *dst)
 	if (!f2)
 	{
 		fclose(f1);
-		return;
+		return false;
 	}
 
-	while (1)
+	qboolean ok = true;
+	while ((l = fread(buffer, 1, sizeof(buffer), f1)) != 0)
 	{
-		l = fread(buffer, 1, sizeof(buffer), f1);
-
-		if (!l)
+		if (fwrite(buffer, 1, l, f2) != l)
 		{
+			ok = false;
 			break;
 		}
-
-		fwrite(buffer, 1, l, f2);
 	}
 
+	ok = ok && !ferror(f1);
 	fclose(f1);
-	fclose(f2);
+	return fclose(f2) == 0 && ok;
 }
 
-void
-SV_CopySaveGame(char *src, char *dst)
+static qboolean
+SV_CopySaveFiles(const char *src, const char *dst)
 {
 	char name[MAX_OSPATH], name2[MAX_OSPATH];
 	size_t l, len;
@@ -126,83 +247,122 @@ SV_CopySaveGame(char *src, char *dst)
 	Com_sprintf(name, sizeof(name), "%s/save/%s/server.ssv", FS_Gamedir(), src);
 	Com_sprintf(name2, sizeof(name2), "%s/save/%s/server.ssv", FS_Gamedir(), dst);
 	FS_CreatePath(name2);
-	CopyFile(name, name2);
+	if (!CopyFile(name, name2))
+	{
+		return false;
+	}
 
 	Com_sprintf(name, sizeof(name), "%s/save/%s/game.ssv", FS_Gamedir(), src);
 	Com_sprintf(name2, sizeof(name2), "%s/save/%s/game.ssv", FS_Gamedir(), dst);
-	CopyFile(name, name2);
+	if (!CopyFile(name, name2))
+	{
+		return false;
+	}
 
 	Com_sprintf(name, sizeof(name), "%s/save/%s/", FS_Gamedir(), src);
 	len = strlen(name);
 	Com_sprintf(name, sizeof(name), "%s/save/%s/*.sav", FS_Gamedir(), src);
 	found = Sys_FindFirst(name, 0, 0);
 
-	while (found)
+	qboolean ok = true;
+	while (found && ok)
 	{
 		strcpy(name + len, found + len);
 
 		Com_sprintf(name2, sizeof(name2), "%s/save/%s/%s",
 					FS_Gamedir(), dst, found + len);
-		CopyFile(name, name2);
+		ok = CopyFile(name, name2);
 
 		/* change sav to sv2 */
 		l = strlen(name);
 		strcpy(name + l - 3, "sv2");
 		l = strlen(name2);
 		strcpy(name2 + l - 3, "sv2");
-		CopyFile(name, name2);
+		ok = ok && CopyFile(name, name2);
 
 		found = Sys_FindNext(0, 0);
 	}
 
 	Sys_FindClose();
+	return ok;
 }
 
-void
-SV_WriteLevelFile(void)
+qboolean
+SV_CopySaveGame(const char *src, const char *dst)
+{
+	char pending_slot[MAX_QPATH + 9];
+	char alternate[MAX_QPATH + 10];
+	char pending[MAX_OSPATH], previous[MAX_OSPATH], destination[MAX_OSPATH];
+	qboolean replaced = false;
+
+	Com_sprintf(pending_slot, sizeof(pending_slot), "%s.pending", dst);
+	Com_sprintf(pending, sizeof(pending), "%s/save/%s", FS_Gamedir(), pending_slot);
+	Com_sprintf(previous, sizeof(previous), "%s/save/%s.previous", FS_Gamedir(), dst);
+	Com_sprintf(destination, sizeof(destination), "%s/save/%s", FS_Gamedir(), dst);
+	if (!SV_CopySaveFiles(SV_PublishedSaveSlot(src, alternate), pending_slot))
+	{
+		return false;
+	}
+	if (Sys_IsDir(destination))
+	{
+		Sys_RemoveDir(previous);
+		if (Sys_Rename(destination, previous) != 0)
+		{
+			return false;
+		}
+		replaced = true;
+	}
+	if (Sys_Rename(pending, destination) != 0)
+	{
+		if (replaced)
+		{
+			Sys_Rename(previous, destination);
+		}
+		return false;
+	}
+	Sys_RemoveDir(previous);
+	return true;
+}
+
+qboolean
+SV_WriteLevelFile(qboolean include_players)
 {
 	char name[MAX_OSPATH];
-	char workdir[MAX_OSPATH];
 	FILE *f;
 
 	Com_DPrintf("SV_WriteLevelFile()\n");
 
 	Com_sprintf(name, sizeof(name), "%s/save/current/%s.sv2",
 				FS_Gamedir(), sv.name);
+	FS_CreatePath(name);
 	f = Q_fopen(name, "wb");
 
 	if (!f)
 	{
 		Com_Printf("Failed to open %s\n", name);
-		return;
+		return false;
 	}
 
-	fwrite(sv.configstrings, sizeof(sv.configstrings), 1, f);
+	qboolean ok = fwrite(sv.configstrings, sizeof(sv.configstrings), 1, f) == 1;
 	CM_WritePortalState(f);
-	fclose(f);
-
-	Com_sprintf(name, sizeof(name), "%s/save/current", FS_Gamedir());
-	Sys_GetWorkDir(workdir, sizeof(workdir));
-	Sys_Mkdir(name);
-
-	if (!Sys_SetWorkDir(name))
+	ok = ok && !ferror(f);
+	if (fclose(f) != 0 || !ok)
 	{
-		Com_Printf("Couldn't change to %s\n", name);
-		Sys_SetWorkDir(workdir);
-		return;
+		return false;
 	}
 
-	Com_sprintf(name, sizeof(name), "%s.sav", sv.name);
+	Com_sprintf(name, sizeof(name), "%s/save/current/%s.sav", FS_Gamedir(), sv.name);
+	Cvar_SetValue("sv_save_player_bodies", include_players);
 	ge->WriteLevel(name);
+	Cvar_SetValue("sv_save_player_bodies", 0);
 
-	Sys_SetWorkDir(workdir);
+	return true;
 }
 
 void
 SV_ReadLevelFile(void)
 {
 	char name[MAX_OSPATH];
-	char workdir[MAX_OSPATH];
 	fileHandle_t f;
 
 	Com_DPrintf("SV_ReadLevelFile()\n");
@@ -220,29 +380,16 @@ SV_ReadLevelFile(void)
 	CM_ReadPortalState(f);
 	FS_FCloseFile(f);
 
-	Com_sprintf(name, sizeof(name), "%s/save/current", FS_Gamedir());
-	Sys_GetWorkDir(workdir, sizeof(workdir));
-
-	if (!Sys_SetWorkDir(name))
-	{
-		Com_Printf("Couldn't change to %s\n", name);
-		Sys_SetWorkDir(workdir);
-		return;
-	}
-
-	Com_sprintf(name, sizeof(name), "%s.sav", sv.name);
+	Com_sprintf(name, sizeof(name), "%s/save/current/%s.sav", FS_Gamedir(), sv.name);
 	ge->ReadLevel(name);
-
-	Sys_SetWorkDir(workdir);
 }
 
-void
+qboolean
 SV_WriteServerFile(qboolean autosave)
 {
 	FILE *f;
 	cvar_t *var;
 	char name[MAX_OSPATH], string[128];
-	char workdir[MAX_OSPATH];
 	char comment[32];
 	time_t aclock;
 	struct tm *newtime;
@@ -250,12 +397,13 @@ SV_WriteServerFile(qboolean autosave)
 	Com_DPrintf("SV_WriteServerFile(%s)\n", autosave ? "true" : "false");
 
 	Com_sprintf(name, sizeof(name), "%s/save/current/server.ssv", FS_Gamedir());
+	FS_CreatePath(name);
 	f = Q_fopen(name, "wb");
 
 	if (!f)
 	{
 		Com_Printf("Couldn't write %s\n", name);
-		return;
+		return false;
 	}
 
 	/* write the comment field */
@@ -307,34 +455,43 @@ SV_WriteServerFile(qboolean autosave)
 		fwrite(cvarname, 1, sizeof(cvarname), f);
 		fwrite(string, 1, sizeof(string), f);
 	}
-
-	fclose(f);
-
-	/* write game state */
-	Com_sprintf(name, sizeof(name), "%s/save/current", FS_Gamedir());
-	Sys_GetWorkDir(workdir, sizeof(workdir));
-	Sys_Mkdir(name);
-
-	if (!Sys_SetWorkDir(name))
+	if (svs.gamemode == GAMEMODE_COOP)
 	{
-		Com_Printf("Couldn't change to %s\n", name);
-		Sys_SetWorkDir(workdir);
-		return;
+		for (int i = 0; i < maxclients->value; ++i)
+		{
+			char name[LATCH_CVAR_SAVELENGTH] = {0};
+			if (!svs.coop_players[i][0])
+			{
+				continue;
+			}
+			Com_sprintf(name, sizeof(name), COOP_SEAT_RECORD "%d", i + 1);
+			memset(string, 0, sizeof(string));
+			Q_strlcpy(string, svs.coop_players[i], sizeof(string));
+			fwrite(name, 1, sizeof(name), f);
+			fwrite(string, 1, sizeof(string), f);
+		}
 	}
 
-	ge->WriteGame("game.ssv", autosave);
+	qboolean ok = !ferror(f);
+	if (fclose(f) != 0 || !ok)
+	{
+		return false;
+	}
 
-	Sys_SetWorkDir(workdir);
+	/* write game state */
+	Com_sprintf(name, sizeof(name), "%s/save/current/game.ssv", FS_Gamedir());
+	ge->WriteGame(name, autosave);
+	return true;
 }
 
-static void
+static qboolean
 SV_ReadServerFile(void)
 {
 	fileHandle_t f;
 	char name[MAX_OSPATH], string[128];
-	char workdir[MAX_OSPATH];
 	char comment[32];
 	char mapcmd[MAX_SAVE_TOKEN_CHARS];
+	char coop_players[COOP_MAX_PLAYERS][COOP_PLAYER_ID_LENGTH + 1] = {{0}};
 
 	Com_DPrintf("SV_ReadServerFile()\n");
 
@@ -344,7 +501,7 @@ SV_ReadServerFile(void)
 	if (!f)
 	{
 		Com_Printf("Couldn't read %s\n", name);
-		return;
+		return false;
 	}
 
 	/* read the comment field */
@@ -352,6 +509,7 @@ SV_ReadServerFile(void)
 
 	/* read the mapcmd */
 	FS_Read(mapcmd, sizeof(mapcmd), f);
+	mapcmd[sizeof(mapcmd) - 1] = '\0';
 
 	/* read all CVAR_LATCH cvars
 	   these will be things like
@@ -365,6 +523,13 @@ SV_ReadServerFile(void)
 		}
 
 		FS_Read(string, sizeof(string), f);
+		cvarname[sizeof(cvarname) - 1] = string[sizeof(string) - 1] = '\0';
+		int seat = SV_CoopSeatRecord(cvarname);
+		if (seat >= 0)
+		{
+			Q_strlcpy(coop_players[seat], string, sizeof(coop_players[seat]));
+			continue;
+		}
 		Com_DPrintf("Set %s = %s\n", cvarname, string);
 		Cvar_ForceSet(cvarname, string);
 	}
@@ -373,38 +538,24 @@ SV_ReadServerFile(void)
 
 	/* start a new game fresh with new cvars */
 	SV_InitGame();
+	memcpy(svs.coop_players, coop_players, sizeof(coop_players));
 
 	strcpy(svs.mapcmd, mapcmd);
 
 	/* read game state */
-	Com_sprintf(name, sizeof(name), "%s/save/current", FS_Gamedir());
-	Sys_GetWorkDir(workdir, sizeof(workdir));
-
-	if (!Sys_SetWorkDir(name))
-	{
-		Com_Printf("Couldn't change to %s\n", name);
-		Sys_SetWorkDir(workdir);
-		return;
-	}
-
-	ge->ReadGame("game.ssv");
-
-	Sys_SetWorkDir(workdir);
+	Com_sprintf(name, sizeof(name), "%s/save/current/game.ssv", FS_Gamedir());
+	ge->ReadGame(name);
+	return true;
 }
 
 void
 SV_Loadgame_f(void)
 {
 	char name[MAX_OSPATH];
+	char alternate[MAX_QPATH + 10];
 	FILE *f;
-	char *dir;
+	const char *dir, *saved;
 	qboolean isautosave;
-
-	if (Cvar_VariableValue("ss_active"))
-	{
-		Com_Printf("Save/load is unavailable in split-screen sessions.\n");
-		return;
-	}
 
 	if (Cmd_Argc() != 2)
 	{
@@ -415,15 +566,27 @@ SV_Loadgame_f(void)
 	Com_Printf("Loading game...\n");
 
 	dir = Cmd_Argv(1);
+	if (svs.gamemode == GAMEMODE_COOP && !strcmp(dir, "quick") &&
+		(SV_CoopSaveInfo("coopquick", NULL, 0, 0) || !SV_CoopSaveInfo("quick", NULL, 0, 0)))
+	{
+		dir = "coopquick";
+	}
 
-	if (strstr(dir, "..") || strstr(dir, "/") || strstr(dir, "\\"))
+	if (!SV_ValidSaveSlot(dir))
 	{
 		Com_Printf("Bad savedir.\n");
+		return;
+	}
+	if (Cvar_VariableValue("ss_active") && (svs.initialized ||
+		!SV_CoopSaveInfo(dir, NULL, 0, NET_GetLoopbackClientCount())))
+	{
+		Com_Printf("Continue a compatible co-op save from the Multiplayer menu.\n");
+		return;
 	}
 
 	/* make sure the server.ssv file exists */
-	Com_sprintf(name, sizeof(name), "%s/save/%s/server.ssv",
-				FS_Gamedir(), Cmd_Argv(1));
+	saved = SV_PublishedSaveSlot(dir, alternate);
+	Com_sprintf(name, sizeof(name), "%s/save/%s/server.ssv", FS_Gamedir(), saved);
 	f = Q_fopen(name, "rb");
 
 	if (!f)
@@ -432,23 +595,26 @@ SV_Loadgame_f(void)
 		return;
 	}
 
-	Com_Printf("Savegame: %s\n", Cmd_Argv(1));
+	Com_Printf("Savegame: %s\n", dir);
 
-	if (strcmp(Cmd_Argv(1), "save0") == 0 ||
-		strcmp(Cmd_Argv(1), "current") == 0)
-	{
-		isautosave = true;
-	}
-	else
-	{
-		isautosave = false;
-	}
+	isautosave = !strcmp(dir, "save0") || !strcmp(dir, "coopauto") || !strcmp(dir, "current");
 
 	fclose(f);
 
-	SV_CopySaveGame(Cmd_Argv(1), "current");
+	if (strcmp(saved, "current") && !SV_CopySaveGame(dir, "current"))
+	{
+		Com_Printf("Could not prepare the save for loading.\n");
+		return;
+	}
 
-	SV_ReadServerFile();
+	if (svs.initialized)
+	{
+		SV_Shutdown("Loading a saved game.\n", true);
+	}
+	if (!SV_ReadServerFile())
+	{
+		return;
+	}
 
 	/* go to the map */
 	sv.state = ss_dead; /* don't save current level when changing */
@@ -458,13 +624,7 @@ SV_Loadgame_f(void)
 void
 SV_Savegame_f(void)
 {
-	char *dir;
-
-	if (Cvar_VariableValue("ss_active"))
-	{
-		Com_Printf("Save/load is unavailable in split-screen sessions.\n");
-		return;
-	}
+	const char *dir;
 
 	if (sv.state != ss_game)
 	{
@@ -498,10 +658,15 @@ SV_Savegame_f(void)
 	}
 
 	dir = Cmd_Argv(1);
+	if (svs.gamemode == GAMEMODE_COOP && !strcmp(dir, "quick"))
+	{
+		dir = "coopquick";
+	}
 
-	if (strstr(dir, "..") || strstr(dir, "/") || strstr(dir, "\\"))
+	if (!SV_ValidSaveSlot(dir))
 	{
 		Com_Printf("Bad savedir.\n");
+		return;
 	}
 
 	Com_Printf("Saving game...\n");
@@ -509,13 +674,11 @@ SV_Savegame_f(void)
 	/* archive current level, including all client edicts.
 	   when the level is reloaded, they will be shells awaiting
 	   a connecting client */
-	SV_WriteLevelFile();
+	if (!SV_WriteLevelFile(true) || !SV_WriteServerFile(false) || !SV_CopySaveGame("current", dir))
+	{
+		Com_Printf("Could not write savegame %s.\n", dir);
+		return;
+	}
 
-	/* save server state */
-	SV_WriteServerFile(false);
-
-	/* copy it off */
-	SV_CopySaveGame("current", dir);
-
-	Com_Printf("Done.\n");
+	Com_Printf("Game saved.\n");
 }
