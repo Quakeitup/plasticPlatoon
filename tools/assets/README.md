@@ -20,13 +20,16 @@ the launcher, notices, loose `music/*.ogg` tracks and an identical loose
 `tuning/default.json` needed by the game module. Personal configs and saves
 are never packaging inputs.
 
-To update the canonical source pack after editing runtime files:
+Regenerate the release pack after editing runtime files:
 
 ```sh
-python3 tools/assets/build_overlay.py --output baseq2/plastic-platoon.pk3
-python3 tools/assets/build_overlay.py --verify --output baseq2/plastic-platoon.pk3
+make -j4 assets
 python3 tools/assets/build_overlay.py --verify
 ```
+
+For tools that run directly from `baseq2`, use
+`python3 tools/assets/build_overlay.py --output baseq2/plastic-platoon.pk3`
+to generate a local copy. Both locations are build outputs.
 
 Archive manifests record every entry's size/hash. MD2 skin and SP2 image
 references must resolve within the pack. Legacy male/grunt media has no exception

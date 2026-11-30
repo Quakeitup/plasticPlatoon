@@ -5,19 +5,27 @@ import json
 from pathlib import Path
 import struct
 import sys
+import tempfile
 import unittest
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/assets'))
 from import_portable_assets import repair_boss_skin_paths, verify
-from build_overlay import model_images
+from build_overlay import build_overlay, model_images
 
 
 class PortableAssetTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        directory = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(directory.cleanup)
+        cls.package = Path(directory.name) / 'plastic-platoon.pk3'
+        build_overlay(ROOT / 'baseq2', cls.package)
+
     def test_imported_assets_and_original_sound_source_are_self_contained(self):
         report = verify()
-        with zipfile.ZipFile(ROOT / 'baseq2/plastic-platoon.pk3') as package:
+        with zipfile.ZipFile(self.package) as package:
             for entry in report['files']:
                 self.assertEqual(hashlib.sha256(package.read(entry['path'])).hexdigest(), entry['sha256'])
         with zipfile.ZipFile(ROOT / report['original_sound_archive']['path']) as originals:
@@ -27,7 +35,7 @@ class PortableAssetTests(unittest.TestCase):
                                  entry['source_sha256'])
 
     def test_player_models_effects_and_all_33_ui_images_are_in_main_pack(self):
-        with zipfile.ZipFile(ROOT / 'baseq2/plastic-platoon.pk3') as package:
+        with zipfile.ZipFile(self.package) as package:
             names = package.namelist()
             self.assertGreaterEqual(len([n for n in names if n.startswith('pics/')]), 33)
             for name in ('default.cfg', 'pics/colormap.pcx', 'pics/conchars.pcx', 'pics/16to8.dat'):

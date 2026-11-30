@@ -150,7 +150,7 @@ player's input path only.
 ## Verify a standalone build
 
 ```sh
-python3 tools/assets/build_overlay.py --output baseq2/plastic-platoon.pk3
+make -j4 assets
 python3 tools/assets/build_overlay.py --verify
 python3 tests/assets/test_bootstrap.py
 python3 tests/assets/test_support_models.py

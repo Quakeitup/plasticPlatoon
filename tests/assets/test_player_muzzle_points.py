@@ -13,6 +13,9 @@ import unittest
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools/assets'))
+from build_overlay import build_overlay
+
 spec = importlib.util.spec_from_file_location('player_muzzle_builder', ROOT/'tools/assets/build_player_muzzle_points.py')
 builder = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(builder)
@@ -32,11 +35,14 @@ class PlayerMuzzlePointsTests(unittest.TestCase):
                     if p.name != 'w_knife.md2'} | {'weapon.md2'}
         self.assertEqual(expected, {m['filename'] for m in self.report['models']})
         self.assertEqual(len(expected), 13)
-        with zipfile.ZipFile(ROOT/'baseq2/plastic-platoon.pk3') as package:
-            for entry in self.report['models']:
-                with self.subTest(model=entry['filename']):
-                    data = package.read('players/soldier/'+entry['filename'])
-                    self.assertEqual(hashlib.sha256(data).hexdigest(),entry['source_sha256'])
+        with tempfile.TemporaryDirectory() as directory:
+            archive = Path(directory) / 'plastic-platoon.pk3'
+            build_overlay(ROOT / 'baseq2', archive)
+            with zipfile.ZipFile(archive) as package:
+                for entry in self.report['models']:
+                    with self.subTest(model=entry['filename']):
+                        data = package.read('players/soldier/' + entry['filename'])
+                        self.assertEqual(hashlib.sha256(data).hexdigest(), entry['source_sha256'])
 
     def test_every_frame_tracks_reviewed_barrel_vertices(self):
         for entry in self.report['models']:

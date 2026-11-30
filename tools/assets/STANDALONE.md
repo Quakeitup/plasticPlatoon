@@ -56,7 +56,6 @@ describes the clean public starting point.
 ```sh
 make -j4 all
 ./release/play-portable.sh
-python3 tools/assets/build_overlay.py --output baseq2/plastic-platoon.pk3
 python3 tools/assets/build_overlay.py --verify
 python3 tools/assets/audit_standalone.py --strict --output /tmp/platoon-runtime-audit.json
 python3 tools/assets/audit_public_source.py --history --strict

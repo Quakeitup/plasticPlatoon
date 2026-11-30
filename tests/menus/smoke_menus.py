@@ -56,10 +56,11 @@ def main():
     # Copy executable/modules so a concurrent rebuild cannot alter this run.
     for source, dest in [(client, runtime/'quake2'),
                          (build/f'ref_{args.renderer}.so', runtime/f'ref_{args.renderer}.so'),
-                         (build/'baseq2/game.so', base/'game.so')]:
+                         (build/'baseq2/game.so', base/'game.so'),
+                         (build/'baseq2/plastic-platoon.pk3', base/'plastic-platoon.pk3')]:
         shutil.copy2(source, dest)
-    for source in (ROOT/'baseq2').glob('*.pk3'):
-        (base/source.name).symlink_to(source)
+    for source in (build/'baseq2').glob('operation-*.pk3'):
+        shutil.copy2(source, base/source.name)
     (base/'maps.lst').write_text('pp_sandbox_coop1 "Sandbox co-op"\n')
     (base/'autoexec.cfg').write_text('set allow_download 0\n')
     symbols = {name: value for value, _, name in re.findall(

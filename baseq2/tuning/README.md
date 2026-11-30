@@ -48,7 +48,6 @@ included in the release. Normal filesystem overrides remain available.
 
 ```sh
 make -j4 client game assets
-python3 tools/assets/build_overlay.py --output baseq2/plastic-platoon.pk3
 python3 tools/assets/build_overlay.py --verify
 python3 tests/assets/test_overlay.py
 python3 tests/tuning/test_runtime.py

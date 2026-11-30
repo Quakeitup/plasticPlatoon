@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the actual SDL2 client with virtual pads and retain rendered evidence.
 
-Needs a current unstripped `make client` build, SDL2 >=2.24 and an offscreen
+Needs a current unstripped `make all` build, SDL2 >=2.24 and an offscreen
 renderer. Everything writable lives under the requested output directory.
 The preload fixture reads ss_state using the executable's own ELF symbol table;
 it never changes engine state directly. All interaction uses SDL input events.
@@ -64,7 +64,7 @@ def main():
     for source, dest in [(ROOT/'release/quake2', runtime/'quake2'),
                          (ROOT/f'release/ref_{args.renderer}.so', runtime/f'ref_{args.renderer}.so'),
                          (ROOT/'release/baseq2/game.so', base/'game.so'),
-                         (ROOT/'baseq2/plastic-platoon.pk3', base/'plastic-platoon.pk3'),
+                         (ROOT/'release/baseq2/plastic-platoon.pk3', base/'plastic-platoon.pk3'),
                          (ROOT/'baseq2/operation-sandstorm-briefing.pk3', base/'operation-sandstorm-briefing.pk3')]:
         shutil.copy2(source, dest)
     (base/'maps.lst').write_text('pp_sandstorm_briefing "Briefing"\npp_sandbox_coop1 "Backyard test"\n')

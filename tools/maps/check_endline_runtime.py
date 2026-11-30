@@ -53,7 +53,7 @@ class Runtime:
         shutil.copy2(args.runtime / 'baseq2/game.so', self.base / 'game.so')
         shutil.copy2(args.bsp, self.base / 'maps/pp_endline.bsp')
         # Only this explicitly named original project package is allowed.
-        shutil.copy2(ROOT / 'baseq2/plastic-platoon.pk3', self.base / 'plastic-platoon.pk3')
+        shutil.copy2(args.runtime / 'baseq2/plastic-platoon.pk3', self.base / 'plastic-platoon.pk3')
         for name in ('textures', 'env', 'tuning'):
             if (ROOT / 'baseq2' / name).is_dir():
                 shutil.copytree(ROOT / 'baseq2' / name, self.base / name)

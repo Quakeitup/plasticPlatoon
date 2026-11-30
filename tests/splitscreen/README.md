@@ -1,9 +1,9 @@
 # Split-screen checks
 
-Build the SDL2 client, then run the production-code regression suites:
+Build the SDL2 release, then run the production-code regression suites.
 
 ```sh
-make -j4 client
+make -j4 all
 sh tests/input/run_event_tests.sh
 sh tests/splitscreen/run_state_tests.sh
 sh tests/splitscreen/run_sound_delivery_tests.sh
