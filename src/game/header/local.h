@@ -911,6 +911,7 @@ void WriteLevel(const char *filename);
 void ReadGame(const char *filename);
 void WriteGame(const char *filename, qboolean autosave);
 void SpawnEntities(const char *mapname, char *entities, const char *spawnpoint);
+void Soldier_ResetIdleChatter(void);
 
 /* g_spawn.c */
 void ED_CallSpawn(edict_t *ent);

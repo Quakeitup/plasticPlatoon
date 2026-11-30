@@ -4,7 +4,7 @@ The light, shotgun, SS machinegun, heavy M60 and rocket launcher soldiers reuse
 the custom player recordings originally supplied by the local installation.
 Their original source archive is now `sources/player-sounds.zip`; imports and
 verification use that repository copy without requiring `~/.yq2`. Their firing, pain,
-death, gib-death and footstep sounds are included in `plastic-platoon.pk3`.
+death and footstep sounds are included in `plastic-platoon.pk3`.
 Clips are converted to mono PCM16 at their original 48 kHz rate, preserving
 duration and level, so world sounds can be positioned at the enemy. NPC copies
 use `sound/soldier/player/` so the original player files and the user's
@@ -18,8 +18,9 @@ use `sound/soldier/player/` so the original player files and the user's
 | Heavy M60 | `soldier/player/m601.wav`–`m605.wav` | `soldier/player/pain100_1.wav` | `soldier/player/death3.wav` |
 | Rocket launcher | `soldier/player/rocklf1a.wav` | `soldier/player/pain100_1.wav` | `soldier/player/death3.wav` |
 
-Every variant uses `soldier/player/death4.wav` when gibbed and copies of the
-player's `step1.wav`–`step4.wav` under `soldier/player/` when
+Every variant uses the shared plastic shatter (`misc/udeath.wav`) when gibbed,
+including when an existing corpse breaks. Normal death voices are unchanged.
+Variants use copies of the player's `step1.wav`–`step4.wav` under `soldier/player/` when
 `g_monsterfootsteps` is enabled. Rocket explosions reuse the shared
 `weapons/rocklx1a.wav`; a mono copy is packaged, although a user sound archive
 can still supply its original stereo version for this shared effect. Heavy
@@ -35,7 +36,7 @@ are in [`enemy-sounds-manifest.json`](enemy-sounds-manifest.json).
 
 | Supplied clip | Runtime path | Event |
 | --- | --- | --- |
-| `all_quiet.wav` | `soldier/solidle1.wav` | Idle chatter: “All quiet.” |
+| `all_quiet.wav` | `soldier/solidle1.wav` | Idle chatter: “All quiet.” Standing enemies within 768 units share a 12–20 second cooldown once one speaks; the timer resets on map start. |
 | `enemy_spotted.wav` | `soldier/solsght1.wav` | Sight alert: “Enemy spotted!” |
 | `contact.wav` | `soldier/solsrch1.wav` | Alternate **sight** alert, despite the legacy search filename. |
 | `shotgun_cock.wav` | `infantry/infatck3.wav` | Existing weapon-cocking / shotgun-pump callbacks. |

@@ -667,6 +667,7 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 	gi.FreeTags(TAG_LEVEL);
 
 	memset(&level, 0, sizeof(level));
+	Soldier_ResetIdleChatter();
 	memset(g_edicts, 0, game.maxentities * sizeof(g_edicts[0]));
 	QM_ClearMapWeapons();
 

@@ -30,7 +30,20 @@
 #include "soldier.h"
 #include "../../../common/header/soldier_dimensions.h"
 
-static int sound_idle;
+/* Chatter is cosmetic: keep it out of the level/edict save layouts. */
+#define SOLDIER_IDLE_GROUP_RADIUS 768.0f
+#define SOLDIER_IDLE_COOLDOWN_MIN 12.0f
+#define SOLDIER_IDLE_COOLDOWN_JITTER 8.0f
+static struct {
+	vec3_t origin;
+	float until;
+} soldier_idle_groups[32];
+
+void
+Soldier_ResetIdleChatter(void)
+{
+	memset(soldier_idle_groups, 0, sizeof(soldier_idle_groups));
+}
 
 /* Shared by every soldier type, including the heavy and rocket specialists. */
 enum soldier_alert_phrase {
@@ -266,14 +279,53 @@ soldier_footstep(edict_t *self)
 void
 soldier_idle(edict_t *self)
 {
-	if (!self)
+	size_t i, slot = sizeof(soldier_idle_groups) / sizeof(soldier_idle_groups[0]);
+	const size_t count = slot;
+
+	if (!self || self->enemy || self->health <= 0)
 	{
 		return;
 	}
 
-	if (random() > 0.8)
+	/* Keep separate parts of a map independent, including in split-screen. */
+	if (!(self->monsterinfo.aiflags & AI_GOOD_GUY))
 	{
-		gi.sound(self, CHAN_VOICE, sound_idle, 1, ATTN_IDLE, 0);
+		for (i = 0; i < count; i++)
+		{
+			vec3_t delta;
+
+			if (soldier_idle_groups[i].until <= level.time)
+			{
+				if (slot == count)
+				{
+					slot = i;
+				}
+				continue;
+			}
+
+			VectorSubtract(self->s.origin, soldier_idle_groups[i].origin, delta);
+			if (DotProduct(delta, delta) <= SOLDIER_IDLE_GROUP_RADIUS * SOLDIER_IDLE_GROUP_RADIUS)
+			{
+				return;
+			}
+		}
+
+		if (slot == count)
+		{
+			return;
+		}
+	}
+
+	if (random() > 0.8f)
+	{
+		if (slot != count)
+		{
+			VectorCopy(self->s.origin, soldier_idle_groups[slot].origin);
+			soldier_idle_groups[slot].until = level.time +
+				SOLDIER_IDLE_COOLDOWN_MIN + random() * SOLDIER_IDLE_COOLDOWN_JITTER;
+		}
+		/* Resolve on demand for a spawner-created soldier restored from a save. */
+		gi.sound(self, CHAN_VOICE, gi.soundindex("soldier/solidle1.wav"), 1, ATTN_IDLE, 0);
 	}
 }
 
@@ -1735,7 +1787,7 @@ soldier_die(edict_t *self, edict_t *inflictor /* unused */,
 	if (self->health <= self->gib_health || self->think == soldier_parachute_think)
 	{
 		self->s.modelindex3 = 0;
-		gi.sound(self, CHAN_VOICE, gi.soundindex("soldier/player/death4.wav"), 1, ATTN_NORM, 0);
+		gi.sound(self, CHAN_VOICE, gi.soundindex("misc/udeath.wav"), 1, ATTN_NORM, 0);
 
 		for (n = 0; n < 3; n++)
 		{
@@ -1835,8 +1887,8 @@ SP_monster_soldier_x(edict_t *self)
 	self->solid = SOLID_BBOX;
 
 	/* Mono player-sound aliases spatialize NPCs without changing player audio. */
-	gi.soundindex("soldier/player/death4.wav");
-	sound_idle = gi.soundindex("soldier/solidle1.wav");
+	gi.soundindex("misc/udeath.wav");
+	gi.soundindex("soldier/solidle1.wav");
 	for (i = 0; i < sizeof(soldier_alerts) / sizeof(soldier_alerts[0]); i++)
 	{
 		gi.soundindex(soldier_alerts[i].path);
@@ -2065,11 +2117,7 @@ soldier_heavy_raise(edict_t *self)
 static void
 soldier_heavy_idle(edict_t *self)
 {
-	/* Resolve on demand as well, for a spawner-created gunner restored from save. */
-	if (random() > 0.8f)
-	{
-		gi.sound(self, CHAN_VOICE, gi.soundindex("soldier/solidle1.wav"), 1, ATTN_IDLE, 0);
-	}
+	soldier_idle(self);
 }
 
 static mframe_t soldier_heavy_frames_stand[] = {

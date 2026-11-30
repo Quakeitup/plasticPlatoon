@@ -288,6 +288,7 @@ SP_trigger_once(edict_t *ent)
  * Rectangular extraction volume. Once enabled, fires its targets once when
  * every living, connected, non-spectating player's origin is inside it.
  * Dead players do not block extraction, but an empty squad cannot complete.
+ * Sandbox Assault's manual extraction needs only one eligible player.
  * TRIGGERED starts disabled; using it enables checking and never completes it
  * directly. This lets radio objectives and encounter counters gate extraction.
  */
@@ -296,12 +297,16 @@ platoon_extract_think(edict_t *self)
 {
 	edict_t *activator = NULL;
 	int i, axis;
+	qboolean single_player;
 
 	if (!self || self->count || self->solid != SOLID_TRIGGER)
 	{
 		return;
 	}
 
+	/* Match the existing exit so this also applies to saved levels. */
+	single_player = self->target && !Q_stricmp(self->target, "sandbox_manual_extract") &&
+		!Q_stricmp(level.mapname, "pp_sandbox_assault");
 	self->nextthink = level.time + FRAMETIME;
 	for (i = 1; i <= game.maxclients; i++)
 	{
@@ -318,10 +323,22 @@ platoon_extract_think(edict_t *self)
 			if (player->s.origin[axis] < self->absmin[axis] ||
 				player->s.origin[axis] > self->absmax[axis])
 			{
-				return;
+				break;
 			}
 		}
+		if (axis < 3)
+		{
+			if (!single_player)
+			{
+				return;
+			}
+			continue;
+		}
 		activator = player;
+		if (single_player)
+		{
+			break;
+		}
 	}
 
 	if (!activator)

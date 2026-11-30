@@ -8,6 +8,7 @@ extern void platoon_extract_think(edict_t *self);
 extern void SP_misc_platoon_dropship(edict_t *self);
 extern void platoon_dropship_think(edict_t *self);
 extern void SP_trigger_counter(edict_t *self);
+extern void SP_target_changelevel(edict_t *self);
 extern void SP_target_platoon_intermission(edict_t *self);
 extern void Killed(edict_t *target, edict_t *inflictor, edict_t *attacker,
                    int damage, vec3_t point);
@@ -322,6 +323,39 @@ static void restore(const char *path)
         }
         game.clients[i].pers.connected = true;
     }
+}
+static void test_sandbox_extraction(const char *path)
+{
+    reset();
+    coop->value = 1;
+    Q_strlcpy(level.mapname, "pp_sandbox_assault", sizeof(level.mapname));
+    edict_t *exit = G_Spawn();
+    exit->classname = "target_changelevel";
+    exit->map = "pp_swing_extraction";
+    exit->targetname = "sandbox_manual_extract";
+    SP_target_changelevel(exit);
+    G_Spawn()->classname = "info_player_intermission";
+    edict_t *self = extract(4);
+    self->target = exit->targetname;
+    int index = self - g_edicts;
+
+    g_edicts[1].s.origin[0] = 200;
+    tick(self);
+    assert(!level.intermissiontime); /* The manual has not been collected. */
+    g_edicts[2].s.origin[0] = 200;
+    self->use(self, NULL, &g_edicts[1]);
+    restore(path);
+    self = &g_edicts[index];
+    tick(self);
+    assert(!level.intermissiontime);
+
+    g_edicts[2].s.origin[0] = 0;
+    tick(self);
+    assert(self->count == 1 && !self->think);
+    assert(level.intermission_state == INTERMISSION_QUARTERMASTER);
+    assert(!strcmp(level.changemap, "pp_swing_extraction"));
+    coop->value = 0;
+    unlink(path);
 }
 static void test_dropship_turn(const char *path)
 {
@@ -862,6 +896,7 @@ int main(int argc, char **argv)
     InitItems();
     SetItemNames();
     test_extraction(); test_dropship_spawn_contract(); test_flight_vector_speed(); test_flight(); test_savegame(argv[1]);
+    test_sandbox_extraction(argv[1]);
     test_dropship_turn(argv[1]);
     test_legacy_dropship_media_restore(argv[1]);
     test_outbound_flight_and_camera(argv[1]);
