@@ -34,6 +34,16 @@ void Com_Printf(const char *fmt, ...) {}
 
 qboolean CL_IsKnifeEquipped(const player_state_t *ps) { return false; }
 
+qboolean SS_IsSessionActive(void) { return false; }
+ss_local_player_t *SS_GetSlot(int index) { (void)index; return NULL; }
+float SS_ProfileLookScale(const ss_local_player_t *slot) { (void)slot; return 1; }
+float SS_ProfilePitchFactor(const ss_local_player_t *slot, float default_pitch)
+{
+    (void)slot;
+    (void)default_pitch;
+    return 1;
+}
+
 static void key(void (*handler)(void), int number)
 {
     snprintf(key_arg, sizeof(key_arg), "%d", number);

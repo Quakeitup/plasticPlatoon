@@ -28,7 +28,6 @@ class TuningRuntimeTests(unittest.TestCase):
             shutil.copy2(ROOT / 'release' / name, cls.runtime / name)
         for name in ('game.so', 'plastic-platoon.pk3'):
             shutil.copy2(ROOT / 'release/baseq2' / name, cls.base / name)
-        (cls.base / 'pak0.pak').symlink_to(ROOT / 'release/baseq2/pak0.pak')
         shutil.copytree(ROOT / 'release/baseq2/tuning', cls.base / 'tuning')
 
     def run_game(self, cwd, *, datadir=True, profile_dir=None, rate=35, spread=3):
@@ -38,7 +37,7 @@ class TuningRuntimeTests(unittest.TestCase):
         command += ['+set', 'dedicated', '1', '+set', 'logfile', '2']
         if profile_dir:
             command += ['+set', 'sv_weapon_profile_dir', str(profile_dir)]
-        command += ['+map', 'base1']
+        command += ['+map', 'pp_sandbox_coop1']
         console = self.base / 'qconsole.log'
         console.unlink(missing_ok=True)
         artifact = self.artifacts / (self._testMethodName + '.log')

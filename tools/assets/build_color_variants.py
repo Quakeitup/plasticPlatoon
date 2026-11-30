@@ -28,6 +28,7 @@ REVIEW = ROOT / 'build/color-variants'
 SCHEMA = 1
 BODY_SOURCE = 'players/soldier/green.png'
 BODY_MODELS = ('players/soldier/tris.md2', 'players/soldier/tris_pistol.md2')
+FIXED_SKIN_MODELS = {'models/monsters/melted/tris.md2'}
 
 
 def sha(data):
@@ -229,22 +230,26 @@ def inventory():
 
 
 def archive_coverage(models):
-    """Every bundled enemy mesh must resolve to a loose canonical color source."""
+    """Check canonical color sources and the skins of fixed-appearance enemies."""
     available = {entry['model']: entry for entry in models if entry['role'] == 'enemy'}
     coverage = []
     for path in sorted(BASE.glob('operation-*.pk3')):
         entries = []
         with zipfile.ZipFile(path) as archive:
-            for name in sorted(archive.namelist()):
+            members = set(archive.namelist())
+            for name in sorted(members):
                 if not name.endswith('.md2') or not name.startswith(('models/monsters/', 'models/objects/gibs/', 'models/objects/debris')):
                     continue
-                if name not in available:
-                    raise ValueError(f'Bundled enemy lacks a canonical color source: {path.name}:{name}')
                 raw = archive.read(name)
                 header = struct.unpack('<17i', raw[:68])
                 skins = [raw[header[11] + i * 64:header[11] + (i + 1) * 64].split(b'\0')[0].decode('ascii')
                          for i in range(header[5])]
-                if skins != available[name]['skins']:
+                if name in FIXED_SKIN_MODELS:
+                    if not skins or any(skin not in members for skin in skins):
+                        raise ValueError(f'Bundled fixed-skin enemy is missing its skin: {path.name}:{name}')
+                elif name not in available:
+                    raise ValueError(f'Bundled enemy lacks a canonical color source: {path.name}:{name}')
+                elif skins != available[name]['skins']:
                     raise ValueError(f'Bundled enemy skin layout differs: {path.name}:{name}')
                 entries.append({'model': name, 'sha256': sha(raw), 'skins': skins})
         if entries:

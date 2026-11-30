@@ -1270,17 +1270,17 @@ barrel_explode(edict_t *self)
 	/* bottom corners */
 	spd = 1.75 * (float)self->dmg / 200.0;
 	VectorCopy(self->absmin, org);
-	ThrowDebris(self, "models/objects/debris3/tris.md2", spd, org);
+	ThrowDebris(self, "models/objects/debris2/tris.md2", spd, org);
 	VectorCopy(self->absmin, org);
 	org[0] += self->size[0];
-	ThrowDebris(self, "models/objects/debris3/tris.md2", spd, org);
+	ThrowDebris(self, "models/objects/debris2/tris.md2", spd, org);
 	VectorCopy(self->absmin, org);
 	org[1] += self->size[1];
-	ThrowDebris(self, "models/objects/debris3/tris.md2", spd, org);
+	ThrowDebris(self, "models/objects/debris2/tris.md2", spd, org);
 	VectorCopy(self->absmin, org);
 	org[0] += self->size[0];
 	org[1] += self->size[1];
-	ThrowDebris(self, "models/objects/debris3/tris.md2", spd, org);
+	ThrowDebris(self, "models/objects/debris2/tris.md2", spd, org);
 
 	/* a bunch of little chunks */
 	spd = 2 * self->dmg / 200;
@@ -1361,7 +1361,6 @@ SP_misc_explobox(edict_t *self)
 
 	gi.modelindex("models/objects/debris1/tris.md2");
 	gi.modelindex("models/objects/debris2/tris.md2");
-	gi.modelindex("models/objects/debris3/tris.md2");
 
 	self->solid = SOLID_BBOX;
 	self->movetype = MOVETYPE_STEP;

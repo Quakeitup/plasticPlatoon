@@ -835,7 +835,7 @@ SP_trigger_hurt(edict_t *self)
 
 	InitTrigger(self);
 
-	self->noise_index = gi.soundindex("world/electro.wav");
+	self->noise_index = gi.soundindex("world/spark5.wav");
 	self->touch = hurt_touch;
 
 	if (!self->dmg)

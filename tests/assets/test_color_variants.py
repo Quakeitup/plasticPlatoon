@@ -158,6 +158,12 @@ class MaterialColorTest(unittest.TestCase):
                 self.assertNotIn('/tall/', entry['variants']['red'][0])
         self.assertEqual(colors.archive_coverage(colors.inventory()), manifest['bundled_enemy_coverage'])
         self.assertGreaterEqual(sum(len(entry['models']) for entry in manifest['bundled_enemy_coverage']), 11)
+        attic = next(entry for entry in manifest['bundled_enemy_coverage']
+                     if entry['archive'] == 'operation-attic.pk3')
+        melted = next(entry for entry in attic['models']
+                      if entry['model'] == 'models/monsters/melted/tris.md2')
+        self.assertTrue(melted['skins'])
+        self.assertEqual(set(melted['skins']), {'models/monsters/melted/skin.png'})
 
     def test_rebuilding_representative_outputs_reproduces_exact_bytes(self):
         manifest = json.loads(colors.MANIFEST.read_text())

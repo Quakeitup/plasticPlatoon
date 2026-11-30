@@ -29,6 +29,8 @@ static int model_index(char *name)
     return model_count;
 }
 
+static void config_string(int index, char *value) { (void)index; (void)value; }
+
 static int sound_index(char *name) { (void)name; return 1; }
 static void sound_effect(edict_t *ent, int channel, int index,
         float volume, float attenuation, float offset)
@@ -494,6 +496,8 @@ static void test_death_objective_after_attack(const char *filename)
 int main(int argc, char **argv)
 {
     assert(argc == 2);
+    gi.configstring = config_string;
+    gi.imageindex = model_index;
     gi.modelindex = model_index;
     gi.soundindex = sound_index;
     gi.sound = sound_effect;
@@ -519,6 +523,8 @@ int main(int argc, char **argv)
     game.maxentities = 64;
     game.clients = calloc(game.maxclients, sizeof(*game.clients));
     g_edicts = calloc(game.maxentities, sizeof(*g_edicts));
+    InitItems();
+    SetItemNames();
     test_spawn_and_slow_motion();
     test_independent_turret();
     test_rocket_and_recovery();

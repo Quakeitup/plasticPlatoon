@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generator_sha256": "7ec126b11ae2419359021dd0bfb9afecedd0c5dcf1906ba2d79b3db6642f6709",
+  "generator_sha256": "bb577f5a9eaa690e027e4482a785c687c39a00acda6ae89c12ef3beaad8e5b26",
   "algorithm_sha256": "aa718f890b71c790869d124ccf216f7aeb8aae0083b1f8a205485db6c666151d",
   "body_algorithm_sha256": "bb6a003b240379f645a4df10653770c9098a4d77aea11ca6c524e4621b58ca3f",
   "tools": {
@@ -9002,6 +9002,18 @@
           "sha256": "df95572333387a60c6cc54164969cea35b5589c4d81a992ebeffcb0be1e02c03",
           "skins": [
             "models/objects/gibs/ant/skin.png"
+          ]
+        }
+      ]
+    },
+    {
+      "archive": "operation-attic.pk3",
+      "models": [
+        {
+          "model": "models/monsters/melted/tris.md2",
+          "sha256": "1b15759a18a71ad6fcb429b8ea2522689e12f228e501cbc7855f7fb18a541345",
+          "skins": [
+            "models/monsters/melted/skin.png"
           ]
         }
       ]

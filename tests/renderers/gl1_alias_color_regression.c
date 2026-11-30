@@ -17,6 +17,7 @@ pp_refperf_t pp_refperf;
 cvar_t *r_perf;
 static cvar_t alias_colors;
 cvar_t *r_gl1_alias_colors = &alias_colors;
+cvar_t *r_gl1_normal_colors;
 static cvar_t shadows;
 cvar_t *gl_shadows = &shadows;
 unsigned char minlight[256], gammatable[256];
