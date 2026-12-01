@@ -44,6 +44,7 @@ jobs:
       run: |
         python3 tests/assets/test_public_source_audit.py
         python3 tests/assets/test_source_archives.py
+        python3 tests/assets/test_checkout_line_endings.py
         python3 tools/assets/audit_public_source.py --history --strict
     - name: Build
       run: |
