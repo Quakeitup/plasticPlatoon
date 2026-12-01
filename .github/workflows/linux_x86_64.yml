@@ -72,6 +72,7 @@ jobs:
         TEST_CFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" sh tests/insect_sounds/run_wave_tests.sh
         python3 tests/run_renderer_tests.py --sanitize
         TEST_CFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" sh tests/performance/run_effects_tests.sh
+        TEST_CFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" sh tests/performance/run_frame_pacing_tests.sh
         TEST_CFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" sh tests/screen_image/run_tests.sh
     - name: Create testbuild package
       run: |
