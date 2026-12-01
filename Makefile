@@ -526,7 +526,7 @@ assets:
 	python3 tools/assets/build_health_overlays.py --verify
 	python3 tools/assets/build_dropship_overlays.py
 	python3 tools/assets/build_dropship_overlays.py --verify
-	python3 tools/assets/build_overlay.py --output "$(BINDIR)/baseq2/plastic-platoon.pk3"
+	python3 tools/assets/build_overlay.py --output "$(BINDIR)/baseq2/plastic-platoon.pk3" $(if $(filter Windows,$(YQ2_OSTYPE)),--platform windows)
 	cp baseq2/operation-heavy-test.pk3 baseq2/operation-rocket-test.pk3 baseq2/operation-tank-test.pk3 baseq2/operation-helicopter-test.pk3 "$(BINDIR)/baseq2/"
 	cp baseq2/operation-quartermaster-test.pk3 "$(BINDIR)/baseq2/"
 
