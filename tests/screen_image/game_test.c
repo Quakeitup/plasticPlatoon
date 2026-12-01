@@ -1,5 +1,6 @@
 #include "../../src/game/header/local.h"
 #include <assert.h>
+#include <stddef.h>
 #include <stdarg.h>
 #include <unistd.h>
 
@@ -46,8 +47,31 @@ static void unicast(edict_t *ent, qboolean reliable)
     }
     opcode = 0;
 }
-static void no_free(int tag) {}
-static void *allocate(int bytes, int tag) { return calloc(1, bytes); }
+/* Like the engine's zone, keep tagged blocks on a list so FreeTags can release them. */
+typedef struct tag_block {
+    struct tag_block *next;
+    int tag;
+    _Alignas(max_align_t) unsigned char data[];
+} tag_block_t;
+static tag_block_t *tag_blocks;
+static void *allocate(int bytes, int tag)
+{
+    tag_block_t *block = calloc(1, sizeof(*block) + bytes);
+    assert(block);
+    block->tag = tag;
+    block->next = tag_blocks;
+    tag_blocks = block;
+    return block->data;
+}
+static void free_tags(int tag)
+{
+    for (tag_block_t **link = &tag_blocks; *link;)
+    {
+        tag_block_t *block = *link;
+        if (block->tag == tag) { *link = block->next; free(block); }
+        else link = &block->next;
+    }
+}
 static void link_entity(edict_t *ent) {}
 static void config_string(int index, char *value) { (void)index; (void)value; }
 static int asset_index(char *name) { (void)name; return 1; }
@@ -124,7 +148,7 @@ int main(int argc, char **argv)
     edict_t *target;
     assert(argc == 2);
     gi.WriteByte = write_byte; gi.WriteString = write_string; gi.WriteShort = write_short;
-    gi.unicast = unicast; gi.FreeTags = no_free; gi.TagMalloc = allocate;
+    gi.unicast = unicast; gi.FreeTags = free_tags; gi.TagMalloc = allocate;
     gi.linkentity = link_entity; gi.error = error;
     gi.configstring = config_string;
     gi.modelindex = gi.soundindex = gi.imageindex = asset_index;
