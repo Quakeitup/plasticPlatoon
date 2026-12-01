@@ -1856,7 +1856,7 @@ S_Init(void)
 
 	Com_Printf("\n------- sound initialization -------\n");
 
-	s_voice_volume = Cvar_Get("s_voice_volume", "0.7", CVAR_ARCHIVE);
+	s_voice_volume = Cvar_Get("s_voice_volume", "1.5", CVAR_ARCHIVE);
 	cv = Cvar_Get("s_initsound", "1", 0);
 
 	if (!cv->value)
@@ -1866,7 +1866,7 @@ S_Init(void)
 		return;
 	}
 
-	s_volume = Cvar_Get("s_volume", "0.7", CVAR_ARCHIVE);
+	s_volume = Cvar_Get("s_volume", "1.0", CVAR_ARCHIVE);
 	s_khz = Cvar_Get("s_khz", "44", CVAR_ARCHIVE);
 	s_loadas8bit = Cvar_Get("s_loadas8bit", "0", CVAR_ARCHIVE);
 	s_mixahead = Cvar_Get("s_mixahead", "0.14", CVAR_ARCHIVE);
