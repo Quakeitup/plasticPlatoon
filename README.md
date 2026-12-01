@@ -12,10 +12,13 @@ See [the cleanup and verification record](tools/assets/STANDALONE.md) and
 
 ## Build and play
 
-On a Linux development machine with a C compiler, Make, Python 3 with Pillow, SDL2 headers
-and the renderer dependencies installed:
+On a Linux development machine with a C compiler, Make, Python 3 with Pillow, SDL2 headers,
+OpenAL headers (the sound code includes `<AL/al.h>`) and the renderer dependencies installed —
+on Debian or Ubuntu, the packages the Linux CI job installs:
 
 ```sh
+sudo apt install build-essential python3 python3-pil libsdl2-dev libopenal-dev \
+    libgl1-mesa-dev libcurl4-openssl-dev
 make -j4 all
 ./release/play-pc.sh
 ```
