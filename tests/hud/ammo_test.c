@@ -10,6 +10,10 @@ static int image_index(char *name)
     if (!strcmp(name, "a_throwable_mine")) return 3;
     return 1;
 }
+static int sound_index(char *name) { assert(name && name[0]); return 1; }
+static void write_byte(int value) { (void)value; }
+static void write_string(char *value) { (void)value; }
+static void unicast(edict_t *ent, qboolean reliable) { (void)ent; (void)reliable; }
 static void config_string(int index, char *value) { (void)index; (void)value; }
 
 static void test_mine_resupply(edict_t *player)
@@ -56,6 +60,10 @@ int main(void)
     gclient_t client = {0};
     deathmatch = coop = dmflags = &zero;
     gi.imageindex = image_index;
+    gi.soundindex = sound_index;
+    gi.WriteByte = write_byte;
+    gi.WriteString = write_string;
+    gi.unicast = unicast;
     gi.configstring = config_string;
     InitItems();
     SetItemNames();
