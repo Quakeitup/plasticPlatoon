@@ -165,17 +165,20 @@ Each player confirms **Ready** with their own controller (A, or B when using
 the reversed confirm setting). Player 1 presses **Start** to launch once
 everyone is ready. Cancel clears readiness; player 1 can cancel again to
 return to match settings. On keyboard, **Tab** selects a player to edit,
-arrows change selections, **F10** starts and **Esc** goes back. An unassigned
+arrows change selections, **F10** starts and **Esc** cancels. An unassigned
 pad can press confirm to join. Disconnecting a pad clears its readiness;
 reconnect and confirm again before starting.
 
-Standard controller button bindings apply to all local players. Missing
-default bindings are installed once when upgrading an older configuration;
-existing custom bindings and subsequent unbinds are preserved.
-The multiplayer **gamepad settings** entry opens those shared controls.
-Secondary players share look speed, inversion and deadzones; advanced stick
-curves, flick-stick, gyro and custom command aliases still use the primary
-player's input path only.
+Each player can open **Options** in their lobby card to set their name, color,
+look speed, Y-axis inversion, and gamepad button mappings, or save and load a
+profile. During a match, press **Start** on your controller or **Esc** on your
+assigned keyboard, then choose **Options** in your viewport. Players can edit
+settings simultaneously while anyone outside a menu keeps playing. Player 1
+can also save a co-op campaign or hold confirm on **Exit Match**.
+
+Profiles inherit shared defaults from **gamepad settings** in Multiplayer.
+Missing default bindings are installed once when upgrading an older
+configuration. Existing custom bindings and subsequent unbinds are preserved.
 
 ## Verify a standalone build
 

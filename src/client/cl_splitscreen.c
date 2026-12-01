@@ -11,7 +11,7 @@ extern cvar_t *crosshair_scale;
 typedef enum
 {
 	SS_SESSION_ACTION_RESUME = 0,
-	SS_SESSION_ACTION_DROPOUT,
+	SS_SESSION_ACTION_OPTIONS,
 	SS_SESSION_ACTION_EXIT,
 	SS_SESSION_ACTION_SAVE,
 	SS_SESSION_ACTION_COUNT
@@ -19,7 +19,7 @@ typedef enum
 
 static const char *ss_session_actions[SS_SESSION_ACTION_COUNT] =
 {
-	"Resume", "Drop Out", "Exit Match", "Save Campaign"
+	"Resume", "Options", "Exit Match", "Save Campaign"
 };
 
 typedef struct
@@ -168,31 +168,6 @@ SS_SetSessionCvar(const char *name, int value)
 	Cvar_SetValue(name, (float)value);
 }
 
-static qboolean
-SS_IsConfirmKey(int key)
-{
-	return key == K_ENTER || key == K_KP_ENTER || key == K_BTN_SOUTH;
-}
-
-static qboolean
-SS_IsCloseKey(int key)
-{
-	return key == K_ESCAPE || key == K_BTN_START || key == K_BTN_EAST ||
-		key == K_BTN_BACK;
-}
-
-static qboolean
-SS_IsUpKey(int key)
-{
-	return key == K_UPARROW || key == K_DPAD_UP;
-}
-
-static qboolean
-SS_IsDownKey(int key)
-{
-	return key == K_DOWNARROW || key == K_DPAD_DOWN;
-}
-
 static const char *
 SS_SlotDisplayName(const ss_local_player_t *slot)
 {
@@ -271,32 +246,18 @@ SS_GetSlotCount(void)
 }
 
 static ss_local_player_t *
-SS_FindSlotByDeviceIndex(int device_index, qboolean allow_keyboard_fallback)
+SS_FindSlotByDeviceIndex(int device_index)
 {
-	int i;
-	ss_local_player_t *fallback = NULL;
-
-	for (i = 0; i < SS_GetSlotCount(); ++i)
+	for (int i = 0; i < SS_GetSlotCount(); ++i)
 	{
 		ss_local_player_t *slot = &ss_state.slots[i];
 
-		if (!slot->active)
-		{
-			continue;
-		}
-
-		if (slot->device_index == device_index)
+		if (slot->active && slot->device_index == device_index)
 		{
 			return slot;
 		}
-
-		if (allow_keyboard_fallback && device_index == 1 && i == 0)
-		{
-			fallback = slot;
-		}
 	}
-
-	return fallback;
+	return NULL;
 }
 
 static qboolean
@@ -316,18 +277,6 @@ SS_HasOpenSessionMenu(void)
 }
 
 static void
-SS_UpdatePauseState(void)
-{
-	if (!ss_state.session_active)
-	{
-		Cvar_Set("paused", "0");
-		return;
-	}
-
-	Cvar_Set("paused", SS_HasOpenSessionMenu() ? "1" : "0");
-}
-
-static void
 SS_CloseSlotMenu(ss_local_player_t *slot)
 {
 	if (!slot)
@@ -336,9 +285,9 @@ SS_CloseSlotMenu(ss_local_player_t *slot)
 	}
 
 	slot->menu_open = false;
+	slot->profile_menu.open = false;
 	slot->exit_hold_active = false;
 	slot->exit_hold_start = 0;
-	SS_UpdatePauseState();
 }
 
 static void
@@ -352,25 +301,6 @@ SS_OpenSlotMenu(ss_local_player_t *slot)
 	slot->menu_open = true;
 	slot->menu_cursor = SS_SESSION_ACTION_RESUME;
 	SS_ClearSlotDeviceInput(slot);
-	SS_UpdatePauseState();
-}
-
-static qboolean
-SS_AreAllSlotsDropped(void)
-{
-	int i;
-
-	for (i = 0; i < SS_GetSlotCount(); ++i)
-	{
-		ss_local_player_t *slot = &ss_state.slots[i];
-
-		if (slot->active && slot->state != SS_SLOT_DROPPED)
-		{
-			return false;
-		}
-	}
-
-	return true;
 }
 
 static void
@@ -385,47 +315,14 @@ SS_ExitToMultiplayerMenu(void)
 	Cbuf_AddText("disconnect\nmenu_multiplayer\n");
 }
 
-static void
-SS_DropSlot(ss_local_player_t *slot)
-{
-	if (!slot || slot->state == SS_SLOT_DROPPED)
-	{
-		return;
-	}
-
-	slot->state = SS_SLOT_DROPPED;
-	slot->ready = false;
-	slot->menu_open = false;
-	slot->exit_hold_active = false;
-	slot->exit_hold_start = 0;
-	slot->scoreboard_down = false;
-
-	if (slot->loopback_slot > 0 && slot->connection_state >= ca_connected)
-	{
-		int previous_slot = NET_GetLoopbackSlot(NS_CLIENT);
-
-		NET_SetLoopbackSlot(NS_CLIENT, slot->loopback_slot);
-		MSG_WriteByte(&slot->netchan.message, clc_stringcmd);
-		MSG_WriteString(&slot->netchan.message, "disconnect");
-		Netchan_Transmit(&slot->netchan, 0, NULL);
-		NET_SetLoopbackSlot(NS_CLIENT, previous_slot);
-		slot->connection_state = ca_disconnected;
-	}
-
-	if (SS_AreAllSlotsDropped())
-	{
-		SS_ExitToMultiplayerMenu();
-		return;
-	}
-
-	SS_UpdatePauseState();
-}
-
 static int
 SS_SessionActionCount(const ss_local_player_t *slot)
 {
-	return slot->local_index == 0 && Cvar_VariableValue("coop") ?
-		SS_SESSION_ACTION_COUNT : SS_SESSION_ACTION_SAVE;
+	if (slot->local_index > 0)
+	{
+		return SS_SESSION_ACTION_EXIT;
+	}
+	return Cvar_VariableValue("coop") ? SS_SESSION_ACTION_COUNT : SS_SESSION_ACTION_SAVE;
 }
 
 static void
@@ -457,7 +354,7 @@ SS_AdvanceMenuCursor(ss_local_player_t *slot, int step)
 static void
 SS_ActivateMenuSelection(ss_local_player_t *slot)
 {
-	if (!slot)
+	if (!slot || slot->menu_cursor >= SS_SessionActionCount(slot))
 	{
 		return;
 	}
@@ -468,8 +365,8 @@ SS_ActivateMenuSelection(ss_local_player_t *slot)
 			SS_CloseSlotMenu(slot);
 			break;
 
-		case SS_SESSION_ACTION_DROPOUT:
-			SS_DropSlot(slot);
+		case SS_SESSION_ACTION_OPTIONS:
+			M_SplitProfile_Open(slot, slot->device_index);
 			break;
 
 		case SS_SESSION_ACTION_EXIT:
@@ -503,7 +400,7 @@ SS_GetExitPrompt(const ss_local_player_t *slot)
 		return "Hold Enter for 3 seconds";
 	}
 
-	return "Hold A for 3 seconds";
+	return Key_GetMenuKey(K_BTN_EAST) == K_ENTER ? "Hold B for 3 seconds" : "Hold A for 3 seconds";
 }
 
 static void
@@ -2785,6 +2682,24 @@ SS_BuildSlotUserinfo(ss_local_player_t *slot)
 	}
 }
 
+void
+SS_ApplyProfileUserinfo(ss_local_player_t *slot)
+{
+	if (!ss_state.session_active)
+	{
+		return;
+	}
+
+	if (slot->local_index == 0)
+	{
+		userinfo_modified = true;
+	}
+	else
+	{
+		slot->profile_userinfo_modified = true;
+	}
+}
+
 static void
 SS_SendSlotConnect(ss_local_player_t *slot)
 {
@@ -2801,6 +2716,7 @@ SS_SendSlotConnect(ss_local_player_t *slot)
 	adr.port = BigShort(PORT_SERVER);
 
 	SS_BuildSlotUserinfo(slot);
+	slot->profile_userinfo_modified = false;
 	slot->connect_time = cls.realtime;
 	slot->connection_state = ca_connecting;
 
@@ -3886,9 +3802,11 @@ SS_RefreshDevices(void)
 				}
 
 				slot->ready = false;
+				slot->profile_menu.capture = false;
 				if (ss_state.lobby_active)
 				{
 					slot->state = SS_SLOT_SETUP;
+					slot->profile_menu.open = false;
 				}
 				SS_ClearSlotDeviceInput(slot);
 			}
@@ -3981,6 +3899,10 @@ void
 SS_EndLobby(void)
 {
 	ss_state.lobby_active = false;
+	for (int i = 0; i < SS_MAX_LOCAL_PLAYERS; ++i)
+	{
+		ss_state.slots[i].profile_menu.open = false;
+	}
 }
 
 qboolean
@@ -4253,8 +4175,11 @@ SS_AssignSlotModelSkin(int slot_index, int model_index, int skin_index,
 
 	slot->model_index = model_index;
 	slot->skin_index = skin_index;
-	slot->ready = false;
-	slot->state = SS_SLOT_SETUP;
+	if (ss_state.lobby_active)
+	{
+		slot->ready = false;
+		slot->state = SS_SLOT_SETUP;
+	}
 	Q_strlcpy(slot->model, model_name ? model_name : "", sizeof(slot->model));
 	Q_strlcpy(slot->skin, skin_name ? skin_name : "", sizeof(slot->skin));
 }
@@ -4288,6 +4213,7 @@ SS_AssignSlotDevice(int slot_index, int device_index)
 			slot->device_index : 0;
 		other->ready = false;
 		other->state = SS_SLOT_SETUP;
+		other->profile_menu.open = false;
 		SS_ClearSlotDeviceInput(other);
 		break;
 	}
@@ -4295,6 +4221,7 @@ SS_AssignSlotDevice(int slot_index, int device_index)
 	slot->device_index = device_index;
 	slot->ready = false;
 	slot->state = SS_SLOT_SETUP;
+	slot->profile_menu.open = false;
 	SS_ClearSlotDeviceInput(slot);
 	return true;
 }
@@ -4452,6 +4379,8 @@ SS_BeginSession(void)
 		ss_local_player_t *slot = &ss_state.slots[i];
 
 		slot->menu_open = false;
+		slot->profile_menu.open = false;
+		slot->profile_userinfo_modified = false;
 		slot->menu_cursor = SS_SESSION_ACTION_RESUME;
 		slot->exit_hold_active = false;
 		slot->exit_hold_start = 0;
@@ -4489,7 +4418,7 @@ SS_BeginSession(void)
 
 	SS_SetSessionCvar("ss_active", 1);
 	SS_SetSessionCvar("ss_players", SS_GetPlayerCount());
-	SS_UpdatePauseState();
+	Cvar_Set("paused", "0");
 }
 
 void
@@ -4505,6 +4434,8 @@ SS_EndSession(void)
 	for (i = 0; i < SS_MAX_LOCAL_PLAYERS; ++i)
 	{
 		ss_state.slots[i].menu_open = false;
+		ss_state.slots[i].profile_menu.open = false;
+		ss_state.slots[i].profile_userinfo_modified = false;
 		ss_state.slots[i].exit_hold_active = false;
 		ss_state.slots[i].exit_hold_start = 0;
 		ss_state.slots[i].connect_time = 0;
@@ -4543,7 +4474,7 @@ SS_EndSession(void)
 	SS_ClearPendingMatch();
 	SS_SetSessionCvar("ss_active", 0);
 	SS_SetSessionCvar("ss_players", 0);
-	SS_UpdatePauseState();
+	Cvar_Set("paused", "0");
 }
 
 qboolean
@@ -4592,70 +4523,50 @@ SS_IsMenuInputActiveForDevice(int device_index)
 		return false;
 	}
 
-	slot = SS_FindSlotByDeviceIndex(device_index, false);
+	slot = SS_FindSlotByDeviceIndex(device_index);
 	return slot && slot->menu_open;
 }
 
 qboolean
-SS_ShouldAcceptSessionKey(int device_index, int key)
+SS_HandleSessionKey(int key, qboolean down, qboolean text)
 {
-	ss_local_player_t *slot;
-
-	if (!ss_state.session_active)
-	{
-		return false;
-	}
-
-	slot = SS_FindSlotByDeviceIndex(device_index, true);
-
-	if (!slot || slot->state == SS_SLOT_DROPPED)
-	{
-		return false;
-	}
-
-	if (key == K_BTN_START || key == K_ESCAPE)
-	{
-		return true;
-	}
-
-	if (!slot->menu_open)
-	{
-		return false;
-	}
-
-	return SS_IsConfirmKey(key) || SS_IsCloseKey(key) ||
-		SS_IsUpKey(key) || SS_IsDownKey(key);
-}
-
-qboolean
-SS_HandleSessionKey(int key, qboolean down)
-{
-	ss_local_player_t *slot;
-	int device_index;
-
 	if (!ss_state.session_active || cls.key_dest != key_game)
 	{
 		return false;
 	}
 
-	device_index = SS_GetEventDeviceIndex();
-	slot = SS_FindSlotByDeviceIndex(device_index, true);
-
+	int device = SS_GetEventDeviceIndex();
+	ss_local_player_t *slot = SS_FindSlotByDeviceIndex(device);
 	if (!slot || slot->state == SS_SLOT_DROPPED)
 	{
 		return false;
 	}
 
+	int menu_key = Key_GetMenuKey(key);
 	if (!down)
 	{
-		if (slot->menu_open && SS_IsConfirmKey(key))
+		if (slot->menu_open && menu_key == K_ENTER)
 		{
 			slot->exit_hold_active = false;
 			slot->exit_hold_start = 0;
+		}
+		/* The primary client still needs releases from before the menu opened. */
+		return false;
+	}
+
+	if (slot->menu_open && slot->profile_menu.open)
+	{
+		/* Keyboard text arrives separately with its layout and modifiers applied. */
+		if (!text && device == 1 && key >= ' ' && key <= '~')
+		{
 			return true;
 		}
-
-		return false;
+		const char *sound = M_SplitProfile_Key(slot, device, key, menu_key);
+		if (sound)
+		{
+			S_StartLocalSound((char *)sound);
+		}
+		return true;
 	}
 
 	if (key == K_BTN_START || key == K_ESCAPE)
@@ -4668,7 +4579,6 @@ SS_HandleSessionKey(int key, qboolean down)
 		{
 			SS_OpenSlotMenu(slot);
 		}
-
 		return true;
 	}
 
@@ -4677,31 +4587,23 @@ SS_HandleSessionKey(int key, qboolean down)
 		return false;
 	}
 
-	if (key == K_BTN_EAST || key == K_BTN_BACK)
+	if (menu_key == K_ESCAPE || key == K_BTN_BACK)
 	{
 		SS_CloseSlotMenu(slot);
-		return true;
 	}
-
-	if (SS_IsUpKey(key))
+	else if (menu_key == K_UPARROW)
 	{
 		SS_AdvanceMenuCursor(slot, -1);
-		return true;
 	}
-
-	if (SS_IsDownKey(key))
+	else if (menu_key == K_DOWNARROW)
 	{
 		SS_AdvanceMenuCursor(slot, 1);
-		return true;
 	}
-
-	if (SS_IsConfirmKey(key))
+	else if (menu_key == K_ENTER)
 	{
 		SS_ActivateMenuSelection(slot);
-		return true;
 	}
-
-	return false;
+	return true;
 }
 
 qboolean
@@ -4714,7 +4616,7 @@ SS_ShouldCaptureGameplayDevice(int device_index)
 		return false;
 	}
 
-	slot = SS_FindSlotByDeviceIndex(device_index, false);
+	slot = SS_FindSlotByDeviceIndex(device_index);
 
 	if (!slot || slot->loopback_slot <= 0 || slot->state == SS_SLOT_DROPPED)
 	{
@@ -4737,7 +4639,7 @@ SS_HandleGameplayKey(int key, qboolean down)
 	}
 
 	device_index = SS_GetEventDeviceIndex();
-	slot = SS_FindSlotByDeviceIndex(device_index, false);
+	slot = SS_FindSlotByDeviceIndex(device_index);
 
 	if (!slot || slot->state == SS_SLOT_DROPPED)
 	{
@@ -4904,7 +4806,7 @@ SS_AddDeviceMouseMotion(int device_index, float yaw, float pitch)
 		return false;
 	}
 
-	slot = SS_FindSlotByDeviceIndex(device_index, false);
+	slot = SS_FindSlotByDeviceIndex(device_index);
 	if (!slot || slot->loopback_slot <= 0)
 	{
 		return false;
@@ -4931,7 +4833,7 @@ SS_AddDeviceMouseMotion(int device_index, float yaw, float pitch)
 void
 SS_SetDeviceAxis(int device_index, ss_axis_t axis, int value)
 {
-	ss_local_player_t *slot = SS_FindSlotByDeviceIndex(device_index, false);
+	ss_local_player_t *slot = SS_FindSlotByDeviceIndex(device_index);
 
 	if (!slot || slot->loopback_slot <= 0 || slot->menu_open ||
 		slot->state == SS_SLOT_DROPPED)
@@ -5009,7 +4911,7 @@ SS_DrawCompactSessionMenu(const ss_viewport_t *viewport, ss_local_player_t *slot
 
 	Draw_Fill(viewport->x, viewport->y, viewport->w, viewport->h, 219);
 	Draw_Fill(viewport->x + 4, viewport->y + 4, 2, viewport->h - 8, 140);
-	SS_DrawCompactString(x, viewport->y + 9, va("%s PAUSED", SS_SlotDisplayName(slot)), columns, true);
+	SS_DrawCompactString(x, viewport->y + 9, SS_SlotDisplayName(slot), columns, true);
 	for (row = 0; row < count; ++row)
 	{
 		int y = row_y + row * row_height;
@@ -5028,12 +4930,14 @@ SS_DrawCompactSessionMenu(const ss_viewport_t *viewport, ss_local_player_t *slot
 	else if (slot->menu_cursor != SS_SESSION_ACTION_EXIT)
 	{
 		SS_DrawCompactString(x, viewport->y + viewport->h - 26,
-			slot->device_index == 1 ? "Enter: select" : "A: select", columns, false);
+			slot->device_index == 1 ? "Enter: select" :
+				Key_GetMenuKey(K_BTN_EAST) == K_ENTER ? "B: select" : "A: select", columns, false);
 	}
 	if (slot->menu_cursor == SS_SESSION_ACTION_EXIT)
 	{
 		SS_DrawCompactString(x, viewport->y + viewport->h - 26,
-			slot->device_index == 1 ? "Hold Enter 3s" : "Hold A 3s", columns, true);
+			slot->device_index == 1 ? "Hold Enter 3s" :
+				Key_GetMenuKey(K_BTN_EAST) == K_ENTER ? "Hold B 3s" : "Hold A 3s", columns, true);
 		if (slot->exit_hold_active)
 		{
 			elapsed = Sys_Milliseconds() - slot->exit_hold_start;
@@ -5053,9 +4957,9 @@ SS_DrawCompactSessionMenu(const ss_viewport_t *viewport, ss_local_player_t *slot
 }
 
 void
-SS_DrawSessionOverlay(void)
+SS_DrawSessionOverlay(qboolean showing_winner)
 {
-	float scale;
+	float menu_scale;
 	int i;
 	int item;
 	int y;
@@ -5065,25 +4969,32 @@ SS_DrawSessionOverlay(void)
 		return;
 	}
 
-	scale = SCR_GetMenuScale();
+	menu_scale = SCR_GetMenuScale();
 	SS_UpdateViewports(viddef.width, viddef.height);
-	SS_DrawSessionDividerLines();
+	if (!showing_winner)
+	{
+		SS_DrawSessionDividerLines();
+	}
 
 	for (i = 0; i < SS_GetSlotCount(); ++i)
 	{
 		const ss_viewport_t *viewport = &ss_state.viewports[i];
 		ss_local_player_t *slot = &ss_state.slots[i];
 
-		if (!viewport->active)
+		if (!viewport->active || (showing_winner && !slot->menu_open))
 		{
 			continue;
 		}
+
+		float scale = Q_max(1.0f, Q_min(menu_scale,
+			Q_min(viewport->w / 200.0f, viewport->h / 180.0f)));
+		qboolean compact = viewport->w < 200 || viewport->h < 175;
 
 		if (slot->state == SS_SLOT_DROPPED)
 		{
 			Draw_Fill(viewport->x, viewport->y, viewport->w, viewport->h, 0);
 			const char *status = va("%s DROPPED", SS_SlotDisplayName(slot));
-			if (viddef.width <= 400 || viddef.height <= 300)
+			if (compact)
 			{
 				SS_DrawCompactString(viewport->x + 8, viewport->y + viewport->h / 2 - 4,
 					status, (viewport->w - 16) / 8, true);
@@ -5099,7 +5010,7 @@ SS_DrawSessionOverlay(void)
 
 		if (!slot->menu_open)
 		{
-			if ((viddef.width <= 400 || viddef.height <= 300) &&
+			if ((compact) &&
 				!SS_IsDeviceConnected(slot->device_index))
 			{
 				Draw_Fill(viewport->x + 4, viewport->y + 4, viewport->w - 8, 28, 221);
@@ -5112,7 +5023,13 @@ SS_DrawSessionOverlay(void)
 			continue;
 		}
 
-		if (viddef.width <= 400 || viddef.height <= 300)
+		if (slot->profile_menu.open)
+		{
+			M_SplitProfile_Draw(slot, viewport->x, viewport->y, viewport->w, viewport->h);
+			continue;
+		}
+
+		if (compact)
 		{
 			SS_DrawCompactSessionMenu(viewport, slot);
 			if (!ss_state.session_active)
@@ -5176,13 +5093,13 @@ SS_DrawSessionOverlay(void)
 		}
 	}
 
-	if (SS_GetSlotCount() == 3 && ss_state.viewports[3].black_fill)
+	if (!showing_winner && SS_GetSlotCount() == 3 && ss_state.viewports[3].black_fill)
 	{
 		const ss_viewport_t *viewport = &ss_state.viewports[3];
 		Draw_Fill(viewport->x, viewport->y, viewport->w, viewport->h, 0);
 	}
 
-	if (!SS_HasOpenSessionMenu())
+	if (!showing_winner && !SS_HasOpenSessionMenu())
 	{
 		SS_DrawSharedScoreboard();
 	}
@@ -5234,6 +5151,14 @@ SS_RunLocalClients(qboolean send)
 			}
 
 			continue;
+		}
+
+		if (slot->profile_userinfo_modified && slot->connection_state >= ca_connected)
+		{
+			SS_BuildSlotUserinfo(slot);
+			MSG_WriteByte(&slot->netchan.message, clc_userinfo);
+			MSG_WriteString(&slot->netchan.message, slot->userinfo);
+			slot->profile_userinfo_modified = false;
 		}
 
 		/* The first frame supplies the spawn's view angles and command deltas. */

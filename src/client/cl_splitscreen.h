@@ -35,6 +35,17 @@ typedef struct
 	byte buttons[SS_PAD_BUTTON_COUNT];
 } ss_player_profile_t;
 
+typedef struct
+{
+	qboolean open;
+	qboolean capture;
+	qboolean overwrite;
+	int page, row, mapping, preset, character, device;
+	int notice_until;
+	char name[sizeof(((ss_player_profile_t *)0)->name)];
+	char notice[48];
+} ss_profile_menu_t;
+
 typedef enum
 {
 	SS_TRANSPORT_SPLITSCREEN = 0,
@@ -88,6 +99,7 @@ typedef struct
 	qboolean active;
 	qboolean ready;
 	qboolean menu_open;
+	qboolean profile_userinfo_modified;
 	qboolean exit_hold_active;
 	int loopback_slot;
 	connstate_t connection_state;
@@ -162,6 +174,7 @@ typedef struct
 	char model[MAX_QPATH];
 	char skin[MAX_QPATH];
 	ss_player_profile_t profile;
+	ss_profile_menu_t profile_menu;
 } ss_local_player_t;
 
 typedef struct
@@ -237,6 +250,7 @@ const ss_match_config_t *SS_GetPendingMatch(void);
 qboolean SS_HasPendingMatch(void);
 void SS_ClearPendingMatch(void);
 const char *SS_PrimaryUserinfo(void);
+void SS_ApplyProfileUserinfo(ss_local_player_t *slot);
 float SS_ProfilePitchFactor(const ss_local_player_t *slot, float default_pitch);
 float SS_ProfileLookScale(const ss_local_player_t *slot);
 const char *SS_PadBindingOverride(const ss_local_player_t *slot, int key);
@@ -249,19 +263,22 @@ void SS_EndSession(void);
 qboolean SS_IsSessionActive(void);
 qboolean SS_LocalEventRecipient(netadr_t address);
 qboolean SS_IsMenuInputActiveForDevice(int device_index);
-qboolean SS_ShouldAcceptSessionKey(int device_index, int key);
-qboolean SS_HandleSessionKey(int key, qboolean down);
+qboolean SS_HandleSessionKey(int key, qboolean down, qboolean text);
 qboolean SS_ShouldCaptureGameplayDevice(int device_index);
 qboolean SS_HandleGameplayKey(int key, qboolean down);
 void SS_SetDeviceAxis(int device_index, ss_axis_t axis, int value);
 qboolean SS_AddDeviceMouseMotion(int device_index, float yaw, float pitch);
 qboolean SS_RenderViews(float stereo_separation);
 void SS_DrawGameplayHUD(void);
-void SS_DrawSessionOverlay(void);
+void SS_DrawSessionOverlay(qboolean showing_winner);
 void SS_UpdateLocalCommands(void);
 void SS_PredictLocalViews(void);
 void SS_RunLocalClients(qboolean send);
 void SS_FireEntityEvents(int observer, frame_t *frame, entity_state_t *stream);
 qboolean SS_GetSoundView(int slot_index, refdef_t *refdef, int *entnum);
+
+void M_SplitProfile_Open(ss_local_player_t *slot, int device);
+void M_SplitProfile_Draw(const ss_local_player_t *slot, int x, int y, int w, int h);
+const char *M_SplitProfile_Key(ss_local_player_t *slot, int device, int key, int menu_key);
 
 #endif

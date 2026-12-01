@@ -37,7 +37,7 @@ const char *SS_PadBindingOverride(const ss_local_player_t *slot, int key)
 {
     return profile_override && slot == &primary && key == K_BTN_WEST ? "+attack" : NULL;
 }
-qboolean SS_HandleSessionKey(int key, qboolean down)
+qboolean SS_HandleSessionKey(int key, qboolean down, qboolean text)
 {
     if (!session) return false;
     if (key == K_BTN_START || key == K_ESCAPE)

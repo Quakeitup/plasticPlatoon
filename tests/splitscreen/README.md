@@ -29,6 +29,21 @@ to save from Player 1's pause menu, restart the game and verify that both
 players regain their position, loadout and Sprue balance. The rescue fixture
 enters its test range from the campaign briefing via the host's left shoulder button.
 
+Use `--profiles` to check simultaneous lobby and in-game options, continued
+gameplay for the other player, live name and color changes, profile reload, and
+host-only match exit. Run at `--players 4 --size 240x240` to cover small quadrants.
+
+For SDL3, build the client and renderer with `make WITH_SDL3=yes` in a fresh
+checkout, then run the same test against that release directory.
+
+```sh
+python3 tests/splitscreen/smoke_lobby.py --sdl 3 --release-dir /path/to/release \
+  --profiles --players 4 --size 240x240 --output /tmp/platoon-sdl3-options
+```
+
+Use the SDL3 `pkg-config` search path and runtime library path if SDL3 is
+installed in a custom prefix.
+
 Use `--input-parity` with two controllers to compare travel, turn angle and
 movement packet counts at 120 render FPS and 25 packet FPS. Both controllers
 run by default. The test holds and releases each left-stick click independently
@@ -71,14 +86,16 @@ pads are skipped. Players still waiting when the mission ends return through
 the existing transition.
 
 The handheld escape regression loads Game Bird bindings at 240×240 with one
-controller, covering ready cancellation, B/Select back, blocked guest Start,
-return to the main menu and cancellation from an unassigned controller:
+controller, covering ready cancellation, B/Select back, blocked Start before
+everyone is ready, host-only cancellation back to match settings, and live
+keyboard-host name editing alongside a gamepad guest's options:
 
 ```sh
 python3 tests/splitscreen/smoke_single_pad.py --output /tmp/platoon-one-pad-check
 ```
 
-Use `--client /path/to/quake2` to reproduce the same inputs on an older build.
+Use `--client /path/to/quake2` to run the same inputs on another build with
+the same split-screen state layout.
 
 It needs SDL2 2.24 or newer, an unstripped client, the GL1 renderer and game
 module in `release`, and the bundled asset archive. It runs with an isolated
@@ -86,6 +103,5 @@ portable configuration and an offscreen software GL driver. The test reads
 state using the executable's own symbol table; rebuild after header changes
 so the fixture and executable agree. It never changes game state directly.
 
-Virtual controllers validate routing and flow, but cannot verify a specific
-physical controller's driver, mapping, wireless connection or rumble. SDL3
-uses the matching backend changes and needs its own platform build/test.
+Virtual controllers validate routing and flow. Physical controller drivers,
+mappings, wireless connections, and rumble require hardware testing.

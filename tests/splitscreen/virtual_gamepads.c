@@ -1,7 +1,11 @@
-/* Real SDL2 input smoke fixture. Loaded only by smoke_lobby.py into its
+/* Real SDL input smoke fixture. Loaded only by the smoke scripts into their
  * isolated client process; no engine test commands or source hooks needed. */
 #define _GNU_SOURCE
+#ifdef USE_SDL3
+#include <SDL3/SDL.h>
+#else
 #include <SDL.h>
+#endif
 #include <dlfcn.h>
 #include <link.h>
 #include <stdio.h>
@@ -10,8 +14,26 @@
 #undef EV_NONE /* elf.h and the game protocol use the same name. */
 #include "../../src/client/cl_splitscreen.h"
 
+#ifdef USE_SDL3
+typedef bool sdl_result_t;
+typedef SDL_InitFlags sdl_init_flags_t;
+#define SMOKE_GAMEPAD_INIT SDL_INIT_GAMEPAD
+#define SMOKE_SET_BUTTON SDL_SetJoystickVirtualButton
+#define SMOKE_SET_AXIS SDL_SetJoystickVirtualAxis
+#define SMOKE_UPDATE_JOYSTICKS SDL_UpdateJoysticks
+#define SMOKE_QUIT SDL_EVENT_QUIT
+#else
+typedef int sdl_result_t;
+typedef Uint32 sdl_init_flags_t;
+#define SMOKE_GAMEPAD_INIT SDL_INIT_GAMECONTROLLER
+#define SMOKE_SET_BUTTON SDL_JoystickSetVirtualButton
+#define SMOKE_SET_AXIS SDL_JoystickSetVirtualAxis
+#define SMOKE_UPDATE_JOYSTICKS SDL_JoystickUpdate
+#define SMOKE_QUIT SDL_QUIT
+#endif
+
 typedef struct { unsigned time; char op[32], a[64], b[64], c[64]; } action_t;
-static action_t actions[256];
+static action_t actions[512];
 static int action_count, next_action, initialized, attached;
 static unsigned started, next_due;
 static SDL_Joystick *pads[4];
@@ -42,31 +64,54 @@ static void attach_pad(int index)
     static const char *names[] = {"Split-screen Test Pad 1", "Split-screen Test Pad 2",
                                  "Split-screen Test Pad 3", "Split-screen Test Pad 4"};
     SDL_VirtualJoystickDesc desc;
+#ifdef USE_SDL3
+    SDL_INIT_INTERFACE(&desc);
+    desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+    desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
+    desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+#else
     memset(&desc, 0, sizeof(desc));
     desc.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
     desc.type = SDL_JOYSTICK_TYPE_GAMECONTROLLER;
     desc.naxes = SDL_CONTROLLER_AXIS_MAX;
     desc.nbuttons = SDL_CONTROLLER_BUTTON_MAX;
-    desc.button_mask = (1U << SDL_CONTROLLER_BUTTON_MAX) - 1;
-    desc.axis_mask = (1U << SDL_CONTROLLER_AXIS_MAX) - 1;
+#endif
+    desc.button_mask = (1U << desc.nbuttons) - 1;
+    desc.axis_mask = (1U << desc.naxes) - 1;
     desc.name = names[index];
+#ifdef USE_SDL3
+    SDL_JoystickID device = SDL_AttachVirtualJoystick(&desc);
+    if (!device || !(pads[index] = SDL_OpenJoystick(device))) {
+#else
     int device = SDL_JoystickAttachVirtualEx(&desc);
     if (device < 0 || !(pads[index] = SDL_JoystickOpen(device))) {
+#endif
         fprintf(stderr, "PP_SMOKE_ERROR attach: %s\n", SDL_GetError());
         exit(90);
     }
+#ifdef USE_SDL3
+    pad_ids[index] = device;
+    SMOKE_SET_AXIS(pads[index], SDL_GAMEPAD_AXIS_LEFT_TRIGGER, -32768);
+    SMOKE_SET_AXIS(pads[index], SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, -32768);
+#else
     pad_ids[index] = SDL_JoystickInstanceID(pads[index]);
-    SDL_JoystickSetVirtualAxis(pads[index], SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768);
-    SDL_JoystickSetVirtualAxis(pads[index], SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768);
+    SMOKE_SET_AXIS(pads[index], SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768);
+    SMOKE_SET_AXIS(pads[index], SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768);
+#endif
     fprintf(stderr, "PP_SMOKE_ATTACH %d id=%d\n", index, (int)pad_ids[index]);
 }
 
-int SDL_Init(Uint32 flags)
+sdl_result_t SDL_Init(sdl_init_flags_t flags)
 {
-    static int (*real_init)(Uint32);
+    static sdl_result_t (*real_init)(sdl_init_flags_t);
     if (!real_init) real_init = dlsym(RTLD_NEXT, "SDL_Init");
-    int result = real_init(flags);
-    if (!result && (flags & SDL_INIT_GAMECONTROLLER) && !attached) {
+    sdl_result_t result = real_init(flags);
+#ifdef USE_SDL3
+    bool success = result;
+#else
+    bool success = result == 0;
+#endif
+    if (success && (flags & SMOKE_GAMEPAD_INIT) && !attached) {
         attached = 1;
         int count = atoi(getenv("PP_SMOKE_PADS") ? getenv("PP_SMOKE_PADS") : "2");
         for (int i = 0; i < count && i < 4; i++) attach_pad(i);
@@ -78,7 +123,7 @@ static void snapshot(const char *label)
 {
     int connected_pads = 0;
     int skill = -1;
-    int timelimit = -1, fraglimit = -1;
+    int timelimit = -1, fraglimit = -1, paused = -1;
     for (const cvar_t *var = cvars ? *cvars : NULL; var; var = var->next) {
         if (!strcmp(var->name, "skill")) {
             skill = var->value;
@@ -86,6 +131,8 @@ static void snapshot(const char *label)
             timelimit = var->value;
         } else if (!strcmp(var->name, "fraglimit")) {
             fraglimit = var->value;
+        } else if (!strcmp(var->name, "paused")) {
+            paused = var->value;
         }
     }
     for (int i = 2; i < SS_MAX_INPUT_DEVICES; i++)
@@ -97,9 +144,9 @@ static void snapshot(const char *label)
         char *extension = strrchr(map, '.');
         if (extension) *extension = 0;
     }
-    fprintf(stderr, "PP_SMOKE_STATE {\"label\":\"%s\",\"lobby\":%d,\"session\":%d,\"players\":%d,\"primary_connection\":%d,\"menu_depth\":%d,\"connected_pads\":%d,\"map\":\"%s\",\"skill\":%d,\"timelimit\":%d,\"fraglimit\":%d,\"slots\":[",
+    fprintf(stderr, "PP_SMOKE_STATE {\"label\":\"%s\",\"lobby\":%d,\"session\":%d,\"players\":%d,\"primary_connection\":%d,\"menu_depth\":%d,\"connected_pads\":%d,\"map\":\"%s\",\"skill\":%d,\"timelimit\":%d,\"fraglimit\":%d,\"paused\":%d,\"slots\":[",
             label, state->lobby_active, state->session_active, state->requested_players, client_static->state,
-            menu_depth ? *menu_depth : -1, connected_pads, map, skill, timelimit, fraglimit);
+            menu_depth ? *menu_depth : -1, connected_pads, map, skill, timelimit, fraglimit, paused);
     for (int i = 0; i < state->requested_players; i++) {
         ss_local_player_t *slot = &state->slots[i];
         const player_state_t *ps = i ? &slot->frame.playerstate : &primary->frame.playerstate;
@@ -124,11 +171,13 @@ static void snapshot(const char *label)
         const char *info = playernum >= 0 && playernum < MAX_CLIENTS ?
             primary->configstrings[CS_PLAYERSKINS + playernum] : "";
         int name_length = strcspn(info, "\\\"");
-        fprintf(stderr, ",\"pitch\":%.3f,\"name\":\"%s\",\"wire_name\":\"%.*s\","
-                "\"invert_y\":%d,\"look_speed\":%d,\"west\":%d}",
+        const char *skin = info[name_length] == '\\' ? info + name_length + 1 : "";
+        fprintf(stderr, ",\"pitch\":%.3f,\"name\":\"%s\",\"wire_name\":\"%.*s\",\"wire_skin\":\"%.*s\","
+                "\"invert_y\":%d,\"look_speed\":%d,\"west\":%d,\"menu_open\":%d,\"options_open\":%d}",
                 i ? slot->viewangles[PITCH] : primary->viewangles[PITCH],
-                slot->profile.name, name_length, info, slot->profile.invert_y,
-                slot->profile.look_speed, slot->profile.buttons[K_BTN_WEST - K_JOY_FIRST_BTN]);
+                slot->profile.name, name_length, info, (int)strcspn(skin, "\\\""), skin,
+                slot->profile.invert_y, slot->profile.look_speed,
+                slot->profile.buttons[K_BTN_WEST - K_JOY_FIRST_BTN], slot->menu_open, slot->profile_menu.open);
     }
     fprintf(stderr, "]}\n");
     fflush(stderr);
@@ -140,19 +189,41 @@ static void run_action(action_t *a)
     memset(&event, 0, sizeof(event));
     fprintf(stderr, "PP_SMOKE_ACTION %u %s %s %s %s\n", a->time, a->op, a->a, a->b, a->c);
     if (!strcmp(a->op, "keydown") || !strcmp(a->op, "keyup")) {
-        event.type = !strcmp(a->op, "keydown") ? SDL_KEYDOWN : SDL_KEYUP;
+        bool down = !strcmp(a->op, "keydown");
+#ifdef USE_SDL3
+        event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+        event.key.down = down;
+        event.key.key = SDL_GetKeyFromName(a->a);
+        event.key.scancode = SDL_GetScancodeFromKey(event.key.key, NULL);
+#else
+        event.type = down ? SDL_KEYDOWN : SDL_KEYUP;
         event.key.state = event.type == SDL_KEYDOWN ? SDL_PRESSED : SDL_RELEASED;
         event.key.keysym.sym = SDL_GetKeyFromName(a->a);
         event.key.keysym.scancode = SDL_GetScancodeFromKey(event.key.keysym.sym);
+#endif
+        SDL_PushEvent(&event);
+    } else if (!strcmp(a->op, "text")) {
+#ifdef USE_SDL3
+        event.type = SDL_EVENT_TEXT_INPUT;
+        event.text.text = a->a;
+#else
+        event.type = SDL_TEXTINPUT;
+        snprintf(event.text.text, sizeof(event.text.text), "%.31s", a->a);
+#endif
         SDL_PushEvent(&event);
     } else if (!strcmp(a->op, "button")) {
-        SDL_JoystickSetVirtualButton(pads[atoi(a->a)], atoi(a->b), atoi(a->c));
-        SDL_JoystickUpdate();
+        SMOKE_SET_BUTTON(pads[atoi(a->a)], atoi(a->b), atoi(a->c));
+        SMOKE_UPDATE_JOYSTICKS();
     } else if (!strcmp(a->op, "axis")) {
-        SDL_JoystickSetVirtualAxis(pads[atoi(a->a)], atoi(a->b), atoi(a->c));
-        SDL_JoystickUpdate();
+        SMOKE_SET_AXIS(pads[atoi(a->a)], atoi(a->b), atoi(a->c));
+        SMOKE_UPDATE_JOYSTICKS();
     } else if (!strcmp(a->op, "detach")) {
         int index = atoi(a->a);
+#ifdef USE_SDL3
+        SDL_CloseJoystick(pads[index]);
+        pads[index] = NULL;
+        SDL_DetachVirtualJoystick(pad_ids[index]);
+#else
         for (int i = 0; i < SDL_NumJoysticks(); i++) {
             if (SDL_JoystickGetDeviceInstanceID(i) == pad_ids[index]) {
                 SDL_JoystickClose(pads[index]);
@@ -161,26 +232,42 @@ static void run_action(action_t *a)
                 break;
             }
         }
+#endif
     } else if (!strcmp(a->op, "attach")) {
         attach_pad(atoi(a->a));
     } else if (!strcmp(a->op, "state")) {
         snapshot(a->a);
     } else if (!strcmp(a->op, "quit")) {
-        event.type = SDL_QUIT;
+        event.type = SMOKE_QUIT;
         SDL_PushEvent(&event);
     }
 }
 
-int SDL_PollEvent(SDL_Event *event)
+static void log_gamepad_event(const SDL_Event *event)
 {
-    static int (*real_poll)(SDL_Event *);
+#ifdef USE_SDL3
+    if (event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || event->type == SDL_EVENT_GAMEPAD_BUTTON_UP) {
+        fprintf(stderr, "PP_SMOKE_EVENT %u type=%u id=%d button=%d\n", (unsigned)SDL_GetTicks() - started,
+                event->type, (int)event->gbutton.which, event->gbutton.button);
+    }
+#else
+    if (event->type == SDL_CONTROLLERBUTTONDOWN || event->type == SDL_CONTROLLERBUTTONUP) {
+        fprintf(stderr, "PP_SMOKE_EVENT %u type=%u id=%d button=%d\n", SDL_GetTicks() - started,
+                event->type, event->cbutton.which, event->cbutton.button);
+    }
+#endif
+}
+
+sdl_result_t SDL_PollEvent(SDL_Event *event)
+{
+    static sdl_result_t (*real_poll)(SDL_Event *);
     if (!real_poll) real_poll = dlsym(RTLD_NEXT, "SDL_PollEvent");
     if (!initialized) {
         initialized = 1;
         FILE *script = fopen(getenv("PP_SMOKE_SCRIPT"), "r");
         if (!script) exit(91);
         char line[256];
-        while (action_count < 256 && fgets(line, sizeof(line), script)) {
+        while (action_count < ARRLEN(actions) && fgets(line, sizeof(line), script)) {
             action_t *a = &actions[action_count];
             if (sscanf(line, "%u %31s %63s %63s %63s", &a->time, a->op, a->a, a->b, a->c) >= 2)
                 action_count++;
@@ -192,8 +279,7 @@ int SDL_PollEvent(SDL_Event *event)
         next_due = actions[0].time;
     }
     if (real_poll(event)) {
-        if (event->type == SDL_CONTROLLERBUTTONDOWN || event->type == SDL_CONTROLLERBUTTONUP)
-            fprintf(stderr, "PP_SMOKE_EVENT %u type=%u id=%d button=%d\n", SDL_GetTicks() - started, event->type, event->cbutton.which, event->cbutton.button);
+        if (event) log_gamepad_event(event);
         return 1;
     }
     unsigned elapsed = SDL_GetTicks() - started;
@@ -210,8 +296,7 @@ int SDL_PollEvent(SDL_Event *event)
         if (next_action < action_count)
             next_due = SDL_GetTicks() - started + actions[next_action].time - previous_time;
     }
-    int result = real_poll(event);
-    if (result && (event->type == SDL_CONTROLLERBUTTONDOWN || event->type == SDL_CONTROLLERBUTTONUP))
-        fprintf(stderr, "PP_SMOKE_EVENT %u type=%u id=%d button=%d\n", SDL_GetTicks() - started, event->type, event->cbutton.which, event->cbutton.button);
+    sdl_result_t result = real_poll(event);
+    if (result && event) log_gamepad_event(event);
     return result;
 }

@@ -1329,7 +1329,8 @@ Char_Event(int key)
 
 		/* Console is really open but key_dest is game anyway (not connected) */
 		case key_game:
-			if(cls.state == ca_disconnected || cls.state == ca_connecting)
+			if (!SS_HandleSessionKey(key, true, true) &&
+				(cls.state == ca_disconnected || cls.state == ca_connecting))
 				Key_Console(key);
 
 			break;
@@ -1427,7 +1428,7 @@ Key_Event(int key, qboolean down, qboolean special)
 
 		if (SS_IsSessionActive() && cls.key_dest == key_game)
 		{
-			qboolean handled = SS_HandleSessionKey(key, down) ||
+			qboolean handled = SS_HandleSessionKey(key, down, false) ||
 				SS_HandleGameplayKey(key, down);
 
 			primary = SS_GetSlot(0);
@@ -1527,7 +1528,7 @@ Key_Event(int key, qboolean down, qboolean special)
 		return;
 	}
 
-	if (key_event_gamepad_index < 0 && SS_HandleSessionKey(key, down))
+	if (key_event_gamepad_index < 0 && SS_HandleSessionKey(key, down, false))
 	{
 		return;
 	}
@@ -1538,7 +1539,7 @@ Key_Event(int key, qboolean down, qboolean special)
 	}
 
 	if (key_event_gamepad_index < 0 && SS_IsSessionActive() &&
-		cls.key_dest == key_game && key != K_ESCAPE)
+		cls.key_dest == key_game)
 	{
 		ss_local_player_t *primary = SS_GetSlot(0);
 		if (!primary || primary->device_index != 1)

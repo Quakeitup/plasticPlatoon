@@ -4088,11 +4088,8 @@ SCR_UpdateScreen(void)
 			SCR_DrawConsole();
 
 			M_Draw();
-			if (!showing_winner)
-			{
-				SS_DrawSessionOverlay();
-			}
 			SCR_DrawBriefing(split_screen);
+			SS_DrawSessionOverlay(showing_winner);
 
 			SCR_DrawLoading();
 		}

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Exercise the actual SDL2 client with virtual pads and retain rendered evidence.
+"""Exercise the actual SDL client with virtual pads and retain rendered evidence.
 
-Needs a current unstripped `make all` build, SDL2 >=2.24 and an offscreen
-renderer. Everything writable lives under the requested output directory.
+Needs a current unstripped build, SDL2 >=2.24 or SDL3, and an offscreen
+renderer. The test writes its runtime and captures under the output directory.
 The preload fixture reads ss_state using the executable's own ELF symbol table;
 it never changes engine state directly. All interaction uses SDL input events.
 """
@@ -21,6 +21,9 @@ ROOT = Path(__file__).resolve().parents[2]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path)
+    parser.add_argument('--release-dir', type=Path, default=ROOT/'release')
+    parser.add_argument('--sdl', choices=('2', '3'), default='2',
+                        help='SDL version linked by the client in the release directory')
     parser.add_argument('--size', default='1280x720')
     parser.add_argument('--players', type=int, choices=(2, 3, 4), default=2)
     parser.add_argument('--renderer', choices=('gl1', 'gl3', 'gles1', 'gles3', 'soft'), default='gl1')
@@ -41,7 +44,7 @@ def main():
     parser.add_argument('--input-parity', action='store_true',
                         help='compare two controllers with render and packet rates separated')
     parser.add_argument('--profiles', action='store_true',
-                        help='edit, play with, then reload a guest controller profile')
+                        help='check concurrent options, live profile edits and host-only exit')
     args = parser.parse_args()
     if args.save_resume and (args.from_match or args.players != 2):
         parser.error('--save-resume requires a fresh two-player session')
@@ -49,9 +52,8 @@ def main():
         parser.error('--deathmatch tests a separate game mode')
     if args.input_parity and (args.deathmatch or args.rescue or args.save_resume or args.players != 2):
         parser.error('--input-parity is a separate two-player co-op check')
-    if args.profiles and (args.players != 2 or args.rescue or args.save_resume or
-                          args.input_parity or args.deathmatch):
-        parser.error('--profiles is a separate two-player co-op check')
+    if args.profiles and (args.rescue or args.save_resume or args.input_parity or args.deathmatch):
+        parser.error('--profiles is a separate co-op check')
     use_test_range = args.rescue or args.input_parity
     width, height = map(int, args.size.split('x'))
     output = (args.output or Path(tempfile.mkdtemp(prefix='pp-lobby-smoke-'))).resolve()
@@ -61,10 +63,11 @@ def main():
         raise SystemExit('Output runtime already exists; choose a new output folder.')
     base = runtime / 'baseq2'
     base.mkdir(parents=True, exist_ok=True)
-    for source, dest in [(ROOT/'release/quake2', runtime/'quake2'),
-                         (ROOT/f'release/ref_{args.renderer}.so', runtime/f'ref_{args.renderer}.so'),
-                         (ROOT/'release/baseq2/game.so', base/'game.so'),
-                         (ROOT/'release/baseq2/plastic-platoon.pk3', base/'plastic-platoon.pk3'),
+    release = args.release_dir.resolve()
+    for source, dest in [(release/'quake2', runtime/'quake2'),
+                         (release/f'ref_{args.renderer}.so', runtime/f'ref_{args.renderer}.so'),
+                         (release/'baseq2/game.so', base/'game.so'),
+                         (release/'baseq2/plastic-platoon.pk3', base/'plastic-platoon.pk3'),
                          (ROOT/'baseq2/operation-sandstorm-briefing.pk3', base/'operation-sandstorm-briefing.pk3')]:
         shutil.copy2(source, dest)
     (base/'maps.lst').write_text('pp_sandstorm_briefing "Briefing"\npp_sandbox_coop1 "Backyard test"\n')
@@ -86,9 +89,12 @@ def main():
     if not match or not client or not static or not cvars:
         raise SystemExit('Client must retain its local symbol table (make client).')
     shim = output/'virtual_gamepads.so'
-    sdl_flags = subprocess.check_output(['sdl2-config', '--cflags', '--libs'], text=True).split()
+    sdl_config = ['pkg-config', '--cflags', '--libs', 'sdl3'] if args.sdl == '3' else [
+        'sdl2-config', '--cflags', '--libs']
+    sdl_flags = subprocess.check_output(sdl_config, text=True).split()
     subprocess.run([os.environ.get('CC', 'cc'), '-std=c11', '-shared', '-fPIC', '-O2',
                     '-DYQ2ARCH="test"', '-DYQ2OSTYPE="test"',
+                    *(['-DUSE_SDL3'] if args.sdl == '3' else []),
                     str(ROOT/'tests/splitscreen/virtual_gamepads.c'), '-ldl', *sdl_flags,
                     '-o', str(shim)], check=True)
     script, screenshot_labels, now = [], [], 12000 if args.from_match else 1200
@@ -158,9 +164,21 @@ def main():
         button(1, 11); button(1, 14); button(1, 12)  # Skin -> next -> Ready.
         action('state', 'customized')
     if args.profiles:
+        button(1, 1); button(1, 1)
+        action('state', 'guest_lobby_back')
         button(1, 11); button(1, 14)  # Color.
         button(1, 11); button(1, 0)  # Options.
-        button(1, 0); button(1, 3); button(1, 0); button(1, 6)  # Player 2 -> Player A.
+        button(0, 11); button(0, 11); button(0, 0)  # Host Options at the same time.
+        for pad in range(2, args.players):
+            button(pad, 11); button(pad, 11); button(pad, 0)
+        shot('concurrent_lobby_options')
+        button(0, 1); button(0, 12); button(0, 12)
+        for pad in range(2, args.players):
+            button(pad, 1); button(pad, 12); button(pad, 12)
+        button(1, 0)
+        if args.players == 4:
+            shot('lobby_name_editor')
+        button(1, 3); button(1, 0); button(1, 6)  # Player 2 -> Player A.
         button(1, 12); button(0, 14); button(1, 13)  # Only the guest can change Invert Y.
         button(1, 12); button(1, 14); button(1, 14)  # Fast look.
         shot('player_options')
@@ -168,7 +186,8 @@ def main():
         button(1, 0); button(1, 2)  # Fire -> X.
         shot('button_mappings')
         button(1, 1)
-        button(1, 12); button(1, 12); button(1, 0)  # Save profile in slot 2.
+        for _ in range(3): button(1, 12)
+        button(1, 0)  # Save profile in slot 2.
         button(1, 1); button(1, 12); button(1, 12)
         action('state', 'custom_profile')
     # Each pad confirms its own slot; Start cannot launch until everyone is ready.
@@ -267,6 +286,41 @@ def main():
         action('axis', pad, 5, -32768, delay=50)
         action('axis', pad, 4, -32768, delay=50)
         action('button', pad, 0, 0, delay=50)
+    if args.profiles:
+        for pad in range(1, args.players):
+            button(pad, 6); button(pad, 11)  # Guest menus wrap to Options.
+            action('button', pad, 0, 1)
+        now += 3300  # Every guest holds confirm past the match-exit threshold.
+        for pad in range(1, args.players):
+            action('button', pad, 0, 0)
+        action('axis', 0, 1, -32768)
+        action('axis', 1, 2, 32767, delay=400)
+        shot('guest_in_game_options', gameplay=True)
+        action('axis', 0, 1, 0)
+        action('axis', 1, 2, 0)
+        button(1, 0); button(1, 3); button(1, 14); button(1, 0); button(1, 6)  # Player B.
+        for _ in range(4): button(1, 12)
+        button(1, 14)  # Live color change.
+        action('axis', 0, 5, 32767)  # Hold Fire across opening the host menu.
+        action('axis', 0, 1, -32768)
+        button(0, 6); button(0, 12); button(0, 0)
+        action('state', 'concurrent_game_options')
+        for pad in range(2, args.players):
+            button(pad, 1); button(pad, 1)
+        button(0, 0); button(0, 0); button(0, 6)  # Append A to the host name.
+        button(1, 1); button(1, 1)  # Resume the guest alone.
+        action('axis', 1, 1, -32768, delay=500)
+        action('state', 'guest_playing_host_options')
+        action('axis', 0, 1, 0)
+        action('axis', 0, 5, -32768)
+        action('axis', 1, 1, 0)
+        button(0, 1); button(0, 1)
+        button(0, 6); button(0, 12); button(0, 12)  # Host Exit Match.
+        button(0, 0)
+        action('state', 'host_exit_released')
+        action('button', 0, 0, 1, delay=3300)
+        action('button', 0, 0, 0)
+        action('state', 'host_exited')
     if args.save_resume:
         now += 900
         button(0, 7)  # Give the host a distinct Quartermaster balance.
@@ -288,7 +342,9 @@ def main():
                *(['+set', 'coop', '1', '+set', 'deathmatch', '0', '+set', 'pp_coop_bleedout_seconds', '8',
                   '+set', 'con_notifytime', '0'] if args.rescue else []),
                *(['+map', 'pp_sandstorm_briefing'] if args.from_match else ['+menu_multiplayer'])]
-    env = {**os.environ, 'SDL_VIDEODRIVER': 'offscreen', 'SDL_AUDIODRIVER': 'dummy',
+    drivers = ({'SDL_VIDEO_DRIVER': 'offscreen', 'SDL_AUDIO_DRIVER': 'dummy'} if args.sdl == '3' else
+               {'SDL_VIDEODRIVER': 'offscreen', 'SDL_AUDIODRIVER': 'dummy'})
+    env = {**os.environ, **drivers,
            'LIBGL_ALWAYS_SOFTWARE': '1', 'LP_NUM_THREADS': '2',
            'SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS': '1',
            'LD_PRELOAD': str(shim), 'PP_SMOKE_SCRIPT': str(input_script),
@@ -301,7 +357,8 @@ def main():
     log = (output/'console.log').read_text(errors='replace')
     snapshots = {s['label']: s for s in
                  (json.loads(line) for line in re.findall(r'PP_SMOKE_STATE (.+)', log))}
-    report = {'returncode': result.returncode, 'size': args.size, 'players': args.players, 'launch': args.launch,
+    report = {'returncode': result.returncode, 'sdl': args.sdl, 'size': args.size,
+              'players': args.players, 'launch': args.launch,
               'states': snapshots, 'screenshots': []}
     for name, image in zip(screenshot_labels, sorted((base/'scrnshot').glob('*.png'))):
         dest = output/(name+'.png')
@@ -416,22 +473,48 @@ def main():
     check(len(report['screenshots']) == len(screenshot_labels), 'missing rendered screenshots')
     if args.profiles:
         profile = state('custom_profile')['slots']
-        check(len(profile) == 2 and profile[0]['invert_y'] == 0 and profile[0]['look_speed'] == 0
+        check(state('guest_lobby_back')['lobby'], 'guest Cancel returned to match settings')
+        check([s['options_open'] for s in state('concurrent_lobby_options')['slots']]
+              == [1] * args.players, 'lobby options could not open independently')
+        check(len(profile) == args.players and profile[0]['invert_y'] == 0 and profile[0]['look_speed'] == 0
               and profile[0]['west'] == 0 and profile[1]['invert_y'] == 2
               and profile[1]['look_speed'] == 2 and profile[1]['west'] == 2
               and profile[1]['name'] == 'Player A', 'controls or name did not stay with seat 2')
         started = state('started')['slots']
-        check(len(started) == 2 and started[1]['wire_name'] == 'Player A',
+        check(len(started) == args.players and started[1]['wire_name'] == 'Player A',
               'the server did not receive the guest name')
         start, end = state('before_pitch')['slots'], state('profile_pitch')['slots']
-        if len(start) == len(end) == 2:
-            delta = [after['pitch'] - before['pitch'] for before, after in zip(start, end)]
+        if len(start) == len(end) == args.players:
+            delta = [after['pitch'] - before['pitch'] for before, after in zip(start[:2], end[:2])]
             check(delta[0] * delta[1] < 0 and abs(delta[1]) > abs(delta[0]),
                   f'guest pitch was not inverted and scaled {delta}')
         firing, released = state('profile_fire')['slots'], state('profile_release')['slots']
-        check(len(firing) == len(released) == 2 and not firing[0]['buttons'] & 1
+        check(len(firing) == len(released) == args.players and not firing[0]['buttons'] & 1
               and firing[1]['buttons'] & 1 and not released[1]['buttons'] & 1,
               'remapped Fire did not press and release exclusively on the guest')
+        guest_options = state('guest_in_game_options')
+        slots = guest_options['slots']
+        check(guest_options['session'] and guest_options.get('paused') == 0 and len(slots) == args.players and
+              slots[0]['forward'] > 0 and not slots[0]['menu_open'] and
+              all(s['options_open'] and s['forward'] == 0 for s in slots[1:]),
+              'guest options blocked host play or exposed a match exit')
+        both = state('concurrent_game_options')['slots']
+        check([s['options_open'] for s in both] == [1] * args.players,
+              'gameplay options could not open concurrently')
+        check(len(both) >= 2 and len(started) >= 2 and both[1]['wire_name'] == 'Player B' and
+              both[1]['wire_skin'] and both[1]['wire_skin'] != started[1]['wire_skin'],
+              'guest name or color did not update on the server during the match')
+        host_options = state('guest_playing_host_options')
+        slots = host_options['slots']
+        check(host_options.get('paused') == 0 and len(slots) >= 2 and slots[0]['options_open'] and
+              slots[0]['forward'] == 0 and not slots[0]['buttons'] & 1 and
+              slots[1]['forward'] > 0 and not slots[1]['menu_open'],
+              'host options leaked held controls or blocked guest play')
+        check(len(slots) >= 2 and len(started) >= 2 and
+              slots[0]['wire_name'] == started[0]['wire_name'] + 'A' and slots[1]['wire_name'] == 'Player B',
+              'host name edit did not stay with the host')
+        check(state('host_exit_released')['session'] and not state('host_exited')['session'],
+              'host exit did not require holding confirm or failed to exit the match')
         check((base/'splitprofiles'/'profile2.txt').is_file(), 'guest profile was never saved')
         script.clear()
         now = 1300
@@ -449,7 +532,7 @@ def main():
         snapshots.update((s['label'], s) for s in (json.loads(line) for line in
             re.findall(r'PP_SMOKE_STATE (.+)', (output/'profile.log').read_text(errors='replace'))))
         loaded = state('loaded_profile')['slots']
-        check(reload.returncode == 0 and len(loaded) == len(profile) == 2, 'profile reload failed')
+        check(reload.returncode == 0 and len(loaded) == 2, 'profile reload failed')
         for before, after in zip(profile, loaded):
             for setting in ('name', 'invert_y', 'look_speed', 'west', 'skin_index'):
                 check(before[setting] == after[setting], f'profile did not restore {setting}')

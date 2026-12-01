@@ -1,11 +1,11 @@
-/* The options screen owns one lobby seat. Its profiles are independent of
- * campaign saves and contain only validated settings, never console commands. */
+/* Profile files are shared between seats and independent of campaign saves. */
 enum
 {
 	SPLIT_PROFILE_NAME,
 	SPLIT_PROFILE_INVERT,
 	SPLIT_PROFILE_SPEED,
 	SPLIT_PROFILE_MAPPINGS,
+	SPLIT_PROFILE_COLOR,
 	SPLIT_PROFILE_PRESET,
 	SPLIT_PROFILE_SAVE,
 	SPLIT_PROFILE_LOAD,
@@ -28,16 +28,10 @@ typedef struct
 	char skin[MAX_QPATH];
 } split_profile_save_t;
 
-static struct
-{
-	int page, row, mapping, preset, device, character;
-	qboolean capture, overwrite;
-	char name[sizeof(((ss_player_profile_t *)0)->name)];
-	char presets[SS_MAX_LOCAL_PLAYERS][sizeof(((ss_player_profile_t *)0)->name)];
-} s_split_options;
+static char s_split_presets[SS_MAX_LOCAL_PLAYERS][sizeof(((ss_player_profile_t *)0)->name)];
 
 static const char *split_option_labels[] = {
-	"Name", "Invert Y", "Look speed", "Button mappings",
+	"Name", "Invert Y", "Look speed", "Button map", "Color",
 	"Profile slot", "Save profile", "Load profile", "Back"
 };
 static const char *split_pitch_names[] = {"Default", "Off", "On"};
@@ -191,73 +185,159 @@ SplitProfile_Save(int preset, const ss_local_player_t *slot)
 }
 
 static void
-SplitProfile_Open(int slot_index, int device)
+SplitProfile_Notice(ss_local_player_t *slot, const char *message)
 {
-	s_splitscreen_options_slot = slot_index;
-	memset(&s_split_options, 0, sizeof(s_split_options));
-	s_split_options.device = device;
-	s_split_options.preset = slot_index;
-	s_splitscreen_notice_until = 0;
+	ss_profile_menu_t *menu = &slot->profile_menu;
+
+	Q_strlcpy(menu->notice, message, sizeof(menu->notice));
+	menu->notice_until = cls.realtime + 3500;
+}
+
+void
+M_SplitProfile_Open(ss_local_player_t *slot, int device)
+{
+	ss_profile_menu_t *menu = &slot->profile_menu;
+
+	memset(menu, 0, sizeof(*menu));
+	menu->open = true;
+	menu->device = device;
+	menu->preset = slot->local_index;
 	for (int i = 0; i < SS_MAX_LOCAL_PLAYERS; ++i)
 	{
 		split_profile_save_t saved;
-		if (SplitProfile_Load(i, &saved))
-		{
-			Q_strlcpy(s_split_options.presets[i], saved.settings.name,
-				sizeof(s_split_options.presets[i]));
-		}
+		Q_strlcpy(s_split_presets[i], SplitProfile_Load(i, &saved) ? saved.settings.name : "",
+			sizeof(s_split_presets[i]));
 	}
 }
 
+/* The lobby already has a model catalog. Reopen it on demand during play. */
 static void
-SplitProfile_Draw(void)
+SplitProfile_SelectColor(ss_local_player_t *slot, const char *skin, int direction)
 {
-	const ss_local_player_t *slot = SS_GetSlot(s_splitscreen_options_slot);
-	float scale = Q_min(viddef.width / 320.0f, viddef.height / 224.0f);
-	float vertical = Q_max(scale, Q_min(1.0f, viddef.height / 224.0f));
-	float text = Q_max(1.0f, scale);
-	int x = (viddef.width - (int)(304 * scale)) / 2;
-	int y = (viddef.height - (int)(224 * vertical)) / 2;
-	int w = viddef.width - 2 * x;
-	int row = s_split_options.page == SPLIT_MAPPINGS_PAGE ? s_split_options.mapping : s_split_options.row;
-	const char *heading = s_split_options.page == SPLIT_NAME_PAGE ? "PLAYER NAME" :
-		s_split_options.page == SPLIT_MAPPINGS_PAGE ? "BUTTON MAPPINGS" : "PLAYER OPTIONS";
+	qboolean in_session = SS_IsSessionActive();
 
-	Draw_Fill(0, 0, viddef.width, viddef.height, PP_UI_SURFACE);
-	SplitScreenLobby_DrawText(x, y + (int)(8 * vertical), w, heading, text, true);
-	SplitScreenLobby_DrawText(x, y + (int)(23 * vertical), w,
-		s_split_options.page == SPLIT_NAME_PAGE ? va("[%s]", s_split_options.name) : slot->profile.name,
-		text, false);
-
-	if (s_split_options.page == SPLIT_NAME_PAGE)
+	if (in_session && !SplitScreenLobby_ScanSoldier())
 	{
-		int cell = w / SPLIT_NAME_COLUMNS;
-		for (int i = 0; i < SPLIT_NAME_ROWS * SPLIT_NAME_COLUMNS; ++i)
+		return;
+	}
+	int count = s_skinnames[s_splitscreen_soldier].num;
+	int index = SplitScreenLobby_FindSoldierSkin(skin ? skin : slot->skin);
+	if (!skin && count > 0)
+	{
+		index = (Q_max(0, index) + direction + count) % count;
+	}
+	if (index >= 0)
+	{
+		slot->model_index = s_splitscreen_soldier;
+		slot->skin_index = index;
+		SplitScreenLobby_SyncSlotModelSkin(slot->local_index);
+	}
+	if (in_session)
+	{
+		PlayerModelFree();
+	}
+}
+
+static const char *
+SplitProfile_RowValue(const ss_local_player_t *slot, int row)
+{
+	switch (row)
+	{
+		case SPLIT_PROFILE_NAME: return slot->profile.name;
+		case SPLIT_PROFILE_INVERT: return split_pitch_names[slot->profile.invert_y];
+		case SPLIT_PROFILE_SPEED: return split_speed_names[slot->profile.look_speed];
+		case SPLIT_PROFILE_COLOR: return slot->skin;
+		case SPLIT_PROFILE_PRESET:
+		{
+			int preset = slot->profile_menu.preset;
+			return va("%d  %s", preset + 1, s_split_presets[preset][0] ?
+				s_split_presets[preset] : "Empty");
+		}
+		default: return NULL;
+	}
+}
+
+void
+M_SplitProfile_Draw(const ss_local_player_t *slot, int x, int y, int w, int h)
+{
+	const ss_profile_menu_t *menu = &slot->profile_menu;
+	float scale = Q_max(1.0f, Q_min(w / 245.0f, h / 155.0f));
+	int glyph = (int)ceilf(8 * scale);
+	int inset = Q_max(4, glyph / 2);
+	int content_width = Q_min(w, 44 * glyph);
+	int left = x + (w - content_width) / 2 + inset;
+	int width = content_width - 2 * inset;
+	int top = y + inset + glyph + 2;
+	int footer = y + h - inset - glyph;
+	qboolean mappings = menu->page == SPLIT_MAPPINGS_PAGE;
+	qboolean editing_name = menu->page == SPLIT_NAME_PAGE;
+	qboolean connected = SS_IsDeviceConnected(slot->device_index);
+	const char *heading = editing_name ? "Name" : mappings ? "Buttons" : "Options";
+	const char *hint = NULL;
+
+	Draw_Fill(x, y, w, h, PP_UI_EDGE);
+	if (width < 8 * glyph || footer - top < glyph + 2)
+	{
+		return;
+	}
+	Draw_Fill(x + 1, y + 1, w - 2, h - 2, PP_UI_SURFACE);
+	SplitScreenLobby_DrawText(left, y + inset, width, va("P%d %s", slot->local_index + 1, heading),
+		scale, true);
+
+	if (editing_name)
+	{
+		const char *done = menu->device == 1 ? "Enter: Done" : "Start: Done";
+		const char *edit = menu->device == 1 ? "Esc: Back" : "Y: Delete";
+		int cell = width / SPLIT_NAME_COLUMNS;
+		int row_top = top + glyph;
+		int grid_bottom = footer;
+		qboolean wide_hint = width >= 23 * glyph;
+
+		if (!wide_hint && footer - row_top >= 2 * glyph)
+		{
+			grid_bottom -= glyph;
+			SplitScreenLobby_DrawText(left, grid_bottom, width,
+				split_name_chars[menu->character] == ' ' ? "Space" : edit, scale, false);
+		}
+		int hidden = Q_max(0, (int)strlen(menu->name) - width / glyph);
+		SplitScreenLobby_DrawText(left, top, width, menu->name + hidden, scale, false);
+		int row_height = Q_clamp((grid_bottom - row_top) / SPLIT_NAME_ROWS, glyph, 3 * glyph);
+		int visible = Q_min(SPLIT_NAME_ROWS, (grid_bottom - row_top) / row_height);
+		int first = Q_clamp(menu->character / SPLIT_NAME_COLUMNS - visible / 2,
+			0, SPLIT_NAME_ROWS - visible);
+		for (int i = first * SPLIT_NAME_COLUMNS; i < (first + visible) * SPLIT_NAME_COLUMNS; ++i)
 		{
 			char character[] = {split_name_chars[i], '\0'};
-			const char *label = character[0] == ' ' ? "SP" : character;
-			int left = x + i % SPLIT_NAME_COLUMNS * cell;
-			int top = y + (int)((45 + i / SPLIT_NAME_COLUMNS * 25) * vertical);
-			qboolean selected = i == s_split_options.character;
-			Draw_Fill(left, top, cell - 2, (int)(21 * vertical), selected ? PP_UI_FOCUS : PP_UI_ROW);
-			SplitScreenLobby_DrawText(left + (cell - (int)(strlen(label) * 8 * text)) / 2,
-				top + (int)(5 * vertical), cell, label, text, selected);
+			const char *label = character[0] == ' ' ? (cell >= 2 * glyph ? "SP" : "+") : character;
+			int cell_x = left + i % SPLIT_NAME_COLUMNS * cell;
+			int cell_y = row_top + (i / SPLIT_NAME_COLUMNS - first) * row_height;
+			qboolean selected = i == menu->character;
+			Draw_Fill(cell_x, cell_y, cell - 1, row_height - 1, selected ? PP_UI_FOCUS : PP_UI_ROW);
+			SplitScreenLobby_DrawText(cell_x + (cell - (int)strlen(label) * glyph) / 2,
+				cell_y + (row_height - glyph) / 2, cell, label, scale, selected);
 		}
+		hint = wide_hint ? va("%s / %s", done, edit) : done;
 	}
 	else
 	{
-		qboolean mappings = s_split_options.page == SPLIT_MAPPINGS_PAGE;
-		int value_x = x + (int)(157 * scale);
-		float row_height = (mappings ? 13 : 18) * vertical;
-		for (int i = 0; i < (mappings ? SPLIT_MAPPINGS_ROWS : SPLIT_PROFILE_ROWS); ++i)
+		int row = mappings ? menu->mapping : menu->row;
+		int rows = mappings ? SPLIT_MAPPINGS_ROWS : SPLIT_PROFILE_ROWS;
+		int row_height = Q_clamp((footer - top) / rows, glyph + 1, 2 * glyph);
+		int visible = Q_min(rows, (footer - top) / row_height);
+		int first = Q_clamp(row - visible / 2, 0, rows - visible);
+		qboolean two_columns = width >= 25 * glyph;
+		int text_width = width - 4 - glyph;
+
+		for (int i = first; i < first + visible; ++i)
 		{
-			int top = y + (int)(40 * vertical + i * row_height);
+			int row_y = top + (i - first) * row_height;
+			int text_y = row_y + (row_height - glyph) / 2;
 			const char *label, *value = NULL;
 			char button[32] = "";
 			if (mappings)
 			{
 				label = i == SPLIT_MAPPINGS_BACK ? "Back" :
-					i == SPLIT_MAPPINGS_RESET ? "Reset mappings" : SS_PadActionName(SS_PAD_FIRE + i);
+					i == SPLIT_MAPPINGS_RESET ? "Reset map" : SS_PadActionName(SS_PAD_FIRE + i);
 				if (i < SPLIT_MAPPINGS_RESET)
 				{
 					int key = SS_PadActionKey(slot, SS_PAD_FIRE + i);
@@ -271,97 +351,100 @@ SplitProfile_Draw(void)
 			else
 			{
 				label = split_option_labels[i];
-				switch (i)
+				value = SplitProfile_RowValue(slot, i);
+				if (!two_columns)
 				{
-					case SPLIT_PROFILE_NAME: value = slot->profile.name; break;
-					case SPLIT_PROFILE_INVERT: value = split_pitch_names[slot->profile.invert_y]; break;
-					case SPLIT_PROFILE_SPEED: value = split_speed_names[slot->profile.look_speed]; break;
-					case SPLIT_PROFILE_PRESET:
-						value = va("%d  %s", s_split_options.preset + 1,
-							s_split_options.presets[s_split_options.preset][0] ?
-							s_split_options.presets[s_split_options.preset] : "Empty");
-						break;
+					switch (i)
+					{
+						case SPLIT_PROFILE_PRESET: label = "Preset"; break;
+						case SPLIT_PROFILE_SAVE: label = "Save"; break;
+						case SPLIT_PROFILE_LOAD: label = "Load"; break;
+					}
 				}
 			}
-			Draw_Fill(x, top, w, (int)row_height - 1, row == i ? PP_UI_FOCUS : PP_UI_ROW);
-			SplitScreenLobby_DrawText(x + 4, top + 2, value ? value_x - x - 6 : w - 8,
-				label, text, row == i);
-			if (value)
+			Draw_Fill(left, row_y, width, row_height - 1, row == i ? PP_UI_FOCUS : PP_UI_ROW);
+			int label_width = two_columns && value ? text_width * 56 / 100 : text_width;
+			SplitScreenLobby_DrawText(left + 2, text_y, label_width, label, scale, row == i);
+			if (value && two_columns)
 			{
-				SplitScreenLobby_DrawText(value_x, top + 2, x + w - value_x - 4, value, text, false);
+				SplitScreenLobby_DrawText(left + 2 + label_width, text_y, text_width - label_width,
+					value, scale, false);
 			}
+			else if (value && row == i && connected && !menu->capture &&
+				cls.realtime >= menu->notice_until)
+			{
+				SplitScreenLobby_DrawText(left, footer, width, value, scale, false);
+			}
+			if (i == first && first > 0)
+			{
+				SplitScreenLobby_DrawText(left + width - glyph, text_y, glyph, "^", scale, true);
+			}
+			if (i == first + visible - 1 && i < rows - 1)
+			{
+				SplitScreenLobby_DrawText(left + width - glyph, text_y, glyph, "v", scale, true);
+			}
+		}
+		if (menu->capture)
+		{
+			hint = width >= 28 * glyph ? "Press button / Start cancels" : "Press button";
 		}
 	}
 
-	const char *hint = NULL;
-	if (cls.realtime < s_splitscreen_notice_until)
+	if (cls.realtime < menu->notice_until)
 	{
-		hint = s_splitscreen_notice;
+		hint = menu->notice;
 	}
-	else if (s_split_options.capture)
+	if (!connected)
 	{
-		hint = "Press button / Start cancels";
-	}
-	else if (s_split_options.page == SPLIT_NAME_PAGE)
-	{
-		if (slot->device_index == 1)
-		{
-			hint = "Enter done / Esc cancels";
-		}
-		else if (viddef.width < 256)
-		{
-			hint = "Start done / Y delete";
-		}
-		else
-		{
-			hint = japanese_confirm ? "Start done / Y delete / A back" :
-				"Start done / Y delete / B back";
-		}
+		hint = "Reconnect";
 	}
 	if (hint)
 	{
-		SplitScreenLobby_DrawText(x, y + (int)(204 * vertical), w, hint, text, true);
+		SplitScreenLobby_DrawText(left, footer, width, hint, scale, true);
 	}
 }
 
 static const char *
 SplitProfile_EditName(ss_local_player_t *slot, int device, int key, int menu_key)
 {
-	size_t length = strlen(s_split_options.name);
+	ss_profile_menu_t *menu = &slot->profile_menu;
+	size_t length = strlen(menu->name);
 	int character = 0;
 	switch (menu_key)
 	{
+		case K_BTN_BACK:
 		case K_ESCAPE:
-			s_split_options.page = SPLIT_OPTIONS_PAGE;
-			s_splitscreen_notice_until = 0;
+			menu->page = SPLIT_OPTIONS_PAGE;
+			menu->notice_until = 0;
 			return menu_out_sound;
-		case K_UPARROW: s_split_options.character -= SPLIT_NAME_COLUMNS; break;
-		case K_DOWNARROW: s_split_options.character += SPLIT_NAME_COLUMNS; break;
-		case K_LEFTARROW: s_split_options.character--; break;
-		case K_RIGHTARROW: s_split_options.character++; break;
+		case K_UPARROW: menu->character -= SPLIT_NAME_COLUMNS; break;
+		case K_DOWNARROW: menu->character += SPLIT_NAME_COLUMNS; break;
+		case K_LEFTARROW: menu->character--; break;
+		case K_RIGHTARROW: menu->character++; break;
 		case K_BACKSPACE:
 			if (length)
 			{
-				s_split_options.name[length - 1] = '\0';
+				menu->name[length - 1] = '\0';
 			}
 			return menu_move_sound;
 		case K_ENTER:
 			if (device != 1 && key != K_BTN_START)
 			{
-				character = split_name_chars[s_split_options.character];
+				character = split_name_chars[menu->character];
 				break;
 			}
 			/* Enter on the keyboard and Start on a pad commit the draft. */
 			/* fall through */
 		case K_BTN_START:
-			if (strspn(s_split_options.name, " ") == length)
+			if (strspn(menu->name, " ") == length)
 			{
-				SplitScreenLobby_Notice("Enter a name");
+				SplitProfile_Notice(slot, "Enter a name");
 				return menu_move_sound;
 			}
-			Q_strlcpy(slot->profile.name, s_split_options.name, sizeof(slot->profile.name));
-			s_split_options.page = SPLIT_OPTIONS_PAGE;
-			s_splitscreen_notice_until = 0;
+			Q_strlcpy(slot->profile.name, menu->name, sizeof(slot->profile.name));
+			SS_ApplyProfileUserinfo(slot);
+			menu->page = SPLIT_OPTIONS_PAGE;
+			menu->notice_until = 0;
 			return menu_in_sound;
 		default:
 			if (device == 1 && SplitScreenLobby_NameChar(key))
@@ -371,39 +454,38 @@ SplitProfile_EditName(ss_local_player_t *slot, int device, int key, int menu_key
 			break;
 	}
 	int cells = SPLIT_NAME_ROWS * SPLIT_NAME_COLUMNS;
-	s_split_options.character = (s_split_options.character + cells) % cells;
-	if (character && length < sizeof(s_split_options.name) - 1)
+	menu->character = (menu->character + cells) % cells;
+	if (character && length < sizeof(menu->name) - 1)
 	{
-		s_split_options.name[length] = character;
-		s_split_options.name[length + 1] = '\0';
+		menu->name[length] = character;
+		menu->name[length + 1] = '\0';
 	}
 	return menu_move_sound;
 }
 
-static const char *
-SplitProfile_Key(int device, int key, int menu_key)
+const char *
+M_SplitProfile_Key(ss_local_player_t *slot, int device, int key, int menu_key)
 {
-	ss_local_player_t *slot = SS_GetSlot(s_splitscreen_options_slot);
-	if (device != slot->device_index && device != s_split_options.device &&
-		!(device == 1 && (s_split_options.page == SPLIT_NAME_PAGE || key == K_ESCAPE)))
+	ss_profile_menu_t *menu = &slot->profile_menu;
+	if (device != slot->device_index && device != menu->device)
 	{
 		return NULL;
 	}
-	if (s_split_options.page == SPLIT_NAME_PAGE)
+	if (menu->page == SPLIT_NAME_PAGE)
 	{
 		return SplitProfile_EditName(slot, device, key, menu_key);
 	}
-	if (s_split_options.capture)
+	if (menu->capture)
 	{
 		if (key == K_BTN_START || key == K_BTN_BACK || key == K_ESCAPE)
 		{
-			s_split_options.capture = false;
+			menu->capture = false;
 			return menu_out_sound;
 		}
 		if (device == slot->device_index && SS_ValidPadBindingKey(key))
 		{
-			SS_BindPadAction(slot, SS_PAD_FIRE + s_split_options.mapping, key);
-			s_split_options.capture = false;
+			SS_BindPadAction(slot, SS_PAD_FIRE + menu->mapping, key);
+			menu->capture = false;
 			return menu_in_sound;
 		}
 		return NULL;
@@ -411,58 +493,58 @@ SplitProfile_Key(int device, int key, int menu_key)
 
 	qboolean confirm = menu_key == K_ENTER;
 	int direction = menu_key == K_LEFTARROW ? -1 : 1;
-	if (s_split_options.page == SPLIT_MAPPINGS_PAGE)
+	if (menu->page == SPLIT_MAPPINGS_PAGE)
 	{
 		if (menu_key == K_ESCAPE || key == K_BTN_BACK ||
-			(confirm && s_split_options.mapping == SPLIT_MAPPINGS_BACK))
+			(confirm && menu->mapping == SPLIT_MAPPINGS_BACK))
 		{
-			s_split_options.page = SPLIT_OPTIONS_PAGE;
+			menu->page = SPLIT_OPTIONS_PAGE;
 			return menu_out_sound;
 		}
 		if (menu_key == K_UPARROW || menu_key == K_DOWNARROW)
 		{
-			s_split_options.mapping = (s_split_options.mapping + SPLIT_MAPPINGS_ROWS +
+			menu->mapping = (menu->mapping + SPLIT_MAPPINGS_ROWS +
 				(menu_key == K_UPARROW ? -1 : 1)) % SPLIT_MAPPINGS_ROWS;
 		}
-		else if (confirm && s_split_options.mapping == SPLIT_MAPPINGS_RESET)
+		else if (confirm && menu->mapping == SPLIT_MAPPINGS_RESET)
 		{
 			memset(slot->profile.buttons, 0, sizeof(slot->profile.buttons));
 		}
 		else if (confirm)
 		{
-			s_split_options.capture = true;
-			s_splitscreen_notice_until = 0;
+			menu->capture = true;
+			menu->notice_until = 0;
 		}
 		return menu_move_sound;
 	}
 
 	if (menu_key == K_ESCAPE || key == K_BTN_BACK ||
-		(confirm && s_split_options.row == SPLIT_PROFILE_BACK))
+		(confirm && menu->row == SPLIT_PROFILE_BACK))
 	{
-		s_splitscreen_options_slot = -1;
+		menu->open = false;
 		return menu_out_sound;
 	}
 	if (menu_key == K_UPARROW || menu_key == K_DOWNARROW)
 	{
-		s_split_options.row = (s_split_options.row + SPLIT_PROFILE_ROWS +
+		menu->row = (menu->row + SPLIT_PROFILE_ROWS +
 			(menu_key == K_UPARROW ? -1 : 1)) % SPLIT_PROFILE_ROWS;
-		s_split_options.overwrite = false;
+		menu->overwrite = false;
 		return menu_move_sound;
 	}
 	if (!confirm && menu_key != K_LEFTARROW && menu_key != K_RIGHTARROW)
 	{
 		return NULL;
 	}
-	int preset = s_split_options.preset;
-	switch (s_split_options.row)
+	int preset = menu->preset;
+	switch (menu->row)
 	{
 		case SPLIT_PROFILE_NAME:
 			if (confirm)
 			{
-				s_split_options.page = SPLIT_NAME_PAGE;
-				s_split_options.character = 0;
-				s_splitscreen_notice_until = 0;
-				Q_strlcpy(s_split_options.name, slot->profile.name, sizeof(s_split_options.name));
+				menu->page = SPLIT_NAME_PAGE;
+				menu->character = 0;
+				menu->notice_until = 0;
+				Q_strlcpy(menu->name, slot->profile.name, sizeof(menu->name));
 			}
 			break;
 		case SPLIT_PROFILE_INVERT:
@@ -474,37 +556,49 @@ SplitProfile_Key(int device, int key, int menu_key)
 		case SPLIT_PROFILE_MAPPINGS:
 			if (confirm && slot->device_index >= 2)
 			{
-				s_split_options.page = SPLIT_MAPPINGS_PAGE;
-				s_split_options.mapping = 0;
+				menu->page = SPLIT_MAPPINGS_PAGE;
+				menu->mapping = 0;
 			}
 			else if (confirm)
 			{
-				SplitScreenLobby_Notice("Assign a gamepad first");
+				SplitProfile_Notice(slot, "Pad required");
 			}
 			break;
+		case SPLIT_PROFILE_COLOR:
+			SplitProfile_SelectColor(slot, NULL, direction);
+			SS_ApplyProfileUserinfo(slot);
+			break;
 		case SPLIT_PROFILE_PRESET:
-			s_split_options.preset = (preset + direction + SS_MAX_LOCAL_PLAYERS) % SS_MAX_LOCAL_PLAYERS;
+			menu->preset = (preset + direction + SS_MAX_LOCAL_PLAYERS) % SS_MAX_LOCAL_PLAYERS;
 			break;
 		case SPLIT_PROFILE_SAVE:
 			if (!confirm)
 			{
 				break;
 			}
-			if (s_split_options.presets[preset][0] && !s_split_options.overwrite)
+			if (s_split_presets[preset][0] && !menu->overwrite)
 			{
-				s_split_options.overwrite = true;
-				SplitScreenLobby_Notice("Confirm again to replace");
+				menu->overwrite = true;
+				SplitProfile_Notice(slot, "Again: save");
 			}
 			else if (SplitProfile_Save(preset, slot))
 			{
-				s_split_options.overwrite = false;
-				Q_strlcpy(s_split_options.presets[preset], slot->profile.name,
-					sizeof(s_split_options.presets[preset]));
-				SplitScreenLobby_Notice("Profile saved");
+				/* Invalidate another seat's pending confirmation of the old file. */
+				for (int i = 0; i < SS_GetPlayerCount(); ++i)
+				{
+					ss_profile_menu_t *other = &SS_GetSlot(i)->profile_menu;
+					if (other->preset == preset)
+					{
+						other->overwrite = false;
+					}
+				}
+				Q_strlcpy(s_split_presets[preset], slot->profile.name,
+					sizeof(s_split_presets[preset]));
+				SplitProfile_Notice(slot, "Profile saved");
 			}
 			else
 			{
-				SplitScreenLobby_Notice("Could not save profile");
+				SplitProfile_Notice(slot, "Save failed");
 			}
 			break;
 		case SPLIT_PROFILE_LOAD:
@@ -514,17 +608,13 @@ SplitProfile_Key(int device, int key, int menu_key)
 				if (SplitProfile_Load(preset, &saved))
 				{
 					slot->profile = saved.settings;
-					int skin_index = SplitScreenLobby_FindSoldierSkin(saved.skin);
-					if (skin_index >= 0)
-					{
-						slot->skin_index = skin_index;
-						SplitScreenLobby_SyncSlotModelSkin(s_splitscreen_options_slot);
-					}
-					SplitScreenLobby_Notice("Profile loaded");
+					SplitProfile_SelectColor(slot, saved.skin, 0);
+					SS_ApplyProfileUserinfo(slot);
+					SplitProfile_Notice(slot, "Profile loaded");
 				}
 				else
 				{
-					SplitScreenLobby_Notice("No saved profile");
+					SplitProfile_Notice(slot, "No profile");
 				}
 			}
 			break;

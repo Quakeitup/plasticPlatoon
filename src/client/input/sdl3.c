@@ -883,6 +883,7 @@ qboolean IN_NumpadIsOn()
 static void
 IN_UpdateGamepadAxes(void)
 {
+	static const int menu_keys[] = {K_LEFTARROW, K_RIGHTARROW, K_UPARROW, K_DOWNARROW};
 	int i;
 
 	joystick_left_x = joystick_left_y = joystick_right_x = joystick_right_y = 0;
@@ -897,6 +898,11 @@ IN_UpdateGamepadAxes(void)
 		if (!IN_IsGamepadConnected(i) || SS_IsMenuInputActiveForDevice(i + 2))
 		{
 			continue;
+		}
+		/* Release menu stick events once this controller returns to gameplay. */
+		for (int direction = 0; direction < ARRLEN(menu_keys); ++direction)
+		{
+			IN_VirtualKeyEvent(menu_keys[direction], &left_stick[i][direction], false, i);
 		}
 		left_x = SDL_GetGamepadAxis(registered_controllers[i], SDL_GAMEPAD_AXIS_LEFTX);
 		left_y = SDL_GetGamepadAxis(registered_controllers[i], SDL_GAMEPAD_AXIS_LEFTY);
@@ -1137,7 +1143,8 @@ IN_Update(void)
 				qboolean down = (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN);
 				unsigned char btn = event.gbutton.button;
 				int gamepad_index = IN_FindGamepadIndexByInstanceId(event.gbutton.which);
-				int q2_key = (btn == joy_escbutton && !SS_IsLobbyActive()) ?
+				int q2_key = (btn == joy_escbutton && !SS_IsLobbyActive() &&
+					(!SS_IsSessionActive() || btn != SDL_GAMEPAD_BUTTON_START)) ?
 					K_ESCAPE : K_JOY_FIRST_BTN + btn;
 
 				if (gamepad_index < 0 ||
@@ -1486,6 +1493,12 @@ IN_Move(usercmd_t *cmd)
 	float flick_yaw = 0.0f;
 	const ss_local_player_t *primary = SS_IsSessionActive() ? SS_GetSlot(0) : NULL;
 	float turn_scale = SS_ProfileLookScale(primary);
+	qboolean menu_open = primary && primary->menu_open;
+
+	if (menu_open && primary->device_index == 1)
+	{
+		mouse_x = mouse_y = 0;
+	}
 
 	if (m_filter->value)
 	{
@@ -1567,7 +1580,11 @@ IN_Move(usercmd_t *cmd)
 		mouse_x = mouse_y = 0;
 	}
 
-	if (controller)
+	if (menu_open)
+	{
+		memset(&primary_gamepad, 0, sizeof(primary_gamepad));
+	}
+	else if (controller)
 	{
 		const int axes[] = {joystick_left_x, joystick_left_y, joystick_right_x, joystick_right_y};
 		flick_yaw = IN_GamepadMove(&primary_gamepad, axes, cl.viewangles, cmd,
@@ -1586,7 +1603,7 @@ IN_Move(usercmd_t *cmd)
 		thumbstick_t gyro_in = {0.0f, 0.0f};
 		IN_GYRO_Process(cls.rframetime, &gyro_in.y, &gyro_in.x);
 
-		if (gyro_in.x || gyro_in.y)
+		if (!menu_open && (gyro_in.x || gyro_in.y))
 		{
 			const float factor = cls.rframetime * (float)(180.0 / M_PI);
 
@@ -2759,6 +2776,7 @@ IN_Controller_Shutdown(qboolean notify_user)
 	for (i = 0; i < SS_MAX_LOCAL_PLAYERS; ++i)
 	{
 		Key_ClearGamepadStates(i);
+		memset(left_stick[i], 0, sizeof(left_stick[i]));
 	}
 	memset(left_trigger, 0, sizeof(left_trigger));
 	memset(right_trigger, 0, sizeof(right_trigger));

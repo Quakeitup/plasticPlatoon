@@ -17,9 +17,9 @@ static menuframework_s s_splitscreen_lobby_menu;
 static int s_splitscreen_lobby_cursor[SS_MAX_LOCAL_PLAYERS];
 static int s_splitscreen_keyboard_slot;
 static int s_splitscreen_soldier;
-static int s_splitscreen_options_slot = -1;
 static char s_splitscreen_notice[96];
 static int s_splitscreen_notice_until;
+static void SplitProfile_Notice(ss_local_player_t *slot, const char *message);
 
 static void
 SplitScreenLobby_Notice(const char *message)
@@ -31,7 +31,6 @@ SplitScreenLobby_Notice(const char *message)
 static void
 SplitScreenLobby_Close(void)
 {
-	s_splitscreen_options_slot = -1;
 	PlayerModelFree();
 	SS_EndLobby();
 	SS_ClearPendingMatch();
@@ -99,7 +98,7 @@ SplitScreenLobby_CycleChoice(int slot_index, int direction)
 
 	if (slot->ready)
 	{
-		SplitScreenLobby_Notice("Cancel ready to edit");
+		SplitProfile_Notice(slot, "Unready to edit");
 		return;
 	}
 
@@ -119,7 +118,7 @@ SplitScreenLobby_CycleChoice(int slot_index, int direction)
 					return;
 				}
 			}
-			SplitScreenLobby_Notice("No other input available");
+			SplitProfile_Notice(slot, "No other input");
 			break;
 		case SS_LOBBY_SKIN:
 			count = s_skinnames[slot->model_index].num;
@@ -165,9 +164,8 @@ SplitScreenLobby_InitPlayer(int slot_index)
 }
 
 static qboolean
-SplitScreenLobby_MenuInit(void)
+SplitScreenLobby_ScanSoldier(void)
 {
-	int pad = Key_GetEventGamepadIndex();
 	PlayerModelFree();
 	if (!PlayerConfig_ScanDirectories())
 	{
@@ -187,9 +185,19 @@ SplitScreenLobby_MenuInit(void)
 		PlayerModelFree();
 		return false;
 	}
+	return true;
+}
+
+static qboolean
+SplitScreenLobby_MenuInit(void)
+{
+	int pad = Key_GetEventGamepadIndex();
+	if (!SplitScreenLobby_ScanSoldier())
+	{
+		return false;
+	}
 	SS_BeginJoinLobby(pad >= 0 ? pad + 2 : 1);
 	s_splitscreen_keyboard_slot = SS_GetSlot(0)->device_index == 1 ? 0 : -1;
-	s_splitscreen_options_slot = -1;
 	s_splitscreen_notice_until = 0;
 	SplitScreenLobby_InitPlayer(0);
 	return true;
@@ -255,6 +263,12 @@ SplitScreenLobby_DrawPanel(int slot_index, int x, int y, int w, int h,
 	int text_width = w - inset * 3 - preview_width;
 	float text_scale = Q_max(1.0f, scale);
 	const char *name = slot->profile.name;
+
+	if (slot->active && slot->profile_menu.open)
+	{
+		M_SplitProfile_Draw(slot, x, y, w, h);
+		return;
+	}
 
 	Draw_Fill(x, y, w, h, slot->ready ? PP_UI_BRASS : PP_UI_EDGE);
 	Draw_Fill(x + border, y + border, w - border * 2, h - border * 2,
@@ -322,6 +336,11 @@ SplitScreenLobby_DrawPanel(int slot_index, int x, int y, int w, int h,
 
 	SplitScreenLobby_DrawPreview(slot, x + w - inset - preview_width, y + inset,
 		preview_width, h - inset * 2);
+	if (cls.realtime < slot->profile_menu.notice_until)
+	{
+		SplitScreenLobby_DrawText(x + inset, y + (int)(68 * vertical), text_width,
+			slot->profile_menu.notice, text_scale, true);
+	}
 }
 
 static void
@@ -337,11 +356,6 @@ SplitScreenLobby_MenuDraw(void)
 	const char *status;
 
 	SS_RefreshDevices();
-	if (s_splitscreen_options_slot >= 0)
-	{
-		SplitProfile_Draw();
-		return;
-	}
 	Draw_Fill(0, 0, viddef.width, viddef.height, PP_UI_SURFACE);
 	SplitScreenLobby_DrawText(x + (int)(8 * scale), y + (int)(8 * vertical), w,
 		"SPLIT-SCREEN", text_scale, true);
@@ -357,8 +371,8 @@ SplitScreenLobby_MenuDraw(void)
 	for (int i = 0; i < SS_MAX_LOCAL_PLAYERS; ++i)
 	{
 		SplitScreenLobby_DrawPanel(i, x + (int)((8 + (i % 2) * 155) * scale),
-			y + (int)((37 + (i / 2) * 82) * vertical), (int)(149 * scale),
-			(int)(76 * vertical), scale, vertical);
+			y + (int)((33 + (i / 2) * 86) * vertical), (int)(149 * scale),
+			(int)(82 * vertical), scale, vertical);
 	}
 
 	const ss_local_player_t *host = SS_GetSlot(0);
@@ -379,9 +393,14 @@ SplitScreenLobby_Start(int source_device)
 	ss_match_config_t config;
 	ss_local_player_t *host = SS_GetSlot(0);
 
-	if (source_device != 1 && source_device != host->device_index)
+	if (source_device != host->device_index &&
+		(source_device != 1 || SS_FindLobbySlotForDevice(1) > 0))
 	{
-		SplitScreenLobby_Notice("Player 1 starts the match");
+		ss_local_player_t *slot = SS_GetSlot(SS_FindLobbySlotForDevice(source_device));
+		if (slot)
+		{
+			SplitProfile_Notice(slot, "P1 starts");
+		}
 		return menu_move_sound;
 	}
 	if (!SS_AreAllSlotsReady())
@@ -421,19 +440,6 @@ SplitScreenLobby_MenuKey(int key)
 	ss_local_player_t *slot;
 
 	SS_RefreshDevices();
-	if (s_splitscreen_options_slot >= 0)
-	{
-		return SplitProfile_Key(device, key, menu_key);
-	}
-	if (gamepad < 0 && menu_key == K_ESCAPE)
-	{
-		M_PopMenu();
-		return NULL;
-	}
-	if ((gamepad >= 0 && key == K_BTN_START) || (gamepad < 0 && key == K_F10))
-	{
-		return SplitScreenLobby_Start(device);
-	}
 	/* Keyboard remains a setup fallback even when every player uses a pad. */
 	if (gamepad < 0 && key == K_TAB)
 	{
@@ -444,14 +450,19 @@ SplitScreenLobby_MenuKey(int key)
 		while (!SS_GetSlot(s_splitscreen_keyboard_slot)->active);
 		return menu_move_sound;
 	}
-	slot_index = gamepad >= 0 ? SS_FindLobbySlotForDevice(device) : s_splitscreen_keyboard_slot;
+	slot_index = gamepad < 0 && s_splitscreen_keyboard_slot >= 0 ?
+		s_splitscreen_keyboard_slot : SS_FindLobbySlotForDevice(device);
+	slot = SS_GetSlot(slot_index);
+	if (slot && slot->active && slot->profile_menu.open)
+	{
+		return M_SplitProfile_Key(slot, device, key, menu_key);
+	}
+	if ((gamepad >= 0 && key == K_BTN_START) || (gamepad < 0 && key == K_F10))
+	{
+		return SplitScreenLobby_Start(device);
+	}
 	if (slot_index < 0)
 	{
-		if (menu_key == K_ESCAPE || menu_key == K_BACKSPACE || key == K_BTN_BACK)
-		{
-			M_PopMenu();
-			return NULL;
-		}
 		if (menu_key == K_ENTER)
 		{
 			slot_index = SS_JoinLobbyDevice(device);
@@ -468,16 +479,13 @@ SplitScreenLobby_MenuKey(int key)
 		}
 		return NULL;
 	}
-	slot = SS_GetSlot(slot_index);
 	if (!slot || !slot->active)
 	{
 		return NULL;
 	}
 	if (menu_key == K_ESCAPE || menu_key == K_BACKSPACE || key == K_BTN_BACK)
 	{
-		/* A lone controller may be assigned to P2 while P1 uses the keyboard.
-		 * Every local input needs a way out even when other players are absent. */
-		if (gamepad >= 0 && !slot->ready)
+		if (slot_index == 0 && device == slot->device_index && !slot->ready)
 		{
 			M_PopMenu();
 			return NULL;
@@ -517,10 +525,10 @@ SplitScreenLobby_MenuKey(int key)
 			{
 				if (slot->ready)
 				{
-					SplitScreenLobby_Notice("Cancel ready to edit");
+					SplitProfile_Notice(slot, "Unready to edit");
 					return menu_move_sound;
 				}
-				SplitProfile_Open(slot_index, device);
+				M_SplitProfile_Open(slot, device);
 				return menu_in_sound;
 			}
 			if (s_splitscreen_lobby_cursor[slot_index] != SS_LOBBY_READY)
@@ -530,12 +538,12 @@ SplitScreenLobby_MenuKey(int key)
 			}
 			if (!slot->ready && slot->device_index != device)
 			{
-				SplitScreenLobby_Notice("Use the player's own input");
+				SplitProfile_Notice(slot, "Use own input");
 				return menu_move_sound;
 			}
 			if (!SS_SetSlotReady(slot_index, !slot->ready))
 			{
-				SplitScreenLobby_Notice("Reconnect the player's input");
+				SplitProfile_Notice(slot, "Reconnect");
 				return menu_move_sound;
 			}
 			return slot->ready ? menu_in_sound : menu_out_sound;

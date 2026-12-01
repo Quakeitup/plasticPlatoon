@@ -428,6 +428,23 @@ CL_ClearGameBirdInput(void)
 	gb_crouched = false;
 }
 
+static void
+CL_ReleasePrimaryMenuInput(void)
+{
+	kbutton_t *buttons[] = {
+		&in_left, &in_right, &in_forward, &in_back, &in_lookup, &in_lookdown,
+		&in_moveleft, &in_moveright, &in_up, &in_down, &in_klook, &in_speed,
+		&in_use, &in_attack, &in_ads, &in_walk, &in_strafe
+	};
+
+	for (size_t i = 0; i < ARRLEN(buttons); ++i)
+	{
+		memset(buttons[i], 0, sizeof(*buttons[i]));
+	}
+	CL_ReleaseGameBirdKeys();
+	in_impulse = 0;
+}
+
 static void IN_GameBirdUpUp(void) { KeyUp(&in_gb_up); }
 static void IN_GameBirdDownUp(void) { KeyUp(&in_gb_down); }
 static void IN_GameBirdLeftUp(void) { KeyUp(&in_gb_left); }
@@ -931,6 +948,8 @@ CL_RefreshCmd(void)
 {
 	usercmd_t *cmd;
 	vec3_t before_look;
+	const ss_local_player_t *primary = SS_IsSessionActive() ? SS_GetSlot(0) : NULL;
+	qboolean menu_open = primary && primary->menu_open;
 
 	// CMD to fill
 	cmd = &cl.cmds[cls.netchan.outgoing_sequence & (CMD_BACKUP - 1)];
@@ -950,13 +969,24 @@ CL_RefreshCmd(void)
 
 	// Add movement
 	VectorCopy(cl.viewangles, before_look);
-	CL_BaseMove(cmd);
+	if (menu_open)
+	{
+		CL_ReleasePrimaryMenuInput();
+		memset(cmd, 0, sizeof(*cmd));
+	}
+	else
+	{
+		CL_BaseMove(cmd);
+	}
 	IN_Move(cmd);
-	CL_UpdateGameBirdLevel(before_look);
-	PP_AimAssistADS(cl.viewangles, &cl.frame.playerstate, frame_msec * 0.001f,
-		Cvar_VariableValue("cl_aimassist_strength"), Cvar_VariableValue("cl_aimassist_speed"),
-		cls.state == ca_active && cls.key_dest == key_game && CL_IsADSHeld() &&
-		Key_UsingGamepad() && Cvar_VariableValue("cl_aimassist") > 0);
+	if (!menu_open)
+	{
+		CL_UpdateGameBirdLevel(before_look);
+		PP_AimAssistADS(cl.viewangles, &cl.frame.playerstate, frame_msec * 0.001f,
+			Cvar_VariableValue("cl_aimassist_strength"), Cvar_VariableValue("cl_aimassist_speed"),
+			cls.state == ca_active && cls.key_dest == key_game && CL_IsADSHeld() &&
+			Key_UsingGamepad() && Cvar_VariableValue("cl_aimassist") > 0);
+	}
 
 	// Clamp angels for prediction
 	CL_ClampPitch();
@@ -1020,6 +1050,12 @@ CL_FinalizeCmd(void)
 
 	// CMD to fill
 	cmd = &cl.cmds[cls.netchan.outgoing_sequence & (CMD_BACKUP - 1)];
+	if (SS_IsSessionActive() && SS_GetSlot(0)->menu_open)
+	{
+		cmd->forwardmove = cmd->sidemove = cmd->upmove = 0;
+		cmd->buttons = cmd->impulse = 0;
+		return;
+	}
 
 	// Mouse button events
 	cmd->buttons &= ~BUTTON_GAMEPAD;
