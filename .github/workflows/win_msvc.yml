@@ -67,6 +67,11 @@ jobs:
         cd build/release/RelWithDebInfo/
         cp *.exe *.dll ../../../publish/$PKGDIR/
         cp baseq2/*.dll baseq2/*.pk3 baseq2/*.manifest.json ../../../publish/$PKGDIR/baseq2/
+        # Loose files the game needs: music is streamed from disk, the game module reads tuning/ with fopen
+        cp -r baseq2/music baseq2/tuning ../../../publish/$PKGDIR/baseq2/
+        for f in LICENSE ASSET-LICENSE.md asset-provenance.json README.txt play-*.bat; do
+          if [ -f "$f" ]; then cp "$f" ../../../publish/$PKGDIR/; fi
+        done
         cp *.pdb ../../../debug-syms/$PKGDIR/
         cp baseq2/*.pdb ../../../debug-syms/$PKGDIR/
         cd ../../..
@@ -80,6 +85,8 @@ jobs:
         cp ../dhewm3-libs-master/i686-w64-mingw32/bin/OpenAL32.dll publish/$PKGDIR/
         cp ../dhewm3-libs-master/i686-w64-mingw32/bin/SDL2.dll publish/$PKGDIR/
         cp ../dhewm3-libs-master/i686-w64-mingw32/bin/libcurl-4.dll publish/$PKGDIR/curl.dll
+        # License texts of those DLLs (dhewm3-libs ships none)
+        cp -r packaging/third-party/dhewm3-libs publish/$PKGDIR/misc/docs/third-party
     - name: Upload testbuild package
       uses: actions/upload-artifact@v7
       with:
@@ -145,6 +152,11 @@ jobs:
         cd build/release/RelWithDebInfo/
         cp *.exe *.dll ../../../publish/$PKGDIR/
         cp baseq2/*.dll baseq2/*.pk3 baseq2/*.manifest.json ../../../publish/$PKGDIR/baseq2/
+        # Loose files the game needs: music is streamed from disk, the game module reads tuning/ with fopen
+        cp -r baseq2/music baseq2/tuning ../../../publish/$PKGDIR/baseq2/
+        for f in LICENSE ASSET-LICENSE.md asset-provenance.json README.txt play-*.bat; do
+          if [ -f "$f" ]; then cp "$f" ../../../publish/$PKGDIR/; fi
+        done
         cp *.pdb ../../../debug-syms/$PKGDIR/
         cp baseq2/*.pdb ../../../debug-syms/$PKGDIR/
         cd ../../..
@@ -158,6 +170,8 @@ jobs:
         cp ../dhewm3-libs-master/x86_64-w64-mingw32/bin/OpenAL32.dll publish/$PKGDIR/
         cp ../dhewm3-libs-master/x86_64-w64-mingw32/bin/SDL2.dll publish/$PKGDIR/
         cp ../dhewm3-libs-master/x86_64-w64-mingw32/bin/libcurl-4.dll publish/$PKGDIR/curl.dll
+        # License texts of those DLLs (dhewm3-libs ships none)
+        cp -r packaging/third-party/dhewm3-libs publish/$PKGDIR/misc/docs/third-party
     - name: Upload testbuild package
       uses: actions/upload-artifact@v7
       with:

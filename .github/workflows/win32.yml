@@ -89,6 +89,9 @@ jobs:
         # curl (releases use a custom build curl.dll)
         wget -c -O libcurl-4.dll "https://github.com/dhewm/dhewm3-libs/raw/refs/heads/master/i686-w64-mingw32/bin/libcurl-4.dll"
         cp libcurl-4.dll publish/quake2-win32-${{github.sha}}/curl.dll
+        mkdir -p publish/quake2-win32-${{github.sha}}/misc/docs/third-party
+        cp -r packaging/third-party/dhewm3-libs/curl publish/quake2-win32-${{github.sha}}/misc/docs/third-party/curl
+        cp packaging/third-party/dhewm3-libs/README.md publish/quake2-win32-${{github.sha}}/misc/docs/third-party/curl/README-dhewm3-libs.md
     - name: Upload testbuild package
       uses: actions/upload-artifact@v7
       with:
