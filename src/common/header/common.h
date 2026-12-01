@@ -33,6 +33,8 @@
 #include "crc.h"
 
 #define YQ2VERSION "8.61pre"
+/* Player-facing name, e.g. in window titles; YQ2VERSION stays the engine version */
+#define PP_PRODUCT_NAME "Plastic Platoon"
 #define BASEDIRNAME "baseq2"
 
 #ifndef YQ2OSTYPE
