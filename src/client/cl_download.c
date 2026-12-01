@@ -67,6 +67,8 @@ static qboolean gamedirForFilelist;
 static const char *env_suf[6] = {"rt", "bk", "lf", "ft", "up", "dn"};
 static const char *sky_exts[] = {"tga", "pcx", "png"};
 static const char *texture_exts[] = {"wal", "png", "tga"};
+/* What the renderers load instead of a .pcx when r_retexturing is on (LoadHiColorImage) */
+static const char *pic_exts[] = {"tga", "png", "jpg"};
 
 #define PLAYER_MULT 5
 
@@ -310,6 +312,16 @@ CL_RequestNextDownload(void)
 			}
 			else
 			{
+				/* With retexturing a local .tga/.png/.jpg is drawn
+				   instead of the .pcx, so there is nothing to fetch. */
+				Com_sprintf(fn, sizeof(fn), "pics/%s", image_name);
+
+				if (Cvar_VariableValue("r_retexturing") &&
+					CL_HasFileVariant(fn, pic_exts, ARRLEN(pic_exts)))
+				{
+					continue;
+				}
+
 				Com_sprintf(fn, sizeof(fn), "pics/%s.pcx", image_name);
 			}
 
