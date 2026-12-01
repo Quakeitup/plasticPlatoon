@@ -1356,6 +1356,19 @@ ReadLevel(const char *filename)
 		ent = &g_edicts[i + 1];
 		ent->client = game.clients + i;
 		ent->client->pers.connected = false;
+		ent->client->tank = NULL;
+		ent->client->jeep = NULL;
+		if (ent->owner && ent->owner->inuse && ent->owner->activator == ent)
+		{
+			if (ent->owner->think == PP_Tank_Think)
+			{
+				ent->client->tank = ent->owner;
+			}
+			else if (ent->owner->think == PP_Jeep_Think)
+			{
+				ent->client->jeep = ent->owner;
+			}
+		}
 	}
 
 	/* do any load time things at this point */

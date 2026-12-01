@@ -399,7 +399,9 @@ IN_ADSUp(void)
 qboolean
 CL_IsADSHeld(void)
 {
-	return (in_ads.state & 1) && !CL_IsKnifeEquipped(&cl.frame.playerstate);
+	return (in_ads.state & 1) && !CL_IsKnifeEquipped(&cl.frame.playerstate) &&
+		cl.frame.playerstate.pmove.pm_type != PM_VEHICLE &&
+		!(cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_PILOT);
 }
 
 float
@@ -469,7 +471,7 @@ IN_GameBirdUpDown(void)
 {
 	qboolean held = (in_gb_up.state & 1) != 0;
 	KeyDown(&in_gb_up);
-	if (!held && (in_gb_modifier.state & 1))
+	if (!held && (in_gb_modifier.state & 1) && cl.frame.playerstate.pmove.pm_type != PM_VEHICLE)
 	{
 		Cbuf_AddText("help\n");
 	}
@@ -480,7 +482,9 @@ IN_GameBirdDownDown(void)
 {
 	qboolean held = (in_gb_down.state & 1) != 0;
 	KeyDown(&in_gb_down);
-	if (!held && (in_gb_modifier.state & 1))
+	if (!held && (in_gb_modifier.state & 1) &&
+		cl.frame.playerstate.pmove.pm_type != PM_VEHICLE &&
+		!(cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_PILOT))
 	{
 		gb_crouched = !gb_crouched;
 	}
@@ -491,7 +495,7 @@ IN_GameBirdLeftDown(void)
 {
 	qboolean held = (in_gb_left.state & 1) != 0;
 	KeyDown(&in_gb_left);
-	if (!held && (in_gb_modifier.state & 1))
+	if (!held && (in_gb_modifier.state & 1) && cl.frame.playerstate.pmove.pm_type != PM_VEHICLE)
 	{
 		Cbuf_AddText("weapprev\n");
 	}
@@ -502,7 +506,7 @@ IN_GameBirdRightDown(void)
 {
 	qboolean held = (in_gb_right.state & 1) != 0;
 	KeyDown(&in_gb_right);
-	if (!held && (in_gb_modifier.state & 1))
+	if (!held && (in_gb_modifier.state & 1) && cl.frame.playerstate.pmove.pm_type != PM_VEHICLE)
 	{
 		Cbuf_AddText("weapnext\n");
 	}
@@ -640,6 +644,10 @@ CL_GameBirdMove(usercmd_t *cmd)
 	float down = CL_KeyState(&in_gb_down);
 	float left = CL_KeyState(&in_gb_left);
 	float right = CL_KeyState(&in_gb_right);
+	qboolean driving_jeep = (cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_JEEP_DRIVER) != 0;
+	qboolean in_tank = cl.frame.playerstate.pmove.pm_type == PM_VEHICLE && !driving_jeep;
+	qboolean modifier = (in_gb_modifier.state & 1) != 0;
+	qboolean pitch_held = in_tank ? modifier : (in_ads.state & 1) != 0;
 	CL_KeyState(&in_gb_modifier);
 
 	if (cl.frame.playerstate.pmove.pm_type >= PM_DEAD)
@@ -647,10 +655,15 @@ CL_GameBirdMove(usercmd_t *cmd)
 		gb_crouched = false;
 	}
 
-	if (!(in_gb_modifier.state & 1))
+	if (driving_jeep)
+	{
+		cmd->forwardmove += cl_forwardspeed->value * (up - down);
+		cmd->sidemove += cl_sidespeed->value * (right - left);
+	}
+	else if (!modifier || in_tank)
 	{
 		cl.viewangles[YAW] += look_scale * (frame_msec * 0.001f) * cl_yawspeed->value * (left - right);
-		if (in_ads.state & 1)
+		if (pitch_held)
 		{
 			float pitch_speed = Cvar_VariableValue("joy_pitchspeed");
 			cl.viewangles[PITCH] += look_scale * (frame_msec * 0.001f) *
@@ -660,6 +673,10 @@ CL_GameBirdMove(usercmd_t *cmd)
 		{
 			cmd->forwardmove += cl_forwardspeed->value * (up - down);
 		}
+	}
+	else if (cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_PILOT)
+	{
+		cmd->upmove -= cl_upspeed->value * down;
 	}
 
 	if (gb_crouched)
@@ -743,6 +760,14 @@ CL_ClampPitch(void)
 	if (cl.viewangles[PITCH] + pitch > 360)
 	{
 		cl.viewangles[PITCH] -= 360; /* wrapped */
+	}
+
+	if (cl.frame.playerstate.pmove.pm_type == PM_VEHICLE &&
+		!(cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_JEEP_DRIVER))
+	{
+		cl.viewangles[PITCH] = Q_clamp(cl.viewangles[PITCH] + pitch,
+			PP_TANK_PITCH_MIN, PP_TANK_PITCH_MAX) - pitch;
+		return;
 	}
 
 	if (cl.viewangles[PITCH] + pitch > 89)
@@ -1047,6 +1072,12 @@ static void
 CL_FinalizeCmd(void)
 {
 	usercmd_t *cmd;
+	const player_state_t *ps = &cl.frame.playerstate;
+	int layouts = ps->stats[STAT_LAYOUTS];
+	qboolean gamebird_flight = (layouts & LAYOUT_HELICOPTER_PILOT) &&
+		Cvar_VariableValue("scr_gamebird_hud") > 0;
+	qboolean gamebird_rockets = gamebird_flight && (in_gb_modifier.state & 1) &&
+		(in_attack.state & 3);
 
 	// CMD to fill
 	cmd = &cl.cmds[cls.netchan.outgoing_sequence & (CMD_BACKUP - 1)];
@@ -1064,7 +1095,7 @@ CL_FinalizeCmd(void)
 	{
 		cmd->buttons |= BUTTON_GAMEPAD;
 	}
-	if (in_attack.state & 3)
+	if ((in_attack.state & 3) && !gamebird_rockets)
 	{
 		cmd->buttons |= BUTTON_ATTACK;
 	}
@@ -1078,15 +1109,16 @@ CL_FinalizeCmd(void)
 
 	in_use.state &= ~2;
 
-	/* Game Bird's modifier plus Jump can hold Use at a revive prompt. */
+	/* Game Bird's modifier plus Jump maps to Use for revives and boarding. */
 	if ((in_gb_modifier.state & 1) && (in_up.state & 1) &&
-		cl.frame.playerstate.stats[STAT_COOP_RESCUE] == COOP_RESCUE_IN_REACH)
+		(ps->pmove.pm_type == PM_VEHICLE || ps->stats[STAT_COOP_RESCUE] == COOP_RESCUE_IN_REACH ||
+		(layouts & (LAYOUT_HELICOPTER_BOARD | LAYOUT_HELICOPTER_PILOT | LAYOUT_TANK_BOARD | LAYOUT_JEEP_BOARD))))
 	{
 		cmd->upmove = Q_min(0, cmd->upmove);
 		cmd->buttons |= BUTTON_USE;
 	}
 
-	if (in_ads.state & 3)
+	if (gamebird_rockets || (!gamebird_flight && (in_ads.state & 3)))
 	{
 		cmd->buttons |= BUTTON_ADS;
 	}

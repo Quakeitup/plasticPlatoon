@@ -1516,7 +1516,8 @@ CL_AddMuzzleFlash2(void)
 			CL_ParticleEffect(origin, vec3_origin, PP_SMOKE_GRAY, 40);
 			CL_SmokeAndFlash(origin);
 			CL_StartMuzzleSound(NULL, entnum, CHAN_WEAPON,
-				S_RegisterSound("infantry/infatck1.wav"), 1, ATTN_NORM, 0);
+				S_RegisterSound(flash_number >= MZ2_HELICOPTER_MACHINEGUN_L ?
+					"weapons/machgf1b.wav" : "infantry/infatck1.wav"), 1, ATTN_NORM, 0);
 			break;
 
 		case MZ2_BOSS2_MACHINEGUN_L1:

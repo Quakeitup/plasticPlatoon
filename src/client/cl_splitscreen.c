@@ -66,7 +66,9 @@ static qboolean
 SS_SlotADSHeld(const ss_local_player_t *slot)
 {
 	return slot->ads_down &&
-		(!slot->snapshot_valid || !CL_IsKnifeEquipped(&slot->frame.playerstate));
+		(!slot->snapshot_valid || (!CL_IsKnifeEquipped(&slot->frame.playerstate) &&
+		 slot->frame.playerstate.pmove.pm_type != PM_VEHICLE &&
+		 !(slot->frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_PILOT)));
 }
 
 static float
@@ -109,6 +111,13 @@ SS_ClampSlotPitch(ss_local_player_t *slot, const player_state_t *ps)
 	if (slot->viewangles[PITCH] + pitch_delta > 360.0f)
 	{
 		slot->viewangles[PITCH] -= 360.0f;
+	}
+
+	if (ps && ps->pmove.pm_type == PM_VEHICLE && !(ps->stats[STAT_LAYOUTS] & LAYOUT_JEEP_DRIVER))
+	{
+		slot->viewangles[PITCH] = Q_clamp(slot->viewangles[PITCH] + pitch_delta,
+			PP_TANK_PITCH_MIN, PP_TANK_PITCH_MAX) - pitch_delta;
+		return;
 	}
 
 	if (slot->viewangles[PITCH] + pitch_delta > 89.0f)
@@ -2007,7 +2016,8 @@ SS_DrawViewportCrosshair(const ss_viewport_t *viewport, const ss_local_player_t 
 	float assist_x, assist_y;
 	refdef_t view = cl.refdef;
 
-	if (!viewport || scale <= 0.0f || !crosshair->value)
+	if (!viewport || scale <= 0.0f || !crosshair->value ||
+		(ps->stats[STAT_LAYOUTS] & LAYOUT_JEEP_DRIVER))
 	{
 		return;
 	}
@@ -2038,9 +2048,19 @@ SS_DrawViewportCrosshair(const ss_viewport_t *viewport, const ss_local_player_t 
 	}
 
 	SS_ApplyPlayerView(&view, slot, ps, NULL, viewport);
-	PP_AimAssistReticle(ps, view.viewangles, view.width, view.height, view.fov_x, view.fov_y,
-		!CL_IsKnifeEquipped(ps) && Cvar_VariableValue("cl_aimassist") > 0,
-		&assist_x, &assist_y);
+	if (ps->pmove.pm_type == PM_VEHICLE)
+	{
+		const frame_t *frame = SS_GetViewFrame(slot);
+		const entity_state_t *entities = slot->local_index == 0 ? cl_parse_entities : slot->parse_entities;
+		CL_TankReticleOffset(&view, frame, SS_GetPreviousPlayerState(slot), entities,
+			SS_GetSlotViewLerp(slot), &assist_x, &assist_y);
+	}
+	else
+	{
+		PP_AimAssistReticle(ps, view.viewangles, view.width, view.height, view.fov_x, view.fov_y,
+			!CL_IsKnifeEquipped(ps) && Cvar_VariableValue("cl_aimassist") > 0,
+			&assist_x, &assist_y);
+	}
 	Draw_PicScaled(viewport->x + (viewport->w - crosshair_width * scale) / 2 + (int)assist_x,
 		viewport->y + (viewport->h - crosshair_height * scale) / 2 + (int)assist_y,
 		crosshair_pic, scale);
@@ -2859,13 +2879,24 @@ SS_BuildSlotCmd(ss_local_player_t *slot, float input_time)
 	float flick_yaw = 0.0f;
 	float pitch_speed = Cvar_VariableValue("joy_pitchspeed");
 	qboolean ads_held;
-	qboolean rescue_use;
+	qboolean modifier_use;
+	qboolean gamebird_flight;
+	qboolean gamebird_rockets;
+	qboolean driving_ground_vehicle;
+	qboolean driving_jeep;
+	int layouts;
 	usercmd_t *cmd;
 
 	if (!slot)
 	{
 		return;
 	}
+	layouts = slot->snapshot_valid ? slot->frame.playerstate.stats[STAT_LAYOUTS] : 0;
+	driving_ground_vehicle = slot->snapshot_valid && slot->frame.playerstate.pmove.pm_type == PM_VEHICLE;
+	driving_jeep = (layouts & LAYOUT_JEEP_DRIVER) != 0;
+	gamebird_flight = (layouts & LAYOUT_HELICOPTER_PILOT) &&
+		Cvar_VariableValue("scr_gamebird_hud") > 0;
+	gamebird_rockets = gamebird_flight && slot->gb_modifier_down && slot->attack_down;
 
 	if (slot->snapshot_valid)
 	{
@@ -2903,11 +2934,11 @@ SS_BuildSlotCmd(ss_local_player_t *slot, float input_time)
 		cl_yawspeed->value * input_time;
 	slot->viewangles[PITCH] += (slot->lookdown_down - slot->lookup_down) *
 		cl_pitchspeed->value * input_time;
-	if (!slot->gb_modifier_down)
+	if (!driving_jeep && (!slot->gb_modifier_down || driving_ground_vehicle))
 	{
 		slot->viewangles[YAW] += (slot->gb_left_down - slot->gb_right_down) *
 			cl_yawspeed->value * input_time * turn_scale;
-		if (slot->ads_down)
+		if (driving_ground_vehicle ? slot->gb_modifier_down : slot->ads_down)
 		{
 			slot->viewangles[PITCH] += (slot->gb_down_down - slot->gb_up_down) *
 				pitch_speed * input_time * turn_scale;
@@ -2915,7 +2946,12 @@ SS_BuildSlotCmd(ss_local_player_t *slot, float input_time)
 	}
 	cmd->forwardmove = (short)((slot->forward_down - slot->back_down) * cl_forwardspeed->value);
 	cmd->sidemove = (short)((slot->moveright_down - slot->moveleft_down) * cl_sidespeed->value);
-	if (!slot->gb_modifier_down && !slot->ads_down)
+	if (driving_jeep)
+	{
+		cmd->forwardmove += (slot->gb_up_down - slot->gb_down_down) * cl_forwardspeed->value;
+		cmd->sidemove += (slot->gb_right_down - slot->gb_left_down) * cl_sidespeed->value;
+	}
+	else if (!slot->gb_modifier_down && (driving_ground_vehicle || !slot->ads_down))
 	{
 		cmd->forwardmove += (slot->gb_up_down - slot->gb_down_down) *
 			cl_forwardspeed->value;
@@ -2959,9 +2995,10 @@ SS_BuildSlotCmd(ss_local_player_t *slot, float input_time)
 		cmd->buttons |= BUTTON_GAMEPAD;
 	}
 
-	rescue_use = slot->gb_modifier_down && slot->jump_down && slot->snapshot_valid &&
-		slot->frame.playerstate.stats[STAT_COOP_RESCUE] == COOP_RESCUE_IN_REACH;
-	if (slot->jump_down && !rescue_use)
+	modifier_use = slot->gb_modifier_down && slot->jump_down && slot->snapshot_valid &&
+		(driving_ground_vehicle || slot->frame.playerstate.stats[STAT_COOP_RESCUE] == COOP_RESCUE_IN_REACH ||
+		(layouts & (LAYOUT_HELICOPTER_BOARD | LAYOUT_HELICOPTER_PILOT | LAYOUT_TANK_BOARD | LAYOUT_JEEP_BOARD)));
+	if (slot->jump_down && !modifier_use)
 	{
 		cmd->upmove += cl_upspeed->value;
 	}
@@ -2971,22 +3008,23 @@ SS_BuildSlotCmd(ss_local_player_t *slot, float input_time)
 		slot->gb_crouched = false;
 	}
 
-	if (slot->crouch_down || slot->gb_crouched)
+	if (slot->crouch_down || slot->gb_crouched ||
+		((layouts & LAYOUT_HELICOPTER_PILOT) && slot->gb_modifier_down && slot->gb_down_down))
 	{
 		cmd->upmove -= cl_upspeed->value;
 	}
 
-	if (slot->attack_down)
+	if (slot->attack_down && !gamebird_rockets)
 	{
 		cmd->buttons |= BUTTON_ATTACK;
 	}
 
-	if (slot->use_down || rescue_use)
+	if (slot->use_down || modifier_use)
 	{
 		cmd->buttons |= BUTTON_USE;
 	}
 
-	if (slot->ads_down)
+	if (gamebird_rockets || (!gamebird_flight && slot->ads_down))
 	{
 		cmd->buttons |= BUTTON_ADS;
 	}
@@ -3179,6 +3217,11 @@ SS_ApplyPlayerView(refdef_t *refdef, const ss_local_player_t *slot,
 	if (predicted && step_age < 100)
 	{
 		refdef->vieworg[2] -= prediction->step * (100 - step_age) * 0.01f;
+	}
+
+	if (ps->pmove.pm_type == PM_VEHICLE)
+	{
+		CL_ApplyGroundVehicleView(refdef, &slot->frame, ops, slot->parse_entities, lerp);
 	}
 
 	for (i = 0; i < 4; ++i)
@@ -3502,7 +3545,9 @@ SS_DrawViewportHUD(int slot_index)
 	int name_columns = (int)((right_x - left_x) / (8 * name_scale));
 	SS_DrawString(left_x, viewport->y + margin,
 		va("%.*s", name_columns, SS_SlotDisplayName(slot)), true, name_scale);
-	SCR_DrawHUDStat(left_x, stat_y, ps->stats[STAT_HEALTH_ICON], "HP",
+	qboolean in_vehicle = ps->pmove.pm_type == PM_VEHICLE ||
+		(ps->stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_PILOT);
+	SCR_DrawHUDStat(left_x, stat_y, in_vehicle ? 0 : ps->stats[STAT_HEALTH_ICON], in_vehicle ? "HULL" : "HP",
 		ps->stats[STAT_HEALTH], false, scale);
 
 	if (ps->stats[STAT_ARMOR] > 0)
@@ -3571,6 +3616,8 @@ SS_DrawViewportHUD(int slot_index)
 	}
 
 	SCR_DrawRescueHUD(ps, viewport->x, viewport->y, viewport->w, viewport->h, scale);
+	SCR_DrawVehicleHint(ps, slot_index, viewport->x, viewport->y, viewport->w, viewport->h, scale);
+	SCR_DrawTankHeatHUD(ps, viewport->x, viewport->y, viewport->w, viewport->h, scale);
 
 	SCR_DrawScreenImageOverlay(slot_index == 0 ? &cl.screen_image : &slot->screen_image,
 		viewport->x, viewport->y, viewport->w, viewport->h);
@@ -4683,6 +4730,7 @@ SS_HandleGameplayKey(int key, qboolean down)
 
 	/* Handheld mode controls remain per player, including their toggle and
 	 * one-shot actions. They must never enter the primary command buffer. */
+	qboolean in_tank = slot->snapshot_valid && slot->frame.playerstate.pmove.pm_type == PM_VEHICLE;
 	if (!strcmp(binding, "+gb_grenade"))
 	{
 		if (down && !slot->gb_grenade_down)
@@ -4694,7 +4742,7 @@ SS_HandleGameplayKey(int key, qboolean down)
 	}
 	if (!strcmp(binding, "+gb_up"))
 	{
-		if (down && !slot->gb_up_down && slot->gb_modifier_down)
+		if (down && !slot->gb_up_down && slot->gb_modifier_down && !in_tank)
 		{
 			SS_SendSlotStringCmdNow(slot, "help");
 		}
@@ -4703,7 +4751,8 @@ SS_HandleGameplayKey(int key, qboolean down)
 	}
 	if (!strcmp(binding, "+gb_down"))
 	{
-		if (down && !slot->gb_down_down && slot->gb_modifier_down)
+		if (down && !slot->gb_down_down && slot->gb_modifier_down && !in_tank &&
+			!(slot->snapshot_valid && (slot->frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_PILOT)))
 		{
 			slot->gb_crouched = !slot->gb_crouched;
 		}
@@ -4714,7 +4763,7 @@ SS_HandleGameplayKey(int key, qboolean down)
 	{
 		qboolean left = !strcmp(binding, "+gb_left");
 		qboolean *held = left ? &slot->gb_left_down : &slot->gb_right_down;
-		if (down && !*held && slot->gb_modifier_down)
+		if (down && !*held && slot->gb_modifier_down && !in_tank)
 		{
 			SS_SendSlotStringCmdNow(slot, left ? "weapprev" : "weapnext");
 		}

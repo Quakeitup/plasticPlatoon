@@ -637,8 +637,18 @@ typedef enum
 	/* no acceleration or turning */
 	PM_DEAD,
 	PM_GIB, /* different bounding box */
-	PM_FREEZE
+	PM_FREEZE,
+	PM_VEHICLE /* Movement and aim are controlled by the occupied vehicle. */
 } pmtype_t;
+
+#define PP_TANK_TURRET_HEIGHT 24.0f
+#define PP_TANK_CANNON_HEIGHT 8.0f
+#define PP_TANK_CANNON_LENGTH 80.0f
+#define PP_TANK_PITCH_MIN -24.0f
+#define PP_TANK_PITCH_MAX 20.0f
+#define PP_VEHICLE_CAMERA_RADIUS 4.0f
+void PP_GroundVehicleCameraPoints(const vec3_t origin, float yaw, qboolean jeep,
+		vec3_t start, vec3_t end);
 
 /* pmove->pm_flags */
 #define PMF_DUCKED 1
@@ -773,6 +783,7 @@ typedef struct
 #define RF_ORIENTED_SPRITE 0x00080000   /* sprite uses entity angles instead of facing camera */
 #define RF_PP_FRIENDLY_COLOR 0x00100000 /* Preserve allied plastic colors. */
 #define RF_PP_ENEMY_COLOR 0x00200000    /* Enemy ownership, including generic debris. */
+#define RF_PP_PLAYER_COLOR 0x00400000   /* skinnum carries the owning client number. */
 
 /* player_state_t->refdef flags */
 #define RDF_UNDERWATER 1            /* warp the screen as apropriate */
@@ -1190,6 +1201,12 @@ typedef enum
 #define STAT_LAYOUTS 13
 #define LAYOUT_QUARTERMASTER 4
 #define LAYOUT_DM_AWARDS 8
+#define LAYOUT_HELICOPTER_BOARD 16
+#define LAYOUT_HELICOPTER_PILOT 32
+#define LAYOUT_HELICOPTER_LANDED 64
+#define LAYOUT_TANK_BOARD 128
+#define LAYOUT_JEEP_BOARD 256
+#define LAYOUT_JEEP_DRIVER 512
 #define DM_AWARDS_DURATION 12
 #define DM_AWARD_COUNT 6
 #define DM_WINNER_LAYOUT "\n// dmwinner "
@@ -1212,6 +1229,9 @@ typedef enum
 #define STAT_AIMASSIST_FLAGS 20
 #define STAT_AIMASSIST_PITCH 21      /* Target error, degrees * 100. */
 #define STAT_AIMASSIST_YAW 22
+/* While in PM_VEHICLE, the disabled aim-assist slots carry vehicle state. */
+#define STAT_TANK_MG_HEAT STAT_AIMASSIST_PITCH /* Signed percent, negative during lockout. */
+#define STAT_VEHICLE_ENTITY STAT_AIMASSIST_YAW
 #define STAT_AIMASSIST_HIP_PITCH 23  /* Actual hip-fire aim offset, degrees * 100. */
 #define STAT_AIMASSIST_HIP_YAW 24
 #define STAT_SPRUES_ICON 25

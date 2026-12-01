@@ -589,7 +589,7 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 	/* friendly fire avoidance if enabled you
 	   can't hurt teammates (but you can hurt
 	   yourself) knockback still occurs */
-	if ((targ != attacker) && ((deathmatch->value &&
+	if (mod != MOD_TANK_DESTROYED && mod != MOD_JEEP_DESTROYED && (targ != attacker) && ((deathmatch->value &&
 		  ((int)(dmflags->value) & (DF_MODELTEAMS | DF_SKINTEAMS))) ||
 		 coop->value))
 	{

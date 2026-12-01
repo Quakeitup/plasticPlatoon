@@ -36,6 +36,10 @@ MoveClientToIntermission(edict_t *ent)
 		return;
 	}
 
+	PP_Tank_ReleaseDriver(ent);
+	PP_Jeep_ReleaseDriver(ent);
+	PP_HelicopterExit(ent, true);
+
 	if (deathmatch->value || coop->value)
 	{
 		ent->client->showscores = true;
@@ -451,6 +455,7 @@ void
 G_SetStats(edict_t *ent)
 {
 	gitem_t *item;
+	edict_t *helicopter;
 	int index, cells = 0;
 	int power_armor_type;
 	short *stats;
@@ -671,6 +676,52 @@ G_SetStats(edict_t *ent)
 	}
 
 	ent->client->ps.stats[STAT_SPECTATOR] = 0;
+	helicopter = PP_HelicopterForPilot(ent);
+
+	edict_t *ground_vehicle = ent->client->jeep ? ent->client->jeep : ent->client->tank;
+	if (helicopter || ground_vehicle)
+	{
+		edict_t *vehicle = helicopter ? helicopter : ground_vehicle;
+		stats[STAT_HEALTH_ICON] = gi.imageindex("i_bodyarmor");
+		stats[STAT_HEALTH] = vehicle->health;
+		stats[STAT_VEHICLE_ENTITY] = helicopter ? 0 : vehicle - g_edicts;
+		stats[STAT_AMMO] = -1;
+		stats[STAT_ARMOR_ICON] = stats[STAT_ARMOR] = 0;
+		stats[STAT_GRENADE_ICON] = stats[STAT_GRENADES] = 0;
+		stats[STAT_HELPICON] = 0;
+	}
+
+	if (ground_vehicle)
+	{
+		if (ent->client->jeep)
+		{
+			stats[STAT_LAYOUTS] |= LAYOUT_JEEP_DRIVER;
+			stats[STAT_TANK_MG_HEAT] = 0;
+		}
+		else
+		{
+			stats[STAT_TANK_MG_HEAT] = PP_Tank_MachineGunHeat(ground_vehicle);
+		}
+		stats[STAT_SELECTED_ICON] = 0;
+		stats[STAT_PICKUP_ICON] = stats[STAT_PICKUP_STRING] = 0;
+		stats[STAT_FLASHES] = 0;
+	}
+
+	if (helicopter)
+	{
+		stats[STAT_COOP_RESCUE] = COOP_RESCUE_NONE;
+		stats[STAT_COOP_BLEEDOUT] = stats[STAT_COOP_REVIVE] = stats[STAT_COOP_TEAMMATE] = 0;
+		stats[STAT_LAYOUTS] |= LAYOUT_HELICOPTER_PILOT;
+		if (PP_HelicopterLanded(helicopter))
+		{
+			stats[STAT_LAYOUTS] |= LAYOUT_HELICOPTER_LANDED;
+		}
+	}
+	else if (!level.intermissiontime && !ground_vehicle && stats[STAT_COOP_RESCUE] != COOP_RESCUE_IN_REACH)
+	{
+		stats[STAT_LAYOUTS] |= PP_HelicopterBoardingTarget(ent) ? LAYOUT_HELICOPTER_BOARD :
+			PP_GroundVehicleBoardingHint(ent);
+	}
 }
 
 void

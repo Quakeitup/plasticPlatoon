@@ -82,21 +82,19 @@ CL_CheckPredictionError(void)
 	}
 }
 
-void
-CL_ClipMoveToEntities(vec3_t start, vec3_t mins, vec3_t maxs,
-		vec3_t end, trace_t *tr)
+static void
+CL_ClipMoveToEntities(const frame_t *snapshot, const entity_state_t *entities,
+	int ignored_entity, int mask, vec3_t start, vec3_t mins, vec3_t maxs,
+	vec3_t end, trace_t *tr)
 {
 	int i, x, zd, zu;
 	trace_t trace;
 	int headnode;
-	float *angles;
-	entity_state_t *ent;
+	const float *angles;
+	const entity_state_t *ent;
 	int num;
 	cmodel_t *cmodel;
 	vec3_t bmins, bmaxs;
-	const frame_t *snapshot = predicting_slot ? &predicting_slot->frame : &cl.frame;
-	entity_state_t *entities = predicting_slot ? predicting_slot->parse_entities : cl_parse_entities;
-	int playernum = predicting_slot ? predicting_slot->playernum : cl.playernum;
 
 	for (i = 0; i < snapshot->num_entities; i++)
 	{
@@ -108,7 +106,7 @@ CL_ClipMoveToEntities(vec3_t start, vec3_t mins, vec3_t maxs,
 			continue;
 		}
 
-		if (ent->number == playernum + 1)
+		if (ent->number == ignored_entity)
 		{
 			continue;
 		}
@@ -128,6 +126,11 @@ CL_ClipMoveToEntities(vec3_t start, vec3_t mins, vec3_t maxs,
 		}
 		else
 		{
+			if (!(mask & CONTENTS_MONSTER))
+			{
+				continue;
+			}
+
 			/* encoded bbox */
 			x = 8 * (ent->solid & 31);
 			zd = 8 * ((ent->solid >> 5) & 31);
@@ -148,7 +151,7 @@ CL_ClipMoveToEntities(vec3_t start, vec3_t mins, vec3_t maxs,
 		}
 
 		trace = CM_TransformedBoxTrace(start, end,
-				mins, maxs, headnode, MASK_PLAYERSOLID,
+				mins, maxs, headnode, mask,
 				ent->origin, angles);
 
 		if (trace.allsolid || trace.startsolid ||
@@ -170,12 +173,13 @@ CL_ClipMoveToEntities(vec3_t start, vec3_t mins, vec3_t maxs,
 }
 
 trace_t
-CL_PMTrace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end)
+CL_TraceSnapshot(const frame_t *snapshot, const entity_state_t *entities,
+	int ignored_entity, int mask, vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end)
 {
 	trace_t t;
 
 	/* check against world */
-	t = CM_BoxTrace(start, end, mins, maxs, 0, MASK_PLAYERSOLID);
+	t = CM_BoxTrace(start, end, mins, maxs, 0, mask);
 
 	if (t.fraction < 1.0)
 	{
@@ -183,9 +187,19 @@ CL_PMTrace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end)
 	}
 
 	/* check all other solid models */
-	CL_ClipMoveToEntities(start, mins, maxs, end, &t);
+	CL_ClipMoveToEntities(snapshot, entities, ignored_entity, mask, start, mins, maxs, end, &t);
 
 	return t;
+}
+
+trace_t
+CL_PMTrace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end)
+{
+	const frame_t *snapshot = predicting_slot ? &predicting_slot->frame : &cl.frame;
+	const entity_state_t *entities = predicting_slot ? predicting_slot->parse_entities : cl_parse_entities;
+	int playernum = predicting_slot ? predicting_slot->playernum : cl.playernum;
+
+	return CL_TraceSnapshot(snapshot, entities, playernum + 1, MASK_PLAYERSOLID, start, mins, maxs, end);
 }
 
 int

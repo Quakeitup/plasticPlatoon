@@ -123,16 +123,11 @@ CL_ColorModelPath(const char *model_path, const char *color, int skin,
 }
 
 struct image_s *
-CL_PlayerWeaponSkin(const clientinfo_t *ci, const char *model_path)
+CL_PlayerOwnedModelSkin(const clientinfo_t *ci, const char *model_path)
 {
 	char path[MAX_QPATH];
 	color_image_t *entry;
 	const char *color = ci && ci->weaponcolor[0] ? ci->weaponcolor : "green";
-	if (!model_path ||
-		(strncmp(model_path, "models/weapons/v_", 17) &&
-		 strncmp(model_path, "players/soldier/", 16))) return NULL;
-	if (strstr(model_path, "/tris_pistol.md2") ||
-		!strcmp(model_path, "players/soldier/tris.md2")) return NULL;
 	if (CL_ColorModelPath(model_path, color, 0, path, sizeof(path)))
 	{
 		entry = CL_ColorImage(path, false);
@@ -147,6 +142,17 @@ CL_PlayerWeaponSkin(const clientinfo_t *ci, const char *model_path)
 }
 
 struct image_s *
+CL_PlayerWeaponSkin(const clientinfo_t *ci, const char *model_path)
+{
+	if (!model_path ||
+		(strncmp(model_path, "models/weapons/v_", 17) &&
+		 strncmp(model_path, "players/soldier/", 16))) return NULL;
+	if (strstr(model_path, "/tris_pistol.md2") ||
+		!strcmp(model_path, "players/soldier/tris.md2")) return NULL;
+	return CL_PlayerOwnedModelSkin(ci, model_path);
+}
+
+struct image_s *
 CL_PlayerBodySkin(const char *model_name, const clientinfo_t *ci)
 {
 	char path[MAX_QPATH];
@@ -158,6 +164,26 @@ CL_PlayerBodySkin(const char *model_name, const clientinfo_t *ci)
 	if (!model_name || Q_stricmp(model_name, "soldier") || strlen(color) + 33 > sizeof(path)) return NULL;
 	Com_sprintf(path, sizeof(path), "players/soldier/colors/body_%s.png", color);
 	entry = CL_ColorImage(path, false);
+	return entry ? entry->image : NULL;
+}
+
+struct image_s *
+CL_HelicopterPilotSkin(int playernum)
+{
+	const clientinfo_t *ci = CL_ColorClientinfo(playernum);
+	const char *color = ci->weaponcolor;
+	const char *directory = "models/monsters/plastic_helicopter/colors/";
+	char path[MAX_QPATH];
+	color_image_t *entry;
+
+	if (color[0] && strlen(directory) + strlen(color) + sizeof("pilot_.png") <= sizeof(path))
+	{
+		Com_sprintf(path, sizeof(path), "%spilot_%s.png", directory, color);
+		entry = CL_ColorImage(path, false);
+		if (entry && entry->image) return entry->image;
+	}
+
+	entry = CL_ColorImage("models/monsters/plastic_helicopter/colors/pilot_green.png", false);
 	return entry ? entry->image : NULL;
 }
 
