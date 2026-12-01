@@ -15,6 +15,8 @@ ASSET_DIRECTORIES = ('models', 'players', 'sprites', 'pics', 'env', 'textures/sa
                      'textures/common', 'textures/e1u1', 'performance', 'sound')
 ASSET_SUFFIXES = ('.md2', '.md3', '.sp2', '.png', '.pcx', '.tga', '.jpg', '.wal', '.cfg', '.wav', '.dat')
 PORTABLE_MAPS = ('pp_sandbox1', 'pp_sandbox2', 'pp_sandbox_coop1')
+LAUNCHERS = {'unix': (('launch.sh', 'play-portable.sh'), ('launch-pc.sh', 'play-pc.sh')),
+             'windows': (('launch.bat', 'play-portable.bat'), ('launch-pc.bat', 'play-pc.bat'))}
 EXTERNAL_IMAGES = {}
 
 
@@ -180,7 +182,13 @@ def verify_overlay(source, output):
     return manifest, dependencies
 
 
-def stage_portable(source, output):
+def stage_launchers(release, platform):
+    for template, filename in LAUNCHERS[platform]:
+        launcher = release / filename
+        shutil.copyfile(ROOT / 'packaging/portable' / template, launcher)
+        launcher.chmod(0o755)
+
+def stage_portable(source, output, platform='unix'):
     """Stage mission packs, loose music, launchers, license and runtime notes."""
     source, output = Path(source).resolve(), Path(output).resolve()
     if source != (ROOT / 'baseq2').resolve() or output.parent == source:
@@ -193,11 +201,7 @@ def stage_portable(source, output):
         destination.parent.mkdir(exist_ok=True)
         shutil.copyfile(track, destination)
     release = output.parent.parent
-    for template, filename in (('launch.sh', 'play-portable.sh'),
-                               ('launch-pc.sh', 'play-pc.sh')):
-        launcher = release / filename
-        shutil.copyfile(ROOT / 'packaging/portable' / template, launcher)
-        launcher.chmod(0o755)
+    stage_launchers(release, platform)
     shutil.copyfile(ROOT / 'LICENSE', release / 'LICENSE')
     shutil.copyfile(ROOT / 'ASSET-LICENSE.md', release / 'ASSET-LICENSE.md')
     shutil.copyfile(ROOT / 'tools/assets/asset-provenance.json', release / 'asset-provenance.json')
@@ -207,6 +211,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--source', type=Path, default=ROOT / 'baseq2')
     p.add_argument('--output', type=Path, default=ROOT / 'release/baseq2/plastic-platoon.pk3')
+    p.add_argument('--platform', choices=sorted(LAUNCHERS), default='unix',
+                   help='which launchers to stage next to the binaries')
     p.add_argument('--verify', action='store_true', help='check archive, manifest, loose assets and image dependencies without writing')
     a = p.parse_args()
     if a.verify:
@@ -216,7 +222,7 @@ def main():
             print(f'External image: {dependency["model"]} -> {dependency["image"]}. {dependency["reason"]}')
         return
     m = build_overlay(a.source, a.output)
-    stage_portable(a.source, a.output)
+    stage_portable(a.source, a.output, a.platform)
     print(f'{a.output}: {len(m["files"])} assets, {m["archive_bytes"]} bytes, SHA256 {m["archive_sha256"]}')
 
 if __name__ == '__main__':

@@ -12,7 +12,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/assets'))
 from import_portable_assets import repair_boss_skin_paths, verify
-from build_overlay import build_overlay, model_images
+from build_overlay import build_overlay, model_images, stage_launchers
 
 
 class PortableAssetTests(unittest.TestCase):
@@ -63,6 +63,24 @@ class PortableAssetTests(unittest.TestCase):
         for invalid in (b'', struct.pack('<17i', *([0] * 17))):
             with self.assertRaises(ValueError):
                 repair_boss_skin_paths(invalid)
+
+    def test_each_platform_gets_only_its_own_launchers(self):
+        expected = {'unix': ['play-pc.sh', 'play-portable.sh'],
+                    'windows': ['play-pc.bat', 'play-portable.bat']}
+        for platform, names in expected.items():
+            with self.subTest(platform=platform), tempfile.TemporaryDirectory() as directory:
+                release = Path(directory)
+                stage_launchers(release, platform)
+                self.assertEqual(sorted(path.name for path in release.iterdir()), names)
+                for path in release.iterdir():
+                    data = path.read_bytes()
+                    if platform == 'windows':
+                        # cmd.exe reads batch files in the OEM code page and wants CRLF.
+                        self.assertTrue(data.isascii(), f'{path.name} is not ASCII')
+                        self.assertEqual(data.count(b'\r\n'), data.count(b'\n'), f'{path.name} is not CRLF')
+                    else:
+                        self.assertNotIn(b'\r', data, f'{path.name} contains CR')
+                        self.assertTrue(path.stat().st_mode & 0o111, f'{path.name} is not executable')
 
 
 if __name__ == '__main__':

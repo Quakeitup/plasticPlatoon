@@ -16,9 +16,9 @@ The asset target uses standard-library Python and Pillow generators for original
 branding, palette/font/UI, provisional support sounds, props and color variants,
 then creates
 `release/baseq2/plastic-platoon.pk3`. It stages every `operation-*.pk3` mission,
-the launcher, notices, loose `music/*.ogg` tracks and an identical loose
-`tuning/default.json` needed by the game module. Personal configs and saves
-are never packaging inputs.
+the launchers (shell scripts; batch files for a Windows build), notices, loose
+`music/*.ogg` tracks and an identical loose `tuning/default.json` needed by the
+game module. Personal configs and saves are never packaging inputs.
 
 Regenerate the release pack after editing runtime files:
 
