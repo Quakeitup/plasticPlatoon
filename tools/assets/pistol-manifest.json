@@ -2,8 +2,9 @@
   "schema": 1,
   "generator": "tools/assets/build_pistol.py",
   "dependencies_sha256": {
-    "build_pistol.py": "c86ef8b9a242c3434a53e86b2cbe9cb47ff2cb72b1001b134fe7e94346045b0f",
-    "pistol_geometry.py": "20127cea082bff6b9e7d2fb46f9b63b680439cc48ecd320349f332e61c56521b",
+    "build_pistol.py": "d2320ccaff0436c0c003fd0a1976ddde62bddc1dba0dea91f1097c8ea6517556",
+    "pistol_geometry.py": "71141ad5596859d12fe10912efa3761985ec9077c37f88cdfb932e33bbf3859d",
+    "pistol_skin.py": "d65d1470d949434b411c06739b71544aabe60f24de30dc8bc72d49039888d333",
     "build_m16.py": "3f90819146186a316a6eb11cdf387923158b34bea43cc41eae211d2ef4a69717",
     "m16_geometry.py": "730286d3b6e18f99727689d9b0f9107524d0930cba2b43a45483d051641d578d"
   },
@@ -19,8 +20,8 @@
     ]
   },
   "method": "authored closed primitives; archived rigid poses",
-  "hand": "pistol_geometry.add_pistol_hand; exterior grip wrap, curled finger bank and continuous wrist",
-  "palette": "M16 plastic values; molded slide stamp, rear serrations and finger creases",
+  "hand": "pistol_geometry.add_pistol_hand; sculpted right hand and uniform cuff",
+  "palette": "Molded soldier green throughout the first-person pistol, sight studs and hand; full player-color coverage",
   "models": [
     {
       "path": "models/weapons/g_blast/tris.md2",
@@ -139,120 +140,140 @@
         "file_bytes": 56768
       },
       "after": {
-        "triangles": 648,
-        "position_vertices": 420,
-        "render_vertices": 801,
+        "triangles": 624,
+        "position_vertices": 480,
+        "render_vertices": 706,
         "frames": 1,
         "skin_references": [
-          "models/weapons/v_blast/skin.png"
+          "models/weapons/v_blast/sidearm.png"
         ],
         "skin_coordinate_dimensions": [
           256,
           256
         ],
-        "gl_command_primitives": 188,
-        "gl_command_triangles": 648,
+        "gl_command_primitives": 183,
+        "gl_command_triangles": 624,
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
-        "file_bytes": 23824,
-        "sha256": "e0f8faf8dd75f7eafae234a71b3b13a79705599788798428f7a8b2b55bc9a8be",
+        "file_bytes": 23512,
+        "sha256": "997f2eeaf95e9dd63768109d4b7558d7675cde5d70af237c256ab982ddbd4f85",
         "bounds": [
           [
-            1.959805965423584,
-            -14.727667808532715,
-            -24.398757934570312
+            4.480045795440674,
+            -17.214374542236328,
+            -22.333255767822266
           ],
           [
-            33.78570879995823,
-            -4.196268819272518,
-            -2.600000247359276
+            36.68570785224438,
+            -6.261541116982698,
+            -1.6303326785564423
           ]
         ]
       },
       "pose_transfer": null,
       "validation": {
-        "max_vertex_quantization_error": 0.075730508086,
-        "minimum_quantized_double_triangle_area": 0.0211830601776,
+        "max_vertex_quantization_error": 0.073277269171,
+        "minimum_quantized_double_triangle_area": 0.0668810423587,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
       "anchors_frame0": {
         "muzzle": [
-          33.78570839083195,
-          -7.4,
-          -4.730686378031969
+          36.68570839083195,
+          -9.5,
+          -3.78068637803197
         ],
         "rear_sight": [
-          14.183393712937832,
-          -7.4,
-          -2.7966787425875665
+          17.083393712937834,
+          -9.5,
+          -1.8466787425875673
         ],
         "front_sight": [
-          32.21227845013142,
-          -7.4,
-          -2.7966787425875665
+          35.11227845013143,
+          -9.5,
+          -1.8466787425875673
         ],
         "grip": [
-          17.330253594338895,
-          -7.4,
-          -10.794947607815265
+          20.230253594338897,
+          -9.5,
+          -9.844947607815266
         ]
       },
       "parts": [
         {
           "name": "frame",
           "first_triangle": 0,
-          "triangle_count": 32
+          "triangle_count": 28
         },
         {
           "name": "grip",
-          "first_triangle": 32,
+          "first_triangle": 28,
           "triangle_count": 20
         },
         {
           "name": "trigger_guard",
-          "first_triangle": 52,
-          "triangle_count": 48
+          "first_triangle": 48,
+          "triangle_count": 40
         },
         {
           "name": "slide",
-          "first_triangle": 100,
-          "triangle_count": 84
+          "first_triangle": 88,
+          "triangle_count": 108
+        },
+        {
+          "name": "trigger",
+          "first_triangle": 196,
+          "triangle_count": 12
         },
         {
           "name": "barrel",
-          "first_triangle": 184,
-          "triangle_count": 28
+          "first_triangle": 208,
+          "triangle_count": 20
         },
         {
           "name": "rear_sight_left",
-          "first_triangle": 212,
+          "first_triangle": 228,
           "triangle_count": 12
         },
         {
           "name": "rear_sight_right",
-          "first_triangle": 224,
+          "first_triangle": 240,
           "triangle_count": 12
         },
         {
           "name": "front_sight",
-          "first_triangle": 236,
+          "first_triangle": 252,
           "triangle_count": 12
         },
         {
           "name": "arm_right",
-          "first_triangle": 248,
-          "triangle_count": 76
+          "first_triangle": 264,
+          "triangle_count": 56
         },
         {
           "name": "hand_right_palm",
-          "first_triangle": 324,
-          "triangle_count": 248
+          "first_triangle": 320,
+          "triangle_count": 156
         },
         {
-          "name": "hand_right_thumb",
-          "first_triangle": 572,
-          "triangle_count": 76
+          "name": "hand_right_little",
+          "first_triangle": 476,
+          "triangle_count": 40
+        },
+        {
+          "name": "hand_right_ring",
+          "first_triangle": 516,
+          "triangle_count": 40
+        },
+        {
+          "name": "hand_right_middle",
+          "first_triangle": 556,
+          "triangle_count": 40
+        },
+        {
+          "name": "hand_right_index",
+          "first_triangle": 596,
+          "triangle_count": 28
         }
       ]
     },
@@ -530,7 +551,7 @@
   ],
   "ads_header": {
     "path": "src/client/header/pistol_model_ads.h",
-    "sha256": "1789d97a3136bb526436e0d1b751125b52396431c188f9f62728b4a33ae16ab0"
+    "sha256": "d5d7bae0fc26f916b447c9a9d5be39978bc05ade36ec0baa517c2a593a97c630"
   },
   "files": [
     {
@@ -554,14 +575,19 @@
       "sha256": "0bb30ed203f28792ea766ac8e4c0fb848d6f32eddb001284c22a61e18db10c45"
     },
     {
+      "path": "models/weapons/v_blast/sidearm.png",
+      "bytes": 17854,
+      "sha256": "6a596763b34f72c03fab52e0e02ca04a1b3d2c39227b6061add3ab0c19562f6d"
+    },
+    {
       "path": "models/weapons/v_blast/skin.png",
       "bytes": 7699,
       "sha256": "7f8a652af4e353636c908efbf38a93e18ab8ed6b6399f16af859e175ebf0179d"
     },
     {
       "path": "models/weapons/v_blast/tris.md2",
-      "bytes": 23824,
-      "sha256": "e0f8faf8dd75f7eafae234a71b3b13a79705599788798428f7a8b2b55bc9a8be"
+      "bytes": 23512,
+      "sha256": "997f2eeaf95e9dd63768109d4b7558d7675cde5d70af237c256ab982ddbd4f85"
     },
     {
       "path": "players/soldier/w_blaster.md2",

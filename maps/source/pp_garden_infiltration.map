@@ -7605,3 +7605,11 @@
 "classname" "item_sprues"
 "origin" "2196 3268 120"
 }
+// entity 182
+{
+"classname" "trigger_player_tip"
+"origin" "4144 144 48"
+"message" "aim"
+"tip_mins" "-208 -48 -64"
+"tip_maxs" "208 48 160"
+}

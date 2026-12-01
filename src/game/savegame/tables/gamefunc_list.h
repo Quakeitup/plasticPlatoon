@@ -788,6 +788,8 @@
 {"platoon_briefing_use", (byte *)platoon_briefing_use},
 {"SP_target_screen_image", (byte *)SP_target_screen_image},
 {"Use_Target_Screen_Image", (byte *)Use_Target_Screen_Image},
+{"Use_Target_Player_Tip", (byte *)Use_Target_Player_Tip},
+{"Touch_Trigger_Player_Tip", (byte *)Touch_Trigger_Player_Tip},
 {"SP_target_temp_entity", (byte *)SP_target_temp_entity},
 {"Use_Target_Tent", (byte *)Use_Target_Tent},
 {"ServerCommand", (byte *)ServerCommand},

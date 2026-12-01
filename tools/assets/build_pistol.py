@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the long beveled pistol, fitted mitten, and every existing held pose."""
+"""Build the first-person P-7 sidearm and the existing world and held pistols."""
 from __future__ import annotations
 import argparse
 import hashlib
@@ -15,6 +15,7 @@ from build_m16 import (atlas_uvs, encode_md2, rigid_transforms,
                        texture_bytes as shared_texture_bytes, COLORS, ALBEDO_SCALE)
 from build_soldier_height import transform_model, CONFIG as HEIGHT_CONFIG
 from pistol_geometry import build_pistol, GRIP
+from pistol_skin import view_texture_bytes
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = ROOT / 'baseq2'
@@ -25,14 +26,26 @@ MODELS = {'models/weapons/g_blast/tris.md2':'pickup',
           'players/soldier/w_blaster.md2':'player',
           'models/monsters/soldier/weapon_blaster.md2':'enemy'}
 TEXTURES = ('models/weapons/g_blast/skin.png','models/weapons/v_blast/skin.png')
+VIEW_SKIN = 'models/weapons/v_blast/sidearm.png'
 BASELINES = {'view':{'triangles':1400,'position_vertices':700,'frames':1,'file_bytes':56768},
              'player':{'triangles':1580,'position_vertices':790,'frames':198,'file_bytes':694880},
              'enemy':{'triangles':1616,'position_vertices':808,'frames':475,'file_bytes':1616844}}
-DEPENDENCIES = ('build_pistol.py','pistol_geometry.py','build_m16.py','m16_geometry.py')
+DEPENDENCIES = ('build_pistol.py','pistol_geometry.py','pistol_skin.py','build_m16.py','m16_geometry.py')
 
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def view_atlas_uvs(mesh):
+    # Three view-only inserts occupy columns 0–2 of the spare fourth row.
+    # Reuse the shared packing, padding and range checks for all four rows.
+    inserts = {'rear_dot': 'plastic', 'front_dot': 'dark', 'thumbnail': 'edge'}
+    materials = mesh['materials']
+    standard = [inserts.get(name, name) for name in materials]
+    uv = atlas_uvs(dict(mesh, materials=standard))
+    uv[[name in inserts for name in materials], :, 1] += .75
+    return uv
 
 
 def texture_bytes():
@@ -91,7 +104,7 @@ def placement(role):
         # Keep the established army-man scale. The pistol's hand is posed
         # high around its own grip instead of inheriting the rifle's pose.
         scale = (56.49812462925911 + 9.061456233263016) / 100
-        offset = np.array([13.2 - 25.7 * scale, -7.4, -2.6 - 7.0 * scale])
+        offset = np.array([16.1 - 25.7 * scale, -9.5, -1.65 - 7.0 * scale])
     elif role == 'pickup':
         scale = .55
         rotation = np.diag([-1.,-1.,1.])
@@ -128,11 +141,12 @@ def build_assets():
     meshes = {kind:build_pistol(kind) for kind in ('world','view')}
     atlas = texture_bytes()
     assets = {path:atlas for path in TEXTURES}
+    assets[VIEW_SKIN] = view_texture_bytes()
     manifest = dict(schema=1, generator='tools/assets/build_pistol.py',
         dependencies_sha256={p:sha((ROOT/'tools/assets'/p).read_bytes()) for p in DEPENDENCIES},
         source_archive=originals['source_archive'], method='authored closed primitives; archived rigid poses',
-        hand='pistol_geometry.add_pistol_hand; exterior grip wrap, curled finger bank and continuous wrist',
-        palette='M16 plastic values; molded slide stamp, rear serrations and finger creases', models=[])
+        hand='pistol_geometry.add_pistol_hand; sculpted right hand and uniform cuff',
+        palette='Molded soldier green throughout the first-person pistol, sight studs and hand; full player-color coverage', models=[])
     for path, role in MODELS.items():
         source = None if role == 'pickup' else MD2.read(source_bytes(originals,'baseq2/'+path),source_compat=True)
         mesh = meshes['view' if role == 'view' else 'world']
@@ -150,7 +164,11 @@ def build_assets():
             positions, normal_poses = posed[None], directions[None]
             names = ['frame_1'] if source is None else [source.names[0]]
         skin = TEXTURES[0] if role == 'pickup' else TEXTURES[1]
-        raw, validation = encode_md2(positions, normal_poses, mesh['faces'],atlas_uvs(mesh),[skin],names)
+        if role == 'view':
+            skin, uv = VIEW_SKIN, view_atlas_uvs(mesh)
+        else:
+            uv = atlas_uvs(mesh)
+        raw, validation = encode_md2(positions, normal_poses, mesh['faces'],uv,[skin],names)
         assets[path] = raw
         stats = MD2.read(raw).stats();stats.pop('frame_names')
         anchors = {name:(np.asarray(value) @ matrix + offset).tolist() for name,value in mesh['anchors'].items()}

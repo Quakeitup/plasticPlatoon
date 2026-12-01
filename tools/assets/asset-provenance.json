@@ -14,6 +14,11 @@
   ],
   "generated_assets": [
     {
+      "files": ["baseq2/pics/demo_complete.png"],
+      "tool": "OpenAI ImageGen (built-in)",
+      "prompt": "Use case: stylized-concept. Asset type: wide 16:9 end card for the original Plastic Platoon toy-soldier game demo. Cinematic miniature diorama at golden hour in an oversized backyard. Small molded olive-green plastic toy soldiers stand at rest on the stone rim of a garden birdbath, looking toward their compact toy-green rescue helicopter lifting off, with tall grass and a wooden swing set softly out of focus. Friendly, triumphant, playful; authentic molded plastic and shallow depth of field. Rich olive and warm amber colors, deliberate dark background behind text. Keep the main details and typography within the middle 80% for display safe areas. Only this exact text, set in legible cream block type in the upper portion: “PLASTIC PLATOON” and below it “DEMO COMPLETE”. No watermark, no real insignia, no combat, no extra text."
+    },
+    {
       "files": [
         "baseq2/pics/pp_qm_supply_health.jpg",
         "baseq2/pics/pp_qm_supply_armor.jpg",

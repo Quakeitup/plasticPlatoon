@@ -1,29 +1,28 @@
-# Long beveled pistol
+# Pistol and first-person hand
 
-The first-person pistol has a crowned slide with a tapered nose, a sloped
-rear face with a molded star, and a rounded guard. The closer hip pose frames
-the grip and thumb near the lower edge of the screen. The pickup and held
-models use a simpler eight-corner bevel on the slide.
-All solids are closed, authored profiles and lofts. The established green
-army-man palette and single 256 by 256 atlas remain. Four fine rear serrations
-leave the long slide planes clean. Soft finger creases stay on the fused
-finger bank, leaving the rounded palm and thumb unstriped.
+The first-person P-7 has broad slide bevels, a recessed shoulder, a swept rear
+tang and a tapered nose. The real front blade sits between two sloped rear
+sight ears. The hip pose shows the gripping fingers, palm and rolled cuff.
+The entire 256 by 256 first-person atlas uses molded soldier green, including
+the sight marks and stamped star. All ten player pigments cover the entire
+pistol and hand. The pickup and held pistols use the original world artwork.
 
 | Version | Previous triangles | Current triangles | Reduction |
 | --- | ---: | ---: | ---: |
-| First person with right hand and arm | 1,400 | 648 | 53.7% |
+| First person with right hand and arm | 1,400 | 624 | 55.4% |
 | Player-held | 1,580 | 200 | 87.3% |
 | Enemy-held, including taller variant | 1,616 | 200 | 87.6% |
 | New world/pickup mesh | No prior mesh | 200 | — |
 
-`pistol_geometry.add_pistol_hand` fits a high mitten grip specifically to this
-pistol while retaining the M16's molded hand style and uniform model scale.
-A concave palm/finger wrap follows the exterior backstrap and front strap,
-leaving a grip-shaped cavity inside the hand. Rounded knuckles and a sloping
-heel flow into one continuous forearm/wrist sweep, with the cuff painted as a
-material band. The thumb root is buried in the rear palm and its tip follows
-the visible side. The hand remains in the gun's
-MD2 and atlas, so it adds no separate draw call. World models omit it.
+`pistol_geometry.add_pistol_hand` fits the hand to the grip at the same
+uniform scale as the M16. The index finger curls into the guard. Three
+separately tapered fingers wrap the front of the grip. The thumb grows from
+the upper edge of the palm. A rounded ridge joins the thumb pad to the index
+knuckle and cups the back of the handle just below the slide. The stippled
+backstrap stays visible inside that curve from the hip and over the sights. The thumb shares
+vertices, lighting normals and texture coordinates with the palm.
+The complete hand, sleeve and pistol draw together
+as a single MD2 with the `v_blast/sidearm.png` atlas.
 
 The real rear notch and front blade move onto the eye's center ray over the
 shared 0.18-second aim transition. Each local player owns its own state; each
@@ -38,9 +37,10 @@ stays at the previous attachment point while the longer muzzle follows the
 new silhouette. Tall attachments retain
 the existing foot-anchored 1.2 scale. The muzzle table follows the new barrel
 rim through every player pose. All gun, hand and forearm components have closed
-surfaces, including the concave wrap's ear-clipped ends. Dense exported-face
-sampling checks that the hand does not pass through the grip. The wrist's
-narrow end is buried in the heel, so no separate capped adapter is exposed.
+surfaces. Tests on the exported triangles check for hand and wrist crossings
+through the grip, frame, slide, guard and trigger. Rays from both eye positions
+check the shape of the exposed backstrap. Rays from inside the handle check how closely the hand
+fits its back and sides.
 
 The pistol remains the always-owned starting weapon. Its new world-model
 reference enables review/editor placement without changing pickup/drop rules.

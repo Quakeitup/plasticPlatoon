@@ -849,9 +849,9 @@
     {
       "path": "maps/pp_sandbox2.bsp",
       "source_sha256": "7872f29de213c31b51f34103e569eeedeed79ab80aac167683a72594741775e8",
-      "sha256": "7872f29de213c31b51f34103e569eeedeed79ab80aac167683a72594741775e8",
-      "bytes": 2993136,
-      "conversion": "unchanged bytes"
+      "sha256": "46cfc1f6e852d4606dc5bff07f8654b94013d9d2ec1dba085023be5e97c9b60f",
+      "bytes": 2993336,
+      "conversion": "Updated the SMG, light bullets, hand grenade and proximity mine pickups and added three Sprue caches in the entity lump"
     },
     {
       "path": "maps/pp_sandbox_coop1.bsp",

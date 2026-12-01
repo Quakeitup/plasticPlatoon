@@ -9,6 +9,7 @@
 
 #define QM_STAT_STEP 25
 #define QM_STAT_BASE 100
+#define QM_UPGRADE_SOUND "misc/purchase_upgrade.wav"
 
 static const int upgrade_prices[] = {100, 175, 250, 325};
 static const char *const tier_names[] = {"0", "I", "II", "III", "IV"};
@@ -78,11 +79,16 @@ QM_IsOpen(void)
 static qboolean
 QM_IsPlayer(const edict_t *ent)
 {
+	if (deathmatch->value)
+	{
+		return ent->inuse && ent->client && ent->client->pers.connected &&
+			!ent->client->resp.spectator;
+	}
 	return ent->inuse && ent->client && ent->client->pers.connected &&
 		(!ent->client->resp.spectator || ent->client->coop_rescue.awaiting_redeploy);
 }
 
-static void
+void
 QM_CreditSprues(edict_t *player, int amount, qboolean discovery)
 {
 	quartermaster_progress_t *progress = &player->client->quartermaster.progress;
@@ -148,7 +154,7 @@ QM_AmmoCap(const gclient_t *client, int ammo_tag)
 {
 	int i;
 
-	if (QM_Campaign())
+	if (QM_Campaign() || deathmatch->value)
 	{
 		for (i = 0; i < ARRLEN(ammo_stock); ++i)
 		{
@@ -172,6 +178,24 @@ QM_ArmorCap(const gclient_t *client)
 	}
 
 	return QM_STAT_BASE + QM_Tier(client, QM_ARMOR) * QM_STAT_STEP;
+}
+
+int
+QM_DeathmatchArmorBonus(const gclient_t *client)
+{
+	return deathmatch->value ? QM_Tier(client, QM_ARMOR) * QM_STAT_STEP : 0;
+}
+
+void
+QM_ApplyDeathmatchUpgrades(edict_t *ent)
+{
+	gclient_t *client = ent->client;
+	int health_bonus = QM_Tier(client, QM_HEALTH) * QM_STAT_STEP;
+	int armor_bonus = QM_DeathmatchArmorBonus(client);
+
+	ent->max_health = client->pers.max_health += health_bonus;
+	ent->health = client->pers.health += health_bonus;
+	client->pers.inventory[ITEM_INDEX(FindItem("Jacket Armor"))] = armor_bonus;
 }
 
 void
@@ -238,8 +262,35 @@ QM_Refill(edict_t *ent, int row)
 	return refill;
 }
 
+void
+QM_Precache(void)
+{
+	if (deathmatch->value || QM_Campaign())
+	{
+		gi.soundindex(QM_UPGRADE_SOUND);
+	}
+}
+
+static void
+QM_PlayPurchaseSound(edict_t *buyer, char *sound)
+{
+	if (!sound)
+	{
+		return;
+	}
+
+	int index = gi.soundindex(sound);
+
+	/* A shop confirmation belongs to the buyer's client, even in co-op. */
+	gi.WriteByte(svc_sound);
+	gi.WriteByte(SND_ATTENUATION);
+	gi.WriteByte(index);
+	gi.WriteByte(ATTN_NONE);
+	gi.unicast(buyer, true);
+}
+
 static const char *
-QM_BuyUpgrade(edict_t *ent, int upgrade)
+QM_BuyUpgrade(edict_t *ent, int upgrade, int *spent)
 {
 	quartermaster_progress_t *progress = &ent->client->quartermaster.progress;
 	int tier = QM_Tier(ent->client, upgrade);
@@ -253,8 +304,13 @@ QM_BuyUpgrade(edict_t *ent, int upgrade)
 		return "You need more Sprues";
 	}
 
-	progress->sprues -= upgrade_prices[tier];
+	*spent = upgrade_prices[tier];
+	progress->sprues -= *spent;
 	progress->tier[upgrade]++;
+	if (deathmatch->value)
+	{
+		return "Equipped next round";
+	}
 	if (upgrade == QM_HEALTH)
 	{
 		ent->max_health += QM_STAT_STEP;
@@ -299,6 +355,10 @@ QM_BuyRefill(edict_t *ent, int row)
 	}
 
 	progress->sprues -= refill.price;
+	if (refill.ammo)
+	{
+		QM_PlayPurchaseSound(ent, refill.ammo->pickup_sound);
+	}
 	return "Resupply received";
 }
 
@@ -387,6 +447,7 @@ QM_BuyWeapon(edict_t *ent, gitem_t *weapon)
 	{
 		Add_Ammo(ent, ammo, amount);
 	}
+	QM_PlayPurchaseSound(ent, weapon->pickup_sound);
 	return va("%s acquired", weapon->pickup_name);
 }
 
@@ -464,6 +525,15 @@ QM_UpgradePreview(edict_t *ent, char *layout, int upgrade)
 
 	if (upgrade == QM_HEALTH || upgrade == QM_ARMOR)
 	{
+		if (deathmatch->value)
+		{
+			int value = (upgrade == QM_HEALTH ? QM_STAT_BASE : 0) + tier * QM_STAT_STEP;
+			const char *label = upgrade == QM_HEALTH ? "Spawn HP" : "Spawn armor";
+
+			QM_LayoutLine(layout, 155, maxed ? va("%s   %d", label, value) :
+				va("%s   %d -> %d", label, value, value + QM_STAT_STEP), false);
+			return;
+		}
 		int cap = upgrade == QM_HEALTH ? ent->max_health : QM_ArmorCap(ent->client);
 		if (maxed)
 		{
@@ -517,7 +587,7 @@ QM_UpgradePreview(edict_t *ent, char *layout, int upgrade)
 }
 
 static void
-QM_SendLayout(edict_t *ent)
+QM_SendLayout(edict_t *ent, int upgrade_cost)
 {
 	const quartermaster_t *shop = &ent->client->quartermaster;
 	const quartermaster_progress_t *progress = &shop->progress;
@@ -557,11 +627,18 @@ QM_SendLayout(edict_t *ent)
 		Com_sprintf(layout, sizeof(layout), "quartermaster qmup %s xv 16 ", tiers);
 	}
 
-	QM_LayoutLine(layout, 16, "MISSION COMPLETE  /  QUARTERMASTER", true);
+	QM_LayoutLine(layout, 16, deathmatch->value ? "MATCH COMPLETE  /  QUARTERMASTER" :
+		"MISSION COMPLETE  /  QUARTERMASTER", true);
 	QM_LayoutLine(layout, 32, va("%d Sprues", progress->sprues), true);
-	QM_LayoutLine(layout, 44, va("Earned  %d combat  +  %d found",
-		progress->kills_earned, progress->discoveries_earned), false);
-	if (weapons)
+	if (deathmatch->value)
+	{
+		int seconds = (int)ceilf(level.intermissiontime + DM_AWARDS_DURATION +
+			DM_SHOP_DURATION - level.time);
+
+		QM_LayoutLine(layout, 44, va("Next round in %ds", seconds), false);
+		QM_LayoutLine(layout, 61, "UPGRADES", true);
+	}
+	else if (weapons)
 	{
 		QM_LayoutLine(layout, 61, rows > QM_WEAPON_VISIBLE_ROWS ?
 			va("WEAPONS %d-%d/%d", first + 1, last, rows) : "WEAPONS", true);
@@ -570,6 +647,11 @@ QM_SendLayout(edict_t *ent)
 	{
 		QM_LayoutLine(layout, 61, resupply ? "Upgrades [RESUPPLY] Weapons" :
 			"[UPGRADES] Resupply Weapons", true);
+	}
+	if (!deathmatch->value)
+	{
+		QM_LayoutLine(layout, 44, va("Earned  %d combat  +  %d found",
+			progress->kills_earned, progress->discoveries_earned), false);
 	}
 
 	for (i = first; i < last; ++i)
@@ -655,16 +737,18 @@ QM_SendLayout(edict_t *ent)
 		QM_UpgradePreview(ent, layout, focus);
 	}
 
-	QM_LayoutLine(layout, 192, va("%c %-15s Squad ready %d/%d",
+	QM_LayoutLine(layout, 192, va("%c %-15s %s %d/%d",
 		focus == rows ? '>' : ' ', shop->ready ? "Unready" : "Ready",
+		deathmatch->value ? "Players ready" : "Squad ready",
 		shop->ready_count, shop->squad_size), focus == rows);
 	if (shop->feedback[0] || has_unaffordable)
 	{
 		QM_LayoutLine(layout, 206, shop->feedback[0] ? shop->feedback :
 			"* Need more Sprues", false);
 	}
-	QM_LayoutLine(layout, 220, "LB/LT PREV  RB NEXT  A/RT SELECT", false);
-	Q_strlcat(layout, "qmweapons ", sizeof(layout));
+	QM_LayoutLine(layout, 220, deathmatch->value ? "D-PAD ROW  A/RT SELECT" :
+		"LB/LT PREV  RB NEXT  A/RT SELECT", false);
+	Q_strlcat(layout, deathmatch->value ? "qmdm " : "qmweapons ", sizeof(layout));
 	if (resupply && focus < rows)
 	{
 		int supply = refills[focus];
@@ -672,6 +756,11 @@ QM_SendLayout(edict_t *ent)
 			supply == QM_ARMOR ? "armor" : ammo_stock[supply - 2].portrait;
 
 		Q_strlcat(layout, va("qmsupply %s ", portrait), sizeof(layout));
+	}
+	if (upgrade_cost)
+	{
+		Q_strlcat(layout, va("qmbuy %d %d %d %d ", focus, QM_Tier(ent->client, focus),
+			progress->sprues + upgrade_cost, progress->sprues), sizeof(layout));
 	}
 
 	gi.WriteByte(svc_layout);
@@ -720,12 +809,14 @@ static void
 QM_Select(edict_t *ent, gitem_t *offers[], int refills[], int rows)
 {
 	quartermaster_t *shop = &ent->client->quartermaster;
+	int upgrade_cost = 0;
 
 	shop->row = Q_clamp(shop->row, 0, rows);
 	if (shop->row == rows)
 	{
 		shop->ready = !shop->ready;
-		Q_strlcpy(shop->feedback, shop->ready ? "Waiting for the squad" : "",
+		Q_strlcpy(shop->feedback, shop->ready ?
+			(deathmatch->value ? "Waiting for players" : "Waiting for the squad") : "",
 			sizeof(shop->feedback));
 	}
 	else if (!shop->ready)
@@ -749,12 +840,18 @@ QM_Select(edict_t *ent, gitem_t *offers[], int refills[], int rows)
 				result = QM_BuyRefill(ent, refills[shop->row]);
 				break;
 			default:
-				result = QM_BuyUpgrade(ent, shop->row);
+				result = QM_BuyUpgrade(ent, shop->row, &upgrade_cost);
 				break;
 		}
 		Q_strlcpy(shop->feedback, result, sizeof(shop->feedback));
 	}
-	shop->redraw = true;
+	shop->redraw = !upgrade_cost;
+	if (upgrade_cost)
+	{
+		/* Keep the purchase receipt and its cue together in the reliable stream. */
+		QM_SendLayout(ent, upgrade_cost);
+		QM_PlayPurchaseSound(ent, QM_UPGRADE_SOUND);
+	}
 }
 
 void
@@ -777,12 +874,16 @@ QM_Shortcut(edict_t *ent, const char *action)
 	}
 	else if (!strcmp(action, "prev") || !strcmp(action, "next"))
 	{
+		if (deathmatch->value)
+		{
+			return;
+		}
 		int page = (shop->page + QM_PAGE_COUNT + (!strcmp(action, "prev") ? -1 : 1))
 			% QM_PAGE_COUNT;
 
 		QM_Move(shop, 0, 0, page);
 	}
-	else if (action[0] >= '1' && action[0] <= '3' && !action[1])
+	else if (!deathmatch->value && action[0] >= '1' && action[0] <= '3' && !action[1])
 	{
 		QM_Move(shop, 0, 0, action[0] - '1');
 	}
@@ -806,6 +907,11 @@ QM_Input(edict_t *ent, const usercmd_t *cmd)
 	unsigned int input = 0;
 	unsigned int pressed;
 
+	if (!QM_IsPlayer(ent))
+	{
+		return;
+	}
+
 	if (cmd->forwardmove > 80)
 	{
 		input |= QM_INPUT_UP;
@@ -814,7 +920,7 @@ QM_Input(edict_t *ent, const usercmd_t *cmd)
 	{
 		input |= QM_INPUT_DOWN;
 	}
-	if (cmd->upmove > 80)
+	if (!deathmatch->value && cmd->upmove > 80)
 	{
 		input |= QM_INPUT_TAB;
 	}
@@ -849,6 +955,8 @@ qboolean
 QM_Frame(void)
 {
 	int i, ready = 0, players = 0;
+	qboolean shop_timeout = deathmatch->value && level.time >=
+		level.intermissiontime + DM_AWARDS_DURATION + DM_SHOP_DURATION;
 
 	for (i = 1; i <= game.maxclients; ++i)
 	{
@@ -861,7 +969,7 @@ QM_Frame(void)
 		}
 	}
 
-	if (players > 0 && ready == players)
+	if (shop_timeout || (players > 0 && ready == players))
 	{
 		return true;
 	}
@@ -877,12 +985,13 @@ QM_Frame(void)
 		}
 
 		shop = &player->client->quartermaster;
-		if (shop->redraw || shop->ready_count != ready || shop->squad_size != players)
+		if (shop->redraw || shop->ready_count != ready || shop->squad_size != players ||
+			(deathmatch->value && level.framenum % 10 == 0))
 		{
 			shop->redraw = false;
 			shop->ready_count = ready;
 			shop->squad_size = players;
-			QM_SendLayout(player);
+			QM_SendLayout(player, 0);
 		}
 	}
 

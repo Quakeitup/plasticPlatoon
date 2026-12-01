@@ -11360,7 +11360,7 @@
 "origin" "-368 1988 -800"
 "targetname" "swing_mission_complete"
 "target" "swing_dropship"
-"map" "*pp_garden_infiltration"
+"map" "*demo_complete.png"
 "count" "12"
 "message" "MISSION COMPLETE - SQUAD EXTRACTED"
 }
@@ -11929,23 +11929,6 @@
 }
 // entity 215
 {
-"classname" "trigger_always"
-"origin" "278 -2962 -864"
-"delay" "4"
-"target" "swing_vo_start"
-"spawnflags" "2048"
-}
-// entity 216
-{
-"classname" "target_speaker"
-"targetname" "swing_vo_start"
-"origin" "278 -2962 -864"
-"spawnflags" "4"
-"attenuation" "-1"
-"noise" "briefing/level3_start_alt.wav"
-}
-// entity 217
-{
 "classname" "target_speaker"
 "targetname" "swing_wave1_delay"
 "origin" "264 648 -752"
@@ -11953,7 +11936,7 @@
 "attenuation" "-1"
 "noise" "briefing/level3_tire_swing_alt.wav"
 }
-// entity 218
+// entity 216
 {
 "classname" "target_speaker"
 "targetname" "swing_wave1"

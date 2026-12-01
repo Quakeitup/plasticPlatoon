@@ -48,7 +48,8 @@
       ],
       "textures": [
         "models/weapons/g_blast/skin.png",
-        "models/weapons/v_blast/skin.png"
+        "models/weapons/v_blast/skin.png",
+        "models/weapons/v_blast/sidearm.png"
       ]
     },
     "shotgun": {

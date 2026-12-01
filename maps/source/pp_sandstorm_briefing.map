@@ -1640,11 +1640,9 @@
 "message" "Deploy to Garden Infiltration through the door on the right."
 }
 {
-"classname" "target_screen_image"
+"classname" "target_player_tip"
 "targetname" "briefing_complete"
-"pic" "briefing_deploy"
-"count" "4"
-"distance" "360"
+"message" "deploy"
 }
 {
 "classname" "trigger_relay"

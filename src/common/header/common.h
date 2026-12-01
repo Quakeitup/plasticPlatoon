@@ -229,7 +229,8 @@ enum svc_ops_e
 	/* Local split-screen observers receive separate visual muzzle events,
 	 * with only one audible occurrence across their shared sound output. */
 	svc_muzzleflash_silent,
-	svc_muzzleflash2_silent
+	svc_muzzleflash2_silent,
+	svc_player_tip              /* [byte] pp_tip_t */
 };
 
 /* ============================================== */
@@ -277,18 +278,6 @@ enum clc_ops_e
 #define CM_UP (1 << 5)
 #define CM_BUTTONS (1 << 6)
 #define CM_IMPULSE (1 << 7)
-
-/*============================================== */
-
-/* a sound without an ent or pos will be a local only sound */
-#define SND_VOLUME (1 << 0)         /* a byte */
-#define SND_ATTENUATION (1 << 1)      /* a byte */
-#define SND_POS (1 << 2)            /* three coordinates */
-#define SND_ENT (1 << 3)            /* a short 0-2: channel, 3-12: entity */
-#define SND_OFFSET (1 << 4)         /* a byte, msec offset from frame start */
-
-#define DEFAULT_SOUND_PACKET_VOLUME 1.0
-#define DEFAULT_SOUND_PACKET_ATTENUATION 1.0
 
 /*============================================== */
 

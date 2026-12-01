@@ -198,8 +198,7 @@ def layout(last_frame):
           angle=270, model=MODEL, noise=VOICE.removeprefix('sound/'), count=last_frame)
     point('target_help', targetname='briefing_complete', spawnflags=1,
           message='Deploy to Garden Infiltration through the door on the right.')
-    point('target_screen_image', targetname='briefing_complete', pic='briefing_deploy', count=4,
-          distance=360)
+    point('target_player_tip', targetname='briefing_complete', message='deploy')
     point('trigger_relay', targetname='briefing_complete', target='deployment_door')
     point('trigger_relay', targetname='briefing_complete', target='deployment_lamp')
     world = entity({'classname':'worldspawn', 'message':'Operation Sandstorm Briefing Room',

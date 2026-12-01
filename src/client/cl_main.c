@@ -628,6 +628,7 @@ CL_InitLocal(void)
 	// USERINFO cvars are special, they just need to be registered
 	Cvar_Get("password", "", CVAR_USERINFO);
 	Cvar_Get("spectator", "0", CVAR_USERINFO);
+	Cvar_FullSet("pp_tips", "1", CVAR_USERINFO | CVAR_NOSET);
 
 	cl_vwep = Cvar_Get("cl_vwep", "1", CVAR_ARCHIVE);
 

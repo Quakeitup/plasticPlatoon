@@ -378,14 +378,13 @@ Action_Draw(menuaction_s *a)
 static void
 Field_Draw(menufield_s *f)
 {
-	int i, n;
-	char tempbuffer[128] = "";
 	float scale = SCR_GetMenuScale();
-	int x = 0;
-	int y = 0;
-
-	x = f->generic.parent->x + f->generic.x;
-	y = f->generic.parent->y + f->generic.y;
+	int x = f->generic.parent->x + f->generic.x;
+	int y = f->generic.parent->y + f->generic.y;
+	int text_x = x + RCOLUMN_OFFSET * scale;
+	int offset = Q_max(0, f->cursor - f->visible_length);
+	qboolean selected = Menu_ItemAtCursor(f->generic.parent) == f;
+	char text[sizeof(f->buffer)];
 
 	if (f->generic.name)
 	{
@@ -393,56 +392,15 @@ Field_Draw(menufield_s *f)
 			y, f->generic.name);
 	}
 
-	n = f->visible_length + 1;
+	Q_strlcpy(text, f->buffer + offset, Q_min(sizeof(text), (size_t)f->visible_length + 1));
+	Draw_Fill(text_x - 4 * scale, (y - 2) * scale, (f->visible_length * 8 + 12) * scale,
+		12 * scale, selected ? PP_UI_FOCUS : PP_UI_ROW);
+	Menu_DrawString(text_x, y, text);
 
-	if (n > sizeof(tempbuffer))
+	if (selected && ((Sys_Milliseconds() / 250) & 1))
 	{
-		n = sizeof(tempbuffer);
-	}
-
-	i = (f->cursor > f->visible_length) ? (f->cursor - f->visible_length) : 0;
-	Q_strlcpy(tempbuffer, f->buffer + i, n);
-
-	Draw_CharScaled(x + (16 * scale),
-			(y - 4) * scale, 18, scale);
-	Draw_CharScaled(x + 16 * scale,
-			(y + 4) * scale, 24, scale);
-
-	Draw_CharScaled(x + (24 * scale) + (f->visible_length * (8 * scale)),
-			(y - 4) * scale, 20, scale);
-	Draw_CharScaled(x + (24 * scale) + (f->visible_length * (8 * scale)),
-			(y + 4) * scale, 26, scale);
-
-	for (i = 0; i < f->visible_length; i++)
-	{
-		Draw_CharScaled(x + (24 * scale) + (i * 8 * scale),
-				(y - 4) * scale, 19, scale);
-		Draw_CharScaled(x + (24 * scale) + (i * 8 * scale),
-				(y + 4) * scale, 25, scale);
-	}
-
-	Menu_DrawString(x + (24 * scale),
-		y, tempbuffer);
-
-	if (Menu_ItemAtCursor(f->generic.parent) == f)
-	{
-		if (((int)(Sys_Milliseconds() / 250)) & 1)
-		{
-			int offset;
-
-			if (f->cursor > f->visible_length)
-			{
-				offset = f->visible_length;
-			}
-			else
-			{
-				offset = f->cursor;
-			}
-
-			Draw_CharScaled(
-				x + (24 * scale) + (offset * (8 * scale)),
-				y * scale, 11, scale);
-		}
+		Draw_Fill(text_x + (f->cursor - offset) * 8 * scale, (y + 8) * scale,
+			6 * scale, scale, PP_UI_BRASS);
 	}
 }
 
@@ -760,7 +718,7 @@ Menu_DrawStatusBar(const char *string)
 		int l = (int)strlen(string);
 		int col = (VID_WIDTH / 2) - (l*8 / 2) * scale;
 
-		Draw_Fill(0, VID_HEIGHT - 8 * scale, VID_WIDTH, 8 * scale, 4);
+		Draw_Fill(0, VID_HEIGHT - 8 * scale, VID_WIDTH, 8 * scale, PP_UI_ROW);
 		Menu_DrawString(col, VID_HEIGHT / scale - 8, string);
 	}
 	else
@@ -1002,13 +960,13 @@ SpinControl_DoSlide(menulist_s *s, int dir)
 void
 SpinControl_Draw(menulist_s *s)
 {
-	char buffer[100];
 	float scale = SCR_GetMenuScale();
-	int x = 0;
-	int y = 0;
-
-	x = s->generic.parent->x + s->generic.x;
-	y = s->generic.parent->y + s->generic.y;
+	int x = s->generic.parent->x + s->generic.x;
+	int y = s->generic.parent->y + s->generic.y;
+	int value_x = x + RCOLUMN_OFFSET * scale;
+	const char *value = s->itemnames[s->curvalue];
+	const char *newline = strchr(value, '\n');
+	char line[100];
 
 	if (s->generic.name)
 	{
@@ -1016,20 +974,27 @@ SpinControl_Draw(menulist_s *s)
 			y, s->generic.name);
 	}
 
-	if (!strchr(s->itemnames[s->curvalue], '\n'))
+	if (s->generic.flags & QMF_SINGLE_LINE)
 	{
-		Menu_DrawString(x + (RCOLUMN_OFFSET * scale),
-			y, s->itemnames[s->curvalue]);
+		int length = newline ? newline - value : strlen(value);
+		int columns = (VID_WIDTH - value_x) / (8 * scale) - 1;
+		columns = Q_clamp(columns, 0, (int)sizeof(line) - 1);
+		Com_sprintf(line, sizeof(line), "%.*s", Q_min(length, columns), value);
+		if (length > columns && columns >= 3)
+		{
+			memcpy(line + columns - 3, "...", 3);
+		}
+		Menu_DrawString(value_x, y, line);
+	}
+	else if (newline)
+	{
+		Com_sprintf(line, sizeof(line), "%.*s", (int)(newline - value), value);
+		Menu_DrawString(value_x, y, line);
+		Menu_DrawString(value_x, y + 10, newline + 1);
 	}
 	else
 	{
-		Q_strlcpy(buffer, s->itemnames[s->curvalue], sizeof(buffer));
-		*strchr(buffer, '\n') = 0;
-		Menu_DrawString(x + (RCOLUMN_OFFSET * scale),
-			y, buffer);
-		strcpy(buffer, strchr(s->itemnames[s->curvalue], '\n') + 1);
-		Menu_DrawString(x + (RCOLUMN_OFFSET * scale),
-			y + 10, buffer);
+		Menu_DrawString(value_x, y, value);
 	}
 }
 

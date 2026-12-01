@@ -2,13 +2,13 @@
   "map": "pp_garden_infiltration",
   "published": {
     "archive": "baseq2/operation-garden-infiltration.pk3",
-    "archive_sha256": "e73783ea8997dcd27ca4f0f7b0f52a605081026757363a782302b67de050886f",
+    "archive_sha256": "59bd8390a3af84154f758eba09727eb647546021f69fdcdf0acee8cc7b2aeca8",
     "source": "maps/source/pp_garden_infiltration.map",
     "source_inside_archive": "maps/pp_garden_infiltration.map",
-    "source_sha256": "bffb73c9f8a7000234f9c2f74612df8efa0b3718990682200d9cb7bbcbdf24b2",
+    "source_sha256": "5855fe2ed6dc224118bcf876d640d5028728f54b40440cc0ca743aff0c93bb09",
     "bsp": "baseq2/maps/pp_garden_infiltration.bsp",
-    "bsp_sha256": "bd296db63927254b9dd41976a0f3b8b11d038302e9386ce7a12ae0185ee218b8",
-    "runtime_source_sha256": "4564d50e097ace7ae14ce857b2b7f4b3a078593b646c7776331c5ad0f028ea00",
+    "bsp_sha256": "8331e3c5d76852e0a9d1eb29237725bc4b9a62ad36988141dacdcfd4a1a5879b",
+    "runtime_source_sha256": "d83edf0e5ec3f7f8526b580d93cc503d5de0d14263fcf4c93b6fc1f07d05884c",
     "full_bsp_vis_rad_passed": true,
     "build_receipt_inside_archive": "maps/garden-infiltration-build.json",
     "compile": {
@@ -17,7 +17,7 @@
       "rad_ambient": 16,
       "tool_sha256": "b144f37c50cf41079a851ab872000db65928e983a156a296daf389db6e3ead18"
     },
-    "validation": "Full BSP, VIS, and RAD completed for the saved authoring source. Verified runtime translation, clear player starts, the Sandbox Assault exit, and the contents of the local archive.",
+    "validation": "Full BSP, VIS, and RAD completed before the aim tip was added. The tip update changed only the BSP entity lump. Verified the runtime translation, clear player starts, the Sandbox Assault exit, and the local archive.",
     "sky": "pp_backyard",
     "sprues": {
       "pickup_count": 9,

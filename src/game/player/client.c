@@ -28,7 +28,6 @@
 #include "../monster/misc/player.h"
 
 void ClientUserinfoChanged(edict_t *ent, char *userinfo);
-void SP_misc_teleporter_dest(edict_t *ent);
 void Touch_Item(edict_t *ent, edict_t *other, cplane_t *plane, csurface_t *surf);
 
 /*
@@ -228,7 +227,7 @@ SP_info_player_deathmatch(edict_t *self)
 		return;
 	}
 
-	SP_misc_teleporter_dest(self);
+	self->svflags |= SVF_NOCLIENT;
 }
 
 /*
@@ -623,6 +622,7 @@ ClientObituary(edict_t *self, edict_t *inflictor /* unused */,
 					else
 					{
 						attacker->client->resp.score++;
+						DM_RewardFrag(attacker);
 					}
 				}
 
@@ -797,6 +797,7 @@ player_die(edict_t *self, edict_t *inflictor, edict_t *attacker,
 		self->client->respawn_time = level.time + 1.0;
 		LookAtKiller(self, inflictor, attacker);
 		self->client->ps.pmove.pm_type = PM_DEAD;
+		DM_RecordDeath(self);
 		ClientObituary(self, inflictor, attacker);
 		TossClientWeapon(self);
 
@@ -947,6 +948,7 @@ InitClientResp(gclient_t *client)
 	}
 
 	memset(&client->resp, 0, sizeof(client->resp));
+	memset(&client->deathmatch_round, 0, sizeof(client->deathmatch_round));
 	client->resp.enterframe = level.framenum;
 	client->resp.coop_respawn = client->pers;
 }
@@ -1532,6 +1534,7 @@ spectator_respawn(edict_t *ent)
 
 	/* clear client on respawn */
 	ent->client->resp.score = ent->client->pers.score = 0;
+	ent->client->deathmatch_round.streak = 0;
 
 	ent->svflags &= ~SVF_NOCLIENT;
 	PutClientInServer(ent);
@@ -1639,7 +1642,9 @@ PutClientAtSpawn(edict_t *ent, const vec3_t origin, const vec3_t angles)
 	client_persistant_t saved;
 	client_respawn_t resp;
 	quartermaster_progress_t progress;
+	deathmatch_round_t deathmatch_round;
 	pp_ammo_id_t selected_throwable;
+	unsigned int tips_seen;
 	qboolean recovering = Coop_IsIncapacitated(ent);
 
 	/* Choose the spawn before restoring health. */
@@ -1659,6 +1664,8 @@ PutClientAtSpawn(edict_t *ent, const vec3_t origin, const vec3_t angles)
 
 	index = ent - g_edicts - 1;
 	client = ent->client;
+	progress = client->quartermaster.progress;
+	deathmatch_round = client->deathmatch_round;
 
 	/* deathmatch wipes most client data every spawn */
 	if (deathmatch->value)
@@ -1700,22 +1707,28 @@ PutClientAtSpawn(edict_t *ent, const vec3_t origin, const vec3_t angles)
 
 	/* clear everything but the persistant data */
 	saved = client->pers;
-	progress = client->quartermaster.progress;
 	selected_throwable = client->weapon_state.selected_throwable;
+	tips_seen = client->tips_seen;
 	memset(client, 0, sizeof(*client));
 	client->pers = saved;
 	client->weapon_state.selected_throwable = selected_throwable;
+	client->tips_seen = tips_seen;
 
 	if (client->pers.health <= 0)
 	{
 		InitClientPersistant(client);
 	}
 	client->quartermaster.progress = progress;
+	client->deathmatch_round = deathmatch_round;
 
 	client->resp = resp;
 
 	/* copy some data from the client to the entity */
 	FetchClientEntData(ent);
+	if (deathmatch->value)
+	{
+		QM_ApplyDeathmatchUpgrades(ent);
+	}
 
 	/* clear entity values */
 	ent->groundentity = NULL;
@@ -2243,6 +2256,11 @@ ClientDisconnect(edict_t *ent)
 		ent->classname = "disconnected";
 	}
 	ent->client->pers.connected = false;
+	if (deathmatch->value)
+	{
+		memset(&ent->client->quartermaster, 0, sizeof(ent->client->quartermaster));
+		memset(&ent->client->deathmatch_round, 0, sizeof(ent->client->deathmatch_round));
+	}
 
 	playernum = ent - g_edicts - 1;
 	gi.configstring(CS_PLAYERSKINS + playernum, "");
@@ -2356,6 +2374,10 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 			{
 				QM_Input(ent, ucmd);
 			}
+			return;
+		}
+		if (level.intermission_state == INTERMISSION_DM_AWARDS)
+		{
 			return;
 		}
 

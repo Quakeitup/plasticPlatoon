@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "generator": "tools/assets/build_dropship_overlays.py",
-  "config_sha256": "aa2f7ecccd0183d16c58b17da3105df67b07c5f01c28e5b2517eb18f4437bb4a",
+  "config_sha256": "e1a951356b2c8784a8a12c2ff26ff8d617fc11380737bc683782ca3ae8cb4e5a",
   "dropship_manifest_sha256": "658c1519cce1df4c357ed93675e4e6546b13b5c7602f36e6c38c4b2d24922be7",
   "archives": [
     {
@@ -30,7 +30,7 @@
     {
       "path": "baseq2/operation-garden-infiltration.pk3",
       "untouched_members": 56,
-      "untouched_sha256": "a03993dd6dbdac0123c0912a575a427923cf21758ad55c1599119ea79da99345",
+      "untouched_sha256": "5c810de5b833d891af4672139c6f7a2838d4fc1f53f34f13794021d6eec54480",
       "managed": {
         "models/vehicles/platoon_dropship/body.md2": {
           "bytes": 29828,
@@ -46,8 +46,8 @@
         }
       },
       "separately_owned": {},
-      "bytes": 4902695,
-      "sha256": "e73783ea8997dcd27ca4f0f7b0f52a605081026757363a782302b67de050886f",
+      "bytes": 4883094,
+      "sha256": "59bd8390a3af84154f758eba09727eb647546021f69fdcdf0acee8cc7b2aeca8",
       "members": 59
     },
     {

@@ -96,10 +96,11 @@ rebuilding, visual review, validation and performance limits. Its dedicated
 generator and manifest own these paths; the old decimation records remain
 under `superseded_*` only for historical comparison.
 
-The long beveled pistol uses 598 first-person triangles with a fitted high
-mitten grip and tapered wrist, and 200 for each world/held version. It shares
-the M16's molded-plastic palette and hand style. It uses actual
-model sights in single-player and split-screen. See [the pistol notes](../../doc/performance/pistol-simple-shapes.md).
+The P-7 pistol uses 624 first-person triangles with a sculpted hand that
+wraps around the backstrap, a continuous thumb and palm, and a rolled cuff.
+Its 256 by 256 atlas follows the selected player's pigment across the entire model. The world
+and held versions use 200 triangles each. Single-player and split-screen
+use the model's sights. See [the pistol notes](../../doc/performance/pistol-simple-shapes.md).
 
 The pump shotgun uses 752 first-person triangles including the M16-style
 molded hands, and 300 triangles in each world/held version, with actual model

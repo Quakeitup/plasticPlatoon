@@ -328,7 +328,7 @@ Pickup_Weapon(edict_t *ent, edict_t *other)
 		if (ammo)
 		{
 			int count = ((int)dmflags->value & DF_INFINITE_AMMO) ? 1000 : ammo->quantity;
-			Add_Ammo(other, ammo, count);
+			Pickup_AddAmmo(ent, other, ammo, count);
 		}
 
 		if (!(ent->spawnflags & DROPPED_PLAYER_ITEM))

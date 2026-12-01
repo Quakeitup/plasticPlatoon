@@ -17,18 +17,29 @@ and the renderer dependencies installed:
 
 ```sh
 make -j4 all
-./release/play-portable.sh
+./release/play-pc.sh
 ```
 
-The launcher opens the main menu. New Game starts in the Operation Sandstorm
-briefing room. After the General finishes, walk through the Deploy door to
-enter Level 1, `pp_garden_infiltration`.
+The PC launcher opens the main menu in borderless fullscreen at your desktop
+resolution. Use `./release/play-portable.sh` to launch with your saved display
+settings. Choose **New game / saves → Medium** and approach the war table in
+the Operation Sandstorm briefing room. After the General finishes, walk through
+the Deploy door to enter Level 1, `pp_garden_infiltration`.
 The game uses only its own data
 directory and keeps settings and saves in `release/baseq2`. Copy the entire `release` folder
 to another compatible machine. No numbered Quake II PAKs are release inputs.
 Packaging creates original palette, font, menus, HUD, player icons and support
 sounds, and includes all `baseq2/operation-*.pk3` mission packs. The generated
 interface and support sounds are provisional artwork.
+
+The demo ends after Swing Extraction and the Quartermaster. Its eight-second
+end card uses `baseq2/pics/demo_complete.png`. Replace that PNG and rebuild the
+asset pack to change the image.
+
+To build the Linux x86-64 demo archive and its matching source archive from
+a Git checkout, run `python3 tools/assets/package_linux_demo.py --version 0.1`.
+The archives go in `build/demo/`. Add `--include path/to/file` for each new
+source file that has yet to be tracked by Git.
 
 Use WASD, mouse look, left mouse to fire, right mouse to aim, Space to jump,
 and tilde for the console. You start with a knife alongside the pistol. Cycle
@@ -81,6 +92,25 @@ See [the Tile Tide guide](maps/README-tile-tide.md) for routes and source.
 End of the Line also has `endline_easy.cfg`, `endline_hard.cfg`, and
 `endline_coop.cfg`. Its shared objectives, double-barrel introduction, alternate
 routes and original railway assets are described in [the mission guide](maps/README-endline.md).
+
+## Deathmatch Sprues
+
+Earn 5 Sprues for your first frag in a life, 6 for the second, 7 for the
+third, and so on. Death resets the streak. Switchyard and Tile Tide have
+loose Sprues worth 1 and packs worth 20. Pickups pay the collector and
+respawn after 30 seconds for loose Sprues or 60 seconds for packs.
+
+The awards screen pays 50 Sprues for Most Frags. Most Deaths, Most Ammo,
+Most Healthy, Longest Streak, and Most Sprues Found each pay 25. Tied
+players each earn the full payout. Categories with zero activity are skipped.
+Most Ammo counts rounds added by arena pickups, including ammo bundled with
+weapons. Most Healthy counts health actually gained from pickups.
+
+After the awards, spend your balance on the five Quartermaster upgrade tracks.
+Upgrades take effect on your next spawn, and both tiers and unspent Sprues
+carry through rounds on the same connection. Disconnecting or starting a new
+server resets your progress. The next round starts when everyone is ready or
+when the 45-second shop timer expires.
 
 ## Mission Complete Quartermaster
 

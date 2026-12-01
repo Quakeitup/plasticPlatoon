@@ -3033,6 +3033,16 @@ static int credits_start_time;
 static const char **credits;
 static char *creditsIndex[CREDITS_SIZE];
 static char *creditsBuffer;
+static const char *platooncredits[] = {
+	"+Plastic Platoon",
+	"by Austin Morgan",
+	"",
+	"Thanks for playing",
+	"the demo!",
+	"",
+	"Built on Yamagi Quake II.",
+	NULL
+};
 static const char *idcredits[] = {
 	"+QUAKE II BY ID SOFTWARE",
 	"",
@@ -3497,9 +3507,11 @@ M_Menu_Credits_f(void)
 	char *p;
 
 	creditsBuffer = NULL;
-	count = FS_LoadFile("credits", (void **)&creditsBuffer);
-
-	if (count != -1)
+	if (M_IsGame(BASEDIRNAME))
+	{
+		credits = platooncredits;
+	}
+	else if ((count = FS_LoadFile("credits", (void **)&creditsBuffer)) != -1)
 	{
 		int n;
 		p = creditsBuffer;
@@ -4719,6 +4731,11 @@ static menuframework_s s_startserver_menu;
 static menuframework_s s_coop_save_menu;
 static char **mapnames = NULL;
 static int nummaps;
+static const char *no_maps[] = {"<no maps>", NULL};
+static const char *platoon_deathmatch_maps[] = {
+	"Sandbox\npp_sandbox2",
+	NULL,
+};
 
 static menuaction_s s_startserver_start_action;
 static menuaction_s s_coop_continue_action;
@@ -4961,13 +4978,16 @@ StartServer_Launch(int save_index)
 	}
 	else
 	{
-		const char *map = mapnames && nummaps ? mapnames[s_startmap_list.curvalue] : NULL;
+		const char *level = s_startmap_list.itemnames[s_startmap_list.curvalue];
+		const char *map = level ? strchr(level, '\n') : NULL;
 		if (!map)
 		{
 			SplitScreenMenuBlockedMessage("No deathmatch maps are available.");
 			return;
 		}
-		Q_strlcpy(config.startmap, strchr(map, '\n') + 1, sizeof(config.startmap));
+		Q_strlcpy(config.map_title, level,
+			Q_min(sizeof(config.map_title), (size_t)(map - level) + 1));
+		Q_strlcpy(config.startmap, map + 1, sizeof(config.startmap));
 		config.timelimit = strtod(s_timelimit_field.buffer, NULL);
 		config.fraglimit = strtod(s_fraglimit_field.buffer, NULL);
 		if (ctf)
@@ -5059,6 +5079,8 @@ CleanCachedMapsList(void)
 
 		free(mapnames);
 		mapnames = NULL;
+		s_startmap_list.itemnames = no_maps;
+		s_startmap_list.curvalue = 0;
 	}
 }
 
@@ -5314,15 +5336,8 @@ StartServer_MenuInit(void)
 {
 	static const char *rules[] = {"Co-op", "Deathmatch", NULL};
 	static const char *rogue_rules[] = {"Co-op", "Deathmatch", "Tag", NULL};
-	static const char *no_maps[] = {"<no maps>", NULL};
 	float scale = SCR_GetMenuScale();
 
-	if (!mapnames)
-	{
-		nummaps = 0;
-		s_startmap_list.curvalue = 0;
-		mapnames = GetCombinedMapsList(&nummaps);
-	}
 	StartServer_FindCoopSaves();
 
 	s_startserver_menu.x = (int)(viddef.width * 0.42f);
@@ -5342,7 +5357,22 @@ StartServer_MenuInit(void)
 
 	s_startmap_list.generic.type = MTYPE_SPINCONTROL;
 	s_startmap_list.generic.name = "level";
-	s_startmap_list.itemnames = mapnames && nummaps ? (const char **)mapnames : no_maps;
+	s_startmap_list.generic.flags = QMF_SINGLE_LINE;
+	if (M_IsGame(BASEDIRNAME))
+	{
+		s_startmap_list.curvalue = 0;
+		s_startmap_list.itemnames = platoon_deathmatch_maps;
+	}
+	else
+	{
+		if (!mapnames)
+		{
+			nummaps = 0;
+			s_startmap_list.curvalue = 0;
+			mapnames = GetCombinedMapsList(&nummaps);
+		}
+		s_startmap_list.itemnames = mapnames && nummaps ? (const char **)mapnames : no_maps;
+	}
 
 	s_capturelimit_field.generic.type = MTYPE_FIELD;
 	s_capturelimit_field.generic.name = "capture limit";
@@ -5355,7 +5385,7 @@ StartServer_MenuInit(void)
 	s_timelimit_field.generic.type = MTYPE_FIELD;
 	s_timelimit_field.generic.name = "time limit";
 	s_timelimit_field.generic.flags = QMF_NUMBERSONLY;
-	s_timelimit_field.generic.statusbar = "0 = no limit";
+	s_timelimit_field.generic.statusbar = "D-PAD +/-5   0 = NO LIMIT";
 	s_timelimit_field.length = s_timelimit_field.visible_length = 3;
 	Q_strlcpy(s_timelimit_field.buffer, Cvar_VariableString("timelimit"),
 		sizeof(s_timelimit_field.buffer));
@@ -5363,7 +5393,7 @@ StartServer_MenuInit(void)
 	s_fraglimit_field.generic.type = MTYPE_FIELD;
 	s_fraglimit_field.generic.name = "frag limit";
 	s_fraglimit_field.generic.flags = QMF_NUMBERSONLY;
-	s_fraglimit_field.generic.statusbar = "0 = no limit";
+	s_fraglimit_field.generic.statusbar = "D-PAD +/-5   0 = NO LIMIT";
 	s_fraglimit_field.length = s_fraglimit_field.visible_length = 3;
 	Q_strlcpy(s_fraglimit_field.buffer, Cvar_VariableString("fraglimit"),
 		sizeof(s_fraglimit_field.buffer));
@@ -5409,6 +5439,22 @@ StartServer_MenuDraw(void)
 static const char *
 StartServer_MenuKey(int key)
 {
+	menufield_s *field = Menu_ItemAtCursor(&s_startserver_menu);
+	int direction = Key_GetMenuKey(key);
+
+	if (Key_GetEventGamepadIndex() >= 0 &&
+		(field == &s_timelimit_field || field == &s_fraglimit_field) &&
+		(direction == K_LEFTARROW || direction == K_RIGHTARROW))
+	{
+		long limit = strtol(field->buffer, NULL, 10);
+		int step = direction == K_LEFTARROW ? -5 : 5;
+
+		limit = Q_clamp(limit, 0, 999) + step;
+		Com_sprintf(field->buffer, sizeof(field->buffer), "%ld", Q_clamp(limit, 0, 999));
+		field->cursor = strlen(field->buffer);
+		return menu_move_sound;
+	}
+
 	return Default_MenuKey(&s_startserver_menu, key);
 }
 

@@ -6,7 +6,7 @@ trap 'rm -rf "$test_build"' EXIT HUP INT TERM
 ${CC:-cc} -std=c11 -D_DEFAULT_SOURCE -DYQ2ARCH='"test"' -DYQ2OSTYPE='"test"' \
     -O2 -g -UNDEBUG -fno-strict-aliasing -fwrapv -ffunction-sections -fdata-sections \
     ${TEST_CFLAGS:-} tests/screen_image/client_test.c src/client/cl_parse.c \
-    src/client/cl_screen.c src/common/shared/shared.c src/common/movemsg.c \
+    src/client/cl_screen.c src/client/cl_splitscreen.c src/common/shared/shared.c src/common/movemsg.c \
     -Wl,--gc-sections -lm -o "$test_build/client_test"
 "$test_build/client_test"
 # Use the complete production game objects so savegame callback lookup and

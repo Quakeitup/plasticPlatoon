@@ -111,6 +111,8 @@ typedef struct
 	int inventory[MAX_ITEMS];
 	char layout[1024];
 	cl_screen_image_t screen_image;
+	cl_player_tips_t player_tips;
+	cl_qm_purchase_t qm_purchase;
 	qboolean snapshot_valid;
 	ss_prediction_t prediction;
 	vec3_t viewangles;
@@ -120,7 +122,6 @@ typedef struct
 	int axis_right_y;
 	gamepad_motion_t gamepad_motion;
 	qboolean attack_down;
-	qboolean previous_attack_down;
 	qboolean scoreboard_down;
 	qboolean use_down;
 	qboolean ads_down;
@@ -166,6 +167,7 @@ typedef struct
 typedef struct
 {
 	char startmap[MAX_QPATH];
+	char map_title[MAX_QPATH];
 	char save_slot[MAX_QPATH];
 	char save_title[48];
 	char spot[MAX_QPATH];

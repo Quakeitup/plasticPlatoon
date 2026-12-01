@@ -1,29 +1,29 @@
-Plastic Platoon — development runtime
+Plastic Platoon Demo
 
-Linux: run ./play-portable.sh. Copy this entire folder to move the game.
-Build instructions and complete source: https://github.com/suntank/plasticPlatoon
-The executable and game module are based on Yamagi Quake II, GPL-2.0-or-later;
-see LICENSE and the source headers for component notices.
-Original project assets use GPL-2.0-or-later too; see ASSET-LICENSE.md and
-asset-provenance.json for the owner's declaration and legacy-content exclusions.
+Extract the entire archive to a folder you can write to. Open a terminal in
+that folder and run ./play-pc.sh for borderless fullscreen at your desktop
+resolution. The demo includes all game data it needs. For the supported Linux
+architecture and runtime requirements, see DEMO-BUILD.txt in the demo archive.
 
-WASD move, mouse look, left mouse fire, space jump, tilde console.
-The launcher opens the main menu. New Game starts in the Operation Sandstorm
-briefing room. After the General finishes, walk through the Deploy door to
-enter Level 1, pp_garden_infiltration.
-From the console try:
-  exec heavy_test.cfg
-  exec rocket_test.cfg
-  exec tank_test.cfg
-  exec helicopter_test.cfg
-  exec bedroom_solo.cfg
-  exec sandstorm_briefing_solo.cfg
-  exec sandkeep_solo.cfg
-  exec sandwatch_solo.cfg
+If fullscreen fails, launch in a window:
+  ./play-pc.sh +set vid_fullscreen 0 +set r_mode 4
+If OpenGL fails, add +set vid_renderer soft to that command. Run
+./play-portable.sh to use your saved display settings on later launches.
 
-The generated palette, font and basic HUD remove the startup need for Quake II
-PAKs. This is a development build from the cleaned public source snapshot.
-Inherited optional feature references and presentation remain development work.
-The new palette changes legacy indexed art; truecolor PNG skins are preferred.
-Do not add or redistribute the original game's pak*.pak files.
-Settings and saves are kept in baseq2 here; write access is required.
+Select New game / saves, then Medium. Walk up to the war table to start the
+briefing. When the General finishes, walk through the Deploy door to begin
+the campaign. After Swing Extraction and the Quartermaster, the demo end card
+appears and the game returns to the main menu automatically.
+
+WASD moves, the mouse looks, left click fires, right click aims, Space jumps,
+and Esc opens the menu. F2 opens Save Game and F3 opens Load Game. See
+Options & controls in the game for gamepad settings and bindings.
+
+Send playtest feedback at https://github.com/suntank/plasticPlatoon/issues
+Include the build version, your Linux distribution and graphics hardware, and
+what you were doing when the problem occurred.
+
+Settings and saves are stored in this folder's baseq2 directory. Build
+instructions are in the matching source archive and at
+https://github.com/suntank/plasticPlatoon. See LICENSE and ASSET-LICENSE.md
+for engine and asset notices.

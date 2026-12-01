@@ -78,10 +78,14 @@ static void snapshot(const char *label)
 {
     int connected_pads = 0;
     int skill = -1;
+    int timelimit = -1, fraglimit = -1;
     for (const cvar_t *var = cvars ? *cvars : NULL; var; var = var->next) {
         if (!strcmp(var->name, "skill")) {
             skill = var->value;
-            break;
+        } else if (!strcmp(var->name, "timelimit")) {
+            timelimit = var->value;
+        } else if (!strcmp(var->name, "fraglimit")) {
+            fraglimit = var->value;
         }
     }
     for (int i = 2; i < SS_MAX_INPUT_DEVICES; i++)
@@ -93,9 +97,9 @@ static void snapshot(const char *label)
         char *extension = strrchr(map, '.');
         if (extension) *extension = 0;
     }
-    fprintf(stderr, "PP_SMOKE_STATE {\"label\":\"%s\",\"lobby\":%d,\"session\":%d,\"players\":%d,\"primary_connection\":%d,\"menu_depth\":%d,\"connected_pads\":%d,\"map\":\"%s\",\"skill\":%d,\"slots\":[",
+    fprintf(stderr, "PP_SMOKE_STATE {\"label\":\"%s\",\"lobby\":%d,\"session\":%d,\"players\":%d,\"primary_connection\":%d,\"menu_depth\":%d,\"connected_pads\":%d,\"map\":\"%s\",\"skill\":%d,\"timelimit\":%d,\"fraglimit\":%d,\"slots\":[",
             label, state->lobby_active, state->session_active, state->requested_players, client_static->state,
-            menu_depth ? *menu_depth : -1, connected_pads, map, skill);
+            menu_depth ? *menu_depth : -1, connected_pads, map, skill, timelimit, fraglimit);
     for (int i = 0; i < state->requested_players; i++) {
         ss_local_player_t *slot = &state->slots[i];
         const player_state_t *ps = i ? &slot->frame.playerstate : &primary->frame.playerstate;

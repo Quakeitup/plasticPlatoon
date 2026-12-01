@@ -305,6 +305,7 @@ Pickup_Adrenaline(edict_t *ent, edict_t *other)
 
 	if (other->health < other->max_health)
 	{
+		DM_RecordPickup(other, DM_HEALTH, other->max_health - other->health);
 		other->health = other->max_health;
 	}
 
@@ -335,7 +336,7 @@ Pickup_AncientHead(edict_t *ent, edict_t *other)
 }
 
 static qboolean
-Pickup_CampaignAmmoPack(edict_t *player, qboolean backpack)
+Pickup_StockAmmoPack(edict_t *ent, edict_t *player, qboolean backpack)
 {
 	static const char *const supplies[] = {
 		"Heavy Bullets", "Shells", "Napalm", "Grenades", "Rockets", "Sniper Rounds"
@@ -346,7 +347,7 @@ Pickup_CampaignAmmoPack(edict_t *player, qboolean backpack)
 	for (i = 0; i < count; ++i)
 	{
 		gitem_t *item = FindItem(supplies[i]);
-		if (item && Add_Ammo(player, item, item->quantity))
+		if (item && Pickup_AddAmmo(ent, player, item, item->quantity))
 		{
 			added = true;
 		}
@@ -355,20 +356,48 @@ Pickup_CampaignAmmoPack(edict_t *player, qboolean backpack)
 }
 
 static qboolean
+Pickup_DeathmatchSprues(edict_t *ent, edict_t *player, int amount, int delay)
+{
+	if (level.intermissiontime || !Coop_IsStanding(player))
+	{
+		return false;
+	}
+
+	QM_CreditSprues(player, amount, true);
+	DM_RecordPickup(player, DM_SPRUES_FOUND, amount);
+	gi.cprintf(player, PRINT_MEDIUM, "+%d Sprues\n", amount);
+	if (!(ent->spawnflags & (DROPPED_ITEM | DROPPED_PLAYER_ITEM)))
+	{
+		SetRespawn(ent, delay);
+	}
+	return true;
+}
+
+static qboolean
 Pickup_Sprue(edict_t *ent, edict_t *other)
 {
+	if (deathmatch->value)
+	{
+		return Pickup_DeathmatchSprues(ent, other, 1, 30);
+	}
 	return QM_CollectSprue(other, !(ent->spawnflags & DROPPED_ITEM));
 }
 
 static qboolean
-Pickup_SpruePack(edict_t *ent, edict_t *other /* unused */)
+Pickup_SpruePack(edict_t *ent, edict_t *other)
 {
+	int amount = ent->count > 0 ? ent->count : 20;
+
+	if (deathmatch->value)
+	{
+		return Pickup_DeathmatchSprues(ent, other, amount, 60);
+	}
 	if (!QM_Campaign() || level.intermissiontime)
 	{
 		return false;
 	}
 
-	QM_AwardSprues(ent->count > 0 ? ent->count : 20, true);
+	QM_AwardSprues(amount, true);
 	return true;
 }
 
@@ -503,9 +532,14 @@ Pickup_Bandolier(edict_t *ent, edict_t *other)
 		return false;
 	}
 
-	if (QM_Campaign())
+	if (QM_Campaign() || deathmatch->value)
 	{
-		return Pickup_CampaignAmmoPack(other, false);
+		qboolean added = Pickup_StockAmmoPack(ent, other, false);
+		if (added && deathmatch->value && !(ent->spawnflags & DROPPED_ITEM))
+		{
+			SetRespawn(ent, ent->item->quantity);
+		}
+		return added;
 	}
 
 	if (other->client->pers.max_bullets < 999)
@@ -577,9 +611,14 @@ Pickup_Pack(edict_t *ent, edict_t *other)
 		return false;
 	}
 
-	if (QM_Campaign())
+	if (QM_Campaign() || deathmatch->value)
 	{
-		return Pickup_CampaignAmmoPack(other, true);
+		qboolean added = Pickup_StockAmmoPack(ent, other, true);
+		if (added && deathmatch->value && !(ent->spawnflags & DROPPED_ITEM))
+		{
+			SetRespawn(ent, ent->item->quantity);
+		}
+		return added;
 	}
 
 	if (other->client->pers.max_bullets < 999)
@@ -934,6 +973,24 @@ Add_Ammo(edict_t *ent, gitem_t *item, int count)
 }
 
 qboolean
+Pickup_AddAmmo(edict_t *pickup, edict_t *player, gitem_t *ammo, int amount)
+{
+	int *stock = &player->client->pers.inventory[ITEM_INDEX(ammo)];
+	int before = *stock;
+
+	if (!Add_Ammo(player, ammo, amount))
+	{
+		return false;
+	}
+	if (deathmatch->value && !((int)dmflags->value & DF_INFINITE_AMMO) &&
+		!(pickup->spawnflags & (DROPPED_ITEM | DROPPED_PLAYER_ITEM)))
+	{
+		DM_RecordPickup(player, DM_AMMO, *stock - before);
+	}
+	return true;
+}
+
+qboolean
 Pickup_Ammo(edict_t *ent, edict_t *other)
 {
 	int oldcount;
@@ -962,9 +1019,18 @@ Pickup_Ammo(edict_t *ent, edict_t *other)
 
 	oldcount = other->client->pers.inventory[ITEM_INDEX(ent->item)];
 
-	if (!Add_Ammo(other, ent->item, count))
+	if (!Pickup_AddAmmo(ent, other, ent->item, count))
 	{
 		return false;
+	}
+
+	if (ent->item->tag == AMMO_GRENADES)
+	{
+		PP_ShowTip(other, PP_TIP_QUICK_GRENADE, false);
+	}
+	else if (coop->value && ent->item->tag == AMMO_PROX_MINES)
+	{
+		PP_ShowTip(other, PP_TIP_CYCLE_GRENADE, true);
 	}
 
 	if (weapon && ent->item->use && !oldcount)
@@ -1053,7 +1119,7 @@ MegaHealth_think(edict_t *self)
 qboolean
 Pickup_Health(edict_t *ent, edict_t *other)
 {
-	int cap;
+	int cap, before;
 
 	if (!ent || !other)
 	{
@@ -1071,11 +1137,13 @@ Pickup_Health(edict_t *ent, edict_t *other)
 		return false;
 	}
 
+	before = other->health;
 	other->health += ent->count;
 	if (cap)
 	{
 		other->health = Q_min(other->health, cap);
 	}
+	DM_RecordPickup(other, DM_HEALTH, other->health - before);
 
 	if (ent->style & HEALTH_TIMED)
 	{
@@ -1157,6 +1225,7 @@ Pickup_Armor(edict_t *ent, edict_t *other)
 	float salvage;
 	int salvagecount;
 	int campaign_cap;
+	int dm_armor_bonus;
 
 	if (!ent || !other)
 	{
@@ -1168,6 +1237,7 @@ Pickup_Armor(edict_t *ent, edict_t *other)
 
 	old_armor_index = ArmorIndex(other);
 	campaign_cap = QM_ArmorCap(other->client);
+	dm_armor_bonus = QM_DeathmatchArmorBonus(other->client);
 
 	/* handle armor shards specially */
 	if (ent->item->tag == ARMOR_SHARD)
@@ -1218,7 +1288,7 @@ Pickup_Armor(edict_t *ent, edict_t *other)
 						   other->client->pers.inventory[old_armor_index];
 			newcount = newinfo->base_count + salvagecount;
 
-			newcount = Q_min(newcount, campaign_cap ? campaign_cap : newinfo->max_count);
+			newcount = Q_min(newcount, campaign_cap ? campaign_cap : newinfo->max_count + dm_armor_bonus);
 
 			/* zero count of old armor so it goes away */
 			other->client->pers.inventory[old_armor_index] = 0;
@@ -1234,7 +1304,7 @@ Pickup_Armor(edict_t *ent, edict_t *other)
 			newcount = other->client->pers.inventory[old_armor_index] +
 					   salvagecount;
 
-			newcount = Q_min(newcount, campaign_cap ? campaign_cap : oldinfo->max_count);
+			newcount = Q_min(newcount, campaign_cap ? campaign_cap : oldinfo->max_count + dm_armor_bonus);
 
 			/* if we're already maxed out then we don't need the new armor */
 			if (other->client->pers.inventory[old_armor_index] >= newcount)
@@ -1644,8 +1714,11 @@ droptofloor(edict_t *ent)
 	{
 		VectorSet(ent->mins, -6, -6, -6);
 		VectorSet(ent->maxs, 6, 6, 6);
-		ent->think = Sprue_Attract;
-		ent->nextthink = level.time + FRAMETIME;
+		if (!deathmatch->value)
+		{
+			ent->think = Sprue_Attract;
+			ent->nextthink = level.time + FRAMETIME;
+		}
 	}
 	else
 	{
@@ -1848,7 +1921,7 @@ PrecacheAddedWeapons(void)
 void
 PrecacheSprues(void)
 {
-	if (QM_Campaign())
+	if (QM_Campaign() || deathmatch->value)
 	{
 		gitem_t *pack = FindItemByClassname("item_sprue_pack");
 		gitem_t *sprue = FindItemByClassname("item_sprue");
@@ -1878,7 +1951,8 @@ SpawnItem(edict_t *ent, gitem_t *item)
 		return;
 	}
 
-	if ((item->pickup == Pickup_Sprue || item->pickup == Pickup_SpruePack) && !QM_Campaign())
+	if ((item->pickup == Pickup_Sprue || item->pickup == Pickup_SpruePack) &&
+		!deathmatch->value && !QM_Campaign())
 	{
 		G_FreeEdict(ent);
 		return;
@@ -3020,7 +3094,8 @@ static const gitem_t gameitemlist[] = {
 	},
 
 	/* QUAKED item_sprue_pack (.3 .3 1) (-15 -15 -15) (15 15 15)
-	   Awards the squad "count" Sprues (default 20). Legacy classname: item_sprues. */
+	   Awards "count" Sprues (default 20) to the campaign squad or the deathmatch collector.
+	   Legacy classname: item_sprues. */
 	{
 		"item_sprue_pack",
 		Pickup_SpruePack,

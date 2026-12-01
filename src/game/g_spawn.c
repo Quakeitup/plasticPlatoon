@@ -91,6 +91,8 @@ void SP_target_earthquake(edict_t *ent);
 void SP_target_character(edict_t *ent);
 void SP_target_string(edict_t *ent);
 void SP_target_screen_image(edict_t *ent);
+void SP_target_player_tip(edict_t *ent);
+void SP_trigger_player_tip(edict_t *ent);
 
 void SP_worldspawn(edict_t *ent);
 void SP_viewthing(edict_t *ent);
@@ -215,6 +217,7 @@ static spawn_t spawns[] = {
 	{"trigger_once", SP_trigger_once},
 	{"trigger_platoon_extract", SP_trigger_platoon_extract},
 	{"trigger_multiple", SP_trigger_multiple},
+	{"trigger_player_tip", SP_trigger_player_tip},
 	{"trigger_relay", SP_trigger_relay},
 	{"trigger_push", SP_trigger_push},
 	{"trigger_hurt", SP_trigger_hurt},
@@ -244,6 +247,7 @@ static spawn_t spawns[] = {
 	{"target_character", SP_target_character},
 	{"target_string", SP_target_string},
 	{"target_screen_image", SP_target_screen_image},
+	{"target_player_tip", SP_target_player_tip},
 
 	{"worldspawn", SP_worldspawn},
 	{"viewthing", SP_viewthing},
@@ -655,7 +659,7 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 	}
 
 	SaveClientData();
-	if (level.mapname[0] && Q_stricmp(level.mapname, mapname))
+	if (deathmatch->value || (level.mapname[0] && Q_stricmp(level.mapname, mapname)))
 	{
 		for (i = 0; i < game.maxclients; ++i)
 		{
@@ -973,7 +977,18 @@ SP_worldspawn(edict_t *ent)
 	gi.configstring(CS_SKYAXIS, va("%f %f %f",
 				st.skyaxis[0], st.skyaxis[1], st.skyaxis[2]));
 
-	if (st.music && st.music[0])
+	if (deathmatch->value)
+	{
+		static const char *const match_music[] = {
+			"infiltration.ogg", "sandstorm.ogg", "treehouse.ogg"
+		};
+		/* Mix in wall time so a fresh server's deterministic seed can vary. */
+		unsigned long choice = (unsigned long)time(NULL) ^ (unsigned int)randk();
+
+		gi.configstring(CS_CDTRACK,
+			va(PP_DM_MUSIC_PREFIX "%s", match_music[choice % ARRLEN(match_music)]));
+	}
+	else if (st.music && st.music[0])
 	{
 		gi.configstring(CS_CDTRACK, st.music);
 	}
@@ -1000,6 +1015,7 @@ SP_worldspawn(edict_t *ent)
 	gi.imageindex("i_help");
 	level.pic_health = gi.imageindex("i_health");
 	PrecacheSprues();
+	QM_Precache();
 	gi.imageindex("help");
 	gi.imageindex("field_3");
 

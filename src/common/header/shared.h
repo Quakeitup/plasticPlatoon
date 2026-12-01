@@ -1162,6 +1162,15 @@ typedef enum
 #define ATTN_IDLE 2
 #define ATTN_STATIC 3               /* diminish very rapidly with distance */
 
+/* Optional fields in a svc_sound packet, in encoding order. */
+#define SND_VOLUME (1 << 0)         /* a byte */
+#define SND_ATTENUATION (1 << 1)    /* a byte */
+#define SND_OFFSET (1 << 4)         /* a byte, msec offset from frame start */
+#define SND_ENT (1 << 3)            /* a short, low 3 bits are the channel */
+#define SND_POS (1 << 2)            /* three coordinates */
+#define DEFAULT_SOUND_PACKET_VOLUME 1.0
+#define DEFAULT_SOUND_PACKET_ATTENUATION 1.0
+
 /* player_state->stats[] indexes */
 #define STAT_HEALTH_ICON 0
 #define STAT_HEALTH 1
@@ -1174,10 +1183,16 @@ typedef enum
 #define STAT_PICKUP_STRING 8
 #define STAT_TIMER_ICON 9
 #define STAT_TIMER 10
+/* During DM awards and the DM shop, STAT_TIMER carries elapsed round-end ticks. */
+#define STAT_DM_INTERMISSION STAT_TIMER
 #define STAT_HELPICON 11
 #define STAT_SELECTED_ITEM 12
 #define STAT_LAYOUTS 13
 #define LAYOUT_QUARTERMASTER 4
+#define LAYOUT_DM_AWARDS 8
+#define DM_AWARDS_DURATION 12
+#define DM_AWARD_COUNT 6
+#define DM_WINNER_LAYOUT "\n// dmwinner "
 #define QM_WEAPON_VISIBLE_ROWS 7
 
 typedef enum
@@ -1223,6 +1238,16 @@ enum
 
 #define MAX_STATS 32
 
+typedef enum
+{
+	PP_TIP_NONE,
+	PP_TIP_DEPLOY,
+	PP_TIP_AIM,
+	PP_TIP_QUICK_GRENADE,
+	PP_TIP_CYCLE_GRENADE,
+	PP_TIP_COUNT
+} pp_tip_t;
+
 /* dmflags->value flags */
 #define DF_NO_HEALTH 0x00000001         /* 1 */
 #define DF_NO_ITEMS 0x00000002          /* 2 */
@@ -1264,7 +1289,9 @@ enum
  * can be at most MAX_QPATH characters. */
 #define CS_NAME 0
 #define CS_CDTRACK 1
+#define PP_DM_MUSIC_PREFIX "dm:"
 #define PP_MISSION_COMPLETE_MUSIC "mission-complete.ogg"
+#define PP_DEMO_END_CARD "demo_complete.png"
 #define CS_SKY 2
 #define CS_SKYAXIS 3                /* %f %f %f format */
 #define CS_SKYROTATE 4

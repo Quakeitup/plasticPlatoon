@@ -181,7 +181,7 @@ def verify_overlay(source, output):
 
 
 def stage_portable(source, output):
-    """Stage mission packs, loose music, launcher, license and runtime notes."""
+    """Stage mission packs, loose music, launchers, license and runtime notes."""
     source, output = Path(source).resolve(), Path(output).resolve()
     if source != (ROOT / 'baseq2').resolve() or output.parent == source:
         return
@@ -193,9 +193,11 @@ def stage_portable(source, output):
         destination.parent.mkdir(exist_ok=True)
         shutil.copyfile(track, destination)
     release = output.parent.parent
-    launcher = release / 'play-portable.sh'
-    launcher.write_bytes((ROOT / 'packaging/portable/launch.sh').read_bytes())
-    launcher.chmod(0o755)
+    for template, filename in (('launch.sh', 'play-portable.sh'),
+                               ('launch-pc.sh', 'play-pc.sh')):
+        launcher = release / filename
+        shutil.copyfile(ROOT / 'packaging/portable' / template, launcher)
+        launcher.chmod(0o755)
     shutil.copyfile(ROOT / 'LICENSE', release / 'LICENSE')
     shutil.copyfile(ROOT / 'ASSET-LICENSE.md', release / 'ASSET-LICENSE.md')
     shutil.copyfile(ROOT / 'tools/assets/asset-provenance.json', release / 'asset-provenance.json')

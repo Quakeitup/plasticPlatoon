@@ -15,6 +15,7 @@ static qboolean check_bounds;
 static qboolean check_text_bounds;
 static int text_rows, text_y, text_length;
 static char rendered_text[1024];
+static int tier_width;
 
 void Draw_GetPicSize(int *w, int *h, const char *name)
 {
@@ -50,8 +51,15 @@ void Draw_PicScaled(int x, int y, const char *name, float scale)
 
 void Draw_Fill(int x, int y, int w, int h, int c)
 {
-    (void)c;
     ++fills;
+    if (c == PP_UI_BRASS && x >= 196 && x <= 202 && y >= 115 && y <= 120)
+        tier_width = w;
+    if (check_bounds)
+        assert(x >= 0 && y >= 0 && x + w <= viddef.width && y + h <= viddef.height);
+}
+
+void Draw_StretchPic(int x, int y, int w, int h, const char *name)
+{
     if (check_bounds)
         assert(x >= 0 && y >= 0 && x + w <= viddef.width && y + h <= viddef.height);
 }
@@ -98,6 +106,39 @@ static void setup(int width, int height)
     cl.frame.playerstate.stats[STAT_GRENADE_ICON] = 4;
     cl.frame.playerstate.stats[STAT_FLASHES] = 7;
     Q_strlcpy(cl.configstrings[CS_IMAGES + 4], "a_grenades", MAX_QPATH);
+}
+
+static void check_purchase_frame(const char *balance, int expected_tier_width)
+{
+    quartermaster_panel_t panel = {.page = QM_PAGE_UPGRADES, .focus = 0, .balance = "500 Sprues"};
+    Q_strlcpy(panel.rows[0].text, "> Reinforced Body", sizeof(panel.rows[0].text));
+    text_rows = text_length = tier_width = 0;
+    SCR_DrawQuartermasterPanel(&panel, &cl.qm_purchase, 0, 0, 320, 246,
+        false, false, "10000", NULL);
+    assert(strstr(rendered_text, balance) && tier_width == expected_tier_width);
+}
+
+static void test_quartermaster_purchase(void)
+{
+    setup(320, 246);
+    check_bounds = true;
+    cls.realtime = 1000;
+    SCR_QuartermasterPurchase("quartermaster qmup 10000 qmbuy 0 1 600 500 ", &cl.qm_purchase);
+    check_purchase_frame("600 Sprues", 6);
+    cls.realtime = 1095;
+    check_purchase_frame("595 Sprues", 14);
+    cls.realtime = 1350;
+    SCR_QuartermasterPurchase("quartermaster qmup 10000 xv 16 qmdm ", &cl.qm_purchase);
+    assert(SCR_QMPurchaseBalance(&cl.qm_purchase) == 550 && cl.qm_purchase.start_time == 1000);
+
+    cl_qm_purchase_t rapid = cl.qm_purchase;
+    SCR_QuartermasterPurchase("quartermaster qmup 20000 qmbuy 0 2 500 325 ", &rapid);
+    assert(rapid.tier == 2 && rapid.from_balance == 550 && rapid.to_balance == 325);
+
+    cls.realtime = 1700;
+    check_purchase_frame("500 Sprues", 10);
+    SCR_QuartermasterPurchase("scores", &cl.qm_purchase);
+    assert(!cl.qm_purchase.tier);
 }
 
 int main(void)
@@ -170,6 +211,8 @@ int main(void)
     text_rows = text_length = 0;
     SCR_ExecuteLayoutString("xv 0 yv 54 cstring2 \"Infiltrate Sandcastle One via the broken wall or drainage pipe. Destroy its communications radio.\"");
     assert(text_rows == 1);
+    test_quartermaster_purchase();
     puts("Game Bird HUD bounds, stat columns, grenade placement and word-wrapped mission help passed");
+    puts("Quartermaster upgrade pop, balance countdown and consecutive purchases passed");
     return 0;
 }

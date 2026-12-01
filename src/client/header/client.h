@@ -126,11 +126,31 @@ typedef struct
 	unsigned int endtime;
 } cl_screen_image_t;
 
+typedef struct
+{
+	pp_tip_t queue[PP_TIP_COUNT - 1];
+	int count;
+	qboolean visible;
+	unsigned int started_at;
+} cl_player_tips_t;
+
+typedef struct
+{
+	int upgrade, tier;
+	int from_balance, to_balance;
+	unsigned int start_time;
+} cl_qm_purchase_t;
+
 void CL_ParseScreenImage(cl_screen_image_t *image, sizebuf_t *msg);
 void SCR_DrawScreenImageOverlay(const cl_screen_image_t *image,
 	int x, int y, int width, int height);
-void SCR_DrawQuartermaster(char *layout, int left, int top, int width, int height,
-	qboolean gamepad);
+void CL_ParsePlayerTip(cl_player_tips_t *tips, sizebuf_t *msg);
+void SCR_DrawPlayerTip(cl_player_tips_t *tips, int slot_index,
+	int left, int top, int width, int height, int hud_inset);
+void SCR_DrawDeathmatchAwards(char *layout, const frame_t *frame, int left, int top, int width, int height);
+void SCR_QuartermasterPurchase(const char *layout, cl_qm_purchase_t *purchase);
+void SCR_DrawQuartermaster(char *layout, const frame_t *frame, const cl_qm_purchase_t *purchase,
+	int left, int top, int width, int height, qboolean gamepad);
 void SCR_QuartermasterInput(int slot, const player_state_t *ps, usercmd_t *cmd);
 qboolean SCR_QuartermasterConfirm(void);
 
@@ -197,6 +217,8 @@ typedef struct
 	/* transient data from server */
 	char		layout[1024]; /* general 2D overlay */
 	cl_screen_image_t screen_image;
+	cl_player_tips_t player_tips;
+	cl_qm_purchase_t qm_purchase;
 	int			inventory[MAX_ITEMS];
 
 	/* non-gameserver infornamtion */

@@ -63,6 +63,125 @@ SP_target_temp_entity(edict_t *ent)
 
 /* ========================================================== */
 
+void
+PP_ShowTip(edict_t *player, pp_tip_t tip, qboolean once)
+{
+	if (!player || !player->inuse || !player->client || player->client->resp.spectator ||
+		tip <= PP_TIP_NONE || tip >= PP_TIP_COUNT ||
+		strcmp(Info_ValueForKey(player->client->pers.userinfo, "pp_tips"), "1"))
+	{
+		return;
+	}
+
+	if (once)
+	{
+		unsigned int bit = 1U << tip;
+
+		if (player->client->tips_seen & bit)
+		{
+			return;
+		}
+		player->client->tips_seen |= bit;
+	}
+
+	gi.WriteByte(svc_player_tip);
+	gi.WriteByte(tip);
+	gi.unicast(player, true);
+}
+
+static qboolean
+InitPlayerTip(edict_t *ent)
+{
+	static const char *const names[PP_TIP_COUNT] = {
+		[PP_TIP_DEPLOY] = "deploy",
+		[PP_TIP_AIM] = "aim",
+		[PP_TIP_QUICK_GRENADE] = "quick_grenade",
+		[PP_TIP_CYCLE_GRENADE] = "cycle_grenade"
+	};
+
+	if (!deathmatch->value && ent->message)
+	{
+		for (int i = PP_TIP_NONE + 1; i < PP_TIP_COUNT; ++i)
+		{
+			if (names[i] && !strcmp(ent->message, names[i]))
+			{
+				ent->style = i;
+				return true;
+			}
+		}
+		gi.dprintf("%s with unknown tip '%s' at %s\n", ent->classname,
+			ent->message, vtos(ent->s.origin));
+	}
+	G_FreeEdict(ent);
+	return false;
+}
+
+void
+Use_Target_Player_Tip(edict_t *ent, edict_t *other, edict_t *activator)
+{
+	if (ent->spawnflags & 1)
+	{
+		PP_ShowTip(activator, ent->style, false);
+		return;
+	}
+	for (int i = 1; i <= game.maxclients; ++i)
+	{
+		PP_ShowTip(&g_edicts[i], ent->style, false);
+	}
+}
+
+/*
+ * QUAKED target_player_tip (1 0 0) (-8 -8 -8) (8 8 8) activator_only
+ * "message" names a tip. By default the target sends it to all players.
+ */
+void
+SP_target_player_tip(edict_t *ent)
+{
+	if (InitPlayerTip(ent))
+	{
+		ent->use = Use_Target_Player_Tip;
+	}
+}
+
+void
+Touch_Trigger_Player_Tip(edict_t *ent, edict_t *other, cplane_t *plane, csurface_t *surf)
+{
+	if (other->client && other->health > 0 && !Coop_IsIncapacitated(other))
+	{
+		PP_ShowTip(other, ent->style, true);
+	}
+}
+
+/*
+ * QUAKED trigger_player_tip (1 0 0) (-16 -16 -16) (16 16 16)
+ * Shows the named "message" tip once per player. "tip_mins" and "tip_maxs"
+ * are offsets from origin.
+ */
+void
+SP_trigger_player_tip(edict_t *ent)
+{
+	if (!InitPlayerTip(ent))
+	{
+		return;
+	}
+	for (int axis = 0; axis < 3; ++axis)
+	{
+		if (st.tip_mins[axis] >= st.tip_maxs[axis])
+		{
+			gi.dprintf("%s with invalid bounds at %s\n", ent->classname, vtos(ent->s.origin));
+			G_FreeEdict(ent);
+			return;
+		}
+	}
+	VectorCopy(st.tip_mins, ent->mins);
+	VectorCopy(st.tip_maxs, ent->maxs);
+	ent->solid = SOLID_TRIGGER;
+	ent->movetype = MOVETYPE_NONE;
+	ent->svflags |= SVF_NOCLIENT;
+	ent->touch = Touch_Trigger_Player_Tip;
+	gi.linkentity(ent);
+}
+
 static void
 Target_Screen_Image_Send(edict_t *viewer, const edict_t *ent)
 {
@@ -70,6 +189,14 @@ Target_Screen_Image_Send(edict_t *viewer, const edict_t *ent)
 
 	if (!viewer || !viewer->inuse || !viewer->client || !ent || !ent->message || !ent->message[0])
 	{
+		return;
+	}
+
+	/* Briefing rooms already stored in saves still use the old image target. */
+	if (!strcmp(ent->message, "briefing_deploy") &&
+		!strcmp(Info_ValueForKey(viewer->client->pers.userinfo, "pp_tips"), "1"))
+	{
+		PP_ShowTip(viewer, PP_TIP_DEPLOY, false);
 		return;
 	}
 

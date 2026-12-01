@@ -67,11 +67,22 @@ MoveClientToIntermission(edict_t *ent)
 	ent->s.effects = 0;
 	ent->s.sound = 0;
 	ent->solid = SOLID_NOT;
+	if (deathmatch->value)
+	{
+		ent->takedamage = DAMAGE_NO;
+		ent->client->showinventory = false;
+		ent->client->showscores = false;
+	}
 
 	gi.linkentity(ent);
 
 	/* add the layout */
-	if (level.intermission_state == INTERMISSION_QUARTERMASTER)
+	if (DM_ShowAwards(ent))
+	{
+		DM_SendAwards(ent);
+		gi.unicast(ent, true);
+	}
+	else if (level.intermission_state == INTERMISSION_QUARTERMASTER)
 	{
 		QM_Enter(ent);
 	}
@@ -118,7 +129,7 @@ BeginIntermission(edict_t *targ)
 		{
 			Coop_PrepareTransition(client);
 		}
-		if (client->health <= 0)
+		if (!deathmatch->value && client->health <= 0)
 		{
 			respawn(client);
 		}
@@ -171,7 +182,13 @@ BeginIntermission(edict_t *targ)
 
 	level.intermission_state = mission_complete ? INTERMISSION_QUARTERMASTER :
 		INTERMISSION_WAITING;
-	if (mission_complete)
+	if (deathmatch->value)
+	{
+		level.intermission_state = INTERMISSION_DM_AWARDS;
+		DM_AwardMatchSprues();
+		gi.configstring(CS_CDTRACK, PP_DM_MUSIC_PREFIX PP_MISSION_COMPLETE_MUSIC);
+	}
+	else if (mission_complete)
 	{
 		gi.configstring(CS_CDTRACK, PP_MISSION_COMPLETE_MUSIC);
 	}
@@ -445,7 +462,7 @@ G_SetStats(edict_t *ent)
 
 	stats = ent->client->ps.stats;
 	Coop_RescueStats(ent);
-	if (QM_Campaign() && !ent->client->resp.spectator)
+	if ((QM_Campaign() || deathmatch->value) && !ent->client->resp.spectator)
 	{
 		uint32_t balance = ent->client->quartermaster.progress.sprues;
 
@@ -568,6 +585,10 @@ G_SetStats(edict_t *ent)
 		ent->client->ps.stats[STAT_TIMER_ICON] = 0;
 		ent->client->ps.stats[STAT_TIMER] = 0;
 	}
+	if (deathmatch->value && level.intermissiontime)
+	{
+		stats[STAT_DM_INTERMISSION] = (short)lroundf((level.time - level.intermissiontime) * 10);
+	}
 
 	/* selected item */
 	if (ent->client->pers.selected_item == -1)
@@ -588,6 +609,10 @@ G_SetStats(edict_t *ent)
 	if (QM_IsOpen() && ent->client->quartermaster.squad_size > 0)
 	{
 		ent->client->ps.stats[STAT_LAYOUTS] = LAYOUT_QUARTERMASTER;
+	}
+	else if (DM_ShowAwards(ent))
+	{
+		ent->client->ps.stats[STAT_LAYOUTS] = 1 | LAYOUT_DM_AWARDS;
 	}
 	else if (deathmatch->value)
 	{
@@ -702,6 +727,10 @@ G_SetSpectatorStats(edict_t *ent)
 	if ((cl->pers.health <= 0) || level.intermissiontime || cl->showscores)
 	{
 		cl->ps.stats[STAT_LAYOUTS] |= 1;
+	}
+	if (DM_ShowAwards(ent))
+	{
+		cl->ps.stats[STAT_LAYOUTS] |= LAYOUT_DM_AWARDS;
 	}
 
 	if (cl->showinventory && (cl->pers.health > 0))

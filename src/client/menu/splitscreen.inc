@@ -44,7 +44,11 @@ SplitScreenLobby_MatchTitle(const ss_match_config_t *match)
 	{
 		return match->save_title;
 	}
-	return match->coop ? "New campaign" : match->startmap;
+	if (match->coop)
+	{
+		return "New campaign";
+	}
+	return match->map_title[0] ? match->map_title : match->startmap;
 }
 
 static void

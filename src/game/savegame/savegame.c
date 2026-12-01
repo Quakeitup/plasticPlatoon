@@ -70,7 +70,12 @@
 #include "../header/local.h"
 #include "savegame.h"
 /* Keep the version readers in sync with changes to saved fields. */
-#define SAVEGAMEVER "YQ2-7"
+#define SAVEGAMEVER "YQ2-8"
+
+/* Keep the v7 client block stable. Later fields are written separately. */
+static const size_t saved_client_size =
+	(offsetof(gclient_t, deathmatch_round) + _Alignof(gclient_t) - 1) /
+	_Alignof(gclient_t) * _Alignof(gclient_t);
 
 static cvar_t *save_player_bodies;
 
@@ -783,7 +788,9 @@ WriteClient(FILE *f, gclient_t *client, qboolean saved_body)
 	}
 
 	/* write the block */
-	fwrite(&temp, sizeof(temp), 1, f);
+	memset(&temp.deathmatch_round, 0, sizeof(temp.deathmatch_round));
+	fwrite(&temp, saved_client_size, 1, f);
+	fwrite(&client->tips_seen, sizeof(client->tips_seen), 1, f);
 
 	/* now write any allocated data following the edict */
 	for (field = clientfields; field->name; field++)
@@ -799,7 +806,7 @@ static void
 ReadClient(FILE *f, gclient_t *client, short save_ver)
 {
 	field_t *field;
-	size_t size = sizeof(*client);
+	size_t size = saved_client_size;
 
 	if (save_ver < 7)
 	{
@@ -823,6 +830,14 @@ ReadClient(FILE *f, gclient_t *client, short save_ver)
 	if (save_ver < 7)
 	{
 		memset(&client->coop_rescue, 0, sizeof(client->coop_rescue));
+	}
+	memset(&client->deathmatch_round, 0, sizeof(client->deathmatch_round));
+	client->tips_seen = 0;
+	if (save_ver >= 8 && fread(&client->tips_seen, sizeof(client->tips_seen), 1, f) != 1)
+	{
+		fclose(f);
+		gi.error("%s: can't read player tips", __func__);
+		return;
 	}
 
 	for (field = clientfields; field->name; field++)
@@ -940,6 +955,7 @@ ReadGame(const char *filename)
 		{"YQ2-5", 5},
 		{"YQ2-6", 6},
 		{"YQ2-7", 7},
+		{"YQ2-8", 8},
 	};
 
 	for (i=0; i < ARRLEN(version_mappings); ++i)

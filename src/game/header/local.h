@@ -45,7 +45,9 @@
 #define svc_temp_entity 3
 #define svc_layout 4
 #define svc_inventory 5
+#define svc_sound 9
 #define svc_screen_image 21
+#define svc_player_tip 24
 #define svc_stufftext 11
 
 /* ================================================================== */
@@ -311,8 +313,11 @@ enum
 {
 	INTERMISSION_WAITING,
 	INTERMISSION_EXIT,
-	INTERMISSION_QUARTERMASTER
+	INTERMISSION_QUARTERMASTER,
+	INTERMISSION_DM_AWARDS
 };
+
+#define DM_SHOP_DURATION 45
 
 /* this structure is cleared as each map is entered
    it is read/written to the level.sav file for savegames */
@@ -383,6 +388,8 @@ typedef struct
 	float maxyaw;
 	float minpitch;
 	float maxpitch;
+	vec3_t tip_mins;
+	vec3_t tip_maxs;
 } spawn_temp_t;
 
 typedef struct
@@ -650,6 +657,7 @@ void Cmd_Help_f(edict_t *ent);
 void ClientCommand(edict_t *ent);
 gitem_t *PP_SelectedThrowable(const gclient_t *client);
 void PP_ThrowQuickGrenade(edict_t *ent, const gitem_t *item);
+void PP_ShowTip(edict_t *player, pp_tip_t tip, qboolean once);
 
 /* g_items.c */
 void PrecacheItem(gitem_t *it);
@@ -672,6 +680,7 @@ int ArmorIndex(edict_t *ent);
 int PowerArmorType(edict_t *ent);
 gitem_t *GetItemByIndex(int index);
 qboolean Add_Ammo(edict_t *ent, gitem_t *item, int count);
+qboolean Pickup_AddAmmo(edict_t *pickup, edict_t *player, gitem_t *ammo, int amount);
 void Touch_Item(edict_t *ent, edict_t *other, cplane_t *plane, csurface_t *surf);
 
 /* g_utils.c */
@@ -867,6 +876,7 @@ void Coop_PrepareTransition(edict_t *ent);
 void Coop_RedeployAt(edict_t *ent, edict_t *spot);
 void SP_target_platoon_checkpoint(edict_t *ent);
 qboolean QM_IsOpen(void);
+void QM_Precache(void);
 void QM_ClearMapWeapons(void);
 void QM_RecordMapWeapon(const gitem_t *item);
 void QM_Enter(edict_t *ent);
@@ -875,6 +885,27 @@ void QM_Input(edict_t *ent, const usercmd_t *cmd);
 qboolean QM_Frame(void);
 qboolean QM_CollectSprue(edict_t *player, qboolean discovery);
 void QM_AwardSprues(int amount, qboolean discovery);
+void QM_ApplyDeathmatchUpgrades(edict_t *ent);
+int QM_DeathmatchArmorBonus(const gclient_t *client);
+void QM_CreditSprues(edict_t *player, int amount, qboolean discovery);
+
+enum
+{
+	DM_FRAGS,
+	DM_DEATHS,
+	DM_AMMO,
+	DM_HEALTH,
+	DM_STREAK,
+	DM_SPRUES_FOUND,
+	DM_METRIC_COUNT
+};
+
+void DM_RecordDeath(edict_t *player);
+void DM_RewardFrag(edict_t *player);
+void DM_RecordPickup(edict_t *player, int metric, int amount);
+void DM_AwardMatchSprues(void);
+qboolean DM_ShowAwards(const edict_t *player);
+void DM_SendAwards(const edict_t *player);
 int QM_AmmoCap(const gclient_t *client, int ammo_tag);
 int QM_ArmorCap(const gclient_t *client);
 int QM_ArmorPoints(edict_t *ent);
@@ -1024,6 +1055,14 @@ typedef struct
 	qboolean require_use_release;
 } coop_rescue_t;
 
+typedef struct
+{
+	int stats[DM_METRIC_COUNT];
+	int streak;
+	unsigned int awards;
+	int sprues_before_awards;
+} deathmatch_round_t;
+
 /* this structure is cleared on each PutClientInServer(),
    except for 'client->pers' */
 struct gclient_s
@@ -1120,6 +1159,8 @@ struct gclient_s
 	/* Appended fields have versioned save readers. */
 	quartermaster_t quartermaster;
 	coop_rescue_t coop_rescue;
+	deathmatch_round_t deathmatch_round;
+	unsigned int tips_seen;
 };
 
 struct edict_s

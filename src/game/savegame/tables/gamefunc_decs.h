@@ -1086,3 +1086,5 @@ extern void Player_TickBurn ( edict_t * ent ) ;
 
 extern void SP_target_screen_image ( edict_t * ent );
 extern void Use_Target_Screen_Image ( edict_t * ent, edict_t * other, edict_t * activator );
+extern void Use_Target_Player_Tip ( edict_t * ent, edict_t * other, edict_t * activator );
+extern void Touch_Trigger_Player_Tip ( edict_t * ent, edict_t * other, cplane_t * plane, csurface_t * surf );

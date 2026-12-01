@@ -87,3 +87,14 @@ audits at the user's request; its build receipt records that distinction.
 Detached extra `worldspawn` brush containers are treated as compiler-only
 `func_group` geometry in the private compile copy, without changing their
 brushes or the editable source.
+
+## Player tips
+
+The first narrow corridor uses a `trigger_player_tip` point entity. Set
+`message` to the tip name and use `tip_mins` and `tip_maxs` to define the
+trigger bounds relative to `origin`. Each player can activate it once.
+`target_player_tip` sends a tip when fired. It reaches every player by
+default, or only the activator with spawnflag 1.
+
+The current tip names are `deploy`, `aim`, `quick_grenade`, and
+`cycle_grenade`. The game fills in each player's current bindings.

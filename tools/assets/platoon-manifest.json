@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "config_sha256": "8f68e73fe341eb35b5fd52b56ede36b62855112cacc4d0a13b9cfac75a4eff56",
+  "config_sha256": "a49fc88b205e0b33fd398a86f8901f3f5fec4ec77b4fdf80f1c20d4ec977efea",
   "converter_sha256": {
     "build_platoon.py": "2c8e3d1612293c53dc2e51f225fe4cd661d0ace48ce10b4dc63d9de3002a64bf",
     "md2_assets.py": "894c26ea6d87858bfea877267657a97addad6b238cbb89f1f112a591d0062c2b",
@@ -17883,7 +17883,8 @@
       ],
       "textures": [
         "models/weapons/g_blast/skin.png",
-        "models/weapons/v_blast/skin.png"
+        "models/weapons/v_blast/skin.png",
+        "models/weapons/v_blast/sidearm.png"
       ]
     },
     "shotgun": {

@@ -7,6 +7,7 @@ static int event_gamepad, loopback_slot, sent_slot, transmitted;
 static char sent_command[128];
 client_static_t cls;
 client_state_t cl;
+int pp_viewmodel_muzzle_seq;
 server_static_t svs;
 server_t sv;
 char *keybindings[K_LAST];
@@ -60,6 +61,7 @@ void Z_Free(void *ptr) { ++freed_entities; free(ptr); }
 int Key_GetEventGamepadIndex(void) { return event_gamepad; }
 const char *Key_QuartermasterCommand(int key, qboolean gamepad) { return NULL; }
 void SCR_QuartermasterInput(int slot, const player_state_t *ps, usercmd_t *cmd) {}
+int CL_UserCommandMsec(void) { return 16; }
 qboolean NET_CompareAdr(netadr_t a, netadr_t b) { return false; }
 int NET_GetLoopbackSlot(netsrc_t sock) { return loopback_slot; }
 void NET_SetLoopbackSlot(netsrc_t sock, int slot) { loopback_slot = slot; }
@@ -548,6 +550,78 @@ static void test_secondary_ads_level_and_mouse(void)
 	auto_level = 0;
 }
 
+static void test_guest_camera_waits_for_new_level(void)
+{
+	begin(2, 100, 200, -1, -1);
+	ss_local_player_t *guest = SS_GetSlot(1);
+	ss_state.session_active = true;
+	guest->connection_state = ca_active;
+	guest->snapshot_valid = true;
+	VectorSet(guest->viewangles, -15, 180, 40);
+	guest->forward_down = true;
+	cls.key_dest = key_game;
+
+	SS_HandleStuffText(guest, "changing\n");
+	assert(!guest->snapshot_valid);
+	assert(VectorCompare(guest->viewangles, vec3_origin));
+
+	SS_HandleStuffText(guest, "precache 2\n");
+	SS_UpdateLocalCommands();
+	assert(!guest->cmd.msec && !guest->cmd.forwardmove);
+
+	guest->snapshot_valid = true;
+	SS_UpdateLocalCommands();
+	assert(guest->cmd.msec == 16 && guest->cmd.forwardmove > 0);
+	assert(!guest->cmd.angles[ROLL]);
+}
+
+static void test_viewmodel_recoil_requires_shot(void)
+{
+	static const char *models[] = {
+		"v_blast", "v_shotg", "v_shotg2", "v_machn", "v_smg", "v_thunderhead",
+		"v_chain", "v_launch", "v_rocket", "v_hyperb", "v_rail", "v_bfg",
+	};
+	player_state_t ps = {.gunindex = 2};
+
+	for (size_t i = 0; i < sizeof(models) / sizeof(models[0]); ++i)
+	{
+		begin(2, 100, 200, -1, -1);
+		ss_local_player_t *host = SS_GetSlot(0), *guest = SS_GetSlot(1);
+		snprintf(cl.configstrings[CS_MODELS + ps.gunindex], MAX_QPATH,
+			"models/weapons/%s/tris.md2", models[i]);
+		cls.key_dest = key_game;
+		cls.realtime = 1000;
+		cls.rframetime = .016f;
+		pp_viewmodel_muzzle_seq = 0;
+
+		for (int tap = 0; tap < 4; ++tap)
+		{
+			cl.cmd.buttons = tap % 2 ? 0 : BUTTON_ATTACK;
+			guest->attack_down = !(tap % 2);
+			SS_UpdateSlotCombatVisualState(0, &ps, false);
+			SS_UpdateSlotCombatVisualState(1, &ps, true);
+			assert(host->viewmodel_recoil == 0 && guest->viewmodel_recoil == 0);
+			assert(guest->ads_kick_offset == 0);
+		}
+
+		++pp_viewmodel_muzzle_seq;
+		SS_UpdateSlotCombatVisualState(0, &ps, false);
+		SS_UpdateSlotCombatVisualState(1, &ps, true);
+		assert(host->viewmodel_recoil > 0 && guest->viewmodel_recoil == 0);
+		++guest->muzzle_flash_seq;
+		SS_UpdateSlotCombatVisualState(1, &ps, true);
+		assert(guest->viewmodel_recoil > 0 && guest->ads_kick_offset > 0);
+
+		float host_recoil = host->viewmodel_recoil, guest_recoil = guest->viewmodel_recoil;
+		cls.realtime += 16;
+		cl.cmd.buttons = BUTTON_ATTACK;
+		guest->attack_down = true;
+		SS_UpdateSlotCombatVisualState(0, &ps, false);
+		SS_UpdateSlotCombatVisualState(1, &ps, true);
+		assert(host->viewmodel_recoil < host_recoil && guest->viewmodel_recoil < guest_recoil);
+	}
+}
+
 int main(void)
 {
 	test_two_gamepads();
@@ -561,6 +635,8 @@ int main(void)
 	test_secondary_motion_and_menu();
 	test_secondary_gamebird_controls();
 	test_secondary_ads_level_and_mouse();
-	puts("split-screen state: assignment, readiness, hotplug, bindings, motion and player isolation passed");
+	test_guest_camera_waits_for_new_level();
+	test_viewmodel_recoil_requires_shot();
+	puts("split-screen state: assignment, readiness, hotplug, bindings, motion, recoil and player isolation passed");
 	return 0;
 }

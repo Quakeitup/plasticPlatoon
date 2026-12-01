@@ -56,6 +56,25 @@ CL_ParseScreenImage(cl_screen_image_t *image, sizebuf_t *msg)
 	Draw_FindPic(image->pic);
 }
 
+void
+CL_ParsePlayerTip(cl_player_tips_t *tips, sizebuf_t *msg)
+{
+	int tip = MSG_ReadByte(msg);
+
+	if (tip <= PP_TIP_NONE || tip >= PP_TIP_COUNT || tips->count >= ARRLEN(tips->queue))
+	{
+		return;
+	}
+	for (int i = 0; i < tips->count; ++i)
+	{
+		if (tips->queue[i] == tip)
+		{
+			return;
+		}
+	}
+	tips->queue[tips->count++] = tip;
+}
+
 static const char *svc_strings[] = {
 	"svc_bad",
 
@@ -82,7 +101,8 @@ static const char *svc_strings[] = {
 	"svc_frame",
 	"svc_screen_image",
 	"svc_muzzleflash_silent",
-	"svc_muzzleflash2_silent"
+	"svc_muzzleflash2_silent",
+	"svc_player_tip"
 };
 
 void
@@ -1493,10 +1513,15 @@ CL_ParseServerMessage(void)
 			case svc_layout:
 				s = MSG_ReadString(&net_message);
 				Q_strlcpy(cl.layout, s, sizeof(cl.layout));
+				SCR_QuartermasterPurchase(cl.layout, &cl.qm_purchase);
 				break;
 
 			case svc_screen_image:
 				CL_ParseScreenImage(&cl.screen_image, &net_message);
+				break;
+
+			case svc_player_tip:
+				CL_ParsePlayerTip(&cl.player_tips, &net_message);
 				break;
 
 			case svc_playerinfo:

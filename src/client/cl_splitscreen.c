@@ -1208,7 +1208,6 @@ SS_ParseLocalSlotMuzzleFlash(ss_local_player_t *slot, int entnum, int weapon,
 	cl.playernum = entnum - 1;
 	cl.frame = slot->frame;
 	cl.lerpfrac = SS_GetSlotViewLerp(slot);
-	slot->muzzle_flash_seq++;
 	CL_SetEffectScope(slot->local_index, -1, true);
 	cl.cmd.buttons &= ~BUTTON_ADS;
 
@@ -1247,6 +1246,10 @@ SS_ParseLocalSlotMuzzleFlash(ss_local_player_t *slot, int entnum, int weapon,
 
 	CL_ParseMuzzleFlash(false, silent);
 
+	if (pp_viewmodel_muzzle_seq != saved_muzzle_seq)
+	{
+		slot->muzzle_flash_seq++;
+	}
 	pp_viewmodel_muzzle_seq = saved_muzzle_seq;
 	cl_effect_only_slot = saved_effect_only_slot;
 	cl_effect_exclude_slot = saved_effect_exclude_slot;
@@ -1358,9 +1361,8 @@ SS_TrimStuffText(char *text)
 	}
 }
 
-/* Model/configstring indices and delta-frame numbers belong to one server
- * generation. Never carry them across changing/reconnect/serverdata. Keep the
- * local player's profile, input bindings and held controls intact. */
+/* Clear the previous level's snapshots and camera angles. The local player's
+ * profile, input bindings and held controls still apply. */
 static void
 SS_ClearSlotSnapshot(ss_local_player_t *slot)
 {
@@ -1375,6 +1377,7 @@ SS_ClearSlotSnapshot(ss_local_player_t *slot)
 	slot->servercount = 0;
 	slot->playernum = -1;
 	slot->parse_entities_num = 0;
+	VectorClear(slot->viewangles);
 	memset(&slot->frame, 0, sizeof(slot->frame));
 	memset(slot->frames, 0, sizeof(slot->frames));
 	memset(slot->parse_entities, 0, sizeof(slot->parse_entities));
@@ -1384,6 +1387,8 @@ SS_ClearSlotSnapshot(ss_local_player_t *slot)
 	memset(slot->inventory, 0, sizeof(slot->inventory));
 	slot->layout[0] = '\0';
 	memset(&slot->screen_image, 0, sizeof(slot->screen_image));
+	memset(&slot->player_tips, 0, sizeof(slot->player_tips));
+	memset(&slot->qm_purchase, 0, sizeof(slot->qm_purchase));
 	slot->muzzle_flash_seq = slot->last_muzzle_flash_seq = 0;
 	slot->ads_active = false;
 	memset(&slot->model_ads, 0, sizeof(slot->model_ads));
@@ -1820,6 +1825,11 @@ SS_ParseServerMessage(ss_local_player_t *slot, sizebuf_t *msg)
 				return;
 
 			case svc_frame:
+				/* A changing message can share a packet with the old level's last frame. */
+				if (slot->connection_state < ca_active)
+				{
+					return;
+				}
 				SS_ParseFrame(slot, msg);
 				break;
 
@@ -1829,10 +1839,15 @@ SS_ParseServerMessage(ss_local_player_t *slot, sizebuf_t *msg)
 
 			case svc_layout:
 				Q_strlcpy(slot->layout, MSG_ReadString(msg), sizeof(slot->layout));
+				SCR_QuartermasterPurchase(slot->layout, &slot->qm_purchase);
 				break;
 
 			case svc_screen_image:
 				CL_ParseScreenImage(&slot->screen_image, msg);
+				break;
+
+			case svc_player_tip:
+				CL_ParsePlayerTip(&slot->player_tips, msg);
 				break;
 
 			case svc_playerinfo:
@@ -2306,24 +2321,6 @@ SS_IsSlotADSActive(int slot_index, const player_state_t *ps)
 	return overlay_pic && Draw_FindPic(overlay_pic) != NULL;
 }
 
-static qboolean
-SS_IsSlotAttackActive(int slot_index)
-{
-	const ss_local_player_t *slot = SS_GetSlot(slot_index);
-
-	if (!slot || cls.key_dest != key_game)
-	{
-		return false;
-	}
-
-	if (slot_index == 0)
-	{
-		return (cl.cmd.buttons & BUTTON_ATTACK) != 0;
-	}
-
-	return slot->attack_down && !slot->menu_open && slot->state != SS_SLOT_DROPPED;
-}
-
 static const ss_viewmodel_recoil_t *
 SS_GetViewmodelRecoil(const player_state_t *ps)
 {
@@ -2435,7 +2432,6 @@ SS_UpdateSlotCombatVisualState(int slot_index, const player_state_t *ps,
 	const ss_viewmodel_recoil_t *recoil_cfg;
 	float dt;
 	float current_time;
-	qboolean attack_active;
 	int muzzle_seq;
 
 	if (!slot || !ps)
@@ -2456,7 +2452,6 @@ SS_UpdateSlotCombatVisualState(int slot_index, const player_state_t *ps,
 
 	current_time = cls.realtime * 0.001f;
 	recoil_cfg = SS_GetViewmodelRecoil(ps);
-	attack_active = SS_IsSlotAttackActive(slot_index);
 	muzzle_seq = (slot_index == 0) ? pp_viewmodel_muzzle_seq : slot->muzzle_flash_seq;
 
 	if (slot->last_gunindex != ps->gunindex)
@@ -2468,23 +2463,17 @@ SS_UpdateSlotCombatVisualState(int slot_index, const player_state_t *ps,
 		slot->last_gunindex = ps->gunindex;
 	}
 
-	if (!CL_IsKnifeEquipped(ps) && (muzzle_seq != slot->last_muzzle_flash_seq ||
-		(attack_active && !slot->previous_attack_down)))
+	/* Recover the previous kick before applying a newly confirmed shot. */
+	slot->viewmodel_recoil = Q_max(0.0f, slot->viewmodel_recoil - dt * recoil_cfg->recoil_recovery);
+	if (muzzle_seq != slot->last_muzzle_flash_seq && !CL_IsKnifeEquipped(ps))
 	{
 		SS_TriggerSlotViewmodelKick(slot, recoil_cfg, ads_active, current_time);
 	}
 
-	slot->previous_attack_down = attack_active;
 	slot->last_muzzle_flash_seq = muzzle_seq;
 	slot->ads_active = ads_active;
 	PP_ModelADSUpdate(&slot->model_ads, CL_UsesModelADS(ps), ads_active,
 		ps->gunindex, cl.servercount, current_time, dt);
-	slot->viewmodel_recoil -= dt * recoil_cfg->recoil_recovery;
-
-	if (slot->viewmodel_recoil < 0.0f)
-	{
-		slot->viewmodel_recoil = 0.0f;
-	}
 
 	slot->viewmodel_raise += dt * 4.0f;
 
@@ -3100,7 +3089,8 @@ SS_UpdateLocalCommands(void)
 	for (int i = 1; i < SS_GetSlotCount(); ++i)
 	{
 		ss_local_player_t *slot = &ss_state.slots[i];
-		if (slot->active && slot->state != SS_SLOT_DROPPED && slot->connection_state >= ca_active)
+		if (slot->active && slot->state != SS_SLOT_DROPPED &&
+			slot->connection_state >= ca_active && slot->snapshot_valid)
 		{
 			SS_BuildSlotCmd(slot, cls.rframetime);
 			slot->cmd.msec = CL_UserCommandMsec();
@@ -3562,11 +3552,18 @@ SS_DrawViewportHUD(int slot_index)
 	}
 	ps = &frame->playerstate;
 
+	if (ps->stats[STAT_LAYOUTS] & LAYOUT_DM_AWARDS)
+	{
+		SCR_DrawDeathmatchAwards(slot_index == 0 ? cl.layout : slot->layout, frame,
+			viewport->x, viewport->y, viewport->w, viewport->h);
+		return;
+	}
 	if (ps->stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER)
 	{
 		char *layout = slot_index == 0 ? cl.layout : slot->layout;
-		SCR_DrawQuartermaster(layout, viewport->x, viewport->y, viewport->w, viewport->h,
-			slot->device_index >= 2);
+		const cl_qm_purchase_t *purchase = slot_index == 0 ? &cl.qm_purchase : &slot->qm_purchase;
+		SCR_DrawQuartermaster(layout, frame, purchase, viewport->x, viewport->y,
+			viewport->w, viewport->h, slot->device_index >= 2);
 		return;
 	}
 
@@ -3661,6 +3658,13 @@ SS_DrawViewportHUD(int slot_index)
 
 	SCR_DrawScreenImageOverlay(slot_index == 0 ? &cl.screen_image : &slot->screen_image,
 		viewport->x, viewport->y, viewport->w, viewport->h);
+	if (!slot->menu_open && !(ps->stats[STAT_LAYOUTS] & 3) &&
+		!(ps->pmove.pm_flags & PMF_COOP_DOWNED) &&
+		ps->stats[STAT_COOP_RESCUE] != COOP_RESCUE_WAITING)
+	{
+		SCR_DrawPlayerTip(slot_index == 0 ? &cl.player_tips : &slot->player_tips, slot_index,
+			viewport->x, viewport->y, viewport->w, viewport->h, (int)(42 * scale));
+	}
 }
 
 void
@@ -3824,7 +3828,6 @@ SS_ClearSlotDeviceInput(ss_local_player_t *slot)
 	slot->axis_right_x = 0;
 	slot->axis_right_y = 0;
 	slot->attack_down = false;
-	slot->previous_attack_down = false;
 	slot->scoreboard_down = false;
 	slot->use_down = false;
 	slot->ads_down = false;
@@ -4454,6 +4457,7 @@ SS_BeginSession(void)
 		slot->exit_hold_start = 0;
 		slot->connect_time = 0;
 		memset(&slot->screen_image, 0, sizeof(slot->screen_image));
+		memset(&slot->player_tips, 0, sizeof(slot->player_tips));
 		slot->parse_entities_num = 0;
 		memset(&slot->frame, 0, sizeof(slot->frame));
 		memset(slot->frames, 0, sizeof(slot->frames));
@@ -4466,7 +4470,7 @@ SS_BeginSession(void)
 		memset(&slot->model_ads, 0, sizeof(slot->model_ads));
 		slot->last_gunindex = 0;
 		slot->muzzle_flash_seq = 0;
-		slot->last_muzzle_flash_seq = 0;
+		slot->last_muzzle_flash_seq = i == 0 ? pp_viewmodel_muzzle_seq : 0;
 		slot->viewmodel_recoil = 0.0f;
 		slot->viewmodel_raise = 0.0f;
 		slot->last_attack_time = 0.0f;
@@ -5232,7 +5236,8 @@ SS_RunLocalClients(qboolean send)
 			continue;
 		}
 
-		if (slot->connection_state >= ca_active)
+		/* The first frame supplies the spawn's view angles and command deltas. */
+		if (slot->connection_state >= ca_active && slot->snapshot_valid)
 		{
 			SS_SendSlotMove(slot);
 		}

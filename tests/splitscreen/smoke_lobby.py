@@ -37,7 +37,7 @@ def main():
     parser.add_argument('--save-resume', action='store_true',
                         help='save from the host pause menu, restart and continue')
     parser.add_argument('--deathmatch', action='store_true',
-                        help='switch rules to deathmatch and select a level')
+                        help='check the curated Deathmatch map and adjust match limits')
     parser.add_argument('--input-parity', action='store_true',
                         help='compare two controllers with render and packet rates separated')
     parser.add_argument('--profiles', action='store_true',
@@ -121,8 +121,16 @@ def main():
         key('F9')
     key('Down'); key('Return')
     if args.deathmatch:
-        key('Right'); key('Down'); key('Right')  # Rules -> Level -> second map.
-        key('Up'); key('Up')  # Wrap from Rules to Next.
+        button(0, 14); button(0, 12)  # Rules -> Level.
+        button(0, 14)  # Sandbox stays selected with other maps installed.
+        button(0, 12)  # Time limit.
+        button(0, 14); button(0, 14); button(0, 13)  # 0 -> 5 -> 10 -> 5.
+        button(0, 12)  # Frag limit.
+        button(0, 13)  # Clamp at zero.
+        for _ in range(2):
+            action('axis', 0, 0, 32767, delay=100)
+            action('axis', 0, 0, 0)
+        button(0, 12); button(0, 12)  # Deathmatch Flags -> Next.
     else:
         key('Down')  # Difficulty.
         if args.save_resume:
@@ -276,6 +284,7 @@ def main():
                '+set', 's_initsound', '0', '+set', 'r_vsync', '0',
                '+set', 'allow_download', '0',
                '+set', 'vid_maxfps', '120', '+set', 'logfile', '2',
+               *(['+set', 'timelimit', '0', '+set', 'fraglimit', '0'] if args.deathmatch else []),
                *(['+set', 'coop', '1', '+set', 'deathmatch', '0', '+set', 'pp_coop_bleedout_seconds', '8',
                   '+set', 'con_notifytime', '0'] if args.rescue else []),
                *(['+map', 'pp_sandstorm_briefing'] if args.from_match else ['+menu_multiplayer'])]
@@ -340,8 +349,11 @@ def main():
     check(all(s['ready'] for s in state('ready')['slots']), 'ready state not reached by all pads')
     check(state('started')['session'] == 1, 'host Start did not launch match')
     check(state('started')['map'] == ('pp_quartermaster_test' if use_test_range else
-          'pp_sandbox_coop1' if args.deathmatch else 'pp_sandstorm_briefing'),
+          'pp_sandbox2' if args.deathmatch else 'pp_sandstorm_briefing'),
           'session did not launch the expected map')
+    if args.deathmatch:
+        check(state('started').get('timelimit') == 5 and state('started').get('fraglimit') == 10,
+              'controller-adjusted time and frag limits did not reach the server')
     slots = state('moving')['slots']
     check(len(slots) > 1 and slots[1]['snapshot'], 'player 2 never received gameplay snapshot')
     check(len(slots) > 1 and slots[0]['forward'] > 0 and slots[1]['side'] > 0,

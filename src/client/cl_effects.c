@@ -886,11 +886,6 @@ CL_AddMuzzleFlash(void)
 
 	i = MSG_ReadShort(&net_message);
 
-	if (i == cl.playernum + 1)
-	{
-		pp_viewmodel_muzzle_seq++;
-	}
-
 	if ((i < 1) || (i > MAX_CL_ENTNUM))
 	{
 		Com_Error(ERR_DROP, "%s: bad entity %d > %d\n",
@@ -906,6 +901,12 @@ CL_AddMuzzleFlash(void)
 		weapon = MZ_SMG;
 	}
 	local_player = (i == cl.playernum + 1);
+	/* These player effects share the muzzle flash message with shots. */
+	if (local_player && weapon != MZ_LOGIN && weapon != MZ_LOGOUT &&
+		weapon != MZ_RESPAWN && weapon != MZ_ITEMRESPAWN)
+	{
+		pp_viewmodel_muzzle_seq++;
+	}
 	tune_local_as_thirdperson = local_player && cl_mflash_tune_mode &&
 		(cl_mflash_tune_mode->value > 0.0f);
 	/* Each split-screen connection supplies this observer's muzzle events.

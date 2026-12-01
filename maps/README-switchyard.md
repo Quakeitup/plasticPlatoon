@@ -23,7 +23,8 @@ allow loading the level outside deathmatch; there are no enemies or objectives.
 Eight weapon locations distribute shotguns, rifles, an M60, a grenade launcher
 and a rocket launcher around the different routes. The rocket launcher is in
 the contested lower dispatch passage; body armor is in the red north hall.
-There are 25 pickups in total. Architecture and lighting are static.
+Four loose Sprues and two packs reward exploration of the loading halls,
+service track and upper gallery. Architecture and lighting are static.
 
 ## Add your own blocks
 

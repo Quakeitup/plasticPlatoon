@@ -1986,6 +1986,10 @@ ClientCommand(edict_t *ent)
 		return;
 	}
 
+	if (level.intermission_state == INTERMISSION_DM_AWARDS)
+	{
+		return;
+	}
 	if (level.intermission_state == INTERMISSION_QUARTERMASTER)
 	{
 		if (!strcmp(cmd, "qm_nav") && gi.argc() == 2)

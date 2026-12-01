@@ -272,8 +272,9 @@ SV_GameMap_f(void)
 	/* archive server state */
 	Q_strlcpy(svs.mapcmd, map, sizeof(svs.mapcmd));
 
-	/* copy off the level to the autosave slot */
-	if (svs.gamemode == GAMEMODE_COOP || (!dedicated->value && svs.gamemode != GAMEMODE_DM))
+	/* Keep the last playable autosave when the demo ends. */
+	if ((sv.state != ss_pic || Q_stricmp(sv.name, PP_DEMO_END_CARD)) &&
+	    (svs.gamemode == GAMEMODE_COOP || (!dedicated->value && svs.gamemode != GAMEMODE_DM)))
 	{
 		if (!SV_WriteServerFile(true) ||
 			!SV_CopySaveGame("current", svs.gamemode == GAMEMODE_COOP ? "coopauto" : "save0"))

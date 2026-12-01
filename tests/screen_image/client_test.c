@@ -1,10 +1,15 @@
 #include "../../src/client/header/client.h"
+#include "../../src/client/cl_splitscreen.h"
 #include <assert.h>
 #include <limits.h>
 
 client_static_t cls;
 static int draws, image_w = 800, image_h = 400;
 static int last_x, last_y, last_w, last_h;
+static char tip_text[128];
+static int card_y, card_h;
+static qboolean gamepad_input;
+char *keybindings[K_LAST];
 
 struct image_s *Draw_FindPic(const char *name) { return (struct image_s *)1; }
 void Draw_GetPicSize(int *w, int *h, const char *name) { *w = image_w; *h = image_h; }
@@ -14,6 +19,17 @@ void Draw_StretchPic(int x, int y, int w, int h, const char *name)
 }
 void Com_Printf(const char *fmt, ...) {}
 void Com_Error(int code, const char *fmt, ...) { abort(); }
+void Draw_Fill(int x, int y, int w, int h, int color) { card_y = y; card_h = h; }
+void Draw_CharScaled(int x, int y, int num, float scale) {}
+void DrawStringScaled(int x, int y, const char *s, float scale)
+{
+    if (tip_text[0])
+        Q_strlcat(tip_text, " ", sizeof(tip_text));
+    Q_strlcat(tip_text, s, sizeof(tip_text));
+}
+char *Key_KeynumToString(int key) { return "Key"; }
+char *Key_KeynumToString_Joy(int key) { return key == K_BTN_WEST ? "X" : "Button"; }
+qboolean Key_UsingGamepad(void) { return gamepad_input; }
 
 static void parse(cl_screen_image_t *image, const char *pic, int w, int h, int duration)
 {
@@ -27,6 +43,78 @@ static void parse(cl_screen_image_t *image, const char *pic, int w, int h, int d
     msg.data = data; msg.cursize = n;
     CL_ParseScreenImage(image, &msg);
     assert(msg.readcount == msg.cursize);
+}
+
+static void queue_tip(cl_player_tips_t *tips, byte id)
+{
+    sizebuf_t msg = {.data = &id, .cursize = 1};
+    CL_ParsePlayerTip(tips, &msg);
+    assert(msg.readcount == 1);
+}
+
+static void test_player_tips(void)
+{
+    cl_player_tips_t primary = {0}, secondary = {0};
+    ss_local_player_t *host = SS_GetSlot(0), *guest = SS_GetSlot(1);
+    assert(svc_player_tip == 24);
+    cls.key_dest = key_game;
+    cls.realtime = 1000;
+    host->device_index = 1;
+    guest->device_index = 2;
+    keybindings[K_MOUSE2] = keybindings[K_TRIG_LEFT] = "+ads";
+    keybindings['g'] = "quickgrenade";
+    keybindings[K_STICK_RIGHT] = "cyclegrenade";
+    gamepad_input = true; /* Guest activity must leave the host's label alone. */
+
+    queue_tip(&primary, PP_TIP_AIM);
+    queue_tip(&primary, PP_TIP_AIM);
+    queue_tip(&primary, PP_TIP_QUICK_GRENADE);
+    queue_tip(&primary, PP_TIP_COUNT);
+    assert(primary.count == 2 && secondary.count == 0);
+    SCR_DrawPlayerTip(&primary, 0, 0, 0, 320, 180, 28);
+    assert(!strcmp(tip_text, "Hold Mouse 2 to aim down sights."));
+    assert(card_y > 90 && card_y + card_h <= 180 - 28);
+    tip_text[0] = '\0';
+    SCR_DrawPlayerTip(&secondary, 1, 0, 180, 320, 180, 28);
+    assert(!tip_text[0]);
+
+    queue_tip(&secondary, PP_TIP_AIM);
+    queue_tip(&secondary, PP_TIP_CYCLE_GRENADE);
+    SCR_DrawPlayerTip(&secondary, 1, 0, 180, 320, 180, 28);
+    assert(!strcmp(tip_text, "Hold Left Trigger to aim down sights."));
+    assert(card_y > 270 && card_y + card_h <= 360 - 28);
+    guest->profile.buttons[K_BTN_WEST - K_JOY_FIRST_BTN] = SS_PAD_AIM;
+    tip_text[0] = '\0';
+    SCR_DrawPlayerTip(&secondary, 1, 0, 180, 320, 180, 28);
+    assert(!strcmp(tip_text, "Hold X to aim down sights."));
+
+    cls.realtime = 7000;
+    tip_text[0] = '\0';
+    SCR_DrawPlayerTip(&primary, 0, 0, 0, 320, 180, 28);
+    assert(!strcmp(tip_text, "Press G to quick-throw a grenade."));
+    tip_text[0] = '\0';
+    SCR_DrawPlayerTip(&secondary, 1, 0, 180, 320, 180, 28);
+    assert(!strcmp(tip_text, "Press Right Stick to switch grenade types."));
+    cls.realtime = 13000;
+    SCR_DrawPlayerTip(&primary, 0, 0, 0, 320, 180, 28);
+    SCR_DrawPlayerTip(&secondary, 1, 0, 180, 320, 180, 28);
+    assert(!primary.count && !secondary.count);
+
+    gamepad_input = true;
+    queue_tip(&primary, PP_TIP_AIM);
+    tip_text[0] = '\0';
+    SCR_DrawPlayerTip(&primary, -1, 0, 0, 640, 360, 88);
+    assert(!strcmp(tip_text, "Hold Left Trigger to aim down sights."));
+    gamepad_input = false;
+    tip_text[0] = '\0';
+    SCR_DrawPlayerTip(&primary, -1, 0, 0, 640, 360, 88);
+    assert(!strcmp(tip_text, "Hold Mouse 2 to aim down sights."));
+
+    keybindings[K_SHOULDER_RIGHT] = "quickgrenade";
+    queue_tip(&secondary, PP_TIP_QUICK_GRENADE);
+    tip_text[0] = '\0';
+    SCR_DrawPlayerTip(&secondary, 1, 0, 180, 320, 180, 28);
+    assert(!strcmp(tip_text, "Press Right Bumper to quick-throw a grenade."));
 }
 
 int main(void)
@@ -65,6 +153,7 @@ int main(void)
         CL_ParseScreenImage(&primary, &msg);
         assert(!primary.pic[0]);
     }
-    puts("screen-image client protocol, isolation, bounds and expiry passed");
+    test_player_tips();
+    puts("Screen image and player tip parsing, viewport isolation, bindings and expiry passed");
     return 0;
 }

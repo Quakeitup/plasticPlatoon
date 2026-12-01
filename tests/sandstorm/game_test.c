@@ -3,6 +3,7 @@
 #include <stdarg.h>
 #include <unistd.h>
 
+extern game_export_t *GetGameAPI(game_import_t *imports);
 extern void SP_trigger_platoon_extract(edict_t *self);
 extern void platoon_extract_think(edict_t *self);
 extern void SP_misc_platoon_dropship(edict_t *self);
@@ -17,6 +18,8 @@ static cvar_t clients, entities, zero, cooperative;
 static int center_calls[3];
 static char center_text[3][128];
 static char layouts[3][1024], layout_message[1024];
+static int message_bytes[4], message_count;
+static int purchase_sounds[3], purchase_sound_index[3];
 static char model_names[64][MAX_QPATH];
 static int model_count;
 static int capture_media_rebind, capture_ship_index, media_rebind_calls;
@@ -57,6 +60,13 @@ static trace_t pickup_trace(vec3_t start, vec3_t mins, vec3_t maxs,
     }
     return trace;
 }
+static trace_t clear_spawn_trace(vec3_t start, vec3_t mins, vec3_t maxs,
+                                 vec3_t end, edict_t *pass, int mask)
+{
+    trace_t trace = {.fraction = 1};
+    VectorCopy(end, trace.endpos);
+    return trace;
+}
 static int empty_contents(vec3_t point) { return 0; }
 static int no_triggers(vec3_t mins, vec3_t maxs, edict_t **list, int maxcount, int type)
 {
@@ -88,13 +98,28 @@ static void config_string(int index, char *value)
     if (index == CS_CDTRACK)
         Q_strlcpy(music_track, value, sizeof(music_track));
 }
-static void write_byte(int value) { (void)value; }
+static void write_byte(int value)
+{
+    if (message_count < ARRLEN(message_bytes))
+        message_bytes[message_count] = value;
+    ++message_count;
+}
 static void write_string(char *value) { Q_strlcpy(layout_message, value, sizeof(layout_message)); }
+static void multicast(vec3_t origin, multicast_t to) { (void)origin; (void)to; message_count = 0; }
 static void unicast(edict_t *ent, qboolean reliable)
 {
     int index = ent - g_edicts;
     assert(index > 0 && index <= 2);
-    Q_strlcpy(layouts[index], layout_message, sizeof(layouts[index]));
+    if (message_count && message_bytes[0] == svc_sound)
+    {
+        assert(reliable && message_count == ARRLEN(message_bytes));
+        assert(message_bytes[1] == SND_ATTENUATION && message_bytes[3] == ATTN_NONE);
+        ++purchase_sounds[index];
+        purchase_sound_index[index] = message_bytes[2];
+    }
+    else
+        Q_strlcpy(layouts[index], layout_message, sizeof(layouts[index]));
+    message_count = 0;
 }
 static void center_print(edict_t *ent, const char *format, ...)
 {
@@ -107,6 +132,7 @@ static void center_print(edict_t *ent, const char *format, ...)
     va_end(args);
 }
 static void print(const char *fmt, ...) { (void)fmt; }
+static void broadcast(int level, const char *fmt, ...) { (void)level; (void)fmt; }
 static void client_print(edict_t *ent, int level, const char *fmt, ...) { (void)fmt; }
 static YQ2_ATTR_NORETURN void error(const char *fmt, ...)
 {
@@ -125,6 +151,9 @@ static void reset(void)
     memset(center_calls, 0, sizeof(center_calls));
     memset(center_text, 0, sizeof(center_text));
     memset(layouts, 0, sizeof(layouts));
+    message_count = 0;
+    memset(purchase_sounds, 0, sizeof(purchase_sounds));
+    memset(purchase_sound_index, 0, sizeof(purchase_sound_index));
     memset(model_names,0,sizeof(model_names));model_count=0;
     capture_media_rebind=capture_ship_index=media_rebind_calls=0;
     globals.num_edicts = game.maxclients + 1;
@@ -658,12 +687,17 @@ static void test_quartermaster(const char *path)
     assert(strstr(layouts[1], "qmup 00000"));
     assert(strstr(layouts[1], "940 Sprues") && strstr(layouts[1], "20 found"));
     shop_input(first, 0, 0, BUTTON_ATTACK); /* Held fire on entry is ignored. */
-    for (int i = 0; i < 5; ++i)
+    shop_input(first, 0, 0, BUTTON_ATTACK);
+    assert(strstr(layouts[1], "qmbuy 0 1 940 840 ") && !strstr(layouts[2], "qmbuy"));
+    for (int i = 0; i < 4; ++i)
         shop_input(first, 0, 0, BUTTON_ATTACK);
+    assert(purchase_sounds[1] == 4 && !purchase_sounds[2]);
+    assert(!strcmp(model_names[purchase_sound_index[1]], "misc/purchase_upgrade.wav"));
     assert(first->health == 162 && first->max_health == 200);
     assert(first->client->quartermaster.progress.tier[QM_HEALTH] == 4);
     assert(first->client->quartermaster.progress.sprues == 90);
     assert(!QM_Frame() && strstr(layouts[1], "qmup 40000"));
+    assert(!strstr(layouts[1], "qmbuy"));
     assert(strstr(layouts[1], "Capacity   200"));
     shop_input(first, 0, 200, 0); /* Resupply tab. */
     assert(!QM_Frame() && strstr(layouts[1], "qmres"));
@@ -798,11 +832,14 @@ static void test_quartermaster_weapons(const char *path)
     shop_input(first, 0, 0, BUTTON_ATTACK);
     assert(first->client->quartermaster.progress.sprues == 174);
     assert(first->client->pers.inventory[smg_index] == 0);
+    assert(!purchase_sounds[1] && !purchase_sounds[2]);
     first->client->quartermaster.progress.sprues = 175;
     shop_input(first, 0, 0, BUTTON_ATTACK);
     assert(first->client->quartermaster.progress.sprues == 0);
     assert(first->client->pers.inventory[smg_index] == 1);
     assert(first->client->pers.inventory[light_index] == 150);
+    assert(purchase_sounds[1] == 1 && !purchase_sounds[2]);
+    assert(!strcmp(model_names[purchase_sound_index[1]], "misc/w_pkup.wav"));
     assert(!QM_Frame() && strstr(layouts[1], "No missed weapons this mission"));
     assert(strstr(layouts[2], "SMG") && !second->client->pers.inventory[smg_index]);
 
@@ -865,11 +902,181 @@ static void test_quartermaster_resupply(void)
     QM_Shortcut(second, "select");
     assert(second->client->quartermaster.progress.sprues == 0);
     assert(second->client->pers.inventory[ITEM_INDEX(mortar)] == mortar->quantity);
+    assert(!purchase_sounds[1] && purchase_sounds[2] == 1);
+    assert(!strcmp(model_names[purchase_sound_index[2]], "misc/am_pkup.wav"));
+    QM_Shortcut(second, "select"); /* Insufficient Sprues for another bundle. */
+    assert(purchase_sounds[2] == 1);
     QM_Shortcut(second, "down");
     QM_Shortcut(second, "select");
     assert(second->client->quartermaster.ready && !QM_Frame());
     QM_Shortcut(second, "select");
     assert(!second->client->quartermaster.ready);
+}
+
+static void test_solo_purchase_sounds(void)
+{
+    edict_t *player = &g_edicts[1];
+    gitem_t *pistol = FindItemByClassname("weapon_blaster");
+
+    reset();
+    coop->value = 0;
+    g_edicts[2].client->pers.connected = false;
+    Q_strlcpy(level.mapname, "pp_quartermaster_test", sizeof(level.mapname));
+    player->client->pers.inventory[ITEM_INDEX(pistol)] = 1;
+    player->client->quartermaster.progress.sprues = 400;
+    QM_RecordMapWeapon(FindItem("Shotgun"));
+    G_Spawn()->classname = "info_player_intermission";
+    edict_t *exit = G_Spawn();
+    exit->map = "pp_garden_infiltration";
+    BeginIntermission(exit);
+
+    QM_Shortcut(player, "select");
+    assert(!strcmp(model_names[purchase_sound_index[1]], "misc/purchase_upgrade.wav"));
+    QM_Shortcut(player, "3");
+    QM_Shortcut(player, "select");
+    assert(!strcmp(model_names[purchase_sound_index[1]], "misc/w_pkup.wav"));
+    QM_Shortcut(player, "2");
+    QM_Shortcut(player, "down");
+    QM_Shortcut(player, "down");
+    QM_Shortcut(player, "select");
+    assert(!strcmp(model_names[purchase_sound_index[1]], "misc/am_pkup.wav"));
+    assert(purchase_sounds[1] == 3 && !purchase_sounds[2]);
+}
+
+static void test_deathmatch_rewards(void)
+{
+    static cvar_t multiplayer = {.value = 1};
+    edict_t *first = &g_edicts[1], *second = &g_edicts[2];
+
+    reset();
+    deathmatch = &multiplayer;
+    coop->value = 0;
+    dmflags = &zero;
+    gi.bprintf = broadcast;
+    gi.WriteShort = write_byte;
+    gi.multicast = multicast;
+    InitClientPersistant(first->client);
+    InitClientPersistant(second->client);
+    Q_strlcpy(first->client->pers.netname, "Green", sizeof(first->client->pers.netname));
+    Q_strlcpy(second->client->pers.netname, "Tan", sizeof(second->client->pers.netname));
+
+    for (int i = 0; i < 3; i++)
+    {
+        meansOfDeath = MOD_BLASTER;
+        second->health = 0;
+        player_die(second, first, first, 10, vec3_origin);
+        player_die(second, first, first, 10, vec3_origin); /* Corpse damage. */
+        second->deadflag = DEAD_NO;
+        second->health = 100;
+    }
+    assert(first->client->resp.score == 3);
+    assert(first->client->quartermaster.progress.sprues == 5 + 6 + 7);
+    assert(second->client->deathmatch_round.stats[DM_DEATHS] == 3);
+
+    meansOfDeath = MOD_SUICIDE;
+    first->health = 0;
+    player_die(first, first, first, 10, vec3_origin);
+    first->deadflag = DEAD_NO;
+    first->health = 100;
+    meansOfDeath = MOD_BLASTER;
+    player_die(second, first, first, 10, vec3_origin);
+    assert(first->client->quartermaster.progress.sprues == 5 + 6 + 7 + 5);
+    assert(first->client->deathmatch_round.stats[DM_STREAK] == 3);
+    second->deadflag = DEAD_NO;
+    second->health = 100;
+
+    edict_t *pack = G_Spawn();
+    pack->classname = "item_sprue_pack";
+    ED_CallSpawn(pack);
+    Touch_Item(pack, first, NULL, NULL);
+    assert(first->client->quartermaster.progress.sprues == 43);
+    assert(!second->client->quartermaster.progress.sprues);
+    assert(pack->solid == SOLID_NOT && pack->nextthink == level.time + 60);
+    pack->think(pack);
+    assert(pack->solid == SOLID_TRIGGER);
+
+    edict_t *ammo = G_Spawn();
+    ammo->classname = "ammo_shells";
+    ED_CallSpawn(ammo);
+    int shells = ITEM_INDEX(ammo->item);
+    first->client->pers.inventory[shells] = QM_AmmoCap(first->client, AMMO_SHELLS) - 1;
+    Touch_Item(ammo, first, NULL, NULL);
+    assert(first->client->deathmatch_round.stats[DM_AMMO] == 1);
+
+    edict_t *health = G_Spawn();
+    health->classname = "item_health_large";
+    ED_CallSpawn(health);
+    second->health = 99;
+    Touch_Item(health, second, NULL, NULL);
+    assert(second->client->deathmatch_round.stats[DM_HEALTH] == 1);
+
+    DM_RecordPickup(second, DM_AMMO, 1); /* Ties pay both players. */
+    G_Spawn()->classname = "info_player_intermission";
+    edict_t *exit = G_Spawn();
+    exit->map = "pp_switchyard";
+    BeginIntermission(exit);
+    BeginIntermission(exit);
+    assert(level.intermission_state == INTERMISSION_DM_AWARDS);
+    assert(!strcmp(music_track, PP_DM_MUSIC_PREFIX PP_MISSION_COMPLETE_MUSIC));
+    assert(first->client->quartermaster.progress.sprues == 43 + 50 + 25 + 25 + 25);
+    assert(second->client->quartermaster.progress.sprues == 25 + 25 + 25);
+    assert(strstr(layouts[1], "MATCH AWARDS") && strstr(layouts[1], "2-way tie"));
+    assert(!strncmp(layouts[1], "dmawards 43 168 ", strlen("dmawards 43 168 ")));
+    assert(strstr(layouts[2], "Most Healthy") && strstr(layouts[2], "+75 awards"));
+    assert(strstr(layouts[1], DM_WINNER_LAYOUT "1 3 \"Green\" \"\" 0 -1\n"));
+    assert(strstr(layouts[2], DM_WINNER_LAYOUT "1 3 \"Green\" \"\" 0 -1\n"));
+
+    game_import_t imports = gi;
+    game_export_t *api = GetGameAPI(&imports);
+    level.framenum = (int)((level.intermissiontime + DM_AWARDS_DURATION) / FRAMETIME);
+    api->RunFrame();
+    assert(level.intermission_state == INTERMISSION_QUARTERMASTER);
+    assert(first->client->ps.stats[STAT_DM_INTERMISSION] >= DM_AWARDS_DURATION * 10);
+    assert(!QM_Frame() && strstr(layouts[1], "qmdm"));
+    QM_Shortcut(first, "2");
+    QM_Shortcut(first, "select");
+    assert(first->client->quartermaster.progress.sprues == 68);
+    assert(first->client->quartermaster.progress.tier[QM_HEALTH] == 1);
+    assert(purchase_sounds[1] == 1 && !purchase_sounds[2]);
+    assert(!strcmp(model_names[purchase_sound_index[1]], "misc/purchase_upgrade.wav"));
+    assert(strstr(layouts[1], "qmbuy 0 1 168 68 ") && !strstr(layouts[2], "qmbuy"));
+    assert(!second->client->quartermaster.progress.tier[QM_HEALTH]);
+    shop_input(second, 0, 0, 0);
+    second->client->resp.spectator = true;
+    shop_input(second, 200, 0, 0);
+    shop_input(second, 0, 0, BUTTON_ATTACK);
+    assert(!second->client->quartermaster.ready);
+    second->client->resp.spectator = false;
+    level.time += DM_SHOP_DURATION;
+    assert(QM_Frame());
+
+    level.intermissiontime = 0;
+    level.intermission_state = INTERMISSION_WAITING;
+    G_Spawn()->classname = "info_player_deathmatch";
+    InitClientResp(first->client);
+    gi.trace = clear_spawn_trace;
+    PutClientInServer(first);
+    gi.trace = pickup_trace;
+    assert(first->health == 125 && first->max_health == 125);
+    assert(first->client->quartermaster.progress.sprues == 68);
+    assert(!first->client->deathmatch_round.stats[DM_FRAGS]);
+    ClientDisconnect(first);
+    assert(!first->client->quartermaster.progress.sprues);
+    assert(!first->client->quartermaster.progress.tier[QM_HEALTH]);
+
+    reset();
+    first->client->resp.score = second->client->resp.score = 7;
+    Q_strlcpy(first->client->pers.netname, "Green", sizeof(first->client->pers.netname));
+    Q_strlcpy(second->client->pers.netname, "Tan", sizeof(second->client->pers.netname));
+    DM_AwardMatchSprues();
+    DM_SendAwards(first);
+    assert(strstr(layout_message, DM_WINNER_LAYOUT "2 7 \"Green\" \"Tan\" 0 1\n"));
+
+    second->client->resp.score = 8;
+    DM_AwardMatchSprues();
+    DM_SendAwards(first);
+    assert(strstr(layout_message, DM_WINNER_LAYOUT "1 8 \"Tan\" \"\" 1 -1\n"));
+    deathmatch = &zero;
 }
 
 int main(int argc, char **argv)
@@ -904,6 +1111,9 @@ int main(int argc, char **argv)
     test_quartermaster(argv[1]);
     test_quartermaster_weapons(argv[1]);
     test_quartermaster_resupply();
+    test_solo_purchase_sounds();
+    test_deathmatch_rewards();
     puts("Sandstorm extraction, cinematic camera, Quartermaster purchases, co-op ready and save/load passed");
+    puts("Deathmatch frags, pickups, tied awards and Quartermaster purchases passed");
     return 0;
 }
