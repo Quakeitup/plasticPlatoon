@@ -552,10 +552,12 @@ Qcommon_Frame(int usec)
 	}
 
 	// Calculate target and renderframerate.
-	if (R_IsVSyncActive())
-	{
-		float refreshrate = GLimp_GetRefreshRate();
+	// SDL reports 0 for an unknown refresh rate; pacing to it would never run
+	// a frame, so fall back to vid_maxfps unless the rate is positive.
+	float refreshrate = R_IsVSyncActive() ? GLimp_GetRefreshRate() : 0.0f;
 
+	if (refreshrate > 0.0f)
+	{
 		// using refreshRate - 2, because targeting a value slightly below the
 		// (possibly not 100% correctly reported) refreshRate would introduce jittering, so only
 		// use vid_maxfps if it looks like the user really means it to be different from refreshRate
