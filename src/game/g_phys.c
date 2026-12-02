@@ -216,7 +216,7 @@ ClipVelocity(vec3_t in, vec3_t normal, vec3_t out, float overbounce)
  * 2 = wall / step
  * 4 = dead stop
  */
-static int
+int
 SV_FlyMove(edict_t *ent, float time, int mask)
 {
 	edict_t *hit;
@@ -662,7 +662,7 @@ SV_Push(edict_t *pusher, vec3_t move, vec3_t amove)
 
 		if ((check->movetype == MOVETYPE_PUSH) ||
 			(check->movetype == MOVETYPE_STOP) ||
-			(check->movetype == MOVETYPE_NONE) ||
+			(check->movetype == MOVETYPE_NONE && check->think != PP_Jeep_Think) ||
 			(check->movetype == MOVETYPE_NOCLIP))
 		{
 			continue;

@@ -135,6 +135,20 @@ AngleVectors(const vec3_t angles, vec3_t forward, vec3_t right, vec3_t up)
 }
 
 void
+PP_GroundVehicleCameraPoints(const vec3_t origin, float yaw, qboolean jeep,
+		vec3_t start, vec3_t end)
+{
+	vec3_t aim = {0, yaw, 0};
+	vec3_t forward;
+
+	AngleVectors(aim, forward, NULL, NULL);
+	VectorCopy(origin, start);
+	start[2] += jeep ? 24.0f : PP_TANK_TURRET_HEIGHT + PP_TANK_CANNON_HEIGHT;
+	VectorMA(start, jeep ? -130.0f : -176.0f, forward, end);
+	end[2] += jeep ? 49.0f : 46.0f;
+}
+
+void
 AngleVectors2(const vec3_t value1, vec3_t angles)
 {
 	float yaw, pitch;

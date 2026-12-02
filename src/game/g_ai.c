@@ -763,7 +763,10 @@ M_CheckAttack(edict_t *self)
 				CONTENTS_LAVA | CONTENTS_WINDOW);
 
 		/* do we have a clear shot? */
-		if (tr.ent != self->enemy)
+		if (tr.ent != self->enemy && (!tr.ent ||
+			(tr.ent != PP_HelicopterForPilot(self->enemy) &&
+			(!self->enemy->client || (tr.ent != self->enemy->client->tank &&
+			tr.ent != self->enemy->client->jeep)))))
 		{
 			return false;
 		}

@@ -75,6 +75,8 @@ float CalcFov(float fov, float width, float height) { return atan(height / (widt
 /* Material selection is covered by color_skins_test; this fixture stubs
  * graphics resources while exercising the real effect submission paths. */
 struct image_s *CL_EnemyModelSkin(const char *path, int skin, int flags) { (void)path; (void)skin; (void)flags; return NULL; }
+struct image_s *CL_PlayerOwnedModelSkin(const clientinfo_t *ci, const char *path) { (void)ci; (void)path; return NULL; }
+struct image_s *CL_HelicopterPilotSkin(int playernum) { (void)playernum; return NULL; }
 struct image_s *CL_PlayerWeaponSkin(const clientinfo_t *ci, const char *path) { (void)ci; (void)path; return NULL; }
 const clientinfo_t *CL_ColorClientinfo(int playernum) { return &cl.clientinfo[playernum]; }
 const char *CL_PlayerADSPic(const clientinfo_t *ci, const char *pic) { (void)ci; return pic; }
@@ -101,6 +103,15 @@ int CM_PointLeafnum(vec3_t p) { return (int)p[0]; }
 int CM_LeafCluster(int leaf) { return leaf; }
 int CM_LeafArea(int leaf) { return leaf; }
 int CM_PointContents(vec3_t p, int headnode) { (void)p; (void)headnode; return 0; }
+trace_t CL_TraceSnapshot(const frame_t *frame, const entity_state_t *entities,
+    int ignored_entity, int mask, vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end)
+{
+    trace_t trace = {.fraction = 1.0f};
+    (void)frame; (void)entities; (void)ignored_entity; (void)mask;
+    (void)start; (void)mins; (void)maxs;
+    VectorCopy(end, trace.endpos);
+    return trace;
+}
 byte *CM_ClusterPVS(int cluster) { (void)cluster; return &test_pvs; }
 byte *CM_ClusterPHS(int cluster) { (void)cluster; return &test_pvs; }
 qboolean CM_AreasConnected(int a, int b) { (void)a; return connected_areas[b]; }

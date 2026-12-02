@@ -2,7 +2,8 @@
 
 Plastic Platoon is a toy-soldier total conversion built on Yamagi Quake II.
 The source includes the client, game module, custom soldiers and weapons,
-a tank, attack helicopter, giant ant and spider, sandbox maps and mission/test ranges.
+driveable tanks and jeeps, an attack helicopter, a giant ant and spider,
+sandbox maps, missions, and test ranges.
 
 The game uses original Plastic Platoon assets and needs no Quake II PAKs.
 The public source includes editable artwork, explicit source archives and build
@@ -61,14 +62,27 @@ button to slash. Use the console to launch a test mission.
 | `exec smg_test.cfg` | SMG and Thunderhead test range |
 | `exec heavy_test.cfg` | Heavy machine gunner range |
 | `exec rocket_test.cfg` | Rocket soldier range |
-| `exec tank_test.cfg` | Heavy tank range |
-| `exec helicopter_test.cfg` | Helicopter range |
+| `exec tank_test.cfg` | [Drivable tank and jeep battle range](maps/README-tank-test.md) |
+| `exec helicopter_test.cfg` | [Flyable helicopter range](maps/README-helicopter-test.md) |
 | `exec ant_test.cfg` | Giant ant range |
 | `exec spider_test.cfg` | Giant spider range |
 
 The Bedroom, Sandstorm briefing, Sandkeep and Sandwatch missions also have `_coop.cfg` launch
 configs. See each mission's guide under `maps/` for details. Weapons and muzzle
 flashes use [the versioned tuning profile](baseq2/tuning/README.md).
+
+Run `./release/quake2 +exec tank_test.cfg` to find the jeep parked beside
+the tank. Press **E** or gamepad **X** to get in or out. Use
+**W/S** to accelerate or reverse, **A/D** to steer, and **Space** for the
+handbrake. On a gamepad, use the movement stick and the jump button. The jeep
+takes on your player color, and the HUD shows its hull health while driving.
+If the jeep explodes, the driver dies.
+
+In the helicopter range, take the right exit from the supply bunker to reach
+the parked gunship. Press **E** or gamepad **X** to board. It takes on your
+player color. Use movement to fly, look to turn and aim, jump to climb, and
+crouch to descend. Fire shoots the twin machine guns and Aim launches rockets.
+Land in an open spot and press **E** or **X** to get out.
 
 Garden and its mission variant ship as separate operation packs. Garden Ghost
 also has `garden_infiltration_coop.cfg`; see [the Garden mission guide](maps/README-garden-infiltration.md)

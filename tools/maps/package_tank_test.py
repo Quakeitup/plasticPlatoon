@@ -17,9 +17,10 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[2]
 SOUNDS = tuple(f"m60{i}.wav" for i in range(1,6)) + ("m60end.wav",)
-MODELS = ("models/monsters/plastic_tank/hull.md2",
-          "models/monsters/plastic_tank/turret.md2",
-          "models/objects/rocket/tris.md2")
+TANK_MODELS = ("models/monsters/plastic_tank/hull.md2",
+               "models/monsters/plastic_tank/turret.md2")
+JEEP_MODEL = "models/vehicles/plastic_jeep/tris.md2"
+MODELS = TANK_MODELS + (JEEP_MODEL, "models/objects/rocket/tris.md2")
 
 
 def sha(path):
@@ -72,6 +73,18 @@ def main():
             files[rel] = path
             for skin in model_skins(path):
                 files[skin] = ROOT / "baseq2" / skin
+        colors = json.loads((ROOT / "tools/assets/color-variants-manifest.json").read_text())
+        variants = {entry["model"]: entry.get("player_variants", {})
+                    for entry in colors["models"]}
+        for model in TANK_MODELS:
+            skins = variants.get(model, {})
+            if set(skins) != set(colors["palette"]):
+                parser.error("Generate the tank skins with tools/assets/build_color_variants.py before packaging")
+            for skin in skins.values():
+                files[skin] = ROOT / "baseq2" / skin
+        for color in colors["palette"]:
+            skin = f"{Path(JEEP_MODEL).parent.as_posix()}/colors/tris_{color}.png"
+            files[skin] = ROOT / "baseq2" / skin
         # Retain the compatibility atlas already shipped by these missions.
         # The authored rocket's dedicated atlas is collected from its MD2 above.
         legacy_rocket_skin = "models/items/ammo/rockets/medium/skin.png"
