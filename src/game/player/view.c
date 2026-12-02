@@ -116,6 +116,8 @@ P_DamageFeedback(edict_t *player)
 		return; /* didn't take any damage */
 	}
 
+	PP_Feedback_Damage(player, (int)count);
+
 	/* start a pain animation if still in the player model */
 	if ((client->anim_priority < ANIM_PAIN) && (player->s.modelindex == 255))
 	{

@@ -92,7 +92,6 @@ DM_RewardFrag(edict_t *player)
 	}
 	DM_AddStat(&round->stats[DM_FRAGS], 1);
 	QM_CreditSprues(player, reward, false);
-	gi.cprintf(player, PRINT_MEDIUM, "+%d Sprues\n", reward);
 }
 
 void

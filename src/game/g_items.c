@@ -365,7 +365,6 @@ Pickup_DeathmatchSprues(edict_t *ent, edict_t *player, int amount, int delay)
 
 	QM_CreditSprues(player, amount, true);
 	DM_RecordPickup(player, DM_SPRUES_FOUND, amount);
-	gi.cprintf(player, PRINT_MEDIUM, "+%d Sprues\n", amount);
 	if (!(ent->spawnflags & (DROPPED_ITEM | DROPPED_PLAYER_ITEM)))
 	{
 		SetRespawn(ent, delay);
@@ -944,6 +943,20 @@ LegacyAmmoCap(const gclient_t *client, int tag)
 	}
 }
 
+int
+Ammo_Cap(const gclient_t *client, const gitem_t *item)
+{
+	int max;
+
+	if (!client || !item)
+	{
+		return 0;
+	}
+
+	max = QM_AmmoCap(client, item->tag);
+	return max ? max : LegacyAmmoCap(client, item->tag);
+}
+
 qboolean
 Add_Ammo(edict_t *ent, gitem_t *item, int count)
 {
@@ -955,11 +968,7 @@ Add_Ammo(edict_t *ent, gitem_t *item, int count)
 		return false;
 	}
 
-	max = QM_AmmoCap(ent->client, item->tag);
-	if (!max)
-	{
-		max = LegacyAmmoCap(ent->client, item->tag);
-	}
+	max = Ammo_Cap(ent->client, item);
 	index = ITEM_INDEX(item);
 
 	if (ent->client->pers.inventory[index] >= max)

@@ -492,6 +492,7 @@ assets:
 	python3 tools/assets/build_branding.py
 	python3 tools/assets/build_bootstrap.py
 	python3 tools/assets/build_support_sounds.py
+	python3 tools/assets/build_feedback_hud.py
 	python3 tools/assets/import_enemy_sounds.py --verify
 	python3 tools/assets/import_soldier_callouts.py --verify
 	python3 tools/assets/import_insect_sounds.py --verify
@@ -1038,6 +1039,7 @@ GAME_OBJS_ = \
 	src/game/player/coop_rescue.o \
 	src/game/player/aim_assist.o \
 	src/game/player/deathmatch.o \
+	src/game/player/pp_feedback.o \
 	src/game/player/hud.o \
 	src/game/player/quartermaster.o \
 	src/game/player/trail.o \
@@ -1069,6 +1071,7 @@ CLIENT_OBJS_ := \
 	src/client/cl_particles.o \
 	src/client/cl_performance.o \
 	src/client/cl_prediction.o \
+	src/client/cl_feedback.o \
 	src/client/cl_screen.o \
 	src/client/cl_splitscreen.o \
 	src/client/cl_tempentities.o \

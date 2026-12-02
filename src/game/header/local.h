@@ -919,6 +919,15 @@ void QM_AwardSprues(int amount, qboolean discovery);
 void QM_ApplyDeathmatchUpgrades(edict_t *ent);
 int QM_DeathmatchArmorBonus(const gclient_t *client);
 void QM_CreditSprues(edict_t *player, int amount, qboolean discovery);
+int Ammo_Cap(const gclient_t *client, const gitem_t *item);
+
+/* player/pp_feedback.c */
+void PP_Feedback_Hit(edict_t *attacker, const edict_t *target, qboolean armor);
+void PP_Feedback_Kill(edict_t *attacker, const edict_t *victim);
+void PP_Feedback_DamageSource(edict_t *target, const edict_t *attacker, const vec3_t point);
+void PP_Feedback_Sprues(edict_t *player, int amount);
+void PP_Feedback_Damage(edict_t *ent, int amount);
+void PP_Feedback_SetStats(edict_t *ent);
 
 enum
 {
@@ -1095,6 +1104,19 @@ typedef struct
 	int sprues_before_awards;
 } deathmatch_round_t;
 
+/* Events collected during one server frame and published as STAT_FB_* by
+ * PP_Feedback_SetStats. */
+typedef struct
+{
+	/* pending for the current frame */
+	int hit_flags, kill_flags, kill_victim, sprues;
+	qboolean hit, kill;
+	vec3_t damage_source;
+	qboolean damage_source_valid;
+	/* last sequence numbers sent */
+	int hit_seq, damage_seq, kill_seq, sprues_seq;
+} pp_feedback_t;
+
 /* this structure is cleared on each PutClientInServer(),
    except for 'client->pers' */
 struct gclient_s
@@ -1195,6 +1217,9 @@ struct gclient_s
 	unsigned int tips_seen;
 	edict_t *tank; /* Rebuilt from the reciprocal edict links when loading. */
 	edict_t *jeep; /* Rebuilt from the reciprocal edict links when loading. */
+
+	/* Transient combat feedback (player/pp_feedback.c); never saved. */
+	pp_feedback_t feedback;
 };
 
 struct edict_s

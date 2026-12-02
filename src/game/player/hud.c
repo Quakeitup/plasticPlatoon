@@ -467,6 +467,7 @@ G_SetStats(edict_t *ent)
 
 	stats = ent->client->ps.stats;
 	stats[STAT_ADS_MOVE_SCALE] = PP_Weapon_ADSMoveScaleMilli(ent);
+	PP_Feedback_SetStats(ent);
 	Coop_RescueStats(ent);
 	if ((QM_Campaign() || deathmatch->value) && !ent->client->resp.spectator)
 	{
@@ -494,6 +495,7 @@ G_SetStats(edict_t *ent)
 		/* Negative ammo hides the field on stock, compact and split HUDs. */
 		ent->client->ps.stats[STAT_AMMO_ICON] = 0;
 		ent->client->ps.stats[STAT_AMMO] = -1;
+		ent->client->ps.stats[STAT_AMMO_MAX] = 0;
 	}
 	else
 	{
@@ -501,6 +503,7 @@ G_SetStats(edict_t *ent)
 		ent->client->ps.stats[STAT_AMMO_ICON] = gi.imageindex(item->icon);
 		ent->client->ps.stats[STAT_AMMO] =
 			ent->client->pers.inventory[ent->client->ammo_index];
+		ent->client->ps.stats[STAT_AMMO_MAX] = Q_min(Ammo_Cap(ent->client, item), 32767);
 	}
 
 	item = PP_SelectedThrowable(ent->client);

@@ -96,6 +96,7 @@ QM_CreditSprues(edict_t *player, int amount, qboolean discovery)
 
 	progress->sprues += Q_min(amount, INT_MAX - progress->sprues);
 	*earned += Q_min(amount, INT_MAX - *earned);
+	PP_Feedback_Sprues(player, amount);
 }
 
 qboolean

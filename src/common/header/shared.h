@@ -1245,6 +1245,49 @@ typedef enum
  * aiming does not slow the player. */
 #define STAT_ADS_MOVE_SCALE 32
 
+/* Combat feedback for the player's own view (crosshair hit marks, damage
+ * direction, kill and Sprue notices). Each *_EVENT stat packs a sequence
+ * number (low byte, 1-255, never 0) that changes once per server frame with
+ * new events, and flags or an amount in the high byte. A client reacts when
+ * the sequence differs from the last one it saw for that view. */
+#define STAT_FB_HIT_EVENT 33         /* seq | PP_FB_HIT_* << 8 */
+#define STAT_FB_DAMAGE_EVENT 34      /* seq | damage (1-255) << 8 */
+#define STAT_FB_DAMAGE_YAW 35        /* world yaw toward the source, ANGLE2SHORT; PP_FB_NO_DIRECTION if none */
+#define STAT_FB_KILL_EVENT 36        /* seq | flags << 8 (none yet) */
+#define STAT_FB_KILL_VICTIM 37       /* victim player number + 1, 0 for monsters */
+#define STAT_FB_KILL_STREAK 38       /* the killer's streak after this kill, 0 outside deathmatch */
+#define STAT_FB_SPRUES_EVENT 39      /* seq | 0 << 8 */
+#define STAT_FB_SPRUES_AMOUNT 40     /* Sprues credited in that frame */
+#define STAT_AMMO_MAX 41             /* current weapon's ammo limit, 0 when it uses none */
+
+#define PP_FB_HIT_ARMOR 1            /* armor or power armor absorbed part of it */
+#define PP_FB_HIT_KILL 2
+#define PP_FB_NO_DIRECTION (-32768)
+
+static inline int
+PP_FeedbackSeq(int stat)
+{
+	return stat & 0xff;
+}
+
+static inline int
+PP_FeedbackData(int stat)
+{
+	return (stat >> 8) & 0xff;
+}
+
+static inline short
+PP_FeedbackPack(int seq, int data)
+{
+	return (short)((seq & 0xff) | ((data & 0xff) << 8));
+}
+
+static inline int
+PP_FeedbackNextSeq(int seq)
+{
+	return (seq & 0xff) >= 255 ? 1 : (seq & 0xff) + 1;
+}
+
 /* Aiming down sights slows the player. The server and the client's movement
  * prediction both scale the command here, with the same integer scale from
  * STAT_ADS_MOVE_SCALE, so prediction matches what the server does. */
