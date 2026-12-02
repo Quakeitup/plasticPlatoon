@@ -26,10 +26,16 @@
 
 #include "header/client.h"
 #include "sound/header/local.h"
+#include "cl_splitscreen.h"
 #include <time.h>
 
 console_t con;
 cvar_t *con_notifytime;
+/* What reaches the on-screen notify lines (top left) during play:
+ * 0 nothing, 1 chat only and nothing in split-screen (default), 2 everything.
+ * Everything still goes to the console and the log. */
+static cvar_t *cl_notify;
+int con_print_level = -1;
 
 extern char key_lines[NUM_KEY_LINES][MAXCMDLINE];
 extern int edit_line;
@@ -345,6 +351,7 @@ Con_Init(void)
 
 	/* register our commands */
 	con_notifytime = Cvar_Get("con_notifytime", "3", 0);
+	cl_notify = Cvar_Get("cl_notify", "1", CVAR_ARCHIVE);
 
 	Cmd_AddCommand("toggleconsole", Con_ToggleConsole_f);
 	Cmd_AddCommand("togglechat", Con_ToggleChat_f);
@@ -375,6 +382,19 @@ Con_Linefeed(void)
  * must go through this in order to be logged to disk If no console is
  * visible, the text will appear at the top of the game window
  */
+static qboolean
+Con_NotifyAllowed(void)
+{
+	int mode = cl_notify ? (int)cl_notify->value : 2;
+
+	if (mode >= 2)
+	{
+		return true;
+	}
+
+	return mode == 1 && con_print_level == PRINT_CHAT && !SS_IsSessionActive();
+}
+
 void
 Con_Print(char *txt)
 {
@@ -430,7 +450,8 @@ Con_Print(char *txt)
 			/* mark time for transparent overlay */
 			if (con.current >= 0)
 			{
-				con.times[con.current % NUM_CON_TIMES] = cls.realtime;
+				con.times[con.current % NUM_CON_TIMES] =
+					Con_NotifyAllowed() ? cls.realtime : 0;
 			}
 		}
 

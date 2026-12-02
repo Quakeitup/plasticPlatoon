@@ -1455,7 +1455,9 @@ CL_ParseServerMessage(void)
 					con.ormask = 128;
 				}
 
+				con_print_level = i;
 				Com_Printf("%s", MSG_ReadString(&net_message));
+				con_print_level = -1;
 				con.ormask = 0;
 				break;
 
