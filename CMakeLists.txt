@@ -467,6 +467,7 @@ set(Client-Source
 	${CLIENT_SRC_DIR}/cl_particles.c
 	${CLIENT_SRC_DIR}/cl_prediction.c
 	${CLIENT_SRC_DIR}/cl_feedback.c
+	${CLIENT_SRC_DIR}/cl_firepredict.c
 	${CLIENT_SRC_DIR}/cl_screen.c
 	${CLIENT_SRC_DIR}/cl_shake.c
 	${CLIENT_SRC_DIR}/cl_performance.c

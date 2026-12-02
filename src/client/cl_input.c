@@ -1171,6 +1171,11 @@ CL_FinalizeCmd(void)
 	if ((in_attack.state & 3) && !gamebird_rockets)
 	{
 		cmd->buttons |= BUTTON_ATTACK;
+
+		if (in_attack.state & 2)
+		{
+			CL_FirePredict_Press();
+		}
 	}
 
 	in_attack.state &= ~2;

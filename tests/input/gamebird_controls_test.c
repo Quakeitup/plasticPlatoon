@@ -25,6 +25,10 @@ float Cvar_VariableValue(const char *name)
     return joy_pitch;
 }
 
+void CL_FirePredict_Press(void)
+{
+}
+
 void Cbuf_AddText(char *text)
 {
     assert(strlen(commands) + strlen(text) < sizeof(commands));

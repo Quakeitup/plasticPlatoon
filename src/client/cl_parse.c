@@ -926,6 +926,7 @@ CL_ParseFrame(void)
 
 		/* fire entity events */
 		CL_FireEntityEvents(&cl.frame);
+		CL_FirePredict_Frame();
 
 		if (!(!cl_predict->value ||
 			  (cl.frame.playerstate.pmove.pm_flags &

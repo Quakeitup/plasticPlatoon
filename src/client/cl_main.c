@@ -402,6 +402,7 @@ CL_ClearState(void)
 	S_StopAllSounds();
 	CL_Shake_Clear();
 	CL_Feedback_Reset();
+	CL_FirePredict_Reset();
 	CL_ClearEffects();
 	CL_ClearTEnts();
 
@@ -569,6 +570,7 @@ CL_InitLocal(void)
 	cls.realtime = Sys_Milliseconds();
 	CL_Shake_Init();
 	CL_Feedback_Init();
+	CL_FirePredict_Init();
 
 	CL_InitInput();
 
