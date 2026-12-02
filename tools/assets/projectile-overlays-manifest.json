@@ -1,16 +1,16 @@
 {
   "schema": 1,
   "generator": "tools/assets/build_projectile_overlays.py",
-  "config_sha256": "f17ecc64a971795eaa468df52f624e5a450415b04fcbdc5ab18f8e56454e22aa",
+  "config_sha256": "42e1281c0ea3f4523b6b0240d7a5ffe5d24f2e3f3e62488c07c6ca2a3c056e29",
   "projectile_manifest_sha256": "c252e0dd97a22e2fcbcca98d86d388f03f6ce2a57706dd08dba7c41b0c6bfcbc",
   "archives": [
     {
       "path": "baseq2/operation-tank-test.pk3",
-      "bytes": 757239,
-      "sha256": "e240576640524201e5756604d287d23c7a7df6a2a79a0109fb9200128262ff3b",
-      "members": 34,
-      "untouched_members": 32,
-      "untouched_sha256": "f2263a289fc5075fa92ad8a4d5fa442a698d8635765b913df29eb7773de9ff3a",
+      "bytes": 856709,
+      "sha256": "e10cb1243a1444885b3faecbef9d57bf48873d6b2f268b5293f7083ecc57ce74",
+      "members": 54,
+      "untouched_members": 52,
+      "untouched_sha256": "e84f2fa7061f69a887a3774bd49f77a0479dba0e2da1a63e9d1f1af43f68f9de",
       "managed": {
         "models/objects/rocket/skin.png": {
           "bytes": 3456,
@@ -24,11 +24,11 @@
     },
     {
       "path": "baseq2/operation-helicopter-test.pk3",
-      "bytes": 637051,
-      "sha256": "4f046a5e3c140a34a0fadf2c5b9e0f50cdd4bb102a4c64db1c622c8991bcabca",
+      "bytes": 637197,
+      "sha256": "afbfc1ba80e6868d31d56b56aafc391f1db5cd460ed9c3ed81bbb3b3a3a1aff6",
       "members": 31,
       "untouched_members": 29,
-      "untouched_sha256": "e9c7fb8dca656ec41003088de2cb9c584ed724d7631e235d9b7009ea61580bc7",
+      "untouched_sha256": "d1ec8f04980a9ecd373d3c363729eaf386917add6ceb5c14db422b2ff94b603e",
       "managed": {
         "models/objects/rocket/skin.png": {
           "bytes": 3456,

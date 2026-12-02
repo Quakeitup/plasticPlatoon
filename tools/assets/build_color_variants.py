@@ -28,7 +28,13 @@ REVIEW = ROOT / 'build/color-variants'
 SCHEMA = 1
 BODY_SOURCE = 'players/soldier/green.png'
 BODY_MODELS = ('players/soldier/tris.md2', 'players/soldier/tris_pistol.md2')
+HELICOPTER_DIRECTORY = 'models/monsters/plastic_helicopter'
+HELICOPTER_SOURCE = f'{HELICOPTER_DIRECTORY}/tan.png'
+HELICOPTER_MODELS = tuple(f'{HELICOPTER_DIRECTORY}/{part}.md2'
+                          for part in ('body', 'main_rotor', 'tail_rotor'))
 FIXED_SKIN_MODELS = {'models/monsters/melted/tris.md2'}
+PLAYER_OWNED_MODELS = {'models/monsters/plastic_tank/hull.md2',
+                       'models/monsters/plastic_tank/turret.md2'}
 
 
 def sha(data):
@@ -190,6 +196,33 @@ def recolor_body(image, color, palette):
     return output, mask, 'body plastic including deep shadows; same weapon pigment/value curve; neutral accents preserved'
 
 
+def recolor_helicopter(image, color, palette):
+    original = image.convert('RGBA')
+    mask, rule = material_mask(original, HELICOPTER_SOURCE, 'pilot')
+    value = original.convert('RGB').convert('HSV').getchannel('V')
+    # Match the soldier palette's brightness while preserving the tan atlas's
+    # molded shading. One atlas serves the body and both rotor models.
+    reference = palette['green']['value'] / ImageStat.Stat(value, mask).median[0]
+    pigment = palette[color]
+    value = value.point([round(255 * min(1, v * reference) ** pigment['value_gamma'])
+                         for v in range(256)])
+    hue = Image.new('L', original.size, round(pigment['hue'] * 255))
+    saturation = Image.new('L', original.size, round(pigment['saturation'] * 255))
+    painted = Image.merge('HSV', (hue, saturation, value)).convert('RGB')
+    output = Image.composite(painted, original.convert('RGB'), mask).convert('RGBA')
+    output.putalpha(original.getchannel('A'))
+    return output, mask, rule
+
+
+def helicopter_inventory(palette):
+    for model in HELICOPTER_MODELS:
+        if md2_skins(BASE / model) != [HELICOPTER_SOURCE]:
+            raise ValueError(f'Helicopter pilot paint requires a shared atlas: {model}')
+    return {'source': HELICOPTER_SOURCE, 'models': list(HELICOPTER_MODELS),
+            'variants': {color: f'{HELICOPTER_DIRECTORY}/colors/pilot_{color}.png'
+                         for color in sorted(palette)}}
+
+
 def body_inventory():
     entries = []
     with Image.open(BASE / BODY_SOURCE) as source:
@@ -276,24 +309,33 @@ def body_algorithm_hash():
                 for function in (body_material_mask, recolor_body))).encode())
 
 
+def helicopter_algorithm_hash():
+    return sha((algorithm_hash() + '\n' + inspect.getsource(recolor_helicopter)).encode())
+
+
 def generate():
     palette, palette_inputs = supported_palette()
     models = inventory()
     manifest = {'schema': SCHEMA, 'generator_sha256': sha(Path(__file__).read_bytes()),
                 'algorithm_sha256': algorithm_hash(),
                 'body_algorithm_sha256': body_algorithm_hash(),
+                'helicopter_algorithm_sha256': helicopter_algorithm_hash(),
                 'tools': {'Pillow': PILLOW_VERSION}, 'palette_inputs': palette_inputs,
                 'palette': palette, 'fallback': 'green', 'models': [], 'overlays': [], 'files': [],
                 'bodies': {'source': BODY_SOURCE, 'models': body_inventory(), 'variants': {}},
+                'helicopter': helicopter_inventory(palette),
                 'bundled_enemy_coverage': archive_coverage(models)}
     outputs, cache = {}, {}
     previous = json.loads(MANIFEST.read_text()) if MANIFEST.is_file() else {}
     reusable = {}
     if (previous.get('algorithm_sha256') == manifest['algorithm_sha256'] and
             previous.get('palette') == palette):
-        reusable = {(entry['source'], entry['role'], entry['color']): entry for entry in previous['files']
-                    if entry['role'] != 'player_body' or
-                    previous.get('body_algorithm_sha256') == manifest['body_algorithm_sha256']}
+        recipes = {'player_body': 'body_algorithm_sha256', 'pilot': 'helicopter_algorithm_sha256'}
+        for entry in previous['files']:
+            role = entry['role']
+            recipe = recipes.get(role)
+            if not recipe or previous.get(recipe) == manifest[recipe]:
+                reusable[(entry['source'], role, entry['color'])] = entry
 
     regenerated = False
 
@@ -314,6 +356,8 @@ def generate():
             with Image.open(io.BytesIO(raw)) as image:
                 if role == 'player_body':
                     output, mask, rule = recolor_body(image, color, palette)
+                elif role == 'pilot':
+                    output, mask, rule = recolor_helicopter(image, color, palette)
                 else:
                     output, mask, rule = recolor(image, source, role, color, palette)
                 data = png_bytes(output)
@@ -341,6 +385,13 @@ def generate():
                 variant(source, model['role'], color, path)
                 paths.append(path)
             entry['variants'][color] = paths
+        if model['model'] in PLAYER_OWNED_MODELS:
+            entry['player_variants'] = {}
+            for color in sorted(palette):
+                path = variant_path(model['model'], color)
+                if color != 'red':
+                    variant(model['skins'][0], 'player', color, path)
+                entry['player_variants'][color] = path
         manifest['models'].append(entry)
 
     for path in sorted((BASE / 'pics').glob('ads_*.png')):
@@ -357,6 +408,9 @@ def generate():
         destination = f'players/soldier/colors/body_{color}.png'
         variant(BODY_SOURCE, 'player_body', color, destination)
         manifest['bodies']['variants'][color] = destination
+
+    for color, destination in manifest['helicopter']['variants'].items():
+        variant(HELICOPTER_SOURCE, 'pilot', color, destination)
 
     for destination, (data, metadata) in sorted(outputs.items()):
         target = BASE / destination
@@ -389,6 +443,8 @@ def verify():
         raise ValueError('Color pixel recipe changed; regenerate the variants')
     if manifest['body_algorithm_sha256'] != body_algorithm_hash():
         raise ValueError('Player body pixel recipe changed; regenerate the variants')
+    if manifest['helicopter_algorithm_sha256'] != helicopter_algorithm_hash():
+        raise ValueError('Helicopter pilot paint recipe changed; regenerate the variants')
     palette, palette_inputs = supported_palette()
     if manifest['palette'] != palette or manifest['palette_inputs'] != palette_inputs:
         raise ValueError('Selectable player palette changed; regenerate the variants')
@@ -396,6 +452,8 @@ def verify():
         raise ValueError('Player body source/model layout changed; regenerate the variants')
     if manifest['bodies']['variants'] != {color: f'players/soldier/colors/body_{color}.png' for color in sorted(palette)}:
         raise ValueError('Player body palette inventory changed; regenerate the variants')
+    if manifest['helicopter'] != helicopter_inventory(palette):
+        raise ValueError('Helicopter pilot palette inventory changed; regenerate the variants')
     actual = inventory()
     expected = [{key: entry[key] for key in ('model', 'role', 'skins')} for entry in manifest['models']]
     if actual != expected:
@@ -405,6 +463,10 @@ def verify():
     for entry in manifest['models']:
         if sha((BASE / entry['model']).read_bytes()) != entry['model_sha256']:
             raise ValueError(f'Model changed: {entry["model"]}')
+        if entry['model'] in PLAYER_OWNED_MODELS:
+            expected_variants = {color: variant_path(entry['model'], color) for color in palette}
+            if entry.get('player_variants') != expected_variants:
+                raise ValueError(f'Player-owned model palette changed: {entry["model"]}')
     sources = {}
     for entry in manifest['files']:
         source, output = BASE / entry['source'], BASE / entry['path']

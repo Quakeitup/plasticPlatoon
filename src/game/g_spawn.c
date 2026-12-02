@@ -146,6 +146,7 @@ void SP_monster_soldier_rocket(edict_t *self);
 void SP_monster_tank(edict_t *self);
 void SP_monster_plastic_tank(edict_t *self);
 void SP_monster_plastic_helicopter(edict_t *self);
+void SP_vehicle_plastic_helicopter(edict_t *self);
 void SP_monster_medic(edict_t *self);
 void SP_monster_flipper(edict_t *self);
 void SP_monster_chick(edict_t *self);
@@ -286,6 +287,8 @@ static spawn_t spawns[] = {
 	{"misc_heli", SP_misc_heli},
 	{"misc_plane", SP_misc_plane},
 	{"misc_jeep", SP_misc_jeep},
+	{"pp_vehicle_tank", SP_pp_vehicle_tank},
+	{"pp_vehicle_jeep", SP_pp_vehicle_jeep},
 
 	{"monster_ant", SP_monster_ant},
 	{"monster_spider", SP_monster_spider},
@@ -302,6 +305,7 @@ static spawn_t spawns[] = {
 	{"monster_tank", SP_platoon_legacy_tank},
 	{"monster_plastic_tank", SP_monster_plastic_tank},
 	{"monster_plastic_helicopter", SP_monster_plastic_helicopter},
+	{"vehicle_plastic_helicopter", SP_vehicle_plastic_helicopter},
 	{"monster_tank_commander", SP_platoon_legacy_tank},
 	{"monster_medic", SP_monster_medic},
 	{"monster_flipper", SP_monster_flipper},
@@ -682,6 +686,7 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 	for (i = 0; i < game.maxclients; i++)
 	{
 		g_edicts[i + 1].client = game.clients + i;
+		game.clients[i].tank = NULL;
 	}
 
 	ent = NULL;

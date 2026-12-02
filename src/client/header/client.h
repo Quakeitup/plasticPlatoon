@@ -111,8 +111,10 @@ typedef struct
 void CL_ClearColorSkins(void);
 void CL_SetClientWeaponColor(clientinfo_t *ci, const char *skin_name);
 const clientinfo_t *CL_ColorClientinfo(int playernum);
+struct image_s *CL_PlayerOwnedModelSkin(const clientinfo_t *ci, const char *model_path);
 struct image_s *CL_PlayerWeaponSkin(const clientinfo_t *ci, const char *model_path);
 struct image_s *CL_PlayerBodySkin(const char *model_name, const clientinfo_t *ci);
+struct image_s *CL_HelicopterPilotSkin(int playernum);
 struct image_s *CL_PlayerLinkedWeaponSkin(const clientinfo_t *owner,
 	const clientinfo_t *source, int weapon);
 struct image_s *CL_EnemyModelSkin(const char *model_path, int skinnum, int renderfx);
@@ -728,5 +730,11 @@ void CL_DrawInventory (void);
 
 void CL_PredictMovement (void);
 trace_t CL_PMTrace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end);
+trace_t CL_TraceSnapshot(const frame_t *frame, const entity_state_t *entities,
+	int ignored_entity, int mask, vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end);
+void CL_ApplyGroundVehicleView(refdef_t *view, const frame_t *frame, const player_state_t *previous,
+	const entity_state_t *entities, float lerp);
+void CL_TankReticleOffset(const refdef_t *view, const frame_t *frame, const player_state_t *previous,
+	const entity_state_t *entities, float lerp, float *x, float *y);
 
 #endif

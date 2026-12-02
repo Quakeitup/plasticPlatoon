@@ -109,6 +109,7 @@ ENTITIES = [{'classname': 'worldspawn', 'message': 'Plastic Helicopter Test Rang
  {'classname': 'info_player_coop', 'origin': '96 -1488 24', 'angle': '90'},
  {'classname': 'info_player_coop', 'origin': '-96 -1488 24', 'angle': '90'},
  {'classname': 'info_player_coop', 'origin': '192 -1488 24', 'angle': '90'},
+ {'classname': 'vehicle_plastic_helicopter', 'origin': '744 -1280 32', 'angle': '90'},
  {'classname': 'weapon_rocketlauncher', 'origin': '-192 -1408 32'},
  {'classname': 'weapon_chaingun', 'origin': '192 -1408 32'},
  {'classname': 'item_armor_body', 'origin': '0 -1408 32'},
@@ -145,9 +146,9 @@ ENTITIES = [{'classname': 'worldspawn', 'message': 'Plastic Helicopter Test Rang
  {'classname': 'target_help',
   'targetname': 'range_help',
   'spawnflags': '1',
-  'message': 'HELICOPTER TEST\\nThree tan gunships patrol above the toy range.\\nWatch the main and tail '
-             'rotors turn.\\nCollect the M60, rockets and armor in this bunker.\\nUse roofed shelters against '
-             'their guns and rockets.'},
+  'message': 'HELICOPTER TEST\\nHelicopter outside right exit.\\nUse to board or leave.\\n'
+             'Jump climbs. Crouch descends.\\nFire guns. Aim launches rockets.\\n'
+             'Destroy the three tan gunships.'},
  {'classname': 'trigger_always', 'target': 'range_help', 'delay': '1'},
  {'classname': 'info_player_intermission', 'origin': '1200 -816 448', 'angles': '14 130 0'}]
 
@@ -191,12 +192,15 @@ def verify(path):
         return Counter(tuple(sorted((k,v) for k,v in e["keys"].items() if k != "model"))
                        for e in entities if e["keys"]["classname"] != "light")
     require(logic(source) == logic(bsp.entities), "Source/BSP gameplay entity mismatch")
-    starts, helicopters = [], []
+    starts, helicopters, player_helicopters = [], [], []
     for e in bsp.entities:
         keys, classname = e["keys"], e["keys"]["classname"]
         if classname == "monster_plastic_helicopter":
             helicopters.append(e)
             mins,maxs,mask = (-72,-56,-32),(72,56,48),MONSTER_MASK
+        elif classname == "vehicle_plastic_helicopter":
+            player_helicopters.append(e)
+            mins,maxs,mask = (-66,-66,-30),(66,66,40),MONSTER_MASK
         elif classname in ("info_player_start", "info_player_coop"):
             starts.append(e)
             mins,maxs,mask = PLAYER_MINS,PLAYER_MAXS,PLAYER_MASK
@@ -208,8 +212,8 @@ def verify(path):
         hit = bsp.collision(origin,mins,maxs,mask)
         require(not hit,f"{classname} at {origin} intersects {hit}")
         placements.append(dict(classname=classname,origin=origin,collision=hit))
-    # Sample complete rotor sweep and clearance around each initial gunship.
-    for e in helicopters:
+    # Sample complete rotor sweep and clearance around each initial helicopter.
+    for e in helicopters + player_helicopters:
         origin = vec(e["keys"]["origin"])
         blockers = []
         for angle in range(0,360,5):
@@ -221,6 +225,8 @@ def verify(path):
                     blockers.append(dict(point=point,collision=hit))
         require(not blockers,f"Helicopter at {origin} has obstructed main rotor: {blockers[:3]}")
         rotor_checks.append(dict(origin=origin,samples=216,blockers=blockers))
+        if e in player_helicopters:
+            continue
         # All guns and rocket pods aim through opaque bunker cover toward starts.
         for start in starts:
             eye = vec(start["keys"]["origin"])
@@ -235,10 +241,12 @@ def verify(path):
     paths = {
         "west_flank": [(0,-1488,24),(-352,-1488,24),(-352,-1280,24),(-1184,-1280,24),
                        (-1184,-256,24),(-1328,-256,24),(-1328,1472,24),(-400,1472,24)],
-        "east_flank": [(0,-1488,24),(352,-1488,24),(352,-1280,24),(1184,-1280,24),
+        "east_flank": [(0,-1488,24),(352,-1488,24),(352,-1280,24),(640,-1280,24),
+                       (640,-1168,24),(1184,-1168,24),
                        (1184,544,24),(1328,544,24),(1328,1472,24),(400,1472,24)],
         "central_approach": [(-1184,-1280,24),(-1184,-944,24),(-448,-944,24),
-                             (-448,-608,24),(0,-608,24),(0,512,24),(320,512,24),(320,1216,24)]}
+                             (-448,-608,24),(0,-608,24),(0,512,24),(320,512,24),(320,1216,24)],
+        "helicopter_boarding": [(0,-1488,24),(432,-1488,24),(432,-1280,24),(648,-1280,24)]}
     for name,points in paths.items():
         samples,blockers = 0,[]
         for a,b in zip(points,points[1:]):
@@ -256,6 +264,18 @@ def verify(path):
                   for e in source) for skill in range(3)]
     require(counts == [3,3,3],f"Need three helicopters on every difficulty: {counts}")
     require(len(starts) == 4,"Need one single player and three co-op starts")
+    require(len(player_helicopters) == 1, "Need one flyable helicopter")
+    for e in player_helicopters:
+        x, y, z = vec(e["keys"]["origin"])
+        approach = paths["helicopter_boarding"][-1]
+        eye = (approach[0], approach[1], approach[2] + 22)
+        require(82 < math.dist(approach, (x, y, z)) <= 112 and not bsp.segment_hits(eye, (x, y, z)),
+                "Flyable helicopter is out of boarding range or sight")
+        require(bool(bsp.collision((x, y, z - 4), (-66, -66, -30), (66, 66, 40), MONSTER_MASK)),
+                "Flyable helicopter has no ground beneath it")
+        for height in range(0, 257, 8):
+            require(not bsp.collision((x, y, z + height), (-96, -96, -30), (96, 96, 54), MONSTER_MASK),
+                    f"Flyable helicopter takeoff blocked at height {height}")
     names = {e["keys"]["targetname"] for e in source if "targetname" in e["keys"]}
     for e in source:
         for key in ("target","deathtarget"):
@@ -270,7 +290,8 @@ def verify(path):
     output.parent.mkdir(parents=True,exist_ok=True)
     output.write_text(json.dumps(report,indent=2)+"\n")
     print(json.dumps(dict(passed=not errors,errors=errors,placements=len(placements),
-                         route_samples=sum(r["samples"] for r in routes),rotor_samples=216*len(helicopters),
+                         route_samples=sum(r["samples"] for r in routes),
+                         rotor_samples=sum(r["samples"] for r in rotor_checks),
                          shielded_start_sightlines=len(bay_cover)),indent=2))
     return int(bool(errors))
 

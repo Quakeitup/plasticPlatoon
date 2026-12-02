@@ -170,8 +170,8 @@ fire_hit(edict_t *self, vec3_t aim, int damage, int kick)
  * This is an internal support routine
  * used for bullet/pellet based weapons.
  */
-void
-fire_lead(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick,
+static void
+fire_lead_from(edict_t *self, edict_t *attacker, vec3_t start, vec3_t aimdir, int damage, int kick,
 		int te_impact, int hspread, int vspread, int mod)
 {
 	trace_t tr;
@@ -279,7 +279,7 @@ fire_lead(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick,
 		{
 			if (tr.ent->takedamage)
 			{
-				T_Damage(tr.ent, self, self, aimdir, tr.endpos, tr.plane.normal,
+				T_Damage(tr.ent, self, attacker, aimdir, tr.endpos, tr.plane.normal,
 						damage, kick, DAMAGE_BULLET, mod);
 			}
 			else
@@ -292,9 +292,9 @@ fire_lead(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick,
 					gi.WriteDir(tr.plane.normal);
 					gi.multicast(tr.endpos, MULTICAST_PVS);
 
-					if (self->client)
+					if (attacker->client)
 					{
-						PlayerNoise(self, tr.endpos, PNOISE_IMPACT);
+						PlayerNoise(attacker, tr.endpos, PNOISE_IMPACT);
 					}
 				}
 			}
@@ -329,6 +329,20 @@ fire_lead(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick,
 		gi.WritePosition(tr.endpos);
 		gi.multicast(pos, MULTICAST_PVS);
 	}
+}
+
+void
+fire_lead(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick,
+		int te_impact, int hspread, int vspread, int mod)
+{
+	fire_lead_from(self, self, start, aimdir, damage, kick, te_impact, hspread, vspread, mod);
+}
+
+void
+fire_mounted_bullet(edict_t *mount, edict_t *attacker, vec3_t start, vec3_t aimdir,
+		int damage, int kick, int hspread, int vspread, int mod)
+{
+	fire_lead_from(mount, attacker, start, aimdir, damage, kick, TE_GUNSHOT, hspread, vspread, mod);
 }
 
 /*
@@ -1194,6 +1208,7 @@ void
 rocket_touch(edict_t *ent, edict_t *other, cplane_t *plane, csurface_t *surf)
 {
 	vec3_t origin;
+	edict_t *attacker;
 	int n;
 
 	if (!ent || !other) /* plane and surf can be NULL */
@@ -1213,9 +1228,17 @@ rocket_touch(edict_t *ent, edict_t *other, cplane_t *plane, csurface_t *surf)
 		return;
 	}
 
-	if (ent->owner && ent->owner->client)
+	attacker = ent->owner;
+	if (ent->activator)
 	{
-		PlayerNoise(ent->owner, ent->s.origin, PNOISE_IMPACT);
+		/* The hull is the collision owner. Keep credit with the pilot who fired. */
+		edict_t *pilot = ent->activator;
+		attacker = (pilot->inuse && pilot->client && pilot->client->pers.connected) ?
+			pilot : &g_edicts[0];
+	}
+	if (attacker && attacker->client)
+	{
+		PlayerNoise(attacker, ent->s.origin, PNOISE_IMPACT);
 	}
 
 	/* calculate position for the explosion entity */
@@ -1225,12 +1248,12 @@ rocket_touch(edict_t *ent, edict_t *other, cplane_t *plane, csurface_t *surf)
 	{
 		if (plane)
 		{
-			T_Damage(other, ent, ent->owner, ent->velocity, ent->s.origin,
+			T_Damage(other, ent, attacker, ent->velocity, ent->s.origin,
 					plane->normal, ent->dmg, 0, 0, MOD_ROCKET);
 		}
 		else
 		{
-			T_Damage(other, ent, ent->owner, ent->velocity, ent->s.origin,
+			T_Damage(other, ent, attacker, ent->velocity, ent->s.origin,
 					vec3_origin, ent->dmg, 0, 0, MOD_ROCKET);
 		}
 	}
@@ -1253,7 +1276,7 @@ rocket_touch(edict_t *ent, edict_t *other, cplane_t *plane, csurface_t *surf)
 		}
 	}
 
-	T_RadiusDamage(ent, ent->owner, ent->radius_dmg, other, ent->dmg_radius,
+	T_RadiusDamage(ent, attacker, ent->radius_dmg, other, ent->dmg_radius,
 			MOD_R_SPLASH);
 
 	gi.WriteByte(svc_temp_entity);
@@ -1274,8 +1297,8 @@ rocket_touch(edict_t *ent, edict_t *other, cplane_t *plane, csurface_t *surf)
 }
 
 void
-fire_rocket(edict_t *self, vec3_t start, vec3_t dir, int damage,
-		int speed, float damage_radius, int radius_damage)
+fire_mounted_rocket(edict_t *self, edict_t *attacker, vec3_t start, vec3_t dir,
+		int damage, int speed, float damage_radius, int radius_damage)
 {
 	edict_t *rocket;
 
@@ -1297,6 +1320,7 @@ fire_rocket(edict_t *self, vec3_t start, vec3_t dir, int damage,
 	VectorClear(rocket->maxs);
 	rocket->s.modelindex = gi.modelindex("models/objects/rocket/tris.md2");
 	rocket->owner = self;
+	rocket->activator = attacker == self ? NULL : attacker;
 	rocket->touch = rocket_touch;
 	rocket->nextthink = level.time + 8000 / speed;
 	rocket->think = G_FreeEdict;
@@ -1306,12 +1330,32 @@ fire_rocket(edict_t *self, vec3_t start, vec3_t dir, int damage,
 	rocket->s.sound = gi.soundindex("weapons/rockfly.wav");
 	rocket->classname = "rocket";
 
-	if (self->client)
+	if (attacker && attacker->client)
 	{
 		check_dodge(self, rocket->s.origin, dir, speed);
 	}
 
 	gi.linkentity(rocket);
+}
+
+void
+fire_rocket(edict_t *self, vec3_t start, vec3_t dir, int damage,
+		int speed, float damage_radius, int radius_damage)
+{
+	fire_mounted_rocket(self, self, start, dir, damage, speed, damage_radius, radius_damage);
+}
+
+void
+PP_ClearMountedRocketCredit(edict_t *pilot)
+{
+	for (int i = game.maxclients + 1; i < globals.num_edicts; i++)
+	{
+		edict_t *rocket = &g_edicts[i];
+		if (rocket->inuse && rocket->touch == rocket_touch && rocket->activator == pilot)
+		{
+			rocket->activator = &g_edicts[0];
+		}
+	}
 }
 
 void

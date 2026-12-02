@@ -382,6 +382,7 @@ set(Game-Source
 	${GAME_SRC_DIR}/monster/gladiator/gladiator.c
 	${GAME_SRC_DIR}/monster/gunner/gunner.c
 	${GAME_SRC_DIR}/monster/helicopter/helicopter.c
+	${GAME_SRC_DIR}/monster/jeep/jeep.c
 	${GAME_SRC_DIR}/monster/hover/hover.c
 	${GAME_SRC_DIR}/monster/infantry/infantry.c
 	${GAME_SRC_DIR}/monster/insane/insane.c

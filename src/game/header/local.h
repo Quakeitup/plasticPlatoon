@@ -524,6 +524,8 @@ extern int gibsthisframe;
 #define MOD_KNIFE 37
 #define MOD_THUNDERHEAD 38
 #define MOD_PROX_MINE 39
+#define MOD_TANK_DESTROYED 40
+#define MOD_JEEP_DESTROYED 41
 #define MOD_FRIENDLY_FIRE 0x8000000
 
 /* Easier handling of AI skill levels */
@@ -644,6 +646,30 @@ void ClientUserinfoChanged(edict_t *ent, char *userinfo);
 qboolean ClientConnect(edict_t *ent, char *userinfo);
 void ClientThink(edict_t *ent, usercmd_t *cmd);
 void ClientUpdateWeaponFov(gclient_t *client);
+void SP_pp_vehicle_tank(edict_t *tank);
+edict_t *PP_Tank_BoardingTarget(edict_t *player);
+qboolean PP_Tank_ClientThink(edict_t *player, usercmd_t *cmd);
+void PP_Tank_DriverView(edict_t *player);
+void PP_Tank_ReleaseDriver(edict_t *player);
+short PP_Tank_MachineGunHeat(const edict_t *tank);
+void SP_pp_vehicle_jeep(edict_t *jeep);
+edict_t *PP_Jeep_BoardingTarget(edict_t *player);
+qboolean PP_Jeep_ClientThink(edict_t *player, usercmd_t *cmd);
+void PP_Jeep_DriverView(edict_t *player);
+void PP_Jeep_ReleaseDriver(edict_t *player);
+void PP_Jeep_Think(edict_t *jeep);
+void PP_Jeep_Die(edict_t *jeep, edict_t *inflictor, edict_t *attacker, int damage, vec3_t point);
+int PP_GroundVehicleBoardingHint(edict_t *player);
+edict_t *PP_HelicopterForPilot(const edict_t *pilot);
+edict_t *PP_HelicopterBoardingTarget(edict_t *pilot);
+qboolean PP_HelicopterTryBoard(edict_t *pilot);
+qboolean PP_HelicopterExit(edict_t *pilot, qboolean forced);
+qboolean PP_HelicopterLanded(edict_t *helicopter);
+void PP_HelicopterPilotCommand(edict_t *helicopter, const usercmd_t *cmd,
+		const vec3_t viewangles);
+void PP_HelicopterEnterPlayer(edict_t *pilot, edict_t *helicopter);
+void PP_HelicopterRestorePlayer(edict_t *pilot, const vec3_t exitpoint);
+void PP_HelicopterCamera(edict_t *helicopter, const vec3_t viewangles, vec3_t camera);
 void PP_AimAssist_ResetClient(edict_t *ent);
 void PP_AimAssist_Update(edict_t *ent, const usercmd_t *cmd);
 qboolean PP_AimAssist_BeginShot(edict_t *ent, vec3_t saved_angles);
@@ -796,6 +822,8 @@ void ThrowDebris(edict_t *self, char *modelname, float speed, vec3_t origin);
 qboolean fire_hit(edict_t *self, vec3_t aim, int damage, int kick);
 void fire_bullet(edict_t *self, vec3_t start, vec3_t aimdir, int damage,
 		int kick, int hspread, int vspread, int mod);
+void fire_mounted_bullet(edict_t *mount, edict_t *attacker, vec3_t start, vec3_t aimdir,
+		int damage, int kick, int hspread, int vspread, int mod);
 void fire_bullet_precise(edict_t *self, vec3_t start, vec3_t forward, vec3_t right,
 		vec3_t up, int damage, int kick, int hspread, int vspread, int mod);
 void fire_shotgun(edict_t *self, vec3_t start, vec3_t aimdir, int damage,
@@ -813,6 +841,9 @@ void fire_mortar(edict_t *self, vec3_t start, vec3_t aimdir, int damage,
 		int speed, float timer, float damage_radius);
 void fire_rocket(edict_t *self, vec3_t start, vec3_t dir, int damage,
 		int speed, float damage_radius, int radius_damage);
+void fire_mounted_rocket(edict_t *mount, edict_t *attacker, vec3_t start, vec3_t dir,
+		int damage, int speed, float damage_radius, int radius_damage);
+void PP_ClearMountedRocketCredit(edict_t *pilot);
 void fire_rail(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick);
 void fire_bfg(edict_t *self, vec3_t start, vec3_t dir, int damage,
 		int speed, float damage_radius);
@@ -923,6 +954,7 @@ void M_ChangeYaw(edict_t *ent);
 
 /* g_phys.c */
 void G_RunEntity(edict_t *ent);
+int SV_FlyMove(edict_t *ent, float time, int mask);
 
 /* g_main.c */
 void SaveClientData(void);
@@ -1161,6 +1193,8 @@ struct gclient_s
 	coop_rescue_t coop_rescue;
 	deathmatch_round_t deathmatch_round;
 	unsigned int tips_seen;
+	edict_t *tank; /* Rebuilt from the reciprocal edict links when loading. */
+	edict_t *jeep; /* Rebuilt from the reciprocal edict links when loading. */
 };
 
 struct edict_s

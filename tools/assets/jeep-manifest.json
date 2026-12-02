@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "generator": "tools/assets/build_jeep.py",
+  "description": "Original open-top molded toy utility jeep with rotating road wheels",
+  "coordinate_contract": {
+    "forward_axis": "+X",
+    "ground_z": -16,
+    "wheel_frames": 8
+  },
+  "model": {
+    "path": "models/vehicles/plastic_jeep/tris.md2",
+    "triangles": 1530,
+    "position_vertices": 1982,
+    "render_vertices": 2530,
+    "frames": 8,
+    "frame_names": [
+      "wheel00",
+      "wheel01",
+      "wheel02",
+      "wheel03",
+      "wheel04",
+      "wheel05",
+      "wheel06",
+      "wheel07"
+    ],
+    "skin_references": [
+      "models/vehicles/plastic_jeep/tan.png"
+    ],
+    "skin_coordinate_dimensions": [
+      256,
+      256
+    ],
+    "gl_command_primitives": 720,
+    "gl_command_triangles": 1530,
+    "duplicate_gl_triangles": 0,
+    "unused_bytes_per_frame": 0,
+    "file_bytes": 121308,
+    "sha256": "8f69e0f722ddcc2d5c50dcd58ece469d5947391632acb3bf91ad2489b95d98b2",
+    "bounds": [
+      [
+        -39.0,
+        -23.0,
+        -16.0
+      ],
+      [
+        39.000002950429916,
+        23.000001057982445,
+        25.8500005453825
+      ]
+    ]
+  },
+  "selectable_player_palette_inputs": {
+    "players/soldier/blue.png": "a149df3dd1215c5d24584406d8a862164f75f1ebf4654c0c93af744df311669f",
+    "players/soldier/gray.png": "f97c9e4690cd7b83da6944d7f88f538a0436538f1023b4e920ad1bf269e6d97a",
+    "players/soldier/green.png": "5a3c09c282f8e705aba5cc9722b20c6ab48e8c20f2978e400432509af831b158",
+    "players/soldier/orange.png": "6a681c75bb3f1a65d64abeaae7ba54230ca3a841e9dfc4742ab6e4fc8b26901f",
+    "players/soldier/pink.png": "0ee27f6d3875a431d9e918df2a13fb28fd93c5fece21a00c60d74a21a6b33e34",
+    "players/soldier/purple.png": "e1eaefd367d3099515be0ac466747c19af09342a7a69a2d97a2981ed57812717",
+    "players/soldier/red.png": "31678be3b59c5260c38d7f411d5d47e8ef642d122a651175576d32e5195d57f2",
+    "players/soldier/skin.png": "7ef192036c8ace1f9ca3c8be4376da7adf4e573a95513b06370780999495717f",
+    "players/soldier/tan.png": "9dc4fc91d27490e9553868740d02811d2313d72551ea91929954182a74617def",
+    "players/soldier/white.png": "8138c5d785d5e492e37afa04a9315a753b3c5db76175e77665c8502f45931fab"
+  },
+  "skins": {
+    "models/vehicles/plastic_jeep/colors/tris_blue.png": "799e51b4e64181204b0153cb6771ffcc005bfb5987d4738ceb784685a20f79f0",
+    "models/vehicles/plastic_jeep/colors/tris_gray.png": "679cda48c7a6c0c9d77a629cfa6d307a7aba5aa6f33e915a28e948eefb24c8a6",
+    "models/vehicles/plastic_jeep/colors/tris_green.png": "7f0fd9f01a392fd48df3da4a9f644d79748fc0841afa8e0231152a4ad7027d7f",
+    "models/vehicles/plastic_jeep/colors/tris_orange.png": "60c1eb7df76a7cdb4fe40c929a3537b1f8958e9600a9af2baae852c37d93c5aa",
+    "models/vehicles/plastic_jeep/colors/tris_pink.png": "e61407bbcbb25f55a4c6b208bf455eaa2c8f2514b5eaae348ba006c3a81f55fe",
+    "models/vehicles/plastic_jeep/colors/tris_purple.png": "3afa485520ed347facf0d0ea9680c496a204a0921b3e73b7644cd553d81f213c",
+    "models/vehicles/plastic_jeep/colors/tris_red.png": "9852f0e1035b966a76e4ffa48741cb3b629657011a55b14dfe130ef1fedaee68",
+    "models/vehicles/plastic_jeep/colors/tris_skin.png": "80d3dac56e5f34c3710b4b7d4ee1c4b932b5803f9f4cac1ff66479d307e81bee",
+    "models/vehicles/plastic_jeep/colors/tris_tan.png": "d35761394f125a2e50ef622087a63b958ee8a5dd7a8ebb8cedc26cec7ca7b824",
+    "models/vehicles/plastic_jeep/colors/tris_white.png": "01a1ae0bcc0f2cc4765830911b0817694f13817bddb3ae50ab8bcae559837534",
+    "models/vehicles/plastic_jeep/tan.png": "48dd155c31667d6664a9742e7e813814b5c1e72066cf2c357a29f09f4dd9df60"
+  }
+}

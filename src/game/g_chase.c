@@ -36,15 +36,71 @@ CanChase(const edict_t *viewer, const edict_t *target)
 	return target->inuse && !target->client->resp.spectator;
 }
 
+static void
+ChaseViewPosition(edict_t *target, vec3_t goal)
+{
+	vec3_t o, ownerv, angles;
+	vec3_t forward, right;
+	trace_t trace;
+
+	VectorCopy(target->s.origin, ownerv);
+	ownerv[2] += target->viewheight;
+	VectorCopy(target->client->v_angle, angles);
+
+	if (angles[PITCH] > 56)
+	{
+		angles[PITCH] = 56;
+	}
+
+	AngleVectors(angles, forward, right, NULL);
+	VectorNormalize(forward);
+	VectorMA(ownerv, -30, forward, o);
+
+	if (o[2] < target->s.origin[2] + 20)
+	{
+		o[2] = target->s.origin[2] + 20;
+	}
+
+	/* jump animation lifts */
+	if (!target->groundentity)
+	{
+		o[2] += 16;
+	}
+
+	trace = gi.trace(ownerv, vec3_origin, vec3_origin, o, target, MASK_SOLID);
+
+	VectorCopy(trace.endpos, goal);
+
+	VectorMA(goal, 2, forward, goal);
+
+	/* pad for floors and ceilings */
+	VectorCopy(goal, o);
+	o[2] += 6;
+	trace = gi.trace(goal, vec3_origin, vec3_origin, o, target, MASK_SOLID);
+
+	if (trace.fraction < 1)
+	{
+		VectorCopy(trace.endpos, goal);
+		goal[2] -= 6;
+	}
+
+	VectorCopy(goal, o);
+	o[2] -= 6;
+	trace = gi.trace(goal, vec3_origin, vec3_origin, o, target, MASK_SOLID);
+
+	if (trace.fraction < 1)
+	{
+		VectorCopy(trace.endpos, goal);
+		goal[2] += 6;
+	}
+}
+
 void
 UpdateChaseCam(edict_t *ent)
 {
-	vec3_t o, ownerv, goal;
-	edict_t *targ;
-	vec3_t forward, right;
-	trace_t trace;
+	vec3_t goal;
+	edict_t *targ, *helicopter;
 	int i;
-	vec3_t angles;
 
 	if (!ent)
 	{
@@ -69,58 +125,14 @@ UpdateChaseCam(edict_t *ent)
 	}
 
 	targ = ent->client->chase_target;
-
-	VectorCopy(targ->s.origin, ownerv);
-
-	ownerv[2] += targ->viewheight;
-
-	VectorCopy(targ->client->v_angle, angles);
-
-	if (angles[PITCH] > 56)
+	helicopter = PP_HelicopterForPilot(targ);
+	if (helicopter)
 	{
-		angles[PITCH] = 56;
+		PP_HelicopterCamera(helicopter, targ->client->v_angle, goal);
 	}
-
-	AngleVectors(angles, forward, right, NULL);
-	VectorNormalize(forward);
-	VectorMA(ownerv, -30, forward, o);
-
-	if (o[2] < targ->s.origin[2] + 20)
+	else
 	{
-		o[2] = targ->s.origin[2] + 20;
-	}
-
-	/* jump animation lifts */
-	if (!targ->groundentity)
-	{
-		o[2] += 16;
-	}
-
-	trace = gi.trace(ownerv, vec3_origin, vec3_origin, o, targ, MASK_SOLID);
-
-	VectorCopy(trace.endpos, goal);
-
-	VectorMA(goal, 2, forward, goal);
-
-	/* pad for floors and ceilings */
-	VectorCopy(goal, o);
-	o[2] += 6;
-	trace = gi.trace(goal, vec3_origin, vec3_origin, o, targ, MASK_SOLID);
-
-	if (trace.fraction < 1)
-	{
-		VectorCopy(trace.endpos, goal);
-		goal[2] -= 6;
-	}
-
-	VectorCopy(goal, o);
-	o[2] -= 6;
-	trace = gi.trace(goal, vec3_origin, vec3_origin, o, targ, MASK_SOLID);
-
-	if (trace.fraction < 1)
-	{
-		VectorCopy(trace.endpos, goal);
-		goal[2] += 6;
+		ChaseViewPosition(targ, goal);
 	}
 
 	if (targ->deadflag)
@@ -148,7 +160,8 @@ UpdateChaseCam(edict_t *ent)
 	}
 	else
 	{
-		VectorCopy(targ->client->v_angle, ent->client->ps.viewangles);
+		const float *viewangles = helicopter ? targ->client->ps.viewangles : targ->client->v_angle;
+		VectorCopy(viewangles, ent->client->ps.viewangles);
 		VectorCopy(targ->client->v_angle, ent->client->v_angle);
 	}
 

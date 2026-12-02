@@ -508,6 +508,7 @@ Cmd_Noclip_f(edict_t *ent)
 		return;
 	}
 
+	PP_HelicopterExit(ent, true);
 	if (ent->movetype == MOVETYPE_NOCLIP)
 	{
 		ent->movetype = MOVETYPE_WALK;
@@ -1265,6 +1266,7 @@ Cmd_Teleport_f(edict_t *ent)
 		return;
 	}
 
+	PP_HelicopterExit(ent, true);
 	/* Unlink it to prevent unwanted interactions with
 	   other entities. This works because linkentity()
 	   uses the first available slot and the player is
@@ -2012,6 +2014,13 @@ ClientCommand(edict_t *ent)
 	}
 
 	if (level.intermissiontime || Coop_IsIncapacitated(ent))
+	{
+		return;
+	}
+
+	qboolean driving = ent->client->tank || ent->client->jeep;
+	if ((driving && (Q_stricmp(cmd, "noclip") == 0 || Q_stricmp(cmd, "teleport") == 0)) ||
+		(Q_stricmp(cmd, "quickgrenade") == 0 && (driving || PP_HelicopterForPilot(ent))))
 	{
 		return;
 	}

@@ -1347,7 +1347,7 @@
     },
     {
       "archive": "operation-tank-test.pk3",
-      "sha256": "7c0b4eb973228a11bf4ac5fcda3e90889c7fd12e421764f8ba1b977b003e630c",
+      "sha256": "e10cb1243a1444885b3faecbef9d57bf48873d6b2f268b5293f7083ecc57ce74",
       "files": [
         {
           "path": "textures/sandkeep/iron.wal",
