@@ -82,6 +82,13 @@ void DrawStringScaled(int x, int y, const char *s, float scale) {}
 void DrawAltStringScaled(int x, int y, const char *s, float scale) {}
 void Com_DPrintf(const char *fmt, ...) {}
 void Com_Printf(const char *fmt, ...) {}
+/* The vehicle hint names the +use key; the HUD tests run without bindings or local players. */
+char *keybindings[K_LAST];
+char *Key_KeynumToString(int keynum) { (void)keynum; return "E"; }
+char *Key_KeynumToString_Joy(int key) { (void)key; return "B"; }
+qboolean Key_UsingGamepad(void) { return false; }
+ss_local_player_t *SS_GetSlot(int slot_index) { (void)slot_index; return NULL; }
+const char *SS_PadBindingOverride(const ss_local_player_t *slot, int key) { (void)slot; (void)key; return NULL; }
 
 static void setup(int width, int height)
 {

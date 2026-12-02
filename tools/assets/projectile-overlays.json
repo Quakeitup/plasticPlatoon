@@ -11,8 +11,8 @@
   "archives": [
     {
       "path": "baseq2/operation-tank-test.pk3",
-      "untouched_members": 52,
-      "untouched_sha256": "e84f2fa7061f69a887a3774bd49f77a0479dba0e2da1a63e9d1f1af43f68f9de"
+      "untouched_members": 64,
+      "untouched_sha256": "4510125bfe43bfae786264947ebecdaf041726d83dbf93cae21711a424752162"
     },
     {
       "path": "baseq2/operation-helicopter-test.pk3",

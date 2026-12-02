@@ -1053,7 +1053,7 @@ static void TestHelicopterMuzzleFlash(void)
         VectorMA(expected,local[i][2],up,expected);
         for(axis=0;axis<3;++axis)
             assert(fabsf(cl_dlights[0].origin[axis]-expected[axis])<0.001f);
-        assert(!strcmp(last_sound_name,i<2?"infantry/infatck1.wav":"weapons/rocklf1a.wav"));
+        assert(!strcmp(last_sound_name,i<2?"weapons/machgf1b.wav":"weapons/rocklf1a.wav"));
         assert(cl_dlights[0].color[1]==(i<2?1.0f:0.5f));
     }
     puts("PASS helicopter muzzle flashes: both guns and rocket pods match rotated model endpoints and play reports");
