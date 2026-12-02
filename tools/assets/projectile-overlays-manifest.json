@@ -1,16 +1,16 @@
 {
   "schema": 1,
   "generator": "tools/assets/build_projectile_overlays.py",
-  "config_sha256": "42e1281c0ea3f4523b6b0240d7a5ffe5d24f2e3f3e62488c07c6ca2a3c056e29",
+  "config_sha256": "79c3b0098a4618177002b78d13801e88951ff79cd2cbe90e3d8a992136c52c27",
   "projectile_manifest_sha256": "c252e0dd97a22e2fcbcca98d86d388f03f6ce2a57706dd08dba7c41b0c6bfcbc",
   "archives": [
     {
       "path": "baseq2/operation-tank-test.pk3",
-      "bytes": 856709,
-      "sha256": "e10cb1243a1444885b3faecbef9d57bf48873d6b2f268b5293f7083ecc57ce74",
-      "members": 54,
-      "untouched_members": 52,
-      "untouched_sha256": "e84f2fa7061f69a887a3774bd49f77a0479dba0e2da1a63e9d1f1af43f68f9de",
+      "bytes": 1033038,
+      "sha256": "593f4aa6a23965ef13cacf195c27b2eed575ae8e24e70da23f580541971cdc9c",
+      "members": 66,
+      "untouched_members": 64,
+      "untouched_sha256": "4510125bfe43bfae786264947ebecdaf041726d83dbf93cae21711a424752162",
       "managed": {
         "models/objects/rocket/skin.png": {
           "bytes": 3456,
