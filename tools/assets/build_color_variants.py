@@ -337,7 +337,10 @@ def generate():
             if not recipe or previous.get(recipe) == manifest[recipe]:
                 reusable[(entry['source'], role, entry['color'])] = entry
 
+    regenerated = False
+
     def variant(source, role, color, destination):
+        nonlocal regenerated
         key = source, role, color
         if key not in cache:
             raw = (BASE / source).read_bytes()
@@ -349,6 +352,7 @@ def generate():
                     if sha(data) == old['sha256']:
                         cache[key] = data, {k: v for k, v in old.items() if k != 'path'}
         if key not in cache:
+            regenerated = True
             with Image.open(io.BytesIO(raw)) as image:
                 if role == 'player_body':
                     output, mask, rule = recolor_body(image, color, palette)
@@ -420,6 +424,11 @@ def generate():
             name = entry['path']
             if name not in outputs and '/colors/' in name and '..' not in Path(name).parts:
                 (BASE / name).unlink(missing_ok=True)
+    # 'tools' records what encoded the files. When every file was reused, they
+    # still come from the previous run's Pillow, and rewriting the version
+    # would only dirty the tracked manifest on machines with another Pillow.
+    if not regenerated and previous.get('tools'):
+        manifest['tools'] = previous['tools']
     MANIFEST.write_text(json.dumps(manifest, indent=2) + '\n')
     print(f'Generated {len(outputs)} color skins for {len(models)} models, '
           f'{len(manifest["overlays"])} ADS overlays and {len(palette)} player body palettes')
