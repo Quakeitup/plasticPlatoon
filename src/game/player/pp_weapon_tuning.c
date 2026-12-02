@@ -48,25 +48,6 @@ static const char *ammo_names[AMMO_PP_MAX] = {
 };
 
 /* ============================================================================
- * DEFAULT AMMO CAPS
- * ============================================================================ */
-
-static const int default_ammo_caps[AMMO_PP_MAX] = {
-	AMMO_CAP_LIGHT_ROUNDS,       /* AMMO_LIGHT_ROUNDS */
-	AMMO_CAP_HEAVY_ROUNDS,       /* AMMO_HEAVY_ROUNDS */
-	AMMO_CAP_SNIPER_ROUNDS,      /* AMMO_SNIPER_ROUNDS */
-	AMMO_CAP_PP_SHELLS,          /* AMMO_PP_SHELLS */
-	AMMO_CAP_GL_ROUNDS_40MM,     /* AMMO_GL_ROUNDS_40MM */
-	AMMO_CAP_PP_ROCKETS,         /* AMMO_PP_ROCKETS */
-	AMMO_CAP_THROWABLE_GRENADE,  /* AMMO_THROWABLE_GRENADE */
-	AMMO_CAP_THROWABLE_MINE,     /* AMMO_THROWABLE_MINE */
-	AMMO_CAP_THROWABLE_SATCHEL,  /* AMMO_THROWABLE_SATCHEL */
-	AMMO_CAP_FLAME_FUEL,         /* AMMO_FLAME_FUEL */
-	AMMO_CAP_AIRSTRIKE_CHARGE,   /* AMMO_AIRSTRIKE_CHARGE */
-	AMMO_CAP_MORTAR_ROUNDS       /* AMMO_MORTAR_ROUNDS */
-};
-
-/* ============================================================================
  * DEFAULT WEAPON PARAMETERS (COMPILED DEFAULTS FROM SPEC)
  * ============================================================================ */
 
@@ -564,12 +545,6 @@ PP_Weapon_LoadDefaults(void)
 	Q_strlcpy(g_weapon_profile.author, "Plastic Platoon", sizeof(g_weapon_profile.author));
 	Q_strlcpy(g_weapon_profile.description, "Compiled defaults", sizeof(g_weapon_profile.description));
 
-	/* Ammo caps */
-	for (i = 0; i < AMMO_PP_MAX; i++)
-	{
-		g_weapon_profile.ammo_caps[i] = default_ammo_caps[i];
-	}
-
 	/* Weapons */
 	for (i = 0; i < WEAP_PP_MAX; i++)
 	{
@@ -657,17 +632,6 @@ PP_Weapon_GetParams(pp_weapon_id_t weapon_id)
 	}
 
 	return &g_weapon_profile.weapons[weapon_id];
-}
-
-int
-PP_Weapon_GetAmmoCap(pp_ammo_id_t ammo_id)
-{
-	if (ammo_id < 0 || ammo_id >= AMMO_PP_MAX)
-	{
-		return 0;
-	}
-
-	return g_weapon_profile.ammo_caps[ammo_id];
 }
 
 /* ============================================================================
@@ -938,13 +902,6 @@ PP_Cmd_WeaponDump(void)
 
 	gi.dprintf("=== Weapon Profile: %s ===\n", g_weapon_profile.name);
 	gi.dprintf("Version: %d, Author: %s\n", g_weapon_profile.version, g_weapon_profile.author);
-	gi.dprintf("\n--- Ammo Caps ---\n");
-
-	for (i = 0; i < AMMO_PP_MAX; i++)
-	{
-		gi.dprintf("  %s: %d\n", ammo_names[i], g_weapon_profile.ammo_caps[i]);
-	}
-
 	gi.dprintf("\n--- Weapons ---\n");
 	for (i = 0; i < WEAP_PP_MAX; i++)
 	{
@@ -1083,28 +1040,6 @@ PP_WeaponNameToId(const char *name)
 	if (strcmp(name, "AIRSTRIKE_MARKER") == 0) return WEAP_PP_AIRSTRIKE_MARKER;
 
 	return WEAP_PP_NONE;
-}
-
-/* Ammo name to ID mapping */
-static pp_ammo_id_t
-PP_AmmoNameToId(const char *name)
-{
-	if (!name) return AMMO_NONE;
-
-	if (strcmp(name, "LIGHT_ROUNDS") == 0) return AMMO_LIGHT_ROUNDS;
-	if (strcmp(name, "HEAVY_ROUNDS") == 0) return AMMO_HEAVY_ROUNDS;
-	if (strcmp(name, "SNIPER_ROUNDS") == 0) return AMMO_SNIPER_ROUNDS;
-	if (strcmp(name, "PP_SHELLS") == 0) return AMMO_PP_SHELLS;
-	if (strcmp(name, "GL_ROUNDS_40MM") == 0) return AMMO_GL_ROUNDS_40MM;
-	if (strcmp(name, "PP_ROCKETS") == 0) return AMMO_PP_ROCKETS;
-	if (strcmp(name, "THROWABLE_GRENADE") == 0) return AMMO_THROWABLE_GRENADE;
-	if (strcmp(name, "THROWABLE_MINE") == 0) return AMMO_THROWABLE_MINE;
-	if (strcmp(name, "THROWABLE_SATCHEL") == 0) return AMMO_THROWABLE_SATCHEL;
-	if (strcmp(name, "FLAME_FUEL") == 0) return AMMO_FLAME_FUEL;
-	if (strcmp(name, "AIRSTRIKE_CHARGE") == 0) return AMMO_AIRSTRIKE_CHARGE;
-	if (strcmp(name, "MORTAR_ROUNDS") == 0) return AMMO_MORTAR_ROUNDS;
-
-	return AMMO_NONE;
 }
 
 /* Clamp helpers for validation */
@@ -1291,37 +1226,6 @@ PP_ApplyWeaponOverrides(json_value_t *weapon_overrides)
 	}
 }
 
-/* Apply ammo cap overrides from JSON */
-static void
-PP_ApplyAmmoCaps(json_value_t *ammo_caps)
-{
-	int i;
-	json_value_t *cap_val;
-	pp_ammo_id_t ammo_id;
-
-	if (!ammo_caps || ammo_caps->type != JSON_OBJECT)
-	{
-		return;
-	}
-
-	for (i = 0; i < ammo_caps->child_count; i++)
-	{
-		cap_val = &ammo_caps->children[i];
-		ammo_id = PP_AmmoNameToId(cap_val->key);
-
-		if (ammo_id == AMMO_NONE)
-		{
-			gi.dprintf("Warning: Unknown ammo type '%s' in profile\n", cap_val->key);
-			continue;
-		}
-
-		g_weapon_profile.ammo_caps[ammo_id] = PP_ClampInt(
-			JSON_GetInt(cap_val, g_weapon_profile.ammo_caps[ammo_id]),
-			1, 9999
-		);
-	}
-}
-
 /* ============================================================================
  * PROFILE LOADING
  * ============================================================================ */
@@ -1335,7 +1239,6 @@ PP_Weapon_LoadProfile(const char *profile_name)
 	char json_error[256];
 	json_value_t *root;
 	json_value_t *meta;
-	json_value_t *ammo_caps;
 	json_value_t *weapon_overrides;
 	json_value_t *val;
 	int i;
@@ -1466,15 +1369,11 @@ PP_Weapon_LoadProfile(const char *profile_name)
 		}
 	}
 
-	/* Apply ammo caps */
-	ammo_caps = JSON_GetMember(root, "ammo_caps");
-	if (ammo_caps && ammo_caps->type == JSON_OBJECT)
+	/* Quartermaster upgrades set every ammo limit (QM_AmmoCap). */
+	if (JSON_GetMember(root, "ammo_caps"))
 	{
-		PP_ApplyAmmoCaps(ammo_caps);
-	}
-	else if (ammo_caps)
-	{
-		gi.dprintf("Warning: ammo_caps section is not a valid object in profile '%s'\n", profile_name);
+		gi.dprintf("Note: profile '%s' has ammo_caps, which are ignored; "
+			"Quartermaster upgrades set ammo limits.\n", profile_name);
 	}
 
 	/* Apply weapon overrides */

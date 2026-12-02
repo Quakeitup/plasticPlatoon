@@ -89,11 +89,15 @@ int main(void)
     assert(client.ps.stats[STAT_AMMO] == 50 && client.ps.stats[STAT_AMMO_ICON]);
     assert(client.pers.inventory[ITEM_INDEX(heavy)] == 0);
 
+    /* Quartermaster tiers set every ammo limit, on any map: tier 0 Bandolier
+     * holds 150 Light Bullets. */
     client.pers.weapon = smg;
+    assert(QM_AmmoCap(&client, AMMO_LIGHT_BULLETS) == 150);
     assert(Add_Ammo(&player, light, 975));
+    assert(client.pers.inventory[ITEM_INDEX(light)] == 150);
     assert(!Add_Ammo(&player, light, light->quantity));
     G_SetStats(&player);
-    assert(client.ps.stats[STAT_AMMO] == 999 && client.ps.stats[STAT_AMMO_ICON]);
+    assert(client.ps.stats[STAT_AMMO] == 150 && client.ps.stats[STAT_AMMO_ICON]);
 
     client.pers.weapon = rifle;
     client.ammo_index = ITEM_INDEX(heavy);
