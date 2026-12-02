@@ -403,6 +403,7 @@ set(Game-Source
 	${GAME_SRC_DIR}/player/aim_assist.c
 	${GAME_SRC_DIR}/player/deathmatch.c
 	${GAME_SRC_DIR}/player/mission_log.c
+	${GAME_SRC_DIR}/player/pp_feedback.c
 	${GAME_SRC_DIR}/player/hud.c
 	${GAME_SRC_DIR}/player/quartermaster.c
 	${GAME_SRC_DIR}/player/trail.c
@@ -465,6 +466,7 @@ set(Client-Source
 	${CLIENT_SRC_DIR}/cl_parse.c
 	${CLIENT_SRC_DIR}/cl_particles.c
 	${CLIENT_SRC_DIR}/cl_prediction.c
+	${CLIENT_SRC_DIR}/cl_feedback.c
 	${CLIENT_SRC_DIR}/cl_screen.c
 	${CLIENT_SRC_DIR}/cl_shake.c
 	${CLIENT_SRC_DIR}/cl_performance.c
@@ -853,6 +855,7 @@ add_custom_target(project_assets ALL
 	COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/assets/build_branding.py"
 	COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/assets/build_bootstrap.py"
 	COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/assets/build_support_sounds.py"
+	COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/assets/build_feedback_hud.py"
 	COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/assets/import_enemy_sounds.py" --verify
 	COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/assets/import_soldier_callouts.py" --verify
 	COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/assets/import_insect_sounds.py" --verify

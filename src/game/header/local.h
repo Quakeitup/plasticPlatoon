@@ -945,6 +945,15 @@ void MissionLog_LevelStart(void);
 void MissionLog_LevelEnd(void);
 void MissionLog_Death(const edict_t *player, const edict_t *attacker, int mod);
 void MissionLog_Event(const char *event, const edict_t *player, const char *detail);
+int Ammo_Cap(const gclient_t *client, const gitem_t *item);
+
+/* player/pp_feedback.c */
+void PP_Feedback_Hit(edict_t *attacker, const edict_t *target, qboolean armor);
+void PP_Feedback_Kill(edict_t *attacker, const edict_t *victim);
+void PP_Feedback_DamageSource(edict_t *target, const edict_t *attacker, const vec3_t point);
+void PP_Feedback_Sprues(edict_t *player, int amount);
+void PP_Feedback_Damage(edict_t *ent, int amount);
+void PP_Feedback_SetStats(edict_t *ent);
 
 enum
 {
@@ -1122,6 +1131,19 @@ typedef struct
 	int sprues_before_awards;
 } deathmatch_round_t;
 
+/* Events collected during one server frame and published as STAT_FB_* by
+ * PP_Feedback_SetStats. */
+typedef struct
+{
+	/* pending for the current frame */
+	int hit_flags, kill_flags, kill_victim, sprues;
+	qboolean hit, kill;
+	vec3_t damage_source;
+	qboolean damage_source_valid;
+	/* last sequence numbers sent */
+	int hit_seq, damage_seq, kill_seq, sprues_seq;
+} pp_feedback_t;
+
 /* this structure is cleared on each PutClientInServer(),
    except for 'client->pers' */
 struct gclient_s
@@ -1227,6 +1249,9 @@ struct gclient_s
 	/* Deathmatch only, never saved. */
 	int spawn_protect_framenum; /* damage from others is absorbed until then */
 	unsigned int shop_visit_upgrades; /* upgrade tracks bought this shop visit */
+
+	/* Transient combat feedback (player/pp_feedback.c); never saved. */
+	pp_feedback_t feedback;
 };
 
 struct edict_s

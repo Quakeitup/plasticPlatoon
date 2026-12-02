@@ -1,5 +1,6 @@
 #include "cl_splitscreen.h"
 #include "header/shake.h"
+#include "cl_feedback.h"
 #include "header/performance.h"
 #include "input/header/input.h"
 #include "input/header/aim_assist.h"
@@ -3600,6 +3601,15 @@ SS_DrawViewportHUD(int slot_index)
 		ps->stats[STAT_COOP_RESCUE] != COOP_RESCUE_WAITING)
 	{
 		SS_DrawViewportCrosshair(viewport, slot, ps, scale);
+	}
+
+	{
+		refdef_t view = cl.refdef;
+
+		SS_ApplyPlayerView(&view, slot, ps, NULL, viewport);
+		CL_Feedback_Draw(slot_index, ps, view.viewangles[YAW], viewport->x, viewport->y,
+			viewport->w, viewport->h, viewport->x + viewport->w / 2,
+			viewport->y + viewport->h / 2, scale);
 	}
 
 	if (inventory_open)

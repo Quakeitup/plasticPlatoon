@@ -718,6 +718,12 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 		Coop_InterruptRevive(targ);
 	}
 
+	if (attacker->client && (take > 0 || asave > save || psave > 0) &&
+		(!client || !OnSameTeam(targ, attacker)))
+	{
+		PP_Feedback_Hit(attacker, targ, asave > save || psave > 0);
+	}
+
 	/* do the damage */
 	if (take)
 	{
@@ -759,6 +765,11 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 			if ((targ->svflags & SVF_MONSTER) || (client))
 			{
 				targ->flags |= FL_NO_KNOCKBACK;
+			}
+
+			if (attacker->client && (!client || !OnSameTeam(targ, attacker)))
+			{
+				PP_Feedback_Kill(attacker, targ);
 			}
 
 			Killed(targ, inflictor, attacker, take, point);
@@ -815,6 +826,7 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 		client->damage_blood += take;
 		client->damage_knockback += knockback;
 		VectorCopy(point, client->damage_from);
+		PP_Feedback_DamageSource(targ, attacker, point);
 	}
 }
 
