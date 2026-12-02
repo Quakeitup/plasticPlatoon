@@ -127,6 +127,7 @@ Coop_DownPlayer(edict_t *ent)
 	PP_AimAssist_ResetClient(ent);
 	ClientUpdateWeaponFov(client);
 	gi.linkentity(ent);
+	MissionLog_Event("downed", ent, NULL);
 	return true;
 }
 
@@ -209,6 +210,7 @@ StartWaiting(edict_t *ent)
 static void
 RetrySquad(void)
 {
+	MissionLog_Event("squad_retry", NULL, NULL);
 	/* Carry the squad's recovered player state into the fresh map. */
 	for (int i = 1; i <= game.maxclients; ++i)
 	{
@@ -384,6 +386,7 @@ Coop_RescueFrame(void)
 			}
 			else if (level.framenum - rescue->revive_start >= rescue->revive_frames)
 			{
+				MissionLog_Event("revived", patient, va("by=\"%s\"", ent->client->pers.netname));
 				RevivePlayer(patient);
 				CancelRevive(ent->client);
 			}
@@ -501,6 +504,8 @@ platoon_checkpoint_use(edict_t *self, edict_t *other, edict_t *activator)
 		return;
 	}
 	self->count = 1;
+	MissionLog_Event("checkpoint", activator && activator->client ? activator : NULL,
+		va("checkpoint=%s", self->targetname ? self->targetname : "-"));
 
 	for (i = 1; i <= game.maxclients; ++i)
 	{

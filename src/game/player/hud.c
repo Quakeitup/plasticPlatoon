@@ -115,6 +115,7 @@ BeginIntermission(edict_t *targ)
 		return; /* already activated */
 	}
 
+	MissionLog_LevelEnd();
 	game.autosaved = false;
 
 	/* respawn any dead clients */

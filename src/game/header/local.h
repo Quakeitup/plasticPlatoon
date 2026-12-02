@@ -921,6 +921,12 @@ int QM_DeathmatchArmorBonus(const gclient_t *client);
 void QM_CreditSprues(edict_t *player, int amount, qboolean discovery);
 qboolean DM_SpawnProtected(const edict_t *ent);
 
+/* player/mission_log.c */
+void MissionLog_LevelStart(void);
+void MissionLog_LevelEnd(void);
+void MissionLog_Death(const edict_t *player, const edict_t *attacker, int mod);
+void MissionLog_Event(const char *event, const edict_t *player, const char *detail);
+
 enum
 {
 	DM_FRAGS,

@@ -142,6 +142,34 @@ TestSpawnProtection(edict_t *shooter, edict_t *target)
 	puts("Spawn protection passed");
 }
 
+static void
+TestMissionLog(edict_t *player)
+{
+	char line[512];
+	FILE *f;
+
+	deathmatch = &zero;
+	Q_strlcpy(level.mapname, "pp_test", sizeof(level.mapname));
+	Q_strlcpy(player->client->pers.netname, "Sarge", sizeof(player->client->pers.netname));
+	MissionLog_Event("checkpoint", player, "checkpoint=gate");
+	MissionLog_Death(player, NULL, MOD_FALLING);
+	f = fopen("baseq2/mission-events.log", "rb");
+	assert(f);
+	assert(fgets(line, sizeof(line), f));
+	assert(strstr(line, " map=pp_test ") && strstr(line, " event=checkpoint ") &&
+		strstr(line, " player=\"Sarge\" ") && strstr(line, " checkpoint=gate\n"));
+	assert(fgets(line, sizeof(line), f) && strstr(line, " event=death ") && strstr(line, " by=self"));
+	fclose(f);
+
+	deathmatch = &one; /* deathmatch is not logged */
+	MissionLog_Event("checkpoint", player, NULL);
+	f = fopen("baseq2/mission-events.log", "rb");
+	assert(f && fgets(line, sizeof(line), f) && fgets(line, sizeof(line), f) &&
+		!fgets(line, sizeof(line), f));
+	fclose(f);
+	puts("Mission event log passed");
+}
+
 int
 main(void)
 {
@@ -176,5 +204,6 @@ main(void)
 	TestBounty(&edicts[1], &edicts[2]);
 	TestOneTierPerVisit(&edicts[1]);
 	TestSpawnProtection(&edicts[1], &edicts[2]);
+	TestMissionLog(&edicts[1]);
 	return 0;
 }

@@ -135,6 +135,13 @@ one when they all can (`sv_spawn_safe 0` restores the plain rules). For 1.5
 seconds after spawning, other players' fire does no damage and you shimmer
 white; firing ends it early (`sv_spawn_protect`, in seconds, 0 turns it off).
 
+## Mission event log
+
+Campaign and co-op games append one line per event to
+`baseq2/mission-events.log`: level start and end (with kills and secrets),
+deaths with position and cause, downs, revives, squad retries and
+checkpoints. Nothing appears on screen. `sv_mission_log 0` turns it off.
+
 ## Mission Complete Quartermaster
 
 Campaign kills and secrets award Sprues. In co-op, every connected squad
