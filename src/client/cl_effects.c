@@ -867,11 +867,10 @@ CL_ParseMuzzleFlash(qboolean monster_flash, qboolean silent)
 }
 
 void
-CL_AddMuzzleFlash(void)
+CL_PlayMuzzleFlash(int i, int weapon)
 {
 	vec3_t fv, rv, uv;
 	cdlight_t *dl;
-	int i, weapon;
 	centity_t *pl;
 	int silenced;
 	float volume;
@@ -884,15 +883,6 @@ CL_AddMuzzleFlash(void)
 	int saved_effect_exclude_slot;
 	qboolean saved_force_unique_dlight_keys;
 
-	i = MSG_ReadShort(&net_message);
-
-	if ((i < 1) || (i > MAX_CL_ENTNUM))
-	{
-		Com_Error(ERR_DROP, "%s: bad entity %d > %d\n",
-			__func__, i, MAX_CL_ENTNUM);
-	}
-
-	weapon = MSG_ReadByte(&net_message);
 	silenced = weapon & MZ_SILENCED;
 	weapon &= ~MZ_SILENCED;
 	smg_double = weapon == MZ_SMG2;
@@ -1330,6 +1320,29 @@ CL_AddMuzzleFlash(void)
 		cl_effect_only_slot = saved_effect_only_slot;
 		cl_effect_exclude_slot = saved_effect_exclude_slot;
 		cl_effect_force_unique_dlight_keys = saved_force_unique_dlight_keys;
+	}
+}
+
+void
+CL_AddMuzzleFlash(void)
+{
+	int i, weapon;
+
+	i = MSG_ReadShort(&net_message);
+
+	if ((i < 1) || (i > MAX_CL_ENTNUM))
+	{
+		Com_Error(ERR_DROP, "%s: bad entity %d > %d\n",
+			__func__, i, MAX_CL_ENTNUM);
+	}
+
+	weapon = MSG_ReadByte(&net_message);
+
+	/* A shot already shown at the trigger press is not shown twice. */
+	weapon = CL_FirePredict_Confirm(i, weapon);
+	if (weapon >= 0)
+	{
+		CL_PlayMuzzleFlash(i, weapon);
 	}
 }
 

@@ -451,6 +451,34 @@ InventoryMessage(edict_t *ent)
 
 /* ======================================================================= */
 
+/* True when an attack press arriving now is certain to fire the held weapon
+ * (Weapon_Generic weapons in the same frame, the pistol one frame later), so
+ * the client may show the shot as soon as the trigger is pressed. */
+static qboolean
+WeaponReadyToFire(const edict_t *ent)
+{
+	const gclient_t *client = ent->client;
+	const gitem_t *weapon = client->pers.weapon;
+
+	if (!weapon || !weapon->weaponthink || ent->health <= 0 || ent->deadflag ||
+		client->resp.spectator || level.intermissiontime || client->newweapon ||
+		client->weaponstate != WEAPON_READY ||
+		(client->ps.pmove.pm_flags & PMF_COOP_DOWNED) ||
+		client->tank || client->jeep || PP_HelicopterForPilot(ent))
+	{
+		return false;
+	}
+
+	/* The knife and grenades swing or cook instead of firing at once. */
+	if (weapon->weapmodel == WEAP_KNIFE || weapon->weapmodel == WEAP_GRENADES)
+	{
+		return false;
+	}
+
+	return !client->ammo_index ||
+		client->pers.inventory[client->ammo_index] >= weapon->quantity;
+}
+
 void
 G_SetStats(edict_t *ent)
 {
@@ -468,6 +496,7 @@ G_SetStats(edict_t *ent)
 	stats = ent->client->ps.stats;
 	stats[STAT_ADS_MOVE_SCALE] = PP_Weapon_ADSMoveScaleMilli(ent);
 	PP_Feedback_SetStats(ent);
+	stats[STAT_WEAPON_READY] = WeaponReadyToFire(ent);
 	Coop_RescueStats(ent);
 	if ((QM_Campaign() || deathmatch->value) && !ent->client->resp.spectator)
 	{

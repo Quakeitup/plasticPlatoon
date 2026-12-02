@@ -554,6 +554,14 @@ void CL_WidowSplash (vec3_t org);
 
 void CL_ParseTEnt (void);
 void CL_AddMuzzleFlash (void);
+void CL_PlayMuzzleFlash(int entnum, int weapon);
+
+/* cl_firepredict.c: shows the local player's shot at the trigger press. */
+void CL_FirePredict_Init(void);
+void CL_FirePredict_Reset(void);
+void CL_FirePredict_Press(void);
+void CL_FirePredict_Frame(void);
+int CL_FirePredict_Confirm(int entnum, int weapon);
 void CL_AddMuzzleFlash2 (void);
 void CL_ParseMuzzleFlash(qboolean monster_flash, qboolean silent);
 void CL_SetEffectScope(int only_slot, int exclude_slot,

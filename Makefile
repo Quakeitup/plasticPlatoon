@@ -1072,6 +1072,7 @@ CLIENT_OBJS_ := \
 	src/client/cl_performance.o \
 	src/client/cl_prediction.o \
 	src/client/cl_feedback.o \
+	src/client/cl_firepredict.o \
 	src/client/cl_screen.o \
 	src/client/cl_splitscreen.o \
 	src/client/cl_tempentities.o \

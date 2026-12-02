@@ -400,6 +400,7 @@ CL_ClearState(void)
 	CL_ClearGameBirdInput();
 	S_StopAllSounds();
 	CL_Feedback_Reset();
+	CL_FirePredict_Reset();
 	CL_ClearEffects();
 	CL_ClearTEnts();
 
@@ -566,6 +567,7 @@ CL_InitLocal(void)
 	cls.state = ca_disconnected;
 	cls.realtime = Sys_Milliseconds();
 	CL_Feedback_Init();
+	CL_FirePredict_Init();
 
 	CL_InitInput();
 
