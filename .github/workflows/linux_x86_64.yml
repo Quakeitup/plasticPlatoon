@@ -58,6 +58,7 @@ jobs:
         python3 -m unittest tests/assets/test_color_variants.py tests/assets/test_soldier_height.py
         sh tests/input/run_gamebird_tests.sh
         sh tests/input/run_ads_flick_tests.sh
+        sh tests/input/run_ads_move_scale_tests.sh
         sh tests/input/run_aim_assist_client_tests.sh
         sh tests/input/run_aim_assist_server_tests.sh
         sh tests/input/run_color_skins_tests.sh
