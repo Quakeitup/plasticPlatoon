@@ -60,6 +60,8 @@ void Con_CheckResize (void);
 void Con_Init (void);
 void Con_DrawConsole (float frac);
 void Con_Print (char *txt);
+/* Print level of the server message being printed, -1 for local text. */
+extern int con_print_level;
 void Con_CenteredPrint (char *text);
 void Con_Clear_f (void);
 void Con_DrawNotify (void);
