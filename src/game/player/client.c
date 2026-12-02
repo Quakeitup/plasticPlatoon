@@ -642,7 +642,7 @@ ClientObituary(edict_t *self, edict_t *inflictor /* unused */,
 					else
 					{
 						attacker->client->resp.score++;
-						DM_RewardFrag(attacker);
+						DM_RewardFrag(attacker, self);
 					}
 				}
 

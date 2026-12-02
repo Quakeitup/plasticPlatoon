@@ -67,6 +67,65 @@ Shoot(edict_t *attacker, edict_t *target, int damage)
 }
 
 static void
+TestBounty(edict_t *killer, edict_t *victim)
+{
+	quartermaster_progress_t *wallet = &killer->client->quartermaster.progress;
+
+	victim->client->deathmatch_round.streak = 3;
+	DM_RecordDeath(victim);
+	assert(victim->client->deathmatch_round.streak == 0);
+	assert(victim->client->deathmatch_round.ended_streak == 3);
+
+	/* First frag of the killer's life: 5, plus 3 kills x 2 for the bounty. */
+	wallet->sprues = 0;
+	DM_RewardFrag(killer, victim);
+	assert(wallet->sprues == 11);
+
+	/* No streak, no bounty; the killer's own streak still grows the base. */
+	DM_RecordDeath(victim);
+	DM_RewardFrag(killer, victim);
+	assert(wallet->sprues == 11 + 6);
+
+	Cvar("sv_streak_bounty", "", 0)->value = 0;
+	victim->client->deathmatch_round.streak = 4;
+	DM_RecordDeath(victim);
+	DM_RewardFrag(killer, victim);
+	assert(wallet->sprues == 17 + 7);
+	Cvar("sv_streak_bounty", "", 0)->value = 2;
+	puts("Streak bounty passed");
+}
+
+static void
+TestOneTierPerVisit(edict_t *player)
+{
+	quartermaster_t *shop = &player->client->quartermaster;
+	const usercmd_t release = {0}, buy = {.buttons = BUTTON_ATTACK};
+
+	level.intermission_state = INTERMISSION_QUARTERMASTER;
+	shop->progress.sprues = 5000;
+	QM_Enter(player);
+	QM_Shortcut(player, "1"); /* Upgrades, first row */
+	QM_Input(player, &release);
+	QM_Input(player, &buy);
+	assert(shop->progress.tier[0] == 1);
+	QM_Input(player, &release);
+	QM_Input(player, &buy);
+	assert(shop->progress.tier[0] == 1); /* refused: one tier per visit */
+	QM_Shortcut(player, "down");
+	QM_Input(player, &release);
+	QM_Input(player, &buy);
+	assert(shop->progress.tier[1] == 1); /* another track is fine */
+
+	QM_Enter(player); /* next round's visit */
+	QM_Shortcut(player, "1");
+	QM_Input(player, &release);
+	QM_Input(player, &buy);
+	assert(shop->progress.tier[0] == 2);
+	level.intermission_state = 0;
+	puts("One upgrade tier per track per deathmatch shop visit passed");
+}
+
+static void
 TestSpawnProtection(edict_t *shooter, edict_t *target)
 {
 	level.framenum = 100;
@@ -114,6 +173,8 @@ main(void)
 
 	Player(&edicts[1], &clients[1]);
 	Player(&edicts[2], &clients[2]);
+	TestBounty(&edicts[1], &edicts[2]);
+	TestOneTierPerVisit(&edicts[1]);
 	TestSpawnProtection(&edicts[1], &edicts[2]);
 	return 0;
 }

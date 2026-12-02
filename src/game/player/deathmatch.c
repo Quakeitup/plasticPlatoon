@@ -67,6 +67,7 @@ DM_RecordDeath(edict_t *player)
 	{
 		deathmatch_round_t *round = &player->client->deathmatch_round;
 
+		round->ended_streak = round->streak;
 		round->streak = 0;
 		DM_AddStat(&round->stats[DM_DEATHS], 1);
 	}
@@ -80,7 +81,7 @@ DM_SpawnProtected(const edict_t *ent)
 }
 
 void
-DM_RewardFrag(edict_t *player)
+DM_RewardFrag(edict_t *player, const edict_t *victim)
 {
 	int reward = 5;
 	deathmatch_round_t *round = &player->client->deathmatch_round;
@@ -96,6 +97,14 @@ DM_RewardFrag(edict_t *player)
 		reward += Q_min(round->streak, INT_MAX - reward);
 		DM_AddStat(&round->streak, 1);
 		round->stats[DM_STREAK] = Q_max(round->stats[DM_STREAK], round->streak);
+	}
+	/* Ending someone's streak pays a bounty of sv_streak_bounty per kill in it. */
+	if (victim && victim->client && victim != player)
+	{
+		int ended = victim->client->deathmatch_round.ended_streak;
+		int per_kill = Q_clamp((int)gi.cvar("sv_streak_bounty", "2", 0)->value, 0, 100);
+
+		reward += Q_min(ended * per_kill, INT_MAX - reward);
 	}
 	DM_AddStat(&round->stats[DM_FRAGS], 1);
 	QM_CreditSprues(player, reward, false);

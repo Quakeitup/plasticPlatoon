@@ -933,7 +933,7 @@ enum
 };
 
 void DM_RecordDeath(edict_t *player);
-void DM_RewardFrag(edict_t *player);
+void DM_RewardFrag(edict_t *player, const edict_t *victim);
 void DM_RecordPickup(edict_t *player, int metric, int amount);
 void DM_AwardMatchSprues(void);
 qboolean DM_ShowAwards(const edict_t *player);
@@ -1092,6 +1092,7 @@ typedef struct
 {
 	int stats[DM_METRIC_COUNT];
 	int streak;
+	int ended_streak; /* the streak this player's last death ended */
 	unsigned int awards;
 	int sprues_before_awards;
 } deathmatch_round_t;
@@ -1199,6 +1200,7 @@ struct gclient_s
 
 	/* Deathmatch only, never saved. */
 	int spawn_protect_framenum; /* damage from others is absorbed until then */
+	unsigned int shop_visit_upgrades; /* upgrade tracks bought this shop visit */
 };
 
 struct edict_s
