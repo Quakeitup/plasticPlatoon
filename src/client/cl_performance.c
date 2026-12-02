@@ -8,8 +8,12 @@
 #include "../server/header/server.h"
 #undef client_state_t
 #include <ctype.h>
+#include <fcntl.h>
 #include <inttypes.h>
-#ifdef __linux__
+#ifdef _WIN32
+#include <io.h>
+#include <sys/stat.h>
+#else
 #include <unistd.h>
 #endif
 
@@ -194,6 +198,28 @@ CL_PerfStop_f(void)
 	perf_display_active = 0;
 }
 
+/* Create a file that must not exist yet. fopen(path, "wx") would do, but
+ * msvcrt.dll, which MinGW builds link, rejects C11's "x" mode with EINVAL,
+ * so on those builds no capture could ever start. If the stream cannot be
+ * attached, delete the file this call created so the label stays free. */
+static FILE *
+CL_PerfCreateNew(const char *path)
+{
+	FILE *file;
+#ifdef _WIN32
+	int fd = _open(path, _O_WRONLY | _O_CREAT | _O_EXCL | _O_TEXT, _S_IREAD | _S_IWRITE);
+
+	if (fd < 0) return NULL;
+	if (!(file = _fdopen(fd, "w"))) { _close(fd); remove(path); }
+#else
+	int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0666);
+
+	if (fd < 0) return NULL;
+	if (!(file = fdopen(fd, "w"))) { close(fd); remove(path); }
+#endif
+	return file;
+}
+
 static void
 CL_PerfStart_f(void)
 {
@@ -219,7 +245,7 @@ CL_PerfStart_f(void)
 		/* Exclusive creation preserves previous captures, including when a
 		 * second process races the same label. Keep an active capture intact
 		 * until all three new files have been reserved successfully. */
-		files[i] = fopen(paths[i], "wx");
+		files[i] = CL_PerfCreateNew(paths[i]);
 		if (!files[i]) {
 			while (i > 0) { --i; fclose(files[i]); remove(paths[i]); }
 			Com_Printf("Could not create capture files; use a new label and a writable game directory.\n");
