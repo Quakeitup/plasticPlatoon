@@ -88,7 +88,7 @@ CL_Shake_Amount(const vec3_t vieworg, int now)
 	{
 		const shake_event_t *event = &shake_events[i];
 		vec3_t delta;
-		float near, left;
+		float closeness, left;
 		int age = now - event->start;
 
 		if (!event->start || age < 0 || age >= event->duration)
@@ -97,14 +97,14 @@ CL_Shake_Amount(const vec3_t vieworg, int now)
 		}
 
 		VectorSubtract(event->origin, vieworg, delta);
-		near = 1.0f - VectorLength(delta) / event->radius;
-		if (near <= 0.0f)
+		closeness = 1.0f - VectorLength(delta) / event->radius;
+		if (closeness <= 0.0f)
 		{
 			continue;
 		}
 
 		left = 1.0f - (float)age / event->duration;
-		total += event->degrees * near * near * left * left;
+		total += event->degrees * closeness * closeness * left * left;
 	}
 
 	return Q_min(total, SHAKE_MAX_DEGREES);
