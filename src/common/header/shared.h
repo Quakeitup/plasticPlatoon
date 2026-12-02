@@ -671,7 +671,7 @@ typedef struct
 
 	short origin[3];            /* 12.3 */
 	short velocity[3];          /* 12.3 */
-	byte pm_flags;              /* ducked, jump_held, etc */
+	unsigned short pm_flags;    /* ducked, jump_held, etc */
 	byte pm_time;               /* each unit = 8 ms */
 	short gravity;
 	short delta_angles[3];      /* add to command angles to get view direction
@@ -1256,7 +1256,7 @@ enum
 #define AIMASSIST_CLOSE_TARGET 4
 #define AIMASSIST_CLOSE_PITCH 45.0f  /* Maximum downward acquisition, degrees. */
 
-#define MAX_STATS 32
+#define MAX_STATS 64
 
 typedef enum
 {

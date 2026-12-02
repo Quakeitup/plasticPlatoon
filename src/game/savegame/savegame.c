@@ -70,7 +70,10 @@
 #include "../header/local.h"
 #include "savegame.h"
 /* Keep the version readers in sync with changes to saved fields. */
-#define SAVEGAMEVER "YQ2-8"
+#define SAVEGAMEVER "YQ2-9"
+/* Version 9 widened player_state_t (64 stats, 16 bit pm_flags), which sits at
+ * the start of every saved client, so older saves cannot be read. */
+#define SAVEGAME_OLDEST_READABLE 9
 
 /* Keep the v7 client block stable. Later fields are written separately. */
 static const size_t saved_client_size =
@@ -956,6 +959,7 @@ ReadGame(const char *filename)
 		{"YQ2-6", 6},
 		{"YQ2-7", 7},
 		{"YQ2-8", 8},
+		{"YQ2-9", 9},
 	};
 
 	for (i=0; i < ARRLEN(version_mappings); ++i)
@@ -971,6 +975,12 @@ ReadGame(const char *filename)
 	{
 		fclose(f);
 		gi.error("Savegame from an incompatible version.\n");
+		return;
+	}
+	else if (save_ver < SAVEGAME_OLDEST_READABLE)
+	{
+		fclose(f);
+		gi.error("Savegame from an older build; its player data no longer matches.\n");
 		return;
 	}
 	else if (save_ver == 1)

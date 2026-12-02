@@ -1305,7 +1305,8 @@ static void WriteEmptyFrame(sizebuf_t *msg,int frame,int delta)
     MSG_WriteLong(msg,frame); MSG_WriteLong(msg,delta); MSG_WriteByte(msg,0);
     MSG_WriteByte(msg,1); MSG_WriteByte(msg,0xaa);
     MSG_WriteByte(msg,svc_playerinfo); MSG_WriteShort(msg,PS_FOV); MSG_WriteByte(msg,90);
-    MSG_WriteLong(msg,0); MSG_WriteByte(msg,svc_packetentities); MSG_WriteShort(msg,0);
+    MSG_WriteLong(msg,0); MSG_WriteLong(msg,0); /* stat bits 0-31, 32-63 */
+    MSG_WriteByte(msg,svc_packetentities); MSG_WriteShort(msg,0);
     MSG_BeginReading(msg);
 }
 
@@ -1374,10 +1375,31 @@ static void TestMapTransition(void)
     puts("PASS map changes: secondary changing/reconnect handshake, full history reset, held input preserved, generation/connection/snapshot presentation gates");
 }
 
+/* Protocol 3401: stats 32-63 travel in a second bit mask and pm_flags is a
+ * short, so both survive a split-screen slot's frame parse. */
+static void TestWidePlayerState(void)
+{
+    ss_local_player_t *slot=&ss_state.slots[1];
+    byte bytes[256]; sizebuf_t msg;
+    SZ_Init(&msg,bytes,sizeof(bytes));
+    MSG_WriteLong(&msg,2); MSG_WriteLong(&msg,-1); MSG_WriteByte(&msg,0);
+    MSG_WriteByte(&msg,1); MSG_WriteByte(&msg,0xaa);
+    MSG_WriteByte(&msg,svc_playerinfo); MSG_WriteShort(&msg,PS_M_FLAGS);
+    MSG_WriteShort(&msg,PMF_COOP_DOWNED|0x100);
+    MSG_WriteLong(&msg,1<<3); MSG_WriteLong(&msg,1<<(40-32));
+    MSG_WriteShort(&msg,-7); MSG_WriteShort(&msg,1234);
+    MSG_WriteByte(&msg,svc_packetentities); MSG_WriteShort(&msg,0);
+    MSG_BeginReading(&msg); SS_ParseFrame(slot,&msg);
+    assert(MAX_STATS==64 && slot->frame.valid);
+    assert(slot->frame.playerstate.pmove.pm_flags==(PMF_COOP_DOWNED|0x100));
+    assert(slot->frame.playerstate.stats[3]==-7 && slot->frame.playerstate.stats[40]==1234);
+    assert(msg.readcount==msg.cursize);
+}
+
 int main(void)
 {
     Swap_Init();
-    TestOccurrences(); TestParticleFrame(); TestAuthoredWeaponADS(); TestPlayerMuzzleFlashes(); TestScopedModelMuzzleFlashes(); TestMovingSplitViewMuzzle(); TestPrimaryViewHistory(); TestFlamethrowerAndMortarPresentation(); TestSniperSplitZoom(); TestGrenadeLauncherAndHandGrenadeFlashes(); TestSplitMuzzleScopes(); TestMuzzleModelMatrix(); TestAttachedPlayerMuzzleFlashes(); TestSoldierPlayerReports(); TestHeavyMuzzleFlash(); TestHelicopterMuzzleFlash(); TestFriendlyDropshipPresentation(); TestProjectilePresentation(); TestTrailInputs(); TestSpritePreparation(); TestBulletImpacts(); TestBeamViews(); TestMapTransition();
+    TestOccurrences(); TestParticleFrame(); TestAuthoredWeaponADS(); TestPlayerMuzzleFlashes(); TestScopedModelMuzzleFlashes(); TestMovingSplitViewMuzzle(); TestPrimaryViewHistory(); TestFlamethrowerAndMortarPresentation(); TestSniperSplitZoom(); TestGrenadeLauncherAndHandGrenadeFlashes(); TestSplitMuzzleScopes(); TestMuzzleModelMatrix(); TestAttachedPlayerMuzzleFlashes(); TestSoldierPlayerReports(); TestHeavyMuzzleFlash(); TestHelicopterMuzzleFlash(); TestFriendlyDropshipPresentation(); TestProjectilePresentation(); TestTrailInputs(); TestSpritePreparation(); TestBulletImpacts(); TestBeamViews(); TestMapTransition(); TestWidePlayerState();
     puts("All shared-effect production regressions passed.");
     return 0;
 }
