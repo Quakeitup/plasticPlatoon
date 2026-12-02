@@ -1,4 +1,5 @@
 #include "cl_splitscreen.h"
+#include "header/shake.h"
 #include "header/performance.h"
 #include "input/header/input.h"
 #include "input/header/aim_assist.h"
@@ -3353,6 +3354,7 @@ SS_RenderSlotView(int slot_index, float stereo_separation)
 
 	refdef = cl.refdef;
 	refdef.areabits = (byte *)frame->areabits;
+	CL_Shake_Apply(slot_index, refdef.vieworg, refdef.viewangles);
 
 	cl_entities = previous_entities;
 	cl_numentities = previous_entity_count;
