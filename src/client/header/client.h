@@ -560,6 +560,9 @@ void CL_SetEffectScope(int only_slot, int exclude_slot,
 	qboolean force_unique_dlight_keys);
 qboolean CL_EffectVisibleInRenderSlot(int only_slot, int exclude_slot);
 extern int pp_viewmodel_muzzle_seq;
+/* Rounds in the local player's last muzzle flash message (2 for MZ_SMG2,
+ * 1-3 for the M60), so the viewmodel can kick once per round. */
+extern int pp_viewmodel_muzzle_rounds;
 float CL_GetADSMuzzleFlashSizeScale(void);
 
 void CL_SetLightstyle (int i);

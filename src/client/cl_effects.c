@@ -40,6 +40,7 @@ void CL_ClearParticles(void);
 #define PP_SMOKE_GRAY 224
 
 int pp_viewmodel_muzzle_seq = 0;
+int pp_viewmodel_muzzle_rounds = 1;
 int cl_effect_render_slot = -1;
 int cl_effect_only_slot = 0;
 int cl_effect_exclude_slot = 0;
@@ -907,6 +908,8 @@ CL_AddMuzzleFlash(void)
 		weapon != MZ_RESPAWN && weapon != MZ_ITEMRESPAWN)
 	{
 		pp_viewmodel_muzzle_seq++;
+		pp_viewmodel_muzzle_rounds = smg_double ? 2 :
+			(weapon >= MZ_CHAINGUN1 && weapon <= MZ_CHAINGUN3) ? weapon - MZ_CHAINGUN1 + 1 : 1;
 	}
 	tune_local_as_thirdperson = local_player && cl_mflash_tune_mode &&
 		(cl_mflash_tune_mode->value > 0.0f);
@@ -1353,6 +1356,7 @@ CL_AddMuzzleFlash2(void)
 	if (entnum == cl.playernum + 1)
 	{
 		pp_viewmodel_muzzle_seq++;
+		pp_viewmodel_muzzle_rounds = 1;
 	}
 
 	if ((entnum < 1) || (entnum > MAX_CL_ENTNUM))

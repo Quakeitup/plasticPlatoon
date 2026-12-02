@@ -118,6 +118,10 @@ static int pp_viewmodel_last_gunindex = 0;
 static float pp_viewmodel_last_fire_time = 0.0f;
 static float pp_viewmodel_raise_progress = 0.0f; /* 0 = hidden, 1 = fully raised */
 static int pp_viewmodel_last_muzzle_seq = 0;
+/* Extra rounds from one 10 Hz muzzle message, kicked evenly across the tick. */
+static int pp_viewmodel_pending_rounds = 0;
+static float pp_viewmodel_round_spacing = 0.0f;
+static float pp_viewmodel_next_round_time = 0.0f;
 static pp_weapon_type_t pp_current_weapon = PP_WEAPON_UNKNOWN;
 static vec3_t pp_viewmodel_smoothed_origin;
 static vec3_t pp_viewmodel_smoothed_angles;
@@ -1777,6 +1781,7 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops)
 		if (pp_viewmodel_last_gunindex != ps->gunindex)
 		{
 			pp_viewmodel_raise_progress = 0.0f;
+			pp_viewmodel_pending_rounds = 0;
 			pp_current_weapon = PP_DetectWeaponType(ps);
 			pp_viewmodel_smoothed_valid = false;
 		}
@@ -1794,6 +1799,17 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops)
 		{
 			pp_viewmodel_recoil = recoil_cfg->strength;
 			pp_viewmodel_last_fire_time = current_time;
+			pp_viewmodel_pending_rounds = Q_clamp(pp_viewmodel_muzzle_rounds, 1, 3) - 1;
+			/* The server sends one message per 100 ms tick. */
+			pp_viewmodel_round_spacing = 0.1f / (pp_viewmodel_pending_rounds + 1);
+			pp_viewmodel_next_round_time = current_time + pp_viewmodel_round_spacing;
+		}
+		else if (pp_viewmodel_pending_rounds > 0 && current_time >= pp_viewmodel_next_round_time)
+		{
+			pp_viewmodel_recoil = Q_max(pp_viewmodel_recoil, recoil_cfg->strength);
+			pp_viewmodel_last_fire_time = current_time;
+			pp_viewmodel_pending_rounds--;
+			pp_viewmodel_next_round_time += pp_viewmodel_round_spacing;
 		}
 		pp_viewmodel_last_muzzle_seq = muzzle_seq;
 

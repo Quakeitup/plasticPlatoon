@@ -1144,6 +1144,7 @@ SS_ParseLocalSlotMuzzleFlash(ss_local_player_t *slot, int entnum, int weapon,
 	if (pp_viewmodel_muzzle_seq != saved_muzzle_seq)
 	{
 		slot->muzzle_flash_seq++;
+		slot->muzzle_flash_rounds = pp_viewmodel_muzzle_rounds;
 	}
 	pp_viewmodel_muzzle_seq = saved_muzzle_seq;
 	cl_effect_only_slot = saved_effect_only_slot;
@@ -2294,13 +2295,27 @@ SS_UpdateSlotCombatVisualState(int slot_index, const player_state_t *ps,
 		slot->ads_kick_offset = 0.0f;
 		slot->viewmodel_valid = false;
 		slot->last_gunindex = ps->gunindex;
+		slot->pending_rounds = 0;
 	}
 
 	/* Recover the previous kick before applying a newly confirmed shot. */
 	slot->viewmodel_recoil = Q_max(0.0f, slot->viewmodel_recoil - dt * recoil_cfg->recovery);
 	if (muzzle_seq != slot->last_muzzle_flash_seq && !CL_IsKnifeEquipped(ps))
 	{
+		int rounds = slot_index == 0 ? pp_viewmodel_muzzle_rounds : slot->muzzle_flash_rounds;
+
 		SS_TriggerSlotViewmodelKick(slot, recoil_cfg, ads_active, current_time);
+		/* Kick the rest of this tick's rounds evenly across its 100 ms. */
+		slot->pending_rounds = Q_clamp(rounds, 1, 3) - 1;
+		slot->round_spacing = 0.1f / (slot->pending_rounds + 1);
+		slot->next_round_time = current_time + slot->round_spacing;
+	}
+	else if (slot->pending_rounds > 0 && current_time >= slot->next_round_time &&
+		!CL_IsKnifeEquipped(ps))
+	{
+		slot->viewmodel_recoil = Q_max(slot->viewmodel_recoil, recoil_cfg->strength);
+		slot->pending_rounds--;
+		slot->next_round_time += slot->round_spacing;
 	}
 
 	slot->last_muzzle_flash_seq = muzzle_seq;
