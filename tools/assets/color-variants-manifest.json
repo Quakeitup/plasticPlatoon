@@ -1,10 +1,11 @@
 {
   "schema": 1,
-  "generator_sha256": "bb577f5a9eaa690e027e4482a785c687c39a00acda6ae89c12ef3beaad8e5b26",
+  "generator_sha256": "e5da5afbda49ac5d50fd7c4ecb19845c34fd39f2f16308bdf39ef7c441e27300",
   "algorithm_sha256": "aa718f890b71c790869d124ccf216f7aeb8aae0083b1f8a205485db6c666151d",
   "body_algorithm_sha256": "bb6a003b240379f645a4df10653770c9098a4d77aea11ca6c524e4621b58ca3f",
+  "helicopter_algorithm_sha256": "0d70b2b7296ce3174e3cb23d7a581435cea1b73ac23352f5e95331ab32ce9d11",
   "tools": {
-    "Pillow": "11.1.0"
+    "Pillow": "10.2.0"
   },
   "palette_inputs": {
     "players/soldier/blue.png": "a149df3dd1215c5d24584406d8a862164f75f1ebf4654c0c93af744df311669f",
@@ -253,6 +254,18 @@
         "red": [
           "models/monsters/plastic_tank/colors/hull_red.png"
         ]
+      },
+      "player_variants": {
+        "blue": "models/monsters/plastic_tank/colors/hull_blue.png",
+        "gray": "models/monsters/plastic_tank/colors/hull_gray.png",
+        "green": "models/monsters/plastic_tank/colors/hull_green.png",
+        "orange": "models/monsters/plastic_tank/colors/hull_orange.png",
+        "pink": "models/monsters/plastic_tank/colors/hull_pink.png",
+        "purple": "models/monsters/plastic_tank/colors/hull_purple.png",
+        "red": "models/monsters/plastic_tank/colors/hull_red.png",
+        "skin": "models/monsters/plastic_tank/colors/hull_skin.png",
+        "tan": "models/monsters/plastic_tank/colors/hull_tan.png",
+        "white": "models/monsters/plastic_tank/colors/hull_white.png"
       }
     },
     {
@@ -261,11 +274,23 @@
       "skins": [
         "models/monsters/plastic_tank/tan.png"
       ],
-      "model_sha256": "9c29b98b64bf3a89b2cf508079ccad5e968349e378c4d3b7a3275d4e5c3986e2",
+      "model_sha256": "a7d8c1b6c7021a815c424b4b12a94f6b70cd8f07cd07eeb27322b67c5bac72f2",
       "variants": {
         "red": [
           "models/monsters/plastic_tank/colors/turret_red.png"
         ]
+      },
+      "player_variants": {
+        "blue": "models/monsters/plastic_tank/colors/turret_blue.png",
+        "gray": "models/monsters/plastic_tank/colors/turret_gray.png",
+        "green": "models/monsters/plastic_tank/colors/turret_green.png",
+        "orange": "models/monsters/plastic_tank/colors/turret_orange.png",
+        "pink": "models/monsters/plastic_tank/colors/turret_pink.png",
+        "purple": "models/monsters/plastic_tank/colors/turret_purple.png",
+        "red": "models/monsters/plastic_tank/colors/turret_red.png",
+        "skin": "models/monsters/plastic_tank/colors/turret_skin.png",
+        "tan": "models/monsters/plastic_tank/colors/turret_tan.png",
+        "white": "models/monsters/plastic_tank/colors/turret_white.png"
       }
     },
     {
@@ -2110,6 +2135,166 @@
     {
       "source": "models/monsters/plastic_helicopter/tan.png",
       "source_sha256": "64b72f67a056d42c4289ecc4bfbb02d4a2522de2a76cd860da48b2e322a99978",
+      "role": "pilot",
+      "color": "blue",
+      "size": [
+        256,
+        256
+      ],
+      "mask_sha256": "3bbae736a27a22e420c3b9fb4b63bf9fdaf931aac690af5edc2ed79f4175a94f",
+      "plastic_pixels": 35429,
+      "mask_rule": "painted vehicle plastic; glass, lamps, rubber, tracks, dark mechanics and pale stencils preserved",
+      "sha256": "6edb3a3bad28058dfef16308a9c195819b723c0bbdf8dcc91b00043fbd1a8d53",
+      "bytes": 4656,
+      "path": "models/monsters/plastic_helicopter/colors/pilot_blue.png"
+    },
+    {
+      "source": "models/monsters/plastic_helicopter/tan.png",
+      "source_sha256": "64b72f67a056d42c4289ecc4bfbb02d4a2522de2a76cd860da48b2e322a99978",
+      "role": "pilot",
+      "color": "gray",
+      "size": [
+        256,
+        256
+      ],
+      "mask_sha256": "3bbae736a27a22e420c3b9fb4b63bf9fdaf931aac690af5edc2ed79f4175a94f",
+      "plastic_pixels": 35429,
+      "mask_rule": "painted vehicle plastic; glass, lamps, rubber, tracks, dark mechanics and pale stencils preserved",
+      "sha256": "91f2af4ad989385b78d01c7d3faee4e4d3b630082abab77d27f4e7f9bdbb1f9f",
+      "bytes": 4515,
+      "path": "models/monsters/plastic_helicopter/colors/pilot_gray.png"
+    },
+    {
+      "source": "models/monsters/plastic_helicopter/tan.png",
+      "source_sha256": "64b72f67a056d42c4289ecc4bfbb02d4a2522de2a76cd860da48b2e322a99978",
+      "role": "pilot",
+      "color": "green",
+      "size": [
+        256,
+        256
+      ],
+      "mask_sha256": "3bbae736a27a22e420c3b9fb4b63bf9fdaf931aac690af5edc2ed79f4175a94f",
+      "plastic_pixels": 35429,
+      "mask_rule": "painted vehicle plastic; glass, lamps, rubber, tracks, dark mechanics and pale stencils preserved",
+      "sha256": "d92d31bfbe7d9f8a5691275696b49e87a45886501318a26c5ef1800d07d46b27",
+      "bytes": 4322,
+      "path": "models/monsters/plastic_helicopter/colors/pilot_green.png"
+    },
+    {
+      "source": "models/monsters/plastic_helicopter/tan.png",
+      "source_sha256": "64b72f67a056d42c4289ecc4bfbb02d4a2522de2a76cd860da48b2e322a99978",
+      "role": "pilot",
+      "color": "orange",
+      "size": [
+        256,
+        256
+      ],
+      "mask_sha256": "3bbae736a27a22e420c3b9fb4b63bf9fdaf931aac690af5edc2ed79f4175a94f",
+      "plastic_pixels": 35429,
+      "mask_rule": "painted vehicle plastic; glass, lamps, rubber, tracks, dark mechanics and pale stencils preserved",
+      "sha256": "61b2de716d84870405d80b5c711c6c1e48de14372c2fad22f6a3de3908f99875",
+      "bytes": 4809,
+      "path": "models/monsters/plastic_helicopter/colors/pilot_orange.png"
+    },
+    {
+      "source": "models/monsters/plastic_helicopter/tan.png",
+      "source_sha256": "64b72f67a056d42c4289ecc4bfbb02d4a2522de2a76cd860da48b2e322a99978",
+      "role": "pilot",
+      "color": "pink",
+      "size": [
+        256,
+        256
+      ],
+      "mask_sha256": "3bbae736a27a22e420c3b9fb4b63bf9fdaf931aac690af5edc2ed79f4175a94f",
+      "plastic_pixels": 35429,
+      "mask_rule": "painted vehicle plastic; glass, lamps, rubber, tracks, dark mechanics and pale stencils preserved",
+      "sha256": "32ffcd775f488c745c908eef882cf12df706df1c0ab6688af671642a5ab7c2e4",
+      "bytes": 4900,
+      "path": "models/monsters/plastic_helicopter/colors/pilot_pink.png"
+    },
+    {
+      "source": "models/monsters/plastic_helicopter/tan.png",
+      "source_sha256": "64b72f67a056d42c4289ecc4bfbb02d4a2522de2a76cd860da48b2e322a99978",
+      "role": "pilot",
+      "color": "purple",
+      "size": [
+        256,
+        256
+      ],
+      "mask_sha256": "3bbae736a27a22e420c3b9fb4b63bf9fdaf931aac690af5edc2ed79f4175a94f",
+      "plastic_pixels": 35429,
+      "mask_rule": "painted vehicle plastic; glass, lamps, rubber, tracks, dark mechanics and pale stencils preserved",
+      "sha256": "a029730fe51cfdc92d74a2589981d5afe7887b60ca4d5a783224b19081ff7e69",
+      "bytes": 4872,
+      "path": "models/monsters/plastic_helicopter/colors/pilot_purple.png"
+    },
+    {
+      "source": "models/monsters/plastic_helicopter/tan.png",
+      "source_sha256": "64b72f67a056d42c4289ecc4bfbb02d4a2522de2a76cd860da48b2e322a99978",
+      "role": "pilot",
+      "color": "red",
+      "size": [
+        256,
+        256
+      ],
+      "mask_sha256": "3bbae736a27a22e420c3b9fb4b63bf9fdaf931aac690af5edc2ed79f4175a94f",
+      "plastic_pixels": 35429,
+      "mask_rule": "painted vehicle plastic; glass, lamps, rubber, tracks, dark mechanics and pale stencils preserved",
+      "sha256": "25daaea239a5234dfa06a845d068fecc6d14b6eda4bfac286c31febb0ae002d5",
+      "bytes": 4409,
+      "path": "models/monsters/plastic_helicopter/colors/pilot_red.png"
+    },
+    {
+      "source": "models/monsters/plastic_helicopter/tan.png",
+      "source_sha256": "64b72f67a056d42c4289ecc4bfbb02d4a2522de2a76cd860da48b2e322a99978",
+      "role": "pilot",
+      "color": "skin",
+      "size": [
+        256,
+        256
+      ],
+      "mask_sha256": "3bbae736a27a22e420c3b9fb4b63bf9fdaf931aac690af5edc2ed79f4175a94f",
+      "plastic_pixels": 35429,
+      "mask_rule": "painted vehicle plastic; glass, lamps, rubber, tracks, dark mechanics and pale stencils preserved",
+      "sha256": "fad15865450881e736be0925f05007d17adce90354bbef639bdbe7964c2552ed",
+      "bytes": 4885,
+      "path": "models/monsters/plastic_helicopter/colors/pilot_skin.png"
+    },
+    {
+      "source": "models/monsters/plastic_helicopter/tan.png",
+      "source_sha256": "64b72f67a056d42c4289ecc4bfbb02d4a2522de2a76cd860da48b2e322a99978",
+      "role": "pilot",
+      "color": "tan",
+      "size": [
+        256,
+        256
+      ],
+      "mask_sha256": "3bbae736a27a22e420c3b9fb4b63bf9fdaf931aac690af5edc2ed79f4175a94f",
+      "plastic_pixels": 35429,
+      "mask_rule": "painted vehicle plastic; glass, lamps, rubber, tracks, dark mechanics and pale stencils preserved",
+      "sha256": "60c685ffcd5a9f0cdb0a3015eccc4ecb85bfd66d288d62f978740cf1e8672e56",
+      "bytes": 4889,
+      "path": "models/monsters/plastic_helicopter/colors/pilot_tan.png"
+    },
+    {
+      "source": "models/monsters/plastic_helicopter/tan.png",
+      "source_sha256": "64b72f67a056d42c4289ecc4bfbb02d4a2522de2a76cd860da48b2e322a99978",
+      "role": "pilot",
+      "color": "white",
+      "size": [
+        256,
+        256
+      ],
+      "mask_sha256": "3bbae736a27a22e420c3b9fb4b63bf9fdaf931aac690af5edc2ed79f4175a94f",
+      "plastic_pixels": 35429,
+      "mask_rule": "painted vehicle plastic; glass, lamps, rubber, tracks, dark mechanics and pale stencils preserved",
+      "sha256": "c585e125738bbb464e38f5f79831317c00ef4a5fb24710bb2af0be9fc2326907",
+      "bytes": 4749,
+      "path": "models/monsters/plastic_helicopter/colors/pilot_white.png"
+    },
+    {
+      "source": "models/monsters/plastic_helicopter/tan.png",
+      "source_sha256": "64b72f67a056d42c4289ecc4bfbb02d4a2522de2a76cd860da48b2e322a99978",
       "role": "enemy",
       "color": "red",
       "size": [
@@ -2122,6 +2307,102 @@
       "sha256": "bd58a49fb92cbba972dbe585010dee70512cf674fb3b1c9f1d4a9e40a6a67cd3",
       "bytes": 4785,
       "path": "models/monsters/plastic_helicopter/colors/tail_rotor_red.png"
+    },
+    {
+      "source": "models/monsters/plastic_tank/tan.png",
+      "source_sha256": "a30818ce2408796a2c5a296753c5ba0c264fc3607813aabe48402184e21624a6",
+      "role": "player",
+      "color": "blue",
+      "size": [
+        256,
+        256
+      ],
+      "mask_sha256": "3bbae736a27a22e420c3b9fb4b63bf9fdaf931aac690af5edc2ed79f4175a94f",
+      "plastic_pixels": 35429,
+      "mask_rule": "painted vehicle plastic; glass, lamps, rubber, tracks, dark mechanics and pale stencils preserved",
+      "sha256": "4b825f6fae3ae283ddda3f6ab01c6ab8e44c8d5ebb91db3688a2142b3e7c9274",
+      "bytes": 4858,
+      "path": "models/monsters/plastic_tank/colors/hull_blue.png"
+    },
+    {
+      "source": "models/monsters/plastic_tank/tan.png",
+      "source_sha256": "a30818ce2408796a2c5a296753c5ba0c264fc3607813aabe48402184e21624a6",
+      "role": "player",
+      "color": "gray",
+      "size": [
+        256,
+        256
+      ],
+      "mask_sha256": "3bbae736a27a22e420c3b9fb4b63bf9fdaf931aac690af5edc2ed79f4175a94f",
+      "plastic_pixels": 35429,
+      "mask_rule": "painted vehicle plastic; glass, lamps, rubber, tracks, dark mechanics and pale stencils preserved",
+      "sha256": "0b9a8743f824f06e120432cae85358c808396af05fe1af2eb0f93b7b6069b304",
+      "bytes": 4541,
+      "path": "models/monsters/plastic_tank/colors/hull_gray.png"
+    },
+    {
+      "source": "models/monsters/plastic_tank/tan.png",
+      "source_sha256": "a30818ce2408796a2c5a296753c5ba0c264fc3607813aabe48402184e21624a6",
+      "role": "player",
+      "color": "green",
+      "size": [
+        256,
+        256
+      ],
+      "mask_sha256": "3bbae736a27a22e420c3b9fb4b63bf9fdaf931aac690af5edc2ed79f4175a94f",
+      "plastic_pixels": 35429,
+      "mask_rule": "painted vehicle plastic; glass, lamps, rubber, tracks, dark mechanics and pale stencils preserved",
+      "sha256": "c20f042a6ec03e1badb62bddc0a5e444f419e21519f87f2cac162259e4ff80cf",
+      "bytes": 4616,
+      "path": "models/monsters/plastic_tank/colors/hull_green.png"
+    },
+    {
+      "source": "models/monsters/plastic_tank/tan.png",
+      "source_sha256": "a30818ce2408796a2c5a296753c5ba0c264fc3607813aabe48402184e21624a6",
+      "role": "player",
+      "color": "orange",
+      "size": [
+        256,
+        256
+      ],
+      "mask_sha256": "3bbae736a27a22e420c3b9fb4b63bf9fdaf931aac690af5edc2ed79f4175a94f",
+      "plastic_pixels": 35429,
+      "mask_rule": "painted vehicle plastic; glass, lamps, rubber, tracks, dark mechanics and pale stencils preserved",
+      "sha256": "a995b64ec597de1b5d95ecdc6b159fe83a5f2f2905fd583553596cffcadb9b44",
+      "bytes": 5004,
+      "path": "models/monsters/plastic_tank/colors/hull_orange.png"
+    },
+    {
+      "source": "models/monsters/plastic_tank/tan.png",
+      "source_sha256": "a30818ce2408796a2c5a296753c5ba0c264fc3607813aabe48402184e21624a6",
+      "role": "player",
+      "color": "pink",
+      "size": [
+        256,
+        256
+      ],
+      "mask_sha256": "3bbae736a27a22e420c3b9fb4b63bf9fdaf931aac690af5edc2ed79f4175a94f",
+      "plastic_pixels": 35429,
+      "mask_rule": "painted vehicle plastic; glass, lamps, rubber, tracks, dark mechanics and pale stencils preserved",
+      "sha256": "803205b88e1f888755b7d7f6ff9f61472afd3907bf19f2b433de7e69a1a0c136",
+      "bytes": 5010,
+      "path": "models/monsters/plastic_tank/colors/hull_pink.png"
+    },
+    {
+      "source": "models/monsters/plastic_tank/tan.png",
+      "source_sha256": "a30818ce2408796a2c5a296753c5ba0c264fc3607813aabe48402184e21624a6",
+      "role": "player",
+      "color": "purple",
+      "size": [
+        256,
+        256
+      ],
+      "mask_sha256": "3bbae736a27a22e420c3b9fb4b63bf9fdaf931aac690af5edc2ed79f4175a94f",
+      "plastic_pixels": 35429,
+      "mask_rule": "painted vehicle plastic; glass, lamps, rubber, tracks, dark mechanics and pale stencils preserved",
+      "sha256": "27eee506d397589e1df78aebc49a98f710ed456d5959847162ec6d5667231c7e",
+      "bytes": 4917,
+      "path": "models/monsters/plastic_tank/colors/hull_purple.png"
     },
     {
       "source": "models/monsters/plastic_tank/tan.png",
@@ -2142,6 +2423,150 @@
     {
       "source": "models/monsters/plastic_tank/tan.png",
       "source_sha256": "a30818ce2408796a2c5a296753c5ba0c264fc3607813aabe48402184e21624a6",
+      "role": "player",
+      "color": "skin",
+      "size": [
+        256,
+        256
+      ],
+      "mask_sha256": "3bbae736a27a22e420c3b9fb4b63bf9fdaf931aac690af5edc2ed79f4175a94f",
+      "plastic_pixels": 35429,
+      "mask_rule": "painted vehicle plastic; glass, lamps, rubber, tracks, dark mechanics and pale stencils preserved",
+      "sha256": "5f5b0bd970a1decf573ce56c3c7b4b5f08954c70a9ead15797d715abfc31c263",
+      "bytes": 5091,
+      "path": "models/monsters/plastic_tank/colors/hull_skin.png"
+    },
+    {
+      "source": "models/monsters/plastic_tank/tan.png",
+      "source_sha256": "a30818ce2408796a2c5a296753c5ba0c264fc3607813aabe48402184e21624a6",
+      "role": "player",
+      "color": "tan",
+      "size": [
+        256,
+        256
+      ],
+      "mask_sha256": "3bbae736a27a22e420c3b9fb4b63bf9fdaf931aac690af5edc2ed79f4175a94f",
+      "plastic_pixels": 35429,
+      "mask_rule": "painted vehicle plastic; glass, lamps, rubber, tracks, dark mechanics and pale stencils preserved",
+      "sha256": "4eed5c75c168061b570d52ed5b3e972eb04db77d95be7063bc72c81d1d765fae",
+      "bytes": 5131,
+      "path": "models/monsters/plastic_tank/colors/hull_tan.png"
+    },
+    {
+      "source": "models/monsters/plastic_tank/tan.png",
+      "source_sha256": "a30818ce2408796a2c5a296753c5ba0c264fc3607813aabe48402184e21624a6",
+      "role": "player",
+      "color": "white",
+      "size": [
+        256,
+        256
+      ],
+      "mask_sha256": "3bbae736a27a22e420c3b9fb4b63bf9fdaf931aac690af5edc2ed79f4175a94f",
+      "plastic_pixels": 35429,
+      "mask_rule": "painted vehicle plastic; glass, lamps, rubber, tracks, dark mechanics and pale stencils preserved",
+      "sha256": "7223e14312507c98639e754c19c268c6a4da9d577d5bff2dfb41b371ca9e7210",
+      "bytes": 4810,
+      "path": "models/monsters/plastic_tank/colors/hull_white.png"
+    },
+    {
+      "source": "models/monsters/plastic_tank/tan.png",
+      "source_sha256": "a30818ce2408796a2c5a296753c5ba0c264fc3607813aabe48402184e21624a6",
+      "role": "player",
+      "color": "blue",
+      "size": [
+        256,
+        256
+      ],
+      "mask_sha256": "3bbae736a27a22e420c3b9fb4b63bf9fdaf931aac690af5edc2ed79f4175a94f",
+      "plastic_pixels": 35429,
+      "mask_rule": "painted vehicle plastic; glass, lamps, rubber, tracks, dark mechanics and pale stencils preserved",
+      "sha256": "4b825f6fae3ae283ddda3f6ab01c6ab8e44c8d5ebb91db3688a2142b3e7c9274",
+      "bytes": 4858,
+      "path": "models/monsters/plastic_tank/colors/turret_blue.png"
+    },
+    {
+      "source": "models/monsters/plastic_tank/tan.png",
+      "source_sha256": "a30818ce2408796a2c5a296753c5ba0c264fc3607813aabe48402184e21624a6",
+      "role": "player",
+      "color": "gray",
+      "size": [
+        256,
+        256
+      ],
+      "mask_sha256": "3bbae736a27a22e420c3b9fb4b63bf9fdaf931aac690af5edc2ed79f4175a94f",
+      "plastic_pixels": 35429,
+      "mask_rule": "painted vehicle plastic; glass, lamps, rubber, tracks, dark mechanics and pale stencils preserved",
+      "sha256": "0b9a8743f824f06e120432cae85358c808396af05fe1af2eb0f93b7b6069b304",
+      "bytes": 4541,
+      "path": "models/monsters/plastic_tank/colors/turret_gray.png"
+    },
+    {
+      "source": "models/monsters/plastic_tank/tan.png",
+      "source_sha256": "a30818ce2408796a2c5a296753c5ba0c264fc3607813aabe48402184e21624a6",
+      "role": "player",
+      "color": "green",
+      "size": [
+        256,
+        256
+      ],
+      "mask_sha256": "3bbae736a27a22e420c3b9fb4b63bf9fdaf931aac690af5edc2ed79f4175a94f",
+      "plastic_pixels": 35429,
+      "mask_rule": "painted vehicle plastic; glass, lamps, rubber, tracks, dark mechanics and pale stencils preserved",
+      "sha256": "c20f042a6ec03e1badb62bddc0a5e444f419e21519f87f2cac162259e4ff80cf",
+      "bytes": 4616,
+      "path": "models/monsters/plastic_tank/colors/turret_green.png"
+    },
+    {
+      "source": "models/monsters/plastic_tank/tan.png",
+      "source_sha256": "a30818ce2408796a2c5a296753c5ba0c264fc3607813aabe48402184e21624a6",
+      "role": "player",
+      "color": "orange",
+      "size": [
+        256,
+        256
+      ],
+      "mask_sha256": "3bbae736a27a22e420c3b9fb4b63bf9fdaf931aac690af5edc2ed79f4175a94f",
+      "plastic_pixels": 35429,
+      "mask_rule": "painted vehicle plastic; glass, lamps, rubber, tracks, dark mechanics and pale stencils preserved",
+      "sha256": "a995b64ec597de1b5d95ecdc6b159fe83a5f2f2905fd583553596cffcadb9b44",
+      "bytes": 5004,
+      "path": "models/monsters/plastic_tank/colors/turret_orange.png"
+    },
+    {
+      "source": "models/monsters/plastic_tank/tan.png",
+      "source_sha256": "a30818ce2408796a2c5a296753c5ba0c264fc3607813aabe48402184e21624a6",
+      "role": "player",
+      "color": "pink",
+      "size": [
+        256,
+        256
+      ],
+      "mask_sha256": "3bbae736a27a22e420c3b9fb4b63bf9fdaf931aac690af5edc2ed79f4175a94f",
+      "plastic_pixels": 35429,
+      "mask_rule": "painted vehicle plastic; glass, lamps, rubber, tracks, dark mechanics and pale stencils preserved",
+      "sha256": "803205b88e1f888755b7d7f6ff9f61472afd3907bf19f2b433de7e69a1a0c136",
+      "bytes": 5010,
+      "path": "models/monsters/plastic_tank/colors/turret_pink.png"
+    },
+    {
+      "source": "models/monsters/plastic_tank/tan.png",
+      "source_sha256": "a30818ce2408796a2c5a296753c5ba0c264fc3607813aabe48402184e21624a6",
+      "role": "player",
+      "color": "purple",
+      "size": [
+        256,
+        256
+      ],
+      "mask_sha256": "3bbae736a27a22e420c3b9fb4b63bf9fdaf931aac690af5edc2ed79f4175a94f",
+      "plastic_pixels": 35429,
+      "mask_rule": "painted vehicle plastic; glass, lamps, rubber, tracks, dark mechanics and pale stencils preserved",
+      "sha256": "27eee506d397589e1df78aebc49a98f710ed456d5959847162ec6d5667231c7e",
+      "bytes": 4917,
+      "path": "models/monsters/plastic_tank/colors/turret_purple.png"
+    },
+    {
+      "source": "models/monsters/plastic_tank/tan.png",
+      "source_sha256": "a30818ce2408796a2c5a296753c5ba0c264fc3607813aabe48402184e21624a6",
       "role": "enemy",
       "color": "red",
       "size": [
@@ -2154,6 +2579,54 @@
       "sha256": "2c8391b5ebb02aa916e0008eefa23233ad213aa258eb88aa7e5d12710f17fd32",
       "bytes": 4631,
       "path": "models/monsters/plastic_tank/colors/turret_red.png"
+    },
+    {
+      "source": "models/monsters/plastic_tank/tan.png",
+      "source_sha256": "a30818ce2408796a2c5a296753c5ba0c264fc3607813aabe48402184e21624a6",
+      "role": "player",
+      "color": "skin",
+      "size": [
+        256,
+        256
+      ],
+      "mask_sha256": "3bbae736a27a22e420c3b9fb4b63bf9fdaf931aac690af5edc2ed79f4175a94f",
+      "plastic_pixels": 35429,
+      "mask_rule": "painted vehicle plastic; glass, lamps, rubber, tracks, dark mechanics and pale stencils preserved",
+      "sha256": "5f5b0bd970a1decf573ce56c3c7b4b5f08954c70a9ead15797d715abfc31c263",
+      "bytes": 5091,
+      "path": "models/monsters/plastic_tank/colors/turret_skin.png"
+    },
+    {
+      "source": "models/monsters/plastic_tank/tan.png",
+      "source_sha256": "a30818ce2408796a2c5a296753c5ba0c264fc3607813aabe48402184e21624a6",
+      "role": "player",
+      "color": "tan",
+      "size": [
+        256,
+        256
+      ],
+      "mask_sha256": "3bbae736a27a22e420c3b9fb4b63bf9fdaf931aac690af5edc2ed79f4175a94f",
+      "plastic_pixels": 35429,
+      "mask_rule": "painted vehicle plastic; glass, lamps, rubber, tracks, dark mechanics and pale stencils preserved",
+      "sha256": "4eed5c75c168061b570d52ed5b3e972eb04db77d95be7063bc72c81d1d765fae",
+      "bytes": 5131,
+      "path": "models/monsters/plastic_tank/colors/turret_tan.png"
+    },
+    {
+      "source": "models/monsters/plastic_tank/tan.png",
+      "source_sha256": "a30818ce2408796a2c5a296753c5ba0c264fc3607813aabe48402184e21624a6",
+      "role": "player",
+      "color": "white",
+      "size": [
+        256,
+        256
+      ],
+      "mask_sha256": "3bbae736a27a22e420c3b9fb4b63bf9fdaf931aac690af5edc2ed79f4175a94f",
+      "plastic_pixels": 35429,
+      "mask_rule": "painted vehicle plastic; glass, lamps, rubber, tracks, dark mechanics and pale stencils preserved",
+      "sha256": "7223e14312507c98639e754c19c268c6a4da9d577d5bff2dfb41b371ca9e7210",
+      "bytes": 4810,
+      "path": "models/monsters/plastic_tank/colors/turret_white.png"
     },
     {
       "source": "models/monsters/soldier/skin.png",
@@ -8979,6 +9452,26 @@
       "white": "players/soldier/colors/body_white.png"
     }
   },
+  "helicopter": {
+    "source": "models/monsters/plastic_helicopter/tan.png",
+    "models": [
+      "models/monsters/plastic_helicopter/body.md2",
+      "models/monsters/plastic_helicopter/main_rotor.md2",
+      "models/monsters/plastic_helicopter/tail_rotor.md2"
+    ],
+    "variants": {
+      "blue": "models/monsters/plastic_helicopter/colors/pilot_blue.png",
+      "gray": "models/monsters/plastic_helicopter/colors/pilot_gray.png",
+      "green": "models/monsters/plastic_helicopter/colors/pilot_green.png",
+      "orange": "models/monsters/plastic_helicopter/colors/pilot_orange.png",
+      "pink": "models/monsters/plastic_helicopter/colors/pilot_pink.png",
+      "purple": "models/monsters/plastic_helicopter/colors/pilot_purple.png",
+      "red": "models/monsters/plastic_helicopter/colors/pilot_red.png",
+      "skin": "models/monsters/plastic_helicopter/colors/pilot_skin.png",
+      "tan": "models/monsters/plastic_helicopter/colors/pilot_tan.png",
+      "white": "models/monsters/plastic_helicopter/colors/pilot_white.png"
+    }
+  },
   "bundled_enemy_coverage": [
     {
       "archive": "operation-ant-test.pk3",
@@ -9082,7 +9575,7 @@
         },
         {
           "model": "models/monsters/plastic_tank/turret.md2",
-          "sha256": "9c29b98b64bf3a89b2cf508079ccad5e968349e378c4d3b7a3275d4e5c3986e2",
+          "sha256": "a7d8c1b6c7021a815c424b4b12a94f6b70cd8f07cd07eeb27322b67c5bac72f2",
           "skins": [
             "models/monsters/plastic_tank/tan.png"
           ]

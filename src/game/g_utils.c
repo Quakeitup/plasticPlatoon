@@ -603,6 +603,19 @@ G_FreeEdict(edict_t *ed)
 		}
 	}
 
+	if (ed->activator && PP_HelicopterForPilot(ed->activator) == ed)
+	{
+		PP_HelicopterExit(ed->activator, true);
+	}
+	if (ed->activator && ed->activator->client && ed->activator->client->tank == ed)
+	{
+		PP_Tank_ReleaseDriver(ed->activator);
+	}
+	if (ed->activator && ed->activator->client && ed->activator->client->jeep == ed)
+	{
+		PP_Jeep_ReleaseDriver(ed->activator);
+	}
+
 	memset(ed, 0, sizeof(*ed));
 	ed->classname = "freed";
 	ed->freetime = level.time;

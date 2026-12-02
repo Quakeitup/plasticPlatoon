@@ -27,6 +27,8 @@
 #include "../header/local.h"
 #include "../monster/misc/player.h"
 
+#include <limits.h>
+
 static edict_t *current_player;
 static gclient_t *current_client;
 
@@ -1249,10 +1251,91 @@ newanim:
 	}
 }
 
-/*
- * Called for each player at the end of
- * the server frame and right after spawning
- */
+static void
+ClientUpdateLayouts(edict_t *ent)
+{
+	if ((level.framenum & 31) != 0)
+	{
+		return;
+	}
+	if (ent->client->showscores)
+	{
+		DeathmatchScoreboardMessage(ent, ent->enemy);
+		gi.unicast(ent, false);
+	}
+	if (ent->client->showhelp)
+	{
+		ent->client->pers.helpchanged = 0;
+		HelpComputerMessage(ent);
+		gi.unicast(ent, false);
+	}
+	if (ent->client->showinventory)
+	{
+		InventoryMessage(ent);
+		gi.unicast(ent, false);
+	}
+}
+
+void
+PP_HelicopterCamera(edict_t *helicopter, const vec3_t viewangles, vec3_t camera)
+{
+	vec3_t start, desired, look, lift;
+	vec3_t mins = {-5, -5, -5}, maxs = {5, 5, 5};
+	trace_t trace;
+
+	AngleVectors(viewangles, look, NULL, lift);
+	VectorCopy(helicopter->s.origin, start);
+	start[2] += 24;
+	VectorMA(start, -184, look, desired);
+	VectorMA(desired, 40, lift, desired);
+	trace = gi.trace(start, mins, maxs, desired, helicopter, MASK_SOLID);
+	VectorCopy(trace.endpos, camera);
+}
+
+static void
+ClientUpdateVehicleFollowers(edict_t *driver)
+{
+	for (int i = 1; i <= game.maxclients; i++)
+	{
+		edict_t *viewer = &g_edicts[i];
+		if (viewer->inuse && viewer->client->chase_target == driver)
+		{
+			UpdateChaseCam(viewer);
+		}
+	}
+}
+
+static void
+ClientEndHelicopterFrame(edict_t *pilot, edict_t *helicopter)
+{
+	gclient_t *client = pilot->client;
+	vec3_t camera;
+
+	VectorCopy(helicopter->s.origin, pilot->s.origin);
+	VectorCopy(helicopter->s.angles, pilot->s.angles);
+	gi.linkentity(pilot);
+	PP_HelicopterCamera(helicopter, client->v_angle, camera);
+	client->ps.pmove.pm_type = PM_FREEZE;
+	client->ps.pmove.pm_flags = PMF_NO_PREDICTION;
+	for (int i = 0; i < 3; i++)
+	{
+		client->ps.pmove.origin[i] = Q_clamp(camera[i] * 8, SHRT_MIN, SHRT_MAX);
+		client->ps.pmove.velocity[i] = helicopter->velocity[i] * 8;
+	}
+	VectorCopy(client->v_angle, client->ps.viewangles);
+	client->ps.viewangles[ROLL] = helicopter->s.angles[ROLL] * 0.28f;
+	VectorClear(client->ps.viewoffset);
+	VectorClear(client->ps.kick_angles);
+	client->ps.gunindex = 0;
+	client->ps.blend[3] = 0;
+	client->ps.rdflags &= ~RDF_UNDERWATER;
+	G_SetStats(pilot);
+	G_CheckChaseStats(pilot);
+	ClientUpdateLayouts(pilot);
+	ClientUpdateVehicleFollowers(pilot);
+}
+
+/* Called for each player at the end of the server frame and after spawning. */
 void
 ClientEndServerFrame(edict_t *ent)
 {
@@ -1266,6 +1349,34 @@ ClientEndServerFrame(edict_t *ent)
 
 	current_player = ent;
 	current_client = ent->client;
+	edict_t *helicopter = PP_HelicopterForPilot(ent);
+	if (helicopter && !level.intermissiontime)
+	{
+		ClientEndHelicopterFrame(ent, helicopter);
+		return;
+	}
+
+	if ((current_client->tank || current_client->jeep) && !level.intermissiontime)
+	{
+		if (current_client->jeep)
+		{
+			PP_Jeep_DriverView(ent);
+		}
+		else
+		{
+			PP_Tank_DriverView(ent);
+		}
+		if (current_client->tank || current_client->jeep)
+		{
+			current_client->ps.blend[3] = 0;
+			current_client->ps.rdflags &= ~RDF_UNDERWATER;
+			G_SetStats(ent);
+			G_CheckChaseStats(ent);
+			ClientUpdateLayouts(ent);
+			ClientUpdateVehicleFollowers(ent);
+			return;
+		}
+	}
 
 	/* If the origin or velocity have changed since ClientThink(),
 	   update the pmove values. This will happen when the client
@@ -1390,28 +1501,5 @@ ClientEndServerFrame(edict_t *ent)
 	VectorClear(ent->client->kick_origin);
 	VectorClear(ent->client->kick_angles);
 
-	if (!(level.framenum & 31))
-	{
-		/* if the scoreboard is up, update it */
-		if (ent->client->showscores)
-		{
-			DeathmatchScoreboardMessage(ent, ent->enemy);
-			gi.unicast(ent, false);
-		}
-
-		/* if the help computer is up, update it */
-		if (ent->client->showhelp)
-		{
-			ent->client->pers.helpchanged = 0;
-			HelpComputerMessage(ent);
-			gi.unicast(ent, false);
-		}
-	}
-
-	/* if the inventory is up, update it */
-	if (ent->client->showinventory)
-	{
-		InventoryMessage(ent);
-		gi.unicast(ent, false);
-	}
+	ClientUpdateLayouts(ent);
 }

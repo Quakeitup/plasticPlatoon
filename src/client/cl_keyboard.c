@@ -1596,7 +1596,8 @@ Key_Event(int key, qboolean down, qboolean special)
 		}
 
 		/* Close the help computer */
-		if (cl.frame.playerstate.stats[STAT_LAYOUTS] &&
+		if ((cl.frame.playerstate.stats[STAT_LAYOUTS] &
+			(3 | LAYOUT_QUARTERMASTER | LAYOUT_DM_AWARDS)) &&
 			(cls.key_dest == key_game))
 		{
 			Cbuf_AddText("cmd putaway\n");

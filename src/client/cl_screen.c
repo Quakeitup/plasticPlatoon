@@ -1204,6 +1204,14 @@ SCR_ExecuteViewportLayout(char *s, int left, int top, int width, int height,
 
 			value = cl.frame.playerstate.stats[index];
 
+			if (cl.frame.playerstate.pmove.pm_type == PM_VEHICLE && index == STAT_HEALTH_ICON)
+			{
+				SCR_AddDirtyPoint(x, y);
+				SCR_AddDirtyPoint(x + (int)(32 * scale), y + (int)(16 * scale));
+				DrawStringScaled(x, y + (int)(8 * scale), "HULL", scale);
+				continue;
+			}
+
 			if (value >= MAX_IMAGES)
 			{
 				Com_DPrintf("%s: Pic %d >= MAX_IMAGES in pic\n",
@@ -1603,6 +1611,46 @@ SCR_DrawHUDStat(int x, int y, int icon_index, const char *label, int value,
 {
 	SCR_DrawHUDCount(x, y, SCR_HUDStatIcon(icon_index), label, va("%d", value),
 		right_aligned, scale, scale);
+}
+
+void
+SCR_DrawTankHeatHUD(const player_state_t *ps, int x, int y, int w, int h, float scale)
+{
+	if (ps->pmove.pm_type != PM_VEHICLE || (ps->stats[STAT_LAYOUTS] & LAYOUT_JEEP_DRIVER) || scale <= 0)
+	{
+		return;
+	}
+
+	int glyph = Q_min((w - 4) / 15, (int)(8 * Q_max(0.75f, scale)));
+	int pad = Q_max(2, glyph / 2);
+	int margin = Q_max(2, glyph);
+	int bar_width = 12 * glyph;
+	int bar_height = Q_max(3, glyph / 2);
+	int width = bar_width + 2 * pad;
+	int height = glyph + bar_height + 3 * pad;
+	if (glyph < 1 || height + 2 * margin > h)
+	{
+		return;
+	}
+
+	int heat = ps->stats[STAT_TANK_MG_HEAT];
+	qboolean cooling = heat < 0;
+	int filled = (bar_width * Q_min(abs(heat), 100) + 99) / 100;
+	int bar_y;
+	x += w - margin - width;
+	y += h - margin - height;
+	bar_y = y + glyph + 2 * pad;
+
+	Draw_Fill(x, y, width, height, PP_UI_SURFACE);
+	DrawStringScaled(x + pad, y + pad, cooling ? "MG COOLING" : "MG HEAT", glyph / 8.0f);
+	Draw_Fill(x + pad, bar_y, bar_width, bar_height, PP_UI_EDGE);
+	if (filled > 0)
+	{
+		/* Palette index 180 is red in Plastic Platoon's RGB cube. */
+		Draw_Fill(x + pad, bar_y, filled, bar_height, cooling ? 180 : PP_UI_BRASS);
+	}
+	SCR_AddDirtyPoint(x, y);
+	SCR_AddDirtyPoint(x + width - 1, y + height - 1);
 }
 
 void
@@ -3113,10 +3161,18 @@ SCR_DrawGameBirdStats(void)
 	health_color = ps->stats[STAT_HEALTH] > 25 ? 0 :
 		(ps->stats[STAT_HEALTH] > 0 ? (cl.frame.serverframe >> 2) & 1 : 1);
 	ammo_color = ps->stats[STAT_AMMO] > 5 ? 0 : (cl.frame.serverframe >> 2) & 1;
-	SCR_DrawGameBirdStat(ps, 0, STAT_HEALTH, STAT_HEALTH_ICON, "i_health",
-		health_color, 1, scale, margin);
-	SCR_DrawGameBirdStat(ps, 1, STAT_ARMOR, STAT_ARMOR_ICON, "i_jacketarmor",
-		0, 2, scale, margin);
+	if (ps->pmove.pm_type == PM_VEHICLE || (ps->stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_PILOT))
+	{
+		SCR_DrawHUDStat(margin, viddef.height - margin - (int)(24 * scale), 0,
+			"HULL", ps->stats[STAT_HEALTH], false, scale);
+	}
+	else
+	{
+		SCR_DrawGameBirdStat(ps, 0, STAT_HEALTH, STAT_HEALTH_ICON, "i_health",
+			health_color, 1, scale, margin);
+		SCR_DrawGameBirdStat(ps, 1, STAT_ARMOR, STAT_ARMOR_ICON, "i_jacketarmor",
+			0, 2, scale, margin);
+	}
 	if (ps->stats[STAT_AMMO] >= 0)
 	{
 		SCR_DrawGameBirdStat(ps, 2, STAT_AMMO, STAT_AMMO_ICON, "a_bullets",
@@ -3176,8 +3232,12 @@ SCR_DrawStats(void)
 {
 	if (cls.state == ca_active && cl.refresh_prepped)
 	{
+		float scale = SCR_GetHUDScale();
+		SCR_DrawTankHeatHUD(&cl.frame.playerstate, 0, 0, viddef.width, viddef.height, scale);
 		SCR_DrawRescueHUD(&cl.frame.playerstate, 0, 0, viddef.width, viddef.height,
-			SCR_GetHUDScale());
+			scale);
+		SCR_DrawVehicleHint(&cl.frame.playerstate, -1, 0, 0, viddef.width, viddef.height,
+			scale);
 	}
 	if (scr_gamebird_hud && scr_gamebird_hud->value)
 	{
@@ -3425,6 +3485,76 @@ SCR_TipKeyName(int key)
 			}
 			return key >= K_JOY_FIRST_BTN ? Key_KeynumToString_Joy(key) : Key_KeynumToString(key);
 	}
+}
+
+void
+SCR_DrawVehicleHint(const player_state_t *ps, int local_player,
+	int x, int y, int w, int h, float scale)
+{
+	int layouts = ps->stats[STAT_LAYOUTS];
+	const ss_local_player_t *slot;
+	const char *hint;
+	const char *action;
+	int glyph, text_width;
+
+	if ((layouts & 3) || scale <= 0)
+	{
+		return;
+	}
+
+	if (ps->pmove.pm_type == PM_VEHICLE)
+	{
+		action = (layouts & LAYOUT_JEEP_DRIVER) ? "exit jeep" : "exit tank";
+	}
+	else if (layouts & LAYOUT_JEEP_BOARD)
+	{
+		action = "board jeep";
+	}
+	else if (layouts & LAYOUT_TANK_BOARD)
+	{
+		action = "board tank";
+	}
+	else if (layouts & LAYOUT_HELICOPTER_BOARD)
+	{
+		action = "board helicopter";
+	}
+	else if (layouts & LAYOUT_HELICOPTER_PILOT)
+	{
+		action = (layouts & LAYOUT_HELICOPTER_LANDED) ? "exit helicopter" : NULL;
+	}
+	else
+	{
+		return;
+	}
+
+	if (!action)
+	{
+		hint = "Land to exit";
+	}
+	else
+	{
+		slot = local_player < 0 ? NULL : SS_GetSlot(local_player);
+		qboolean gamepad = slot ? slot->device_index >= 2 : Key_UsingGamepad();
+		if (gamepad && scr_gamebird_hud && scr_gamebird_hud->value)
+		{
+			hint = va("Mod + B to %s", action);
+		}
+		else
+		{
+			int use_key = SCR_TipBindingKey(slot, gamepad, "+use", gamepad ? K_BTN_WEST : 'e');
+			const char *use = use_key < 0 ? "Use" : SCR_TipKeyName(use_key);
+			hint = va("%s to %s", use, action);
+		}
+	}
+
+	glyph = Q_max(1, Q_min((w - 8) / (int)strlen(hint), (int)(8 * Q_max(1.0f, scale))));
+	text_width = (int)strlen(hint) * glyph;
+	x += (w - text_width) / 2;
+	y += h * 7 / 10 - glyph / 2;
+	Draw_Fill(x - 3, y - 3, text_width + 6, glyph + 6, 0);
+	SCR_AddDirtyPoint(x - 3, y - 3);
+	SCR_AddDirtyPoint(x + text_width + 2, y + glyph + 2);
+	DrawStringScaled(x, y, hint, glyph / 8.0f);
 }
 
 static const char *
@@ -4152,6 +4282,7 @@ SCR_DrawCrosshair(void)
 	float assist_x, assist_y;
 
 	if (!crosshair->value || (cl.frame.playerstate.pmove.pm_flags & PMF_COOP_DOWNED) ||
+		(cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_JEEP_DRIVER) ||
 		cl.frame.playerstate.stats[STAT_COOP_RESCUE] == COOP_RESCUE_WAITING ||
 		(CL_UsesModelADS(&cl.frame.playerstate) && CL_IsADSActive()))
 	{
@@ -4178,10 +4309,19 @@ SCR_DrawCrosshair(void)
 		scale = SCR_ClampScale(crosshair_scale->value);
 	}
 
-	PP_AimAssistReticle(&cl.frame.playerstate, cl.refdef.viewangles, scr_vrect.width, scr_vrect.height,
-		cl.refdef.fov_x, cl.refdef.fov_y, Key_UsingGamepad() &&
-		!CL_IsKnifeEquipped(&cl.frame.playerstate) && !CL_IsADSActive() &&
-		Cvar_VariableValue("cl_aimassist") > 0, &assist_x, &assist_y);
+	if (cl.frame.playerstate.pmove.pm_type == PM_VEHICLE)
+	{
+		const player_state_t *previous = CL_PreviousPlayerState(&cl.frame, cl.frames);
+		float lerp = cl_paused->value ? 1.0f : cl.lerpfrac;
+		CL_TankReticleOffset(&cl.refdef, &cl.frame, previous, cl_parse_entities, lerp, &assist_x, &assist_y);
+	}
+	else
+	{
+		PP_AimAssistReticle(&cl.frame.playerstate, cl.refdef.viewangles, scr_vrect.width, scr_vrect.height,
+			cl.refdef.fov_x, cl.refdef.fov_y, Key_UsingGamepad() &&
+			!CL_IsKnifeEquipped(&cl.frame.playerstate) && !CL_IsADSActive() &&
+			Cvar_VariableValue("cl_aimassist") > 0, &assist_x, &assist_y);
+	}
 	Draw_PicScaled(scr_vrect.x + (scr_vrect.width - crosshair_width * scale) / 2 + (int)assist_x,
 			scr_vrect.y + (scr_vrect.height - crosshair_height * scale) / 2 + (int)assist_y,
 			crosshair_pic, scale);

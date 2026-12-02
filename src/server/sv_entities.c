@@ -446,7 +446,7 @@ SV_WriteFrameToClient(client_t *client, sizebuf_t *msg)
  * so we can't use a single PVS point
  */
 static void
-SV_FatPVS(vec3_t org)
+SV_FatPVS(vec3_t org, qboolean merge)
 {
 	int leafs[64];
 	int i, j, count;
@@ -476,10 +476,13 @@ SV_FatPVS(vec3_t org)
 		leafs[i] = CM_LeafCluster(leafs[i]);
 	}
 
-	memcpy(fatpvs, CM_ClusterPVS(leafs[0]), numInt32s << 2);
+	if (!merge)
+	{
+		memcpy(fatpvs, CM_ClusterPVS(leafs[0]), numInt32s << 2);
+	}
 
 	/* or in all the other leaf bits */
-	for (i = 1; i < count; i++)
+	for (i = merge ? 0 : 1; i < count; i++)
 	{
 		for (j = 0; j < i; j++)
 		{
@@ -512,6 +515,7 @@ SV_BuildClientFrame(client_t *client)
 {
 	int e, i;
 	vec3_t org;
+	vec3_t vehicle_anchor;
 	edict_t *ent;
 	edict_t *clent;
 	client_frame_t *frame;
@@ -519,6 +523,7 @@ SV_BuildClientFrame(client_t *client)
 	int l;
 	int clientarea, clientcluster;
 	int leafnum;
+	int vehicle_entity = 0;
 	byte *clientphs;
 	byte *bitvector;
 
@@ -541,6 +546,28 @@ SV_BuildClientFrame(client_t *client)
 				 clent->client->ps.viewoffset[i];
 	}
 
+	/* The camera boom extends beyond the signed viewoffset in the wire state.
+	 * Include visibility at both the camera and its anchor at the vehicle. */
+	const player_state_t *ps = &clent->client->ps;
+	if (ps->pmove.pm_type == PM_VEHICLE && ps->stats[STAT_VEHICLE_ENTITY] > 0 &&
+		ps->stats[STAT_VEHICLE_ENTITY] < ge->num_edicts)
+	{
+		vec3_t hull, camera_end;
+		vec3_t mins = {-PP_VEHICLE_CAMERA_RADIUS, -PP_VEHICLE_CAMERA_RADIUS, -PP_VEHICLE_CAMERA_RADIUS};
+		vec3_t maxs = {PP_VEHICLE_CAMERA_RADIUS, PP_VEHICLE_CAMERA_RADIUS, PP_VEHICLE_CAMERA_RADIUS};
+
+		vehicle_entity = ps->stats[STAT_VEHICLE_ENTITY];
+		for (i = 0; i < 3; i++)
+		{
+			hull[i] = ps->pmove.origin[i] * 0.125f;
+		}
+		PP_GroundVehicleCameraPoints(hull, ps->viewangles[YAW],
+			ps->stats[STAT_LAYOUTS] & LAYOUT_JEEP_DRIVER, vehicle_anchor, camera_end);
+		trace_t trace = SV_Trace(vehicle_anchor, mins, maxs, camera_end, EDICT_NUM(vehicle_entity),
+			MASK_SOLID);
+		VectorCopy(trace.endpos, org);
+	}
+
 	leafnum = CM_PointLeafnum(org);
 	clientarea = CM_LeafArea(leafnum);
 	clientcluster = CM_LeafCluster(leafnum);
@@ -551,7 +578,11 @@ SV_BuildClientFrame(client_t *client)
 	/* grab the current player_state_t */
 	frame->ps = clent->client->ps;
 
-	SV_FatPVS(org);
+	SV_FatPVS(org, false);
+	if (vehicle_entity)
+	{
+		SV_FatPVS(vehicle_anchor, true);
+	}
 	clientphs = CM_ClusterPHS(clientcluster);
 
 	/* build up the list of visible entities */

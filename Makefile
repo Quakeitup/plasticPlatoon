@@ -1022,6 +1022,7 @@ GAME_OBJS_ = \
 	src/game/monster/gladiator/gladiator.o \
 	src/game/monster/gunner/gunner.o \
 	src/game/monster/helicopter/helicopter.o \
+	src/game/monster/jeep/jeep.o \
 	src/game/monster/hover/hover.o \
 	src/game/monster/infantry/infantry.o \
 	src/game/monster/insane/insane.o \

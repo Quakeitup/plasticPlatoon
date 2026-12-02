@@ -1379,6 +1379,11 @@ Pmove(pmove_t *pmove)
 		return;
 	}
 
+	if (pm->s.pm_type == PM_VEHICLE)
+	{
+		return;
+	}
+
 	if (pm->s.pm_type >= PM_DEAD)
 	{
 		pm->cmd.forwardmove = 0;

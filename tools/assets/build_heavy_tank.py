@@ -26,6 +26,7 @@ MANIFEST = ROOT / "tools/assets/heavy-tank-manifest.json"
 REVIEW = ROOT / "tools/assets/review/heavy-tank.png"
 PIVOT = np.array([0., 0., 24.])
 MUZZLE = [80., 0., 8.]
+MACHINE_GUN_MUZZLE = [50., -13., 8.]
 TAN, LIGHT, TRACK, RUBBER, EDGE, STENCIL, VENT, TREAD, WHEEL, HATCH, RIVET, PORT, LAMP, DARK, PANEL, EXHAUST = range(16)
 
 
@@ -233,6 +234,10 @@ def turret() -> Mesh:
     # coplanar polygon over the cap; both would quantize to x=80.
     m.ring_hull([(73,80,-5,5,3,1),(73,80,-5,5,12,1),(74,79,-4,4,13,1)],
                 TAN, LIGHT, side_materials={(0,2): PORT})
+    # The coaxial machine gun fires from (+50, -13, +8) in turret space.
+    m.box((24,-16,5),(34,-10,11), EDGE, LIGHT)
+    m.cylinder((33,-13,8),(49,-13,8),1.7,TRACK,TRACK,8)
+    m.cylinder((47,-13,8),(50,-13,8),2.1,EDGE,PORT,8)
     # Cupola, hinge and molded lifting loops; all move with the turret.
     m.cylinder((-8,0,20.8),(-8,0,24),9,TAN,HATCH,12)
     m.box((-14,-1.6,23.7),(-2,1.6,24.8),EDGE,LIGHT)
@@ -338,7 +343,9 @@ def main():
               'sources':'Original geometry and texture; no external asset inputs',
               'face_winding':'Clockwise exterior triangles for Quake II GL_FRONT culling; outward lighting normals',
               'coordinate_contract':{'forward_axis':'+X','hull_ground_z':-24,'turret_pivot_in_hull':PIVOT.tolist(),
-                                     'rocket_muzzle_in_turret':MUZZLE,'turret_yaw_degrees':'unrestricted',
+                                     'rocket_muzzle_in_turret':MUZZLE,
+                                     'machine_gun_muzzle_in_turret':MACHINE_GUN_MUZZLE,
+                                     'turret_yaw_degrees':'unrestricted',
                                      'barrel_pitch_degrees':[-10,10]},
               'models':[{ 'path':f'{DIRECTORY}/{name}.md2',**MD2.read(data).stats()} for name,data in models.items()],
               'texture':{'path':SKIN,'dimensions':[256,256],'sha256':sha(png),'file_bytes':len(png)},

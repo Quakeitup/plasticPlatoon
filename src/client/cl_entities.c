@@ -169,6 +169,22 @@ PP_AliasRollSign(void)
 	return Q_stricmp(vid_renderer->string, "soft") ? -1.0f : 1.0f;
 }
 
+static qboolean
+PP_IsPlasticHelicopterBody(const char *path)
+{
+	return !Q_stricmp(path, "models/monsters/plastic_helicopter/body.md2");
+}
+
+static void
+PP_ApplyHelicopterPilotSkin(const entity_state_t *body, entity_t *ent)
+{
+	if (body->renderfx & RF_PP_PLAYER_COLOR)
+	{
+		ent->skin = CL_HelicopterPilotSkin(body->skinnum);
+		ent->skinnum = 0;
+	}
+}
+
 /* Rotor snapshots carry their owner's entity number in skinnum and their
  * local spin phase in frame. Keep the one-frame mesh and its skin fixed, and
  * attach it to the same interpolated body pose the renderer displays. */
@@ -201,10 +217,10 @@ PP_ApplyPlasticHelicopterRotor(const entity_state_t *state, const centity_t *rot
 	body = &cl_entities[state->skinnum];
 	if (body->serverframe != frame->serverframe || body->current.modelindex <= 0 ||
 		body->current.modelindex >= MAX_MODELS ||
-		Q_stricmp(cl.configstrings[CS_MODELS + body->current.modelindex],
-			"models/monsters/plastic_helicopter/body.md2"))
+		!PP_IsPlasticHelicopterBody(cl.configstrings[CS_MODELS + body->current.modelindex]))
 		return;
 
+	PP_ApplyHelicopterPilotSkin(&body->current, ent);
 	lerp = Q_clamp(cl.lerpfrac, 0.0f, 1.0f);
 	for (i = 0; i < 3; i++)
 	{
@@ -216,7 +232,10 @@ PP_ApplyPlasticHelicopterRotor(const entity_state_t *state, const centity_t *rot
 		rotor->prev.skinnum == state->skinnum) ? rotor->prev.frame : state->frame;
 	phase = LerpAngle(previous_phase, state->frame, lerp);
 	roll_sign = PP_AliasRollSign();
-	body_angles[ROLL] *= roll_sign;
+	if (!(body->current.renderfx & RF_PP_FRIENDLY_COLOR))
+	{
+		body_angles[ROLL] *= roll_sign;
+	}
 	PP_HelicopterRotorTransform(body_origin, body_angles, phase, tail, ent->origin, ent->angles);
 	ent->angles[ROLL] *= roll_sign;
 	VectorCopy(ent->origin, ent->oldorigin);
@@ -1247,20 +1266,33 @@ CL_AddPacketEntities(frame_t *frame)
 			}
 			else
 			{
-				const char *model_path;
+				const char *model_path = cl.configstrings[CS_MODELS + s1->modelindex];
 				char player_gib_skin[MAX_QPATH];
 
 				ent.skinnum = s1->skinnum;
 				ent.skin = NULL;
 				ent.model = cl.model_draw[s1->modelindex];
-				ent.skin = CL_EnemyModelSkin(cl.configstrings[CS_MODELS + s1->modelindex],
-					s1->skinnum, s1->renderfx);
-				if (ent.skin) ent.skinnum = 0;
+				if (s1->renderfx & RF_PP_PLAYER_COLOR)
+				{
+					if (PP_IsPlasticHelicopterBody(model_path))
+					{
+						PP_ApplyHelicopterPilotSkin(s1, &ent);
+					}
+					else
+					{
+						ent.skin = CL_PlayerOwnedModelSkin(CL_ColorClientinfo(s1->skinnum), model_path);
+						ent.skinnum = 0;
+					}
+				}
+				else
+				{
+					ent.skin = CL_EnemyModelSkin(model_path, s1->skinnum, s1->renderfx);
+					if (ent.skin) ent.skinnum = 0;
+				}
 
 				if ((s1->skinnum & PP_GIB_PLAYER_SKIN_OVERRIDE) &&
 					(s1->modelindex > 0) && (s1->modelindex < MAX_MODELS))
 				{
-					model_path = cl.configstrings[CS_MODELS + s1->modelindex];
 					if (CL_BuildPlayerGibSkinPath(model_path, player_gib_skin,
 						sizeof(player_gib_skin)))
 					{
@@ -1325,6 +1357,12 @@ CL_AddPacketEntities(frame_t *frame)
 			}
 		}
 
+		/* Match a flyable hull's bank to its flight basis and weapon mounts. */
+		if ((s1->renderfx & RF_PP_FRIENDLY_COLOR) && s1->modelindex < MAX_MODELS &&
+			PP_IsPlasticHelicopterBody(cl.configstrings[CS_MODELS + s1->modelindex]))
+		{
+			ent.angles[ROLL] *= PP_AliasRollSign();
+		}
 		PP_ApplyPlasticHelicopterRotor(s1, cent, frame, &ent);
 
 		if (boss2)
@@ -1900,6 +1938,75 @@ CL_PreviousPlayerState(const frame_t *frame, const frame_t *frames)
 	return ops;
 }
 
+static void
+CL_GroundVehicleViewPose(const player_state_t *ps, const player_state_t *previous,
+	float lerp, vec3_t origin, vec3_t angles)
+{
+	if (previous->pmove.pm_type != PM_VEHICLE ||
+		previous->stats[STAT_VEHICLE_ENTITY] != ps->stats[STAT_VEHICLE_ENTITY])
+	{
+		previous = ps;
+	}
+
+	for (int i = 0; i < 3; i++)
+	{
+		origin[i] = (previous->pmove.origin[i] + lerp *
+			(ps->pmove.origin[i] - previous->pmove.origin[i])) * 0.125f;
+		angles[i] = LerpAngle(previous->viewangles[i], ps->viewangles[i], lerp);
+	}
+}
+
+void
+CL_ApplyGroundVehicleView(refdef_t *view, const frame_t *frame, const player_state_t *previous,
+	const entity_state_t *entities, float lerp)
+{
+	const player_state_t *ps = &frame->playerstate;
+	vec3_t origin, angles, start, end, forward, direction;
+	vec3_t mins = {-PP_VEHICLE_CAMERA_RADIUS, -PP_VEHICLE_CAMERA_RADIUS, -PP_VEHICLE_CAMERA_RADIUS};
+	vec3_t maxs = {PP_VEHICLE_CAMERA_RADIUS, PP_VEHICLE_CAMERA_RADIUS, PP_VEHICLE_CAMERA_RADIUS};
+
+	CL_GroundVehicleViewPose(ps, previous, lerp, origin, angles);
+	PP_GroundVehicleCameraPoints(origin, angles[YAW], ps->stats[STAT_LAYOUTS] & LAYOUT_JEEP_DRIVER,
+		start, end);
+	trace_t trace = CL_TraceSnapshot(frame, entities, ps->stats[STAT_VEHICLE_ENTITY],
+		MASK_SOLID, start, mins, maxs, end);
+	VectorCopy(trace.endpos, view->vieworg);
+
+	/* Look ahead of the vehicle so the route stays visible while turning. */
+	AngleVectors(angles, forward, NULL, NULL);
+	VectorMA(start, 230.0f, forward, end);
+	VectorSubtract(end, view->vieworg, direction);
+	AngleVectors2(direction, view->viewangles);
+}
+
+void
+CL_TankReticleOffset(const refdef_t *view, const frame_t *frame, const player_state_t *previous,
+	const entity_state_t *entities, float lerp, float *x, float *y)
+{
+	const player_state_t *ps = &frame->playerstate;
+	vec3_t origin, angles, forward, right, up, breech, end, delta;
+
+	CL_GroundVehicleViewPose(ps, previous, lerp, origin, angles);
+	AngleVectors(angles, forward, NULL, up);
+	origin[2] += PP_TANK_TURRET_HEIGHT;
+	VectorMA(origin, PP_TANK_CANNON_HEIGHT, up, breech);
+	VectorMA(breech, 8192.0f, forward, end);
+	trace_t trace = CL_TraceSnapshot(frame, entities, ps->stats[STAT_VEHICLE_ENTITY],
+		MASK_SHOT, breech, vec3_origin, vec3_origin, end);
+
+	VectorSubtract(trace.endpos, view->vieworg, delta);
+	AngleVectors(view->viewangles, forward, right, up);
+	float depth = DotProduct(delta, forward);
+	*x = *y = 0.0f;
+	if (depth > 1.0f)
+	{
+		float horizontal = DotProduct(delta, right) / (depth * tanf(view->fov_x * (M_PI / 360)));
+		float vertical = DotProduct(delta, up) / (depth * tanf(view->fov_y * (M_PI / 360)));
+		*x = Q_clamp(horizontal, -0.92f, 0.92f) * view->width * 0.5f;
+		*y = -Q_clamp(vertical, -0.92f, 0.92f) * view->height * 0.5f;
+	}
+}
+
 /*
  * Sets cl.refdef view values
  */
@@ -1989,7 +2096,11 @@ CL_CalcViewValues(void)
 		}
 	}
 
-	if (CL_MFlashTuneCameraActive())
+	if (ps->pmove.pm_type == PM_VEHICLE)
+	{
+		CL_ApplyGroundVehicleView(&cl.refdef, &cl.frame, ops, cl_parse_entities, lerp);
+	}
+	else if (CL_MFlashTuneCameraActive())
 	{
 		vec3_t cam_angles, cam_forward, cam_right, cam_up;
 		vec3_t target, desired, to_target;

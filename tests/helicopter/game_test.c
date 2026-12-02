@@ -5,6 +5,7 @@
 #include <unistd.h>
 
 extern void SP_monster_plastic_helicopter(edict_t *self);
+extern void SP_vehicle_plastic_helicopter(edict_t *self);
 extern void M_MoveFrame(edict_t *self);
 extern void plastic_helicopter_machineguns(edict_t *self);
 extern void plastic_helicopter_rockets(edict_t *self);
@@ -15,6 +16,7 @@ extern void plastic_helicopter_sync_rotor(edict_t *rotor);
 static cvar_t zero, one, max_clients, gravity, max_velocity;
 static int blocked_sight, blocked_shots, blocked_motion, no_floor;
 static int bullet_rays, explosions, message_byte, message_type, shots_traced;
+static edict_t *ranged_shot_target;
 static char models[64][MAX_QPATH];
 static int model_count;
 static csurface_t floor_surface = {"floor", 0, 0};
@@ -73,6 +75,12 @@ static trace_t trace_world(vec3_t start, vec3_t mins, vec3_t maxs,
         tr.ent = &g_edicts[0];
         VectorMA(start, .5f, delta, tr.endpos);
     }
+    else if (ranged_shot_target && mask == MASK_SHOT && VectorLength(delta) > 300)
+    {
+        tr.fraction = .95f;
+        tr.ent = ranged_shot_target;
+        VectorMA(start, tr.fraction, delta, tr.endpos);
+    }
     else if (!no_floor && end[2] + bottom < 0 && end[2] < start[2] &&
             mask != MASK_OPAQUE && mask != MASK_SHOT &&
             mask != (MASK_SHOT | MASK_WATER))
@@ -103,6 +111,7 @@ static void multicast(vec3_t point, multicast_t destination)
 static void no_free(int tag) { (void)tag; }
 static void *allocate(int bytes, int tag) { (void)tag; return calloc(1, bytes); }
 static void debug_print(const char *fmt, ...) { (void)fmt; }
+static void center_print(edict_t *ent, const char *fmt, ...) { (void)ent; (void)fmt; }
 static YQ2_ATTR_NORETURN void error(const char *fmt, ...)
 {
     va_list ap;
@@ -579,6 +588,117 @@ static void test_savegame(const char *filename)
     assert(!self->inuse);
     unlink(filename);
 }
+
+static void test_player_helicopter(const char *filename)
+{
+    edict_t *self = new_helicopter(), *pilot = &g_edicts[1];
+    edict_t *main = self->chain;
+    int helicopter_id = self - g_edicts;
+    usercmd_t cmd = {0};
+    float initial_height = 31;
+    float initial_roll, initial_phase;
+
+    G_FreeEdict(main->chain);
+    G_FreeEdict(main);
+    G_FreeEdict(self);
+    G_InitEdict(self);
+    self->classname = "vehicle_plastic_helicopter";
+    VectorSet(self->s.origin, 0, 0, initial_height);
+    SP_vehicle_plastic_helicopter(self);
+    assert(self->health == self->max_health && self->solid == SOLID_BBOX);
+    assert(PP_HelicopterLanded(self));
+    pilot->movetype = MOVETYPE_WALK;
+    pilot->client->pers.connected = true;
+    VectorSet(pilot->s.origin, -100, 0, 24);
+    cmd.buttons = BUTTON_USE;
+    ClientThink(pilot, &cmd);
+    assert(PP_HelicopterForPilot(pilot) == self && self->activator == pilot);
+    assert((self->s.renderfx & RF_PP_PLAYER_COLOR) && self->s.skinnum == 0);
+    assert(pilot->solid == SOLID_NOT && (pilot->svflags & SVF_NOCLIENT));
+
+    initial_phase = self->chain->speed;
+    cmd.forwardmove = cmd.sidemove = cmd.upmove = 200;
+    for (int i = 0; i < 12; i++)
+    {
+        advance();
+        ClientThink(pilot, &cmd);
+        G_RunEntity(self);
+        rotor_thinks();
+    }
+    assert(self->s.origin[2] > initial_height + 100);
+    assert(self->s.origin[0] > 40 && self->s.origin[1] < -40);
+    assert(self->s.angles[PITCH] > 8 && self->s.angles[ROLL] > 8);
+    assert(self->chain->speed != initial_phase);
+    assert(!PP_HelicopterLanded(self) && !PP_HelicopterExit(pilot, false));
+
+    initial_roll = self->s.angles[ROLL];
+    cmd.forwardmove = cmd.sidemove = cmd.upmove = 0;
+    cmd.buttons = BUTTON_ATTACK | BUTTON_ADS;
+    ClientThink(pilot, &cmd);
+    assert(bullet_rays == 2 && rockets() == 2);
+    for (int i = 3; i < globals.num_edicts; i++)
+    {
+        edict_t *rocket = &g_edicts[i];
+        if (rocket->inuse && rocket->classname && !strcmp(rocket->classname, "rocket"))
+            assert(rocket->owner == self && rocket->activator == pilot);
+    }
+    ClientThink(pilot, &cmd);
+    assert(bullet_rays == 2 && rockets() == 2);
+
+    WriteLevel(filename);
+    ReadLevel(filename);
+    self = &g_edicts[helicopter_id];
+    assert(PP_HelicopterForPilot(pilot) == self && self->activator == pilot);
+    assert(self->die && self->chain->owner == self);
+    pilot->client->pers.connected = true;
+    cmd.angles[YAW] = ANGLE2SHORT(60);
+    cmd.buttons = 0;
+    for (int i = 0; i < 12; i++)
+    {
+        advance();
+        ClientThink(pilot, &cmd);
+        G_RunEntity(self);
+    }
+    assert(self->s.angles[YAW] > 50);
+    assert(fabsf(self->s.angles[ROLL]) < initial_roll * .5f);
+    assert(VectorLength(self->velocity) < 10);
+
+    edict_t *hunter = G_Spawn();
+    hunter->classname = "monster_plastic_helicopter";
+    VectorCopy(self->s.origin, hunter->s.origin);
+    hunter->s.origin[0] -= 640;
+    SP_monster_plastic_helicopter(hunter);
+    hunter->enemy = pilot;
+    VectorCopy(self->s.origin, pilot->s.origin);
+    ranged_shot_target = self;
+    plastic_helicopter_machineguns(hunter);
+    ranged_shot_target = NULL;
+    assert(bullet_rays == 4); /* A solid hull is a valid shot at the hidden pilot. */
+
+    cmd.upmove = -200;
+    for (int i = 0; i < 40 && !PP_HelicopterLanded(self); i++)
+    {
+        advance();
+        ClientThink(pilot, &cmd);
+        G_RunEntity(self);
+    }
+    assert(PP_HelicopterLanded(self));
+    cmd.upmove = 0;
+    cmd.buttons = BUTTON_USE;
+    ClientThink(pilot, &cmd);
+    assert(!PP_HelicopterForPilot(pilot) && !self->activator);
+    assert(!(self->s.renderfx & RF_PP_PLAYER_COLOR));
+    assert(pilot->solid == SOLID_BBOX && !(pilot->svflags & SVF_NOCLIENT));
+    assert(pilot->client->ps.pmove.pm_type == PM_NORMAL);
+
+    VectorCopy(self->s.origin, pilot->s.origin);
+    pilot->s.origin[0] -= 100;
+    assert(PP_HelicopterTryBoard(pilot));
+    G_FreeEdict(self);
+    assert(!PP_HelicopterForPilot(pilot) && pilot->solid == SOLID_BBOX);
+    unlink(filename);
+}
+
 #include "boss_test.h"
 
 int main(int argc, char **argv)
@@ -592,6 +712,7 @@ int main(int argc, char **argv)
     gi.WriteByte = write_byte; gi.WriteShort = write_short;
     gi.WritePosition = write_vector; gi.WriteDir = write_vector; gi.multicast = multicast;
     gi.TagMalloc = allocate; gi.FreeTags = no_free; gi.dprintf = debug_print; gi.error = error;
+    gi.centerprintf = center_print;
     one.value = 1; gravity.value = 800; max_velocity.value = 2000;
     sv_gravity = &gravity; sv_maxvelocity = &max_velocity;
     deathmatch = coop = dmflags = skill = g_fix_triggered = g_monsterfootsteps = &zero;
@@ -612,6 +733,7 @@ int main(int argc, char **argv)
     test_death_objective_after_attack();
     test_savegame(argv[1]);
     test_boss_helicopter(argv[1]);
-    puts("helicopter flight, rotating attachments, guns, rockets, attack safety, crash physics and save/load passed");
+    test_player_helicopter(argv[1]);
+    puts("helicopter AI and player flight, rotors, weapons, boarding, landing, crash physics and save/load passed");
     return 0;
 }
