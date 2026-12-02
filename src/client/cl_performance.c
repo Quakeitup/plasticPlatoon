@@ -200,7 +200,8 @@ CL_PerfStop_f(void)
 
 /* Create a file that must not exist yet. fopen(path, "wx") would do, but
  * msvcrt.dll, which MinGW builds link, rejects C11's "x" mode with EINVAL,
- * so on those builds no capture could ever start. */
+ * so on those builds no capture could ever start. If the stream cannot be
+ * attached, delete the file this call created so the label stays free. */
 static FILE *
 CL_PerfCreateNew(const char *path)
 {
@@ -209,12 +210,12 @@ CL_PerfCreateNew(const char *path)
 	int fd = _open(path, _O_WRONLY | _O_CREAT | _O_EXCL | _O_TEXT, _S_IREAD | _S_IWRITE);
 
 	if (fd < 0) return NULL;
-	if (!(file = _fdopen(fd, "w"))) _close(fd);
+	if (!(file = _fdopen(fd, "w"))) { _close(fd); remove(path); }
 #else
 	int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0666);
 
 	if (fd < 0) return NULL;
-	if (!(file = fdopen(fd, "w"))) close(fd);
+	if (!(file = fdopen(fd, "w"))) { close(fd); remove(path); }
 #endif
 	return file;
 }
