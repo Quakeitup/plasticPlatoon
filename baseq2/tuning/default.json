@@ -24,6 +24,13 @@
 
   "weapon_overrides": {
     "PISTOL": {
+      "recoil": {
+        "strength": 0.85,
+        "recovery": 10.0,
+        "interval": 0.18,
+        "pitch_kick": 5.0,
+        "push_back": 5.0
+      },
       "fire_mode": {
         "rate_rps": 4.0,
         "damage": 12,
@@ -81,6 +88,13 @@
     },
 
     "THUNDERHEAD": {
+      "recoil": {
+        "strength": 0.88,
+        "recovery": 12.0,
+        "interval": 0.12,
+        "pitch_kick": 5.2,
+        "push_back": 5.8
+      },
       "fire_mode": {
         "rate_rps": 5,
         "damage": 3,
@@ -110,6 +124,13 @@
     },
 
     "SMG": {
+      "recoil": {
+        "strength": 0.58,
+        "recovery": 26.0,
+        "interval": 0.05,
+        "pitch_kick": 2.0,
+        "push_back": 2.6
+      },
       "fire_mode": {
         "rate_rps": 15,
         "damage": 4,
@@ -140,6 +161,13 @@
     },
 
     "M16": {
+      "recoil": {
+        "strength": 0.75,
+        "recovery": 28.0,
+        "interval": 0.06,
+        "pitch_kick": 2.8,
+        "push_back": 3.2
+      },
       "fire_mode": {
         "rate_rps": 10,
         "damage": 6,
@@ -197,6 +225,13 @@
     },
 
     "M60": {
+      "recoil": {
+        "strength": 0.65,
+        "recovery": 26.0,
+        "interval": 0.06,
+        "pitch_kick": 2.4,
+        "push_back": 3.0
+      },
       "fire_mode": {
         "rate_rps": 35.0,
         "damage": 12,
@@ -256,6 +291,13 @@
     },
 
     "SHOTGUN": {
+      "recoil": {
+        "strength": 1.0,
+        "recovery": 6.0,
+        "interval": 0.45,
+        "pitch_kick": 6.0,
+        "push_back": 7.0
+      },
       "ads": {
         "enabled": true,
         "accuracy_multiplier": 0.5,
@@ -306,6 +348,13 @@
     },
 
     "DOUBLE_BARREL_SHOTGUN": {
+      "recoil": {
+        "strength": 1.0,
+        "recovery": 5.0,
+        "interval": 0.55,
+        "pitch_kick": 8.0,
+        "push_back": 9.0
+      },
       "ads": {
         "enabled": true,
         "accuracy_multiplier": 0.5,
@@ -356,6 +405,13 @@
     },
 
     "GRENADE_LAUNCHER": {
+      "recoil": {
+        "strength": 1.0,
+        "recovery": 5.0,
+        "interval": 0.55,
+        "pitch_kick": 7.0,
+        "push_back": 8.0
+      },
       "projectile": {
         "bounce": true,
         "contact_detonation": false,
@@ -414,6 +470,13 @@
     },
 
     "BAZOOKA": {
+      "recoil": {
+        "strength": 0.9,
+        "recovery": 6.0,
+        "interval": 0.6,
+        "pitch_kick": 5.0,
+        "push_back": 6.0
+      },
       "projectile": {
         "speed_multiplier_vs_q2": 1.10,
         "damage": 100,
@@ -447,6 +510,13 @@
     },
 
     "SNIPER_RIFLE": {
+      "recoil": {
+        "strength": 1.0,
+        "recovery": 4.0,
+        "interval": 0.85,
+        "pitch_kick": 9.0,
+        "push_back": 7.0
+      },
       "fire_mode": {
         "rate_rps": 1.0,
         "damage": 100,
@@ -504,6 +574,13 @@
     },
 
     "M1_FLAMETHROWER": {
+      "recoil": {
+        "strength": 0.2,
+        "recovery": 35.0,
+        "interval": 0.05,
+        "pitch_kick": 0.8,
+        "push_back": 1.2
+      },
       "ads": {
         "enabled": false
       },
@@ -540,6 +617,13 @@
     },
 
   "MORTAR_CANNON": {
+    "recoil": {
+      "strength": 1.0,
+      "recovery": 3.5,
+      "interval": 1.0,
+      "pitch_kick": 12.0,
+      "push_back": 12.0
+    },
     "muzzle_flash": {
       "enabled": true,
       "forward": 38,

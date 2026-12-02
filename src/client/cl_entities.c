@@ -26,6 +26,7 @@
 
 #include <math.h>
 #include "header/client.h"
+#include "../common/header/pp_json.h"
 #include "header/performance.h"
 #include "header/helicopter_rotor.h"
 #include "cl_splitscreen.h"
@@ -50,16 +51,9 @@ typedef enum {
 	PP_WEAPON_MORTAR          /* BFG */
 } pp_weapon_type_t;
 
-/* Per-weapon recoil configuration */
-typedef struct {
-	float strength;     /* recoil kick strength (0-1 scale, multiplied) */
-	float recovery;     /* how fast recoil recovers (higher = faster) */
-	float interval;
-	float pitch_kick;   /* pitch angle kick */
-	float push_back;    /* how far gun pushes back */
-} pp_recoil_config_t;
-
-static const pp_recoil_config_t pp_recoil_configs[] = {
+/* Compiled defaults; tuning/default.json overrides them per weapon with a
+ * "recoil" block under weapon_overrides (PP_LoadRecoilTuning). */
+static pp_recoil_config_t pp_recoil_configs[] = {
 	/* PP_WEAPON_UNKNOWN */        { 0.3f, 7.5f, 0.25f, 2.0f, 4.0f },
 	/* PP_WEAPON_M9_PISTOL */      { 0.85f, 10.0f, 0.18f, 5.0f, 5.0f },
 	/* PP_WEAPON_SHOTGUN */        { 1.0f, 6.0f, 0.45f, 6.0f, 7.0f },
@@ -75,6 +69,48 @@ static const pp_recoil_config_t pp_recoil_configs[] = {
 	/* PP_WEAPON_SNIPER */         { 1.0f, 4.0f, 0.85f, 9.0f, 7.0f },
 	/* PP_WEAPON_MORTAR */         { 1.0f, 3.5f, 1.00f, 12.0f, 12.0f }
 };
+
+/* weapon_overrides keys in tuning/default.json; NULL keeps the default. */
+static const char *pp_recoil_tuning_names[] = {
+	NULL, "PISTOL", "SHOTGUN", "DOUBLE_BARREL_SHOTGUN", "THUNDERHEAD", "M16", "SMG",
+	"M60", NULL, "GRENADE_LAUNCHER", "BAZOOKA", "M1_FLAMETHROWER", "SNIPER_RIFLE",
+	"MORTAR_CANNON"
+};
+
+/* Read each weapon's "recoil" block. Missing fields keep their current value,
+ * and values are clamped so a typo cannot freeze or fling the viewmodel. */
+void
+PP_LoadRecoilTuning(json_value_t *weapon_overrides)
+{
+	size_t i;
+	int loaded = 0;
+
+	if (!weapon_overrides)
+	{
+		return;
+	}
+
+	for (i = 0; i < sizeof(pp_recoil_tuning_names) / sizeof(pp_recoil_tuning_names[0]); i++)
+	{
+		pp_recoil_config_t *cfg = &pp_recoil_configs[i];
+		json_value_t *recoil;
+
+		if (!pp_recoil_tuning_names[i] ||
+			!(recoil = JSON_GetMember(JSON_GetMember(weapon_overrides, pp_recoil_tuning_names[i]), "recoil")))
+		{
+			continue;
+		}
+
+		cfg->strength = Q_clamp(JSON_GetFloat(JSON_GetMember(recoil, "strength"), cfg->strength), 0.0f, 2.0f);
+		cfg->recovery = Q_clamp(JSON_GetFloat(JSON_GetMember(recoil, "recovery"), cfg->recovery), 0.5f, 100.0f);
+		cfg->interval = Q_clamp(JSON_GetFloat(JSON_GetMember(recoil, "interval"), cfg->interval), 0.0f, 2.0f);
+		cfg->pitch_kick = Q_clamp(JSON_GetFloat(JSON_GetMember(recoil, "pitch_kick"), cfg->pitch_kick), 0.0f, 30.0f);
+		cfg->push_back = Q_clamp(JSON_GetFloat(JSON_GetMember(recoil, "push_back"), cfg->push_back), 0.0f, 30.0f);
+		loaded++;
+	}
+
+	Com_DPrintf("Recoil: %d weapons from tuning\n", loaded);
+}
 
 /* Procedural viewmodel animation state */
 static float pp_viewmodel_recoil = 0.0f;
@@ -339,6 +375,12 @@ PP_DetectWeaponType(const player_state_t *ps)
 	if (strstr(model, "v_bfg")) return PP_WEAPON_MORTAR;
 
 	return PP_WEAPON_UNKNOWN;
+}
+
+const pp_recoil_config_t *
+PP_RecoilForPlayerState(const player_state_t *ps)
+{
+	return &pp_recoil_configs[PP_DetectWeaponType(ps)];
 }
 
 static const char *

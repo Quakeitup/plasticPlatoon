@@ -732,6 +732,7 @@ CL_LoadMuzzleFlashConfig(void)
 		}
 	}
 
+	PP_LoadRecoilTuning(weapons);
 	Com_DPrintf("Muzzle flash: Loaded per-weapon configs from tuning/default.json\n");
 	if (mflash_config_source[0])
 	{

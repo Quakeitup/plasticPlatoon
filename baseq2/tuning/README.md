@@ -21,6 +21,11 @@ recovers between short bursts. The M16 also opens with a tighter pattern.
 In `fire_mode`, `bloom_max` caps the increase over base spread. A value of `5.0`
 allows the SMG to reach six times its opening spread before recovery.
 
+Each weapon's `recoil` block sets the first-person kick: `strength` (0–2),
+`recovery` (how fast it settles, per second), `interval` (shortest time in
+seconds between two kicks), `pitch_kick` (degrees) and `push_back` (units).
+A missing block or field keeps the client's compiled default.
+
 ## How the game loads it
 
 The client reads `tuning/default.json` through the engine filesystem for
