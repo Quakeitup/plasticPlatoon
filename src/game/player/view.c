@@ -996,6 +996,18 @@ G_SetClientEffects(edict_t *ent)
 		}
 	}
 
+	if (DM_SpawnProtected(ent))
+	{
+		remaining = ent->client->spawn_protect_framenum - level.framenum;
+
+		/* white plastic shimmer, flickering out over the last half second */
+		if ((remaining > 5) || (remaining & 1))
+		{
+			ent->s.effects |= EF_COLOR_SHELL;
+			ent->s.renderfx |= RF_SHELL_RED | RF_SHELL_GREEN | RF_SHELL_BLUE;
+		}
+	}
+
 	if (ent->client->quad_framenum > level.framenum)
 	{
 		remaining = ent->client->quad_framenum - level.framenum;

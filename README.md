@@ -129,6 +129,11 @@ carry through rounds on the same connection. Disconnecting or starting a new
 server resets your progress. The next round starts when everyone is ready or
 when the 45-second shop timer expires.
 
+You respawn at a random spawn point that no opponent can see, or the farthest
+one when they all can (`sv_spawn_safe 0` restores the plain rules). For 1.5
+seconds after spawning, other players' fire does no damage and you shimmer
+white; firing ends it early (`sv_spawn_protect`, in seconds, 0 turns it off).
+
 ## Mission Complete Quartermaster
 
 Campaign kills and secrets award Sprues. In co-op, every connected squad

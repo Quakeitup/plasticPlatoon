@@ -919,6 +919,7 @@ void QM_AwardSprues(int amount, qboolean discovery);
 void QM_ApplyDeathmatchUpgrades(edict_t *ent);
 int QM_DeathmatchArmorBonus(const gclient_t *client);
 void QM_CreditSprues(edict_t *player, int amount, qboolean discovery);
+qboolean DM_SpawnProtected(const edict_t *ent);
 
 enum
 {
@@ -1195,6 +1196,9 @@ struct gclient_s
 	unsigned int tips_seen;
 	edict_t *tank; /* Rebuilt from the reciprocal edict links when loading. */
 	edict_t *jeep; /* Rebuilt from the reciprocal edict links when loading. */
+
+	/* Deathmatch only, never saved. */
+	int spawn_protect_framenum; /* damage from others is absorbed until then */
 };
 
 struct edict_s

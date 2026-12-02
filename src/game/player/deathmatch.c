@@ -72,6 +72,13 @@ DM_RecordDeath(edict_t *player)
 	}
 }
 
+qboolean
+DM_SpawnProtected(const edict_t *ent)
+{
+	return deathmatch->value && ent && ent->client &&
+		ent->client->spawn_protect_framenum > level.framenum;
+}
+
 void
 DM_RewardFrag(edict_t *player)
 {

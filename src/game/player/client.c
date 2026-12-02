@@ -1190,9 +1190,73 @@ SelectFarthestDeathmatchSpawnPoint(void)
 	return spot;
 }
 
+/* True when a living, playing client could see someone standing on the spot. */
+static qboolean
+SpawnSpotSeen(const edict_t *spot)
+{
+	vec3_t eye, target;
+	int n;
+
+	VectorCopy(spot->s.origin, target);
+	target[2] += 16;
+
+	for (n = 1; n <= maxclients->value; n++)
+	{
+		edict_t *player = &g_edicts[n];
+		trace_t tr;
+
+		if (!player->inuse || !player->client || player->health <= 0 ||
+			player->client->resp.spectator)
+		{
+			continue;
+		}
+
+		VectorCopy(player->s.origin, eye);
+		eye[2] += player->viewheight;
+		tr = gi.trace(eye, vec3_origin, vec3_origin, target, player, MASK_OPAQUE);
+		if (tr.fraction == 1.0f)
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
+/* A random spot that no opponent can see and that is not right next to one;
+ * the farthest spot when every spot is seen. Farthest-only spawning sends a
+ * player to the same few spots of a small arena, where they are easy to camp. */
+static edict_t *
+SelectSafeDeathmatchSpawnPoint(void)
+{
+	edict_t *spots[64], *spot = NULL;
+	int count = 0;
+
+	while ((spot = G_Find(spot, FOFS(classname), "info_player_deathmatch")) != NULL)
+	{
+		if (count < (int)ARRLEN(spots) && PlayersRangeFromSpot(spot) >= 384.0f &&
+			!SpawnSpotSeen(spot))
+		{
+			spots[count++] = spot;
+		}
+	}
+
+	if (count)
+	{
+		return spots[randk() % count];
+	}
+
+	return SelectFarthestDeathmatchSpawnPoint();
+}
+
 static edict_t *
 SelectDeathmatchSpawnPoint(void)
 {
+	if (gi.cvar("sv_spawn_safe", "1", 0)->value)
+	{
+		return SelectSafeDeathmatchSpawnPoint();
+	}
+
 	if ((int)(dmflags->value) & DF_SPAWN_FARTHEST)
 	{
 		return SelectFarthestDeathmatchSpawnPoint();
@@ -1867,6 +1931,15 @@ PutClientAtSpawn(edict_t *ent, const vec3_t origin, const vec3_t angles)
 	}
 
 	gi.linkentity(ent);
+
+	/* A short grace period against spawn kills; firing ends it. */
+	client->spawn_protect_framenum = 0;
+	if (deathmatch->value)
+	{
+		float seconds = Q_clamp(gi.cvar("sv_spawn_protect", "1.5", 0)->value, 0.0f, 10.0f);
+
+		client->spawn_protect_framenum = level.framenum + (int)(seconds / FRAMETIME + 0.5f);
+	}
 
 	/* force the current weapon up */
 	client->newweapon = client->pers.weapon;
@@ -2800,6 +2873,11 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 	/* save light level the player is standing
 	   on for monster sighting AI */
 	ent->light_level = ucmd->lightlevel;
+
+	if ((ucmd->buttons & BUTTON_ATTACK) && client->spawn_protect_framenum)
+	{
+		client->spawn_protect_framenum = 0;
+	}
 
 	/* fire weapon from final position if needed */
 	if (client->latched_buttons & BUTTON_ATTACK)
