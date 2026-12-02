@@ -825,6 +825,11 @@ if(isMultiConfig)
 else()
 	set(Project-Assets-Directory "${CMAKE_BINARY_DIR}/release/baseq2")
 endif()
+if(WIN32)
+	set(Project-Launcher-Platform windows)
+else()
+	set(Project-Launcher-Platform unix)
+endif()
 add_custom_target(project_soldier_dimensions
 	COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/assets/build_soldier_height.py"
 	BYPRODUCTS "${CMAKE_CURRENT_SOURCE_DIR}/src/common/header/soldier_dimensions.h"
@@ -877,7 +882,7 @@ add_custom_target(project_assets ALL
 	COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/assets/build_dropship_overlays.py"
 	COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/assets/build_dropship_overlays.py" --verify
 	COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/assets/build_overlay.py"
-		--output "${Project-Assets-Directory}/plastic-platoon.pk3"
+		--output "${Project-Assets-Directory}/plastic-platoon.pk3" --platform "${Project-Launcher-Platform}"
 	COMMAND "${CMAKE_COMMAND}" -E copy_if_different
 		"${CMAKE_CURRENT_SOURCE_DIR}/baseq2/operation-heavy-test.pk3"
 		"${CMAKE_CURRENT_SOURCE_DIR}/baseq2/operation-rocket-test.pk3"
