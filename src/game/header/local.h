@@ -837,8 +837,9 @@ void fire_grenade2(edict_t *self, vec3_t start, vec3_t aimdir, int damage,
 qboolean fire_proximity_mine(edict_t *self, vec3_t start, vec3_t aimdir,
 		const pp_throwable_params_t *params, int damage);
 void PP_RemoveOwnedMines(edict_t *owner);
-void fire_mortar(edict_t *self, vec3_t start, vec3_t aimdir, int damage,
-		int speed, float timer, float damage_radius);
+void fire_mortar(edict_t *self, vec3_t start, vec3_t eye, vec3_t aimdir,
+		int damage, float damage_radius);
+void Mortar_FindTarget(edict_t *self, vec3_t eye, vec3_t aimdir, vec3_t target);
 void fire_rocket(edict_t *self, vec3_t start, vec3_t dir, int damage,
 		int speed, float damage_radius, int radius_damage);
 void fire_mounted_rocket(edict_t *mount, edict_t *attacker, vec3_t start, vec3_t dir,

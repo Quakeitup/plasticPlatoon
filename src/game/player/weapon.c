@@ -2351,10 +2351,9 @@ Weapon_Railgun(edict_t *ent)
 void
 weapon_bfg_fire(edict_t *ent)
 {
-	vec3_t offset, start, forward, right;
+	vec3_t offset, start, eye, forward, right;
 	float damage_radius = 480;
 	int damage;
-	int projectile_speed = 650;
 
 	if (!ent)
 	{
@@ -2400,12 +2399,10 @@ weapon_bfg_fire(edict_t *ent)
 	gi.WriteByte(MZ_BFG | is_silenced);
 	gi.multicast(ent->s.origin, MULTICAST_PVS);
 
-	if (ent->client->weapon_state.ads_active)
-	{
-		projectile_speed = (int)(projectile_speed * 1.5f);
-	}
-
-	fire_mortar(ent, start, forward, damage, projectile_speed, 10.0f, damage_radius);
+	/* The strike lands under the crosshair, so aim from the eye. */
+	VectorCopy(ent->s.origin, eye);
+	eye[2] += ent->viewheight;
+	fire_mortar(ent, start, eye, forward, damage, damage_radius);
 
 	ent->client->ps.gunframe++;
 

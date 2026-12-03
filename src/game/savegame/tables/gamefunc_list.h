@@ -679,6 +679,8 @@
 {"fire_rail", (byte *)fire_rail},
 {"fire_rocket", (byte *)fire_rocket},
 {"rocket_touch", (byte *)rocket_touch},
+{"Mortar_Whistle", (byte *)Mortar_Whistle},
+{"Mortar_Drop", (byte *)Mortar_Drop},
 {"fire_grenade2", (byte *)fire_grenade2},
 {"fire_grenade", (byte *)fire_grenade},
 {"Grenade_Touch", (byte *)Grenade_Touch},

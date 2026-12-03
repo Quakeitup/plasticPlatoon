@@ -4,6 +4,12 @@
 #include <stdarg.h>
 #include "../../src/game/player/weapon.c"
 
+/* Mortar stages, linked from g_weapon.c. */
+void Mortar_Whistle(edict_t *ent);
+void Mortar_Drop(edict_t *ent);
+void Mortar_Explode(edict_t *ent);
+void Mortar_Touch(edict_t *ent,edict_t *other,cplane_t *plane,csurface_t *surf);
+
 game_import_t gi;
 game_export_t globals;
 game_locals_t game;
@@ -22,10 +28,26 @@ static float splash_damage, splash_radius;
 static edict_t *splash_ignore, *damage_attacker;
 static int splash_self_damageable;
 static qboolean mine_target_visible, mine_same_team;
+/* The world for traces: horizontal solid slabs, optionally limited in x. */
+typedef struct { float lo, hi, xlo, xhi; qboolean sky; } slab_t;
+static slab_t slabs[4];
+static int slab_count;
+static csurface_t plain_surface, sky_surface = {.flags=SURF_SKY};
+static void add_roof(float lo,float hi,float xlo,float xhi,qboolean sky)
+{ assert(slab_count<4);slabs[slab_count++]=(slab_t){lo,hi,xlo,xhi,sky}; }
+static void add_slab(float lo,float hi,qboolean sky) { add_roof(lo,hi,-1e9f,1e9f,sky); }
+static int positioned_calls, positioned_index;
+static vec3_t positioned_origin;
+static float positioned_attenuation;
 
 qboolean CanDamage(edict_t *target, edict_t *inflictor) { return mine_target_visible; }
 qboolean OnSameTeam(edict_t *one, edict_t *two) { return mine_same_team; }
-static int point_contents(vec3_t origin) { return 0; }
+static int point_contents(vec3_t origin)
+{
+    for(int i=0;i<slab_count;++i)
+        if(origin[2]>slabs[i].lo&&origin[2]<slabs[i].hi&&origin[0]>=slabs[i].xlo&&origin[0]<=slabs[i].xhi) return CONTENTS_SOLID;
+    return 0;
+}
 static int mine_targets(vec3_t mins, vec3_t maxs, edict_t **list, int max, int area)
 {
     assert(area == AREA_SOLID && max >= 2);
@@ -73,7 +95,21 @@ static void write_short(int value) { short_value=value; }
 static void write_position(vec3_t value) { (void)value; }
 static void multicast(vec3_t point,multicast_t destination) { (void)point;(void)destination;++multicasts; }
 static trace_t trace_world(vec3_t start,vec3_t mins,vec3_t maxs,vec3_t end,edict_t *pass,int mask)
-{ trace_t tr={0};(void)start;(void)mins;(void)maxs;(void)pass;(void)mask;tr.fraction=1;VectorCopy(end,tr.endpos);return tr; }
+{
+    trace_t tr={0};(void)mins;(void)maxs;(void)pass;(void)mask;tr.fraction=1;
+    for(int i=0;i<slab_count;++i) {
+        const slab_t *b=&slabs[i];float f=2,normal=0;
+        if(start[2]<=b->lo&&end[2]>b->lo){f=(b->lo-start[2])/(end[2]-start[2]);normal=-1;}
+        else if(start[2]>=b->hi&&end[2]<b->hi){f=(start[2]-b->hi)/(start[2]-end[2]);normal=1;}
+        float x=start[0]+f*(end[0]-start[0]);
+        if(f<tr.fraction&&x>=b->xlo&&x<=b->xhi)
+        { tr.fraction=f;tr.plane.normal[2]=normal;tr.surface=b->sky?&sky_surface:&plain_surface;tr.ent=&entities[0]; }
+    }
+    for(int i=0;i<3;++i)tr.endpos[i]=start[i]+tr.fraction*(end[i]-start[i]);
+    return tr;
+}
+static void positioned_effect(vec3_t origin,edict_t *e,int channel,int sound,float volume,float attenuation,float offset)
+{ (void)e;(void)channel;(void)volume;(void)offset;++positioned_calls;positioned_index=sound;positioned_attenuation=attenuation;VectorCopy(origin,positioned_origin); }
 static YQ2_ATTR_NORETURN void error(const char *format,...)
 { va_list args;va_start(args,format);vfprintf(stderr,format,args);va_end(args);abort(); }
 
@@ -90,13 +126,19 @@ static edict_t *reset(qboolean player)
     entities[1].flags=FL_NOTARGET; /* Avoid incidental player-noise objects. */
     client.ammo_index=7;client.pers.inventory[7]=20;client.pers.hand=RIGHT_HANDED;
     is_quad=false;is_silenced=0;deathmatch=&zero;coop=&zero;dmflags=&zero;
-    links=sound_calls=byte_count=multicasts=0;short_value=-1;
+    links=sound_calls=byte_count=multicasts=positioned_calls=0;short_value=-1;
+    slab_count=0;
     direct_calls=splash_calls=0;damage_attacker=NULL;
     return &entities[1];
 }
 static edict_t *last_projectile(void)
 {
     assert(globals.num_edicts==11);return &entities[10];
+}
+/* A mortar shot spawns the rising shell, then the strike at the target. */
+static edict_t *mortar_strike(void)
+{
+    assert(globals.num_edicts==12&&entities[10].inuse&&!strcmp(entities[11].classname,"mortar"));return &entities[11];
 }
 static void near(float actual,float expected)
 { if(fabsf(actual-expected)>=.001f)fprintf(stderr,"expected %.6f, got %.6f\n",expected,actual);assert(fabsf(actual-expected)<.001f); }
@@ -129,11 +171,35 @@ static void test_spawn_and_orientation(void)
     assert(!strcmp(e->classname,"hgrenade")&&e->spawnflags==1&&sound_calls==1);
     assert(!strcmp(sounds[e->s.sound],"weapons/hgrenc1b.wav"));near(e->nextthink,21.5f);
     near(e->velocity[1],500);near(e->velocity[2],200);
-    owner=reset(false);fire_mortar(owner,start,dir,500,650,10,480);e=last_projectile();
-    assert_common(e,owner,"models/objects/grenade/tris.md2",MOVETYPE_BOUNCE,EF_GRENADE);
-    assert(!strcmp(e->classname,"mortar")&&e->dmg==500);near(e->dmg_radius,480);
-    near(e->velocity[1],650);near(e->velocity[2],650);near(e->nextthink,30);
-    for(int axis=0;axis<3;++axis) near(e->avelocity[axis],300);
+    {
+    /* Mortar: the shell rises out of sight; the strike waits under the crosshair. */
+    vec3_t eye={10,20,130},down={0,.6f,-.8f};edict_t *strike;
+    owner=reset(false);add_slab(-1e6f,0,false);add_slab(600,1e6f,true);fire_mortar(owner,start,eye,down,500,480);
+    e=&entities[10];strike=mortar_strike();
+    assert(e->owner==owner&&e->movetype==MOVETYPE_NOCLIP&&e->solid==SOLID_NOT&&e->think==G_FreeEdict&&!e->touch);
+    assert(e->s.effects==EF_GRENADE&&!strcmp(models[e->s.modelindex],"models/objects/grenade/tris.md2"));
+    near(e->velocity[0],0);near(e->velocity[1],0);near(e->velocity[2],1500);near(e->nextthink,20.3f);
+    assert(strike->owner==owner&&strike->dmg==500&&strike->solid==SOLID_NOT&&!strike->s.modelindex);
+    near(strike->dmg_radius,480);near(strike->s.origin[0],10);near(strike->s.origin[1],117.5f);near(strike->s.origin[2],0);
+    assert(strike->think==Mortar_Whistle);near(strike->timestamp,21.6f);near(strike->nextthink,20.3f);near(strike->speed,592);
+    /* Sky low over the barrel ends the rise at the first frame. */
+    owner=reset(false);add_slab(120,1e6f,true);fire_mortar(owner,start,eye,down,500,480);near(entities[10].nextthink,20.1f);
+    /* Aimed level at nothing: the strike drops to the floor under the end of the aim. */
+    vec3_t level_aim={0,1,0};
+    owner=reset(false);add_slab(-1e6f,-50,false);fire_mortar(owner,start,eye,level_aim,500,480);strike=mortar_strike();
+    near(strike->s.origin[1],20+8192);near(strike->s.origin[2],-50);near(strike->speed,1000);
+    /* Fired under a roof: no strike; the shell flies up into the roof as a live round. */
+    owner=reset(false);add_slab(-1e6f,0,false);add_roof(200,240,-1e9f,1e9f,false);add_slab(800,1e6f,true);
+    fire_mortar(owner,start,eye,down,500,480);e=last_projectile();
+    assert_common(e,owner,"models/objects/grenade/tris.md2",MOVETYPE_FLYMISSILE,EF_GRENADE);
+    assert(!strcmp(e->classname,"mortar")&&e->touch==Mortar_Touch&&e->think==Mortar_Explode&&e->dmg==500);
+    near(e->dmg_radius,480);near(e->velocity[2],1500);near(e->nextthink,20+170/1500.0f+.5f);
+    /* A target under a roof the shooter is not under: it lands on top of the roof. */
+    vec3_t under={690,0,-130};VectorNormalize(under);
+    owner=reset(false);add_slab(-1e6f,0,false);add_roof(200,240,500,1000,false);add_slab(800,1e6f,true);
+    fire_mortar(owner,start,eye,under,500,480);strike=mortar_strike();
+    near(strike->s.origin[0],700);near(strike->s.origin[2],240);near(strike->speed,552);
+    }
     puts("PASS projectile spawns: authored model paths, +X rocket orientation, velocities, point bounds, spin, effects, reports and fuses");
 }
 static void test_player_and_monster_callers(void)
@@ -150,12 +216,12 @@ static void test_player_and_monster_callers(void)
         near(e->velocity[0],aimed?900:600);near(e->velocity[2],200);near(e->nextthink,22.5f);
         assert(e->dmg==120&&client.pers.inventory[7]==19&&client.ps.gunframe==7);
         owner=reset(true);client.weapon_state.ads_active=aimed;client.ps.gunframe=9;
-        weapon_bfg_fire(owner);e=last_projectile();assert_flash(MZ_BFG);
-        near(e->velocity[0],aimed?975:650);near(e->velocity[2],650);near(e->nextthink,30);
+        weapon_bfg_fire(owner);e=mortar_strike();assert_flash(MZ_BFG);
+        near(e->timestamp,21.6f);near(e->dmg_radius,480);
         assert(e->dmg==500&&client.pers.inventory[7]==19&&client.ps.gunframe==10);
         near(client.v_dmg_pitch,-40);
     }
-    owner=reset(true);deathmatch=&one;weapon_bfg_fire(owner);assert(last_projectile()->dmg==200);
+    owner=reset(true);deathmatch=&one;weapon_bfg_fire(owner);assert(mortar_strike()->dmg==200);
     owner=reset(true);is_quad=true;Weapon_RocketLauncher_Fire(owner);assert(last_projectile()->dmg==440&&last_projectile()->radius_dmg==480);
     owner=reset(true);dmflags=&(cvar_t){.value=DF_INFINITE_AMMO};weapon_grenadelauncher_fire(owner);assert(client.pers.inventory[7]==20);
     owner=reset(true);client.pers.inventory[7]=0;weapon_bfg_fire(owner);assert(globals.num_edicts==10&&client.ps.gunframe==1);
@@ -197,9 +263,37 @@ static void test_contacts_fuses_and_explosions(void)
     assert(!e->inuse&&splash_mod==MOD_HELD_GRENADE&&links==0);
     owner=reset(false);fire_grenade(owner,start,dir,120,600,2.5f,160);e=last_projectile();e->touch(e,&target,NULL,NULL);
     assert(direct_calls==1&&direct_damage==120&&direct_mod==MOD_GRENADE&&splash_mod==MOD_G_SPLASH);
-    owner=reset(false);fire_mortar(owner,start,dir,500,650,10,480);e=last_projectile();e->touch(e,owner,NULL,NULL);assert(e->inuse);
+    {
+    /* Mortar under a ceiling at 600: whistle at the target, a timed fall, impact. */
+    vec3_t eye={0,0,100},down={0,0,-1};
+    owner=reset(false);add_slab(-1e6f,0,false);add_slab(600,1e6f,true);fire_mortar(owner,start,eye,down,500,480);e=mortar_strike();
+    level.time=20.3f;e->think(e);
+    assert(positioned_calls==1&&!strcmp(sounds[positioned_index],"weapons/mortar_whistle.wav"));
+    near(positioned_attenuation,ATTN_NORM);near(positioned_origin[2],0);
+    assert(e->think==Mortar_Drop);near(e->speed,592);near(e->nextthink,21.6f-592/1200.0f);
+    level.time=21.2f;e->think(e);
+    near(e->s.origin[2],476);near(e->velocity[2],-1200);near(e->nextthink,22.1f);
+    assert(e->movetype==MOVETYPE_FLYMISSILE&&e->solid==SOLID_BBOX&&e->clipmask==MASK_SHOT&&e->touch==Mortar_Touch);
+    assert(e->s.effects==EF_GRENADE&&!strcmp(models[e->s.modelindex],"models/objects/grenade/tris.md2"));
+    e->touch(e,owner,NULL,NULL);assert(e->inuse);
     e->touch(e,&target,NULL,NULL);assert(!e->inuse&&direct_damage==500&&direct_mod==MOD_BFG_BLAST);
     assert(splash_damage==500&&splash_radius==480&&splash_mod==MOD_BFG_BLAST&&bytes[1]==TE_MORTAR_EXPLOSION);
+    /* Open sky: falls the full drop height's worth of the remaining time. */
+    owner=reset(false);add_slab(-1e6f,0,false);fire_mortar(owner,start,eye,down,500,480);e=mortar_strike();
+    level.time=20.3f;e->think(e);near(e->speed,1000);near(e->nextthink,21.6f-1000/1200.0f);
+    level.time=20.8f;e->think(e);assert(fabsf(e->s.origin[2]-956)<.01f);
+    /* Under a roof too thick to land on: bursts under it at the impact time. */
+    vec3_t under={690,0,-130};VectorNormalize(under);
+    owner=reset(false);add_slab(-1e6f,0,false);add_roof(200,800,500,1000,false);
+    fire_mortar(owner,start,eye,under,500,480);e=mortar_strike();near(e->s.origin[2],200);
+    level.time=20.3f;e->think(e);assert(positioned_calls==1&&e->think==Mortar_Explode);near(e->nextthink,21.6f);
+    level.time=21.6f;e->think(e);assert(!e->inuse&&splash_calls==1&&bytes[1]==TE_MORTAR_EXPLOSION);
+    /* Fired under a roof: explodes on touching it. */
+    owner=reset(false);add_slab(-1e6f,0,false);add_roof(200,240,-1e9f,1e9f,false);
+    fire_mortar(owner,start,eye,down,500,480);e=last_projectile();
+    e->touch(e,&entities[0],NULL,&plain_surface);
+    assert(!e->inuse&&splash_calls==1&&splash_damage==500&&splash_mod==MOD_BFG_BLAST&&bytes[1]==TE_MORTAR_EXPLOSION);
+    }
     puts("PASS impacts/fuses: owner and sky handling, bouncing, direct/splash damage, cooked/held grenades, water and mortar explosions");
 }
 
@@ -335,7 +429,7 @@ int main(void)
 {
     gi.modelindex=model_index;gi.soundindex=sound_index;gi.sound=sound_effect;
     gi.linkentity=link_entity;gi.unlinkentity=unlink_entity;gi.trace=trace_world;gi.error=error;
-    gi.WriteByte=write_byte;gi.WriteShort=write_short;gi.WritePosition=write_position;gi.multicast=multicast;
+    gi.positioned_sound=positioned_effect;gi.pointcontents=point_contents;gi.WriteByte=write_byte;gi.WriteShort=write_short;gi.WritePosition=write_position;gi.multicast=multicast;
     test_spawn_and_orientation();test_player_and_monster_callers();test_contacts_fuses_and_explosions();
     test_proximity_mine();
     return 0;
