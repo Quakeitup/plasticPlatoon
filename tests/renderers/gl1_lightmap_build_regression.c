@@ -40,6 +40,24 @@ static unsigned next_random(void)
 	return random_state;
 }
 
+/* Apply the production sample-bound test to the same set of candidate lights
+ * that the scalar reference evaluated without rejection. */
+static int reject_unreachable_lights(msurface_t *surface)
+{
+	int rejected = 0;
+	for (int i = 0; i < r_newrefdef.num_dlights; ++i)
+	{
+		dlight_t *light = &r_newrefdef.dlights[i];
+		float dist = DotProduct(light->origin, surface->plane->normal) - surface->plane->dist;
+		if (!R_LightReachesLightmap(light, surface, dist))
+		{
+			surface->dlightbits &= ~(1u << i);
+			++rejected;
+		}
+	}
+	return rejected;
+}
+
 /* Compare the adder's raw floats directly, including rejection boundaries that
  * gamma/clamping could conceal. Extreme finite coordinates stay below the
  * legacy signed-distance overflow range; INT_MIN negation is undefined in the
@@ -49,6 +67,7 @@ static void test_dynamic_float_outputs(void)
 	static const int dimensions[][2] = {{1,1},{2,3},{5,7},{17,13},{29,29},{33,26},{83,10},{867,1}};
 	static const float coordinates[] = {-.75f,-.25f,0,.25f,.75f,63.75f,-64.75f,0x1p29f,-0x1p29f};
 	static const float intensities[] = {64,64.000008f,79.99999f,80,80.000008f,128,256,0x1p30f};
+	int rejected = 0, candidates = 0;
 	for (int test = 0; test < 256; ++test)
 	{
 		msurface_t surface = {0}; mtexinfo_t texture = {0}; cplane_t plane = {0};
@@ -73,11 +92,18 @@ static void test_dynamic_float_outputs(void)
 		Reference_R_AddDynamicLights(&surface);
 		for (int optimized = 0; optimized <= 1; ++optimized)
 		{
-			optimization.value = optimized; memcpy(s_blocklights, initial, (size_t)floats * sizeof(float));
+			optimization.value = optimized;
+			if (optimized)
+			{
+				candidates += r_newrefdef.num_dlights;
+				rejected += reject_unreachable_lights(&surface);
+			}
+			memcpy(s_blocklights, initial, (size_t)floats * sizeof(float));
 			R_AddDynamicLights(&surface);
 			assert(!memcmp(s_blocklights, reference_blocklights, (size_t)floats * sizeof(float)));
 		}
 	}
+	assert(rejected > 0 && rejected < candidates);
 	puts("PASS raw dynamic floats: 256 boundary/off-axis/extreme-finite cases, optimization0/1, exact float bits");
 }
 
@@ -143,6 +169,7 @@ int main(void)
 			minlight[i] = test % 4 ? (byte)(48 + i * 207 / 255) : (byte)(255 - i);
 		}
 		Reference_R_BuildLightMap(&surface, expected + prefix, stride);
+		if (optimized) reject_unreachable_lights(&surface);
 		R_BuildLightMap(&surface, actual + prefix, stride);
 		/* Check float bits before packing/gamma could hide a numerical change. */
 		assert(!memcmp(s_blocklights, reference_blocklights, (size_t)texels * 3 * sizeof(float)));

@@ -1,8 +1,9 @@
 # Reproducible performance captures
 
 The unit of performance is one **complete display frame**, including every local
-camera and one presentation. The initial 30 FPS target is 33.333 ms per complete
-frame. Per-view render times must not be converted independently into game FPS.
+camera and one presentation. Calculate game FPS across complete display frames.
+The [Game Bird target](pi-zero2.md#game-bird-performance-target) is **25 FPS
+average under four-player stress**.
 
 See [the implementation report](README.md) for measured results and their limits,
 [renderer details](renderer.md) for counter coverage, and [the Pi procedure](pi-zero2.md)

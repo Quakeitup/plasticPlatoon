@@ -27,7 +27,7 @@
 #include "header/client.h"
 #include "header/weapon_model_ads.h"
 
-#include "cl_splitscreen.h"
+#include "header/compact_weapon_effects.h"
 
 #include "sound/header/local.h"
 
@@ -1187,7 +1187,8 @@ CL_ParseTEnt(void)
 
 			if (type == TE_GUNSHOT)
 			{
-				CL_ParticleEffect(pos, dir, PP_IMPACT_DUST_GRAY, 40);
+				CL_ParticleEffect(pos, dir, PP_IMPACT_DUST_GRAY,
+					CL_UseCompactWeaponEffects() ? 8 : 40);
 			}
 			else
 			{
@@ -1268,7 +1269,8 @@ CL_ParseTEnt(void)
 		case TE_SHOTGUN: /* bullet hitting wall */
 			MSG_ReadPos(&net_message, pos);
 			MSG_ReadDir(&net_message, dir);
-			CL_ParticleEffect(pos, dir, PP_IMPACT_DUST_GRAY, 20);
+			CL_ParticleEffect(pos, dir, PP_IMPACT_DUST_GRAY,
+				CL_UseCompactWeaponEffects() ? 4 : 20);
 			CL_BulletImpactSprites(pos);
 			break;
 

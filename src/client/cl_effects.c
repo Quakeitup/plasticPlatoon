@@ -26,7 +26,7 @@
  */
 
 #include "header/client.h"
-#include "cl_splitscreen.h"
+#include "header/compact_weapon_effects.h"
 #include "../common/header/pp_json.h"
 #include "../game/monster/misc/player.h"
 
@@ -1217,6 +1217,27 @@ CL_AddMuzzleFlash(void)
 			dl->color[2] = 1;
 			dl->die = cl.time + 100;
 			break;
+	}
+
+	/* Keep automatic-fire lights local to the muzzle in handheld four-player mode. */
+	if ((weapon == MZ_MACHINEGUN || weapon == MZ_SMG ||
+		weapon == MZ_CHAINGUN1 || weapon == MZ_CHAINGUN2 || weapon == MZ_CHAINGUN3) &&
+		CL_UseCompactWeaponEffects())
+	{
+		dl->radius *= 0.5f;
+		if (!local_player && cl.frame.valid && cl_effect_only_slot > 0)
+		{
+			/* This muzzle event is scoped to the observer whose frame is active.
+			 * Fade the world light at range; the shooter still has a visible sprite. */
+			vec3_t offset;
+			for (int axis = 0; axis < 3; ++axis)
+			{
+				offset[axis] = dl->origin[axis] -
+					(cl.frame.playerstate.pmove.origin[axis] * 0.125f + cl.frame.playerstate.viewoffset[axis]);
+			}
+			float strength = (512.0f - VectorLength(offset)) / 256.0f;
+			dl->radius *= Q_clamp(strength, 0.0f, 1.0f);
+		}
 	}
 
 	/* Spawn muzzle flash sprite for applicable weapons */
