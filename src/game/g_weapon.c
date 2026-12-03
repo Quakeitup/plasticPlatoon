@@ -1881,7 +1881,7 @@ get_surface_type(vec3_t pos, csurface_t *surf)
 	return SURFACE_NORMAL;
 }
 
-static void FirePuddle_Think(edict_t *self);
+void FirePuddle_Think(edict_t *self);
 static void spawn_fire_puddle_at(edict_t *owner, vec3_t origin, int tier, int surface_type);
 
 /* Chain ignition - spread fire to nearby puddles */
@@ -1923,7 +1923,7 @@ try_chain_ignition(edict_t *self)
 	self->pain_debounce_time = level.time + FIRE_PUDDLE_CHAIN_DELAY;
 }
 
-static void
+void
 FirePuddle_Think(edict_t *self)
 {
 	edict_t *ent = NULL;
@@ -2211,7 +2211,7 @@ add_heat_at_location(edict_t *owner, vec3_t origin, csurface_t *surf)
 #define FLAME_GROWTH_SKIN_MIN 12
 #define FLAME_GROWTH_SKIN_MAX 255
 
-static void
+void
 Flame_Think(edict_t *self)
 {
 	float age;
@@ -2274,7 +2274,7 @@ Flame_Think(edict_t *self)
 	self->nextthink = level.time + 0.05f;
 }
 
-static void
+void
 Flame_Touch(edict_t *self, edict_t *other, cplane_t *plane, csurface_t *surf)
 {
 	qboolean hit_world;
