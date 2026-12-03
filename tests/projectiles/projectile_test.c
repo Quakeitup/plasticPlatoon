@@ -20,6 +20,7 @@ static int bytes[16], byte_count, short_value, multicasts;
 static int direct_calls, direct_damage, direct_mod, splash_calls, splash_mod;
 static float splash_damage, splash_radius;
 static edict_t *splash_ignore, *damage_attacker;
+static int splash_self_damageable;
 static qboolean mine_target_visible, mine_same_team;
 
 qboolean CanDamage(edict_t *target, edict_t *inflictor) { return mine_target_visible; }
@@ -32,6 +33,12 @@ static int mine_targets(vec3_t mins, vec3_t maxs, edict_t **list, int max, int a
     list[1] = &entities[2];
     return 2;
 }
+
+/* G_FreeEdict releases vehicle seats; no vehicles exist here. */
+void PP_Tank_ReleaseDriver(edict_t *player) { (void)player; }
+void PP_Jeep_ReleaseDriver(edict_t *player) { (void)player; }
+edict_t *PP_HelicopterForPilot(const edict_t *pilot) { (void)pilot; return NULL; }
+qboolean PP_HelicopterExit(edict_t *pilot, qboolean forced) { (void)pilot; (void)forced; return false; }
 
 int randk(void) { return 16384; }
 float frandk(void) { return .5f; }
@@ -47,7 +54,7 @@ void T_Damage(edict_t *target, edict_t *inflictor, edict_t *attacker,
 }
 void T_RadiusDamage(edict_t *e, edict_t *attacker, float damage, edict_t *ignore, float radius, int mod)
 {
-    (void)e; ++splash_calls; splash_damage=damage; splash_radius=radius;
+    ++splash_calls; splash_damage=damage; splash_radius=radius; splash_self_damageable=e->takedamage;
     splash_ignore=ignore; splash_mod=mod; damage_attacker=attacker;
 }
 static int index_name(char names[32][MAX_QPATH], int *count, char *name)
@@ -220,7 +227,11 @@ static void test_proximity_mine(void)
         AngleVectors(mine->s.angles, facing, NULL, NULL);
         near(DotProduct(facing, plane.normal), 1);
         near(DotProduct(mine->s.origin, plane.normal), 0.5f);
-        assert(mine->solid == SOLID_NOT && mine->movetype == MOVETYPE_NONE && !mine->touch);
+        assert(mine->movetype == MOVETYPE_NONE && !mine->touch);
+        /* Planted: shootable, but clipped like a corpse (players walk over it). */
+        assert(mine->solid == SOLID_BBOX && (mine->svflags & SVF_DEADMONSTER));
+        assert(mine->takedamage == DAMAGE_YES && mine->health == 1 && mine->die);
+        assert(mine->maxs[0] == 4 && mine->mins[2] == -4);
 
         edict_t *target = &entities[2];
         target->health = 100;
@@ -263,6 +274,7 @@ static void test_proximity_mine(void)
         mine->think(mine);
         assert(!mine->inuse && splash_calls == 1 && !direct_calls);
         assert(splash_mod == MOD_PROX_MINE && damage_attacker == owner);
+        assert(!splash_self_damageable); /* its own blast does not set it off again */
         near(splash_radius, 160);
     }
 
@@ -281,7 +293,42 @@ static void test_proximity_mine(void)
     near(mine->s.angles[YAW], 90);
     PP_RemoveOwnedMines(owner);
     assert(!mine->inuse);
-    puts("PASS proximity mines: surface alignment, moving brushes, arming, hostile-only detection, occlusion and cleanup");
+
+    /* Shot by another player: goes off one frame later, unarmed or not, and
+     * the shooter owns the blast. Killed() leaves the shooter in enemy; the
+     * blast must not turn that into a direct hit on the shooter. */
+    static gclient_t shooter_client;
+    edict_t *shooter = &entities[4];
+    cplane_t floor = {.normal = {0, 0, 1}};
+    owner = reset(true);
+    gi.BoxEdicts = mine_targets;
+    entities[1].health = entities[2].health = 0;
+    assert(fire_proximity_mine(owner, start, dir, &params, 150));
+    mine = last_projectile();
+    mine->touch(mine, &entities[0], &floor, NULL);
+    shooter->client = &shooter_client;
+    shooter->flags = FL_NOTARGET; /* as reset() does for entity 1 */
+    mine->enemy = shooter;
+    mine->die(mine, shooter, shooter, 10, mine->s.origin);
+    assert(mine->inuse && !mine->takedamage && !splash_calls);
+    assert(mine->owner == shooter);
+    near(mine->nextthink, level.time + FRAMETIME);
+    level.time = mine->nextthink;
+    mine->think(mine);
+    assert(!mine->inuse && splash_calls == 1 && !direct_calls);
+    assert(splash_mod == MOD_PROX_MINE && damage_attacker == shooter && !splash_ignore);
+
+    /* Set off by a monster or the world: the planter keeps the credit. */
+    owner = reset(true);
+    assert(fire_proximity_mine(owner, start, dir, &params, 150));
+    mine = last_projectile();
+    mine->touch(mine, &entities[0], &floor, NULL);
+    mine->die(mine, &entities[0], &entities[0], 10, mine->s.origin);
+    assert(mine->owner == owner);
+    level.time = mine->nextthink;
+    mine->think(mine);
+    assert(!mine->inuse && damage_attacker == owner);
+    puts("PASS proximity mines: surface alignment, moving brushes, arming, hostile-only detection, occlusion, cleanup, shooting and chaining");
 }
 
 int main(void)

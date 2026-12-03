@@ -683,6 +683,8 @@
 {"fire_grenade", (byte *)fire_grenade},
 {"Grenade_Touch", (byte *)Grenade_Touch},
 {"Grenade_Explode", (byte *)Grenade_Explode},
+{"ProximityMine_Detonate", (byte *)ProximityMine_Detonate},
+{"ProximityMine_Die", (byte *)ProximityMine_Die},
 {"ProximityMine_Touch", (byte *)ProximityMine_Touch},
 {"ProximityMine_Think", (byte *)ProximityMine_Think},
 {"fire_blaster", (byte *)fire_blaster},

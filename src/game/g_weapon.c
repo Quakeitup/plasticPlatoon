@@ -902,6 +902,11 @@ fire_grenade2(edict_t *self, vec3_t start, vec3_t aimdir, int damage,
 }
 
 #define PROX_MINE_TRIGGER_RADIUS 108.0f
+/* Any hit sets off a planted mine: a shot, a blast, fire. */
+#define PROX_MINE_HEALTH 1
+#define PROX_MINE_HALF_SIZE 4.0f
+
+void ProximityMine_Detonate(edict_t *mine);
 
 static qboolean
 ProximityMine_Hostile(const edict_t *mine, edict_t *target)
@@ -991,11 +996,40 @@ ProximityMine_Think(edict_t *mine)
 		if (DotProduct(offset, offset) <= PROX_MINE_TRIGGER_RADIUS * PROX_MINE_TRIGGER_RADIUS &&
 			CanDamage(target, mine))
 		{
-			mine->waterlevel = (gi.pointcontents(mine->s.origin) & MASK_WATER) != 0;
-			Grenade_Blast(mine, MOD_PROX_MINE, MOD_PROX_MINE);
+			ProximityMine_Detonate(mine);
 			return;
 		}
 	}
+}
+
+void
+ProximityMine_Detonate(edict_t *mine)
+{
+	/* Out of its own blast; other mines in range are set off by it. */
+	mine->takedamage = DAMAGE_NO;
+	mine->enemy = NULL;
+	mine->waterlevel = (gi.pointcontents(mine->s.origin) & MASK_WATER) != 0;
+	Grenade_Blast(mine, MOD_PROX_MINE, MOD_PROX_MINE);
+}
+
+/* Shot or caught in a blast. It goes off a frame later, so a chain of mines
+ * goes off one after another and no blast recurses into the next. The
+ * player who set it off owns the blast and its kills. */
+void
+ProximityMine_Die(edict_t *mine, edict_t *inflictor, edict_t *attacker,
+		int damage, vec3_t point)
+{
+	(void)inflictor;
+	(void)damage;
+	(void)point;
+
+	mine->takedamage = DAMAGE_NO;
+	if (attacker && attacker->inuse && attacker->client)
+	{
+		mine->owner = attacker;
+	}
+	mine->think = ProximityMine_Detonate;
+	mine->nextthink = level.time + FRAMETIME;
 }
 
 void
@@ -1018,7 +1052,16 @@ ProximityMine_Touch(edict_t *mine, edict_t *other, cplane_t *plane, csurface_t *
 	VectorClear(mine->velocity);
 	VectorClear(mine->avelocity);
 	mine->movetype = MOVETYPE_NONE;
-	mine->solid = SOLID_NOT;
+	/* Shootable, but clipped like a corpse: shots, projectiles and blasts
+	 * hit it, players and monsters walk over it, and client prediction never
+	 * sees it as solid. */
+	mine->solid = SOLID_BBOX;
+	mine->svflags |= SVF_DEADMONSTER;
+	VectorSet(mine->mins, -PROX_MINE_HALF_SIZE, -PROX_MINE_HALF_SIZE, -PROX_MINE_HALF_SIZE);
+	VectorSet(mine->maxs, PROX_MINE_HALF_SIZE, PROX_MINE_HALF_SIZE, PROX_MINE_HALF_SIZE);
+	mine->takedamage = DAMAGE_YES;
+	mine->health = PROX_MINE_HEALTH;
+	mine->die = ProximityMine_Die;
 	mine->touch = NULL;
 	mine->delay = level.time + mine->wait;
 	mine->nextthink = level.time + FRAMETIME;
