@@ -196,6 +196,64 @@ AL_GetFormat(int width, int channels)
  * This is not nice but necessary for the
  * frontend to work.
  */
+/*
+ * OpenAL plays a buffer with more than one channel without 3D
+ * spatialization or distance attenuation: a stereo effect would be heard
+ * at full volume, centered, anywhere on the map. Average the channels into
+ * one, as the SDL backend does for its spatial mixer. Returns a malloc'ed
+ * buffer of samples / channels frames, or NULL.
+ */
+static byte *
+AL_DownmixToMono(const wavinfo_t *s_info, const byte *data)
+{
+	int frames = s_info->samples / s_info->channels;
+	byte *mono;
+	int i;
+
+	if (frames <= 0)
+	{
+		return NULL;
+	}
+
+	mono = malloc((size_t)frames * s_info->width);
+
+	if (!mono)
+	{
+		return NULL;
+	}
+
+	for (i = 0; i < frames; i++)
+	{
+		int sum = 0;
+		int channel;
+
+		for (channel = 0; channel < s_info->channels; channel++)
+		{
+			int sample = i * s_info->channels + channel;
+
+			if (s_info->width == 2)
+			{
+				sum += LittleShort(((const short *)data)[sample]);
+			}
+			else
+			{
+				sum += data[sample];
+			}
+		}
+
+		if (s_info->width == 2)
+		{
+			((short *)mono)[i] = (short)(sum / s_info->channels);
+		}
+		else
+		{
+			mono[i] = (byte)(sum / s_info->channels);
+		}
+	}
+
+	return mono;
+}
+
 sfxcache_t *
 AL_UploadSfx(sfx_t *s, wavinfo_t *s_info, byte *data, short volume,
 			 int begin_length, int  end_length,
@@ -205,14 +263,29 @@ AL_UploadSfx(sfx_t *s, wavinfo_t *s_info, byte *data, short volume,
 	ALsizei size;
 	ALenum format;
 	ALuint name;
+	byte *mono = NULL;
+	int frames = s_info->samples / s_info->channels;
 
-	size = s_info->samples * s_info->width;
+	if (s_info->channels > 1)
+	{
+		mono = AL_DownmixToMono(s_info, data);
+
+		if (!mono)
+		{
+			return NULL;
+		}
+
+		data = mono;
+	}
+
+	size = frames * s_info->width;
 
 	/* Work out format */
-	format = AL_GetFormat(s_info->width, s_info->channels);
+	format = AL_GetFormat(s_info->width, 1);
 
 	if (!size)
 	{
+		free(mono);
 		return NULL;
 	}
 
@@ -220,6 +293,7 @@ AL_UploadSfx(sfx_t *s, wavinfo_t *s_info, byte *data, short volume,
 	qalGenBuffers(1, &name);
 	qalBufferData(name, format, data, size, s_info->rate);
 	active_buffers++;
+	free(mono);
 
 	if (qalGetError() != AL_NO_ERROR)
 	{
@@ -228,13 +302,13 @@ AL_UploadSfx(sfx_t *s, wavinfo_t *s_info, byte *data, short volume,
 
 	/* allocate placeholder sfxcache */
 	sc = s->cache = Z_TagMalloc(sizeof(*sc), 0);
-	sc->length = ((uint64_t)(s_info->samples / s_info->channels) * 1000) / s_info->rate;
+	sc->length = ((uint64_t)frames * 1000) / s_info->rate;
 	sc->loopstart = s_info->loopstart;
 	sc->speed = 1000; /* cache length is in milliseconds */
 	sc->width = s_info->width;
 	sc->size = size;
 	sc->bufnum = name;
-	sc->stereo = s_info->channels - 1;
+	sc->stereo = 0;
 	sc->volume = volume;
 	sc->begin = begin_length * 1000 / s_info->rate;
 	sc->end = end_length * 1000 / s_info->rate;

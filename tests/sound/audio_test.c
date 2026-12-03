@@ -25,6 +25,7 @@ cvar_t *Cvar_Get(const char *name, const char *value, int flags) { (void)value; 
 void Com_Error(int code, const char *fmt, ...) { (void)code; (void)fmt; abort(); }
 void Com_Printf(const char *fmt, ...) { (void)fmt; }
 void *Z_Malloc(int size) { return calloc(1, size); }
+void *Z_TagMalloc(int size, int tag) { (void)tag; return calloc(1, size); }
 
 static void TestSDLStereoCache(void)
 {
@@ -264,6 +265,63 @@ static void TestOpenAL(void)
 	assert(al_position[0]==0 && al_position[1]==0 && al_position[2]==0);
 }
 
+static ALenum al_buffer_format;
+static short al_buffer_data[8];
+static ALsizei al_buffer_size;
+static ALenum GetError(void) { return AL_NO_ERROR; }
+static void GenBuffers(ALsizei n, ALuint *names) { (void)n; names[0] = 1; }
+static void BufferData(ALuint buffer, ALenum format, const ALvoid *data, ALsizei size, ALsizei freq)
+{
+	(void)buffer; (void)freq;
+	al_buffer_format = format;
+	al_buffer_size = size;
+	memcpy(al_buffer_data, data, size < (ALsizei)sizeof(al_buffer_data) ? size : (ALsizei)sizeof(al_buffer_data));
+}
+
+/* OpenAL does not spatialize or attenuate multi-channel buffers, so stereo
+ * effects must reach it as mono, like the SDL mixer's cache. */
+static void TestOpenALStereoUpload(void)
+{
+	sfx_t effect = {.name = "test.wav"};
+	wavinfo_t info = {.rate = 48000, .width = 2, .channels = 2, .samples = 8, .loopstart = -1};
+	short data[] = {
+		LittleShort(1024), LittleShort(-512),
+		LittleShort(32767), LittleShort(32767),
+		LittleShort(-32768), LittleShort(-32768),
+		LittleShort(3), LittleShort(0)
+	};
+	const short expected[] = {256, 32767, -32768, 1};
+	byte data8[] = {64, 128, 255, 255};
+	const byte expected8[] = {96, 255};
+	short mono[] = {LittleShort(100), LittleShort(-100)};
+
+	qalGetError = GetError;
+	qalGenBuffers = GenBuffers;
+	qalBufferData = BufferData;
+
+	assert(AL_UploadSfx(&effect, &info, (byte *)data, 0, 0, 0, 0, 0));
+	assert(al_buffer_format == AL_FORMAT_MONO16 && al_buffer_size == 8);
+	assert(!memcmp(al_buffer_data, expected, sizeof(expected)));
+	assert(effect.cache->stereo == 0 && effect.cache->size == 8);
+	assert(effect.cache->length == 4 * 1000 / 48000);
+	free(effect.cache);
+
+	info.width = 1;
+	info.samples = 4;
+	assert(AL_UploadSfx(&effect, &info, data8, 0, 0, 0, 0, 0));
+	assert(al_buffer_format == AL_FORMAT_MONO8 && al_buffer_size == 2);
+	assert(!memcmp(al_buffer_data, expected8, sizeof(expected8)));
+	free(effect.cache);
+
+	info.width = 2;
+	info.channels = 1;
+	info.samples = 2;
+	assert(AL_UploadSfx(&effect, &info, (byte *)mono, 0, 0, 0, 0, 0));
+	assert(al_buffer_format == AL_FORMAT_MONO16 && al_buffer_size == 4);
+	assert(!memcmp(al_buffer_data, mono, sizeof(mono)));
+	free(effect.cache);
+}
+
 static void TestOpenALVoiceVolume(void)
 {
 	sfx_t voice = {.is_voice = true}, effect = {0};
@@ -301,6 +359,7 @@ int main(void)
 #ifdef USE_OPENAL
 	TestOpenAL();
 	TestOpenALVoiceVolume();
+	TestOpenALStereoUpload();
 #endif
 	puts("Shared-listener audio regressions passed");
 	return 0;
