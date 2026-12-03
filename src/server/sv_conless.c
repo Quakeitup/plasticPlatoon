@@ -204,7 +204,8 @@ SVC_DirectConnect(void)
 
 	if (version != PROTOCOL_VERSION)
 	{
-		Netchan_OutOfBandPrint(NS_SERVER, adr, "print\nServer is protocol version 34.\n");
+		Netchan_OutOfBandPrint(NS_SERVER, adr, "print\nServer is protocol version %i.\n",
+				PROTOCOL_VERSION);
 		Com_DPrintf("    rejected connect from version %i\n", version);
 		return;
 	}

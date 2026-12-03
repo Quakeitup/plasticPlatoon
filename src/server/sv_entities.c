@@ -160,7 +160,7 @@ SV_WritePlayerstateToClient(client_frame_t *from, client_frame_t *to,
 	int pflags;
 	player_state_t *ps, *ops;
 	player_state_t dummy;
-	unsigned int statbits;
+	uint64_t statbits;
 
 	ps = &to->ps;
 
@@ -303,7 +303,7 @@ SV_WritePlayerstateToClient(client_frame_t *from, client_frame_t *to,
 
 	if (pflags & PS_M_FLAGS)
 	{
-		MSG_WriteByte(msg, ps->pmove.pm_flags);
+		MSG_WriteShort(msg, ps->pmove.pm_flags);
 	}
 
 	if (pflags & PS_M_GRAVITY)
@@ -381,15 +381,16 @@ SV_WritePlayerstateToClient(client_frame_t *from, client_frame_t *to,
 	{
 		if (ps->stats[i] != ops->stats[i])
 		{
-			statbits |= 1u << i;
+			statbits |= UINT64_C(1) << i;
 		}
 	}
 
-	MSG_WriteLong(msg, statbits);
+	MSG_WriteLong(msg, (int)(uint32_t)statbits);
+	MSG_WriteLong(msg, (int)(uint32_t)(statbits >> 32));
 
 	for (i = 0; i < MAX_STATS; i++)
 	{
-		if (statbits & (1u << i))
+		if (statbits & (UINT64_C(1) << i))
 		{
 			MSG_WriteShort(msg, ps->stats[i]);
 		}

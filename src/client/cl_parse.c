@@ -591,7 +591,8 @@ CL_ParsePacketEntities(frame_t *oldframe, frame_t *newframe)
 static void
 CL_ParsePlayerstate(frame_t *oldframe, frame_t *newframe)
 {
-	int flags, i, statbits;
+	int flags, i;
+	uint64_t statbits;
 	player_state_t *state;
 
 	state = &newframe->playerstate;
@@ -636,7 +637,7 @@ CL_ParsePlayerstate(frame_t *oldframe, frame_t *newframe)
 
 	if (flags & PS_M_FLAGS)
 	{
-		state->pmove.pm_flags = MSG_ReadByte(&net_message);
+		state->pmove.pm_flags = (unsigned short)MSG_ReadShort(&net_message);
 	}
 
 	if (flags & PS_M_GRAVITY)
@@ -713,11 +714,12 @@ CL_ParsePlayerstate(frame_t *oldframe, frame_t *newframe)
 	}
 
 	/* parse stats */
-	statbits = MSG_ReadLong(&net_message);
+	statbits = (uint32_t)MSG_ReadLong(&net_message);
+	statbits |= (uint64_t)(uint32_t)MSG_ReadLong(&net_message) << 32;
 
 	for (i = 0; i < MAX_STATS; i++)
 	{
-		if (statbits & (1u << i))
+		if (statbits & (UINT64_C(1) << i))
 		{
 			state->stats[i] = MSG_ReadShort(&net_message);
 		}

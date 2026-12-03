@@ -725,7 +725,7 @@ SS_ParsePlayerstate(ss_local_player_t *slot, frame_t *oldframe,
 {
 	player_state_t *state = &newframe->playerstate;
 	int flags;
-	int statbits;
+	uint64_t statbits;
 	int i;
 
 	(void)slot;
@@ -756,7 +756,7 @@ SS_ParsePlayerstate(ss_local_player_t *slot, frame_t *oldframe,
 		state->pmove.velocity[2] = MSG_ReadShort(msg);
 	}
 	if (flags & PS_M_TIME) state->pmove.pm_time = MSG_ReadByte(msg);
-	if (flags & PS_M_FLAGS) state->pmove.pm_flags = MSG_ReadByte(msg);
+	if (flags & PS_M_FLAGS) state->pmove.pm_flags = (unsigned short)MSG_ReadShort(msg);
 	if (flags & PS_M_GRAVITY) state->pmove.gravity = MSG_ReadShort(msg);
 	if (flags & PS_M_DELTA_ANGLES)
 	{
@@ -809,11 +809,12 @@ SS_ParsePlayerstate(ss_local_player_t *slot, frame_t *oldframe,
 	if (flags & PS_FOV) state->fov = (float)MSG_ReadByte(msg);
 	if (flags & PS_RDFLAGS) state->rdflags = MSG_ReadByte(msg);
 
-	statbits = MSG_ReadLong(msg);
+	statbits = (uint32_t)MSG_ReadLong(msg);
+	statbits |= (uint64_t)(uint32_t)MSG_ReadLong(msg) << 32;
 
 	for (i = 0; i < MAX_STATS; ++i)
 	{
-		if (statbits & (1u << i))
+		if (statbits & (UINT64_C(1) << i))
 		{
 			state->stats[i] = MSG_ReadShort(msg);
 		}
