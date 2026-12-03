@@ -1165,43 +1165,256 @@ Mortar_Touch(edict_t *ent, edict_t *other, cplane_t *plane /* unused */, csurfac
 	Mortar_Explode(ent);
 }
 
-void
-fire_mortar(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int speed,
-		float timer, float damage_radius)
+/*
+ * The mortar is an indirect-fire strike, not a lobbed grenade. The shell
+ * leaves the barrel straight up and vanishes into the sky; a new shell then
+ * falls straight down onto the ground under the crosshair, always
+ * MORTAR_IMPACT_TIME after the shot, wherever that is. The incoming whistle
+ * plays where it will land and ends at impact, which warns whoever stands
+ * there.
+ *
+ * It needs sky overhead at both ends. Fired under a roof, the shell hits the
+ * roof and explodes there. A target under a roof is hit on top of the roof,
+ * so cover protects against it.
+ */
+#define MORTAR_RANGE 8192.0f
+#define MORTAR_RISE_SPEED 1500.0f
+#define MORTAR_RISE_TIME 0.3f
+#define MORTAR_FALL_SPEED 1200.0f
+#define MORTAR_DROP_HEIGHT 1000.0f
+#define MORTAR_IMPACT_TIME 1.6f
+#define MORTAR_WHISTLE_TIME 1.3f /* length of weapons/mortar_whistle.wav */
+#define MORTAR_OVERSHOOT 4.0f /* aim into the ground to touch it on the impact frame */
+#define MORTAR_MAX_ROOFS 4
+
+static qboolean
+Mortar_HitSky(const trace_t *tr)
 {
-	edict_t *mortar;
-	vec3_t dir;
-	vec3_t forward, right, up;
+	return tr->fraction == 1.0f || (tr->surface && (tr->surface->flags & SURF_SKY));
+}
+
+/*
+ * Moves point up onto the top of any roofs above it, so it is the spot a shell
+ * falling from the sky would hit, and returns the room above that spot.
+ */
+static float
+Mortar_LandOnRoofs(edict_t *ignore, vec3_t point)
+{
+	trace_t tr;
+	vec3_t top, inside;
+	int roof, step;
+
+	for (roof = 0; roof < MORTAR_MAX_ROOFS; roof++)
+	{
+		VectorCopy(point, top);
+		top[2] += MORTAR_RANGE;
+		tr = gi.trace(point, NULL, NULL, top, ignore, MASK_SOLID);
+
+		if (Mortar_HitSky(&tr))
+		{
+			return tr.fraction * MORTAR_RANGE;
+		}
+
+		/* Climb through the roof, then come back down onto its top. */
+		VectorCopy(tr.endpos, inside);
+		inside[2] += 2.0f;
+
+		for (step = 0; step < 32 && (gi.pointcontents(inside) & MASK_SOLID); step++)
+		{
+			inside[2] += 16.0f;
+		}
+
+		if (step == 32)
+		{
+			/* No open space above it: burst under the roof instead. */
+			VectorCopy(tr.endpos, point);
+			return 0;
+		}
+
+		tr = gi.trace(inside, NULL, NULL, tr.endpos, ignore, MASK_SOLID);
+		VectorCopy(tr.endpos, point);
+	}
+
+	return 0;
+}
+
+/* Ground point under where the shooter is aiming. */
+void
+Mortar_FindTarget(edict_t *self, vec3_t eye, vec3_t aimdir, vec3_t target)
+{
+	trace_t tr;
+	vec3_t end, from;
+
+	VectorMA(eye, MORTAR_RANGE, aimdir, end);
+	tr = gi.trace(eye, NULL, NULL, end, self, MASK_SHOT);
+	VectorCopy(tr.endpos, from);
+
+	if (tr.fraction < 1.0f && !(tr.surface && (tr.surface->flags & SURF_SKY)) &&
+			tr.plane.normal[2] >= 0.7f && !(tr.ent && tr.ent->client))
+	{
+		/* Floor or gentle slope: land right there. */
+		VectorCopy(tr.endpos, target);
+		return;
+	}
+
+	if (tr.fraction < 1.0f)
+	{
+		/* Wall, sky or a body: step back out of it, then drop to the floor. */
+		VectorMA(tr.endpos, -8.0f, aimdir, from);
+	}
+
+	VectorCopy(from, end);
+	end[2] -= MORTAR_RANGE;
+	tr = gi.trace(from, NULL, NULL, end, self, MASK_SOLID);
+	VectorCopy(tr.endpos, target);
+}
+
+/* Shortly before impact: the shell falls in from above the target. */
+void
+Mortar_Drop(edict_t *ent)
+{
+	float height;
+
+	if (!ent)
+	{
+		return;
+	}
+
+	/* ent->speed holds the room above the landing spot. Thinks run on whole
+	   frames, so fall from just high enough to land at the impact time. The
+	   landing spot sits just above the ground; aiming slightly below it makes
+	   the shell touch the ground on the impact frame, not the frame after. */
+	height = MORTAR_FALL_SPEED * (ent->timestamp - level.time) - MORTAR_OVERSHOOT;
+
+	if (height > ent->speed)
+	{
+		height = ent->speed;
+	}
+
+	if (height < 1.0f)
+	{
+		Mortar_Explode(ent);
+		return;
+	}
+
+	ent->s.origin[2] += height;
+	VectorCopy(ent->s.origin, ent->s.old_origin);
+	VectorSet(ent->velocity, 0, 0, -MORTAR_FALL_SPEED);
+	VectorSet(ent->avelocity, 0, 0, 300);
+	ent->s.angles[PITCH] = 90; /* nose down */
+	ent->movetype = MOVETYPE_FLYMISSILE;
+	ent->clipmask = MASK_SHOT;
+	ent->solid = SOLID_BBOX;
+	ent->s.effects |= EF_GRENADE;
+	ent->s.modelindex = gi.modelindex("models/objects/grenade/tris.md2");
+	ent->touch = Mortar_Touch;
+	/* Fallback in case it never touches anything. */
+	ent->think = Mortar_Explode;
+	ent->nextthink = ent->timestamp + 0.5f;
+	gi.linkentity(ent);
+}
+
+/* The incoming whistle where the shell will land, ending at impact. */
+void
+Mortar_Whistle(edict_t *ent)
+{
+	if (!ent)
+	{
+		return;
+	}
+
+	gi.positioned_sound(ent->s.origin, ent, CHAN_AUTO,
+			gi.soundindex("weapons/mortar_whistle.wav"), 1, ATTN_NORM, 0);
+
+	if (ent->speed < 1.0f)
+	{
+		/* No room to fall: burst there on time. */
+		ent->think = Mortar_Explode;
+		ent->nextthink = ent->timestamp;
+		return;
+	}
+
+	ent->think = Mortar_Drop;
+	ent->nextthink = ent->timestamp - ent->speed / MORTAR_FALL_SPEED;
+
+	if (ent->nextthink < level.time + FRAMETIME)
+	{
+		ent->nextthink = level.time + FRAMETIME;
+	}
+}
+
+void
+fire_mortar(edict_t *self, vec3_t start, vec3_t eye, vec3_t aimdir,
+		int damage, float damage_radius)
+{
+	edict_t *shell, *strike;
+	trace_t tr;
+	vec3_t top;
+	float rise, room;
 
 	if (!self)
 	{
 		return;
 	}
 
-	vectoangles(aimdir, dir);
-	AngleVectors(dir, forward, right, up);
+	/* The visible shot goes straight up. */
+	shell = G_Spawn();
+	VectorCopy(start, shell->s.origin);
+	VectorCopy(start, shell->s.old_origin);
+	VectorSet(shell->velocity, 0, 0, MORTAR_RISE_SPEED);
+	VectorSet(shell->avelocity, 0, 0, 300);
+	shell->s.angles[PITCH] = -90; /* nose up */
+	shell->s.effects |= EF_GRENADE;
+	shell->s.modelindex = gi.modelindex("models/objects/grenade/tris.md2");
+	shell->owner = self;
 
-	mortar = G_Spawn();
-	VectorCopy(start, mortar->s.origin);
-	VectorScale(aimdir, speed, mortar->velocity);
-	VectorMA(mortar->velocity, 650.0f, up, mortar->velocity);
-	VectorSet(mortar->avelocity, 300, 300, 300);
-	mortar->movetype = MOVETYPE_BOUNCE;
-	mortar->clipmask = MASK_SHOT;
-	mortar->solid = SOLID_BBOX;
-	mortar->s.effects |= EF_GRENADE;
-	VectorClear(mortar->mins);
-	VectorClear(mortar->maxs);
-	mortar->s.modelindex = gi.modelindex("models/objects/grenade/tris.md2");
-	mortar->owner = self;
-	mortar->touch = Mortar_Touch;
-	mortar->nextthink = level.time + timer;
-	mortar->think = Mortar_Explode;
-	mortar->dmg = damage;
-	mortar->dmg_radius = damage_radius;
-	mortar->classname = "mortar";
+	VectorCopy(start, top);
+	top[2] += MORTAR_RANGE;
+	tr = gi.trace(start, NULL, NULL, top, self, MASK_SOLID);
+	rise = tr.fraction * MORTAR_RANGE / MORTAR_RISE_SPEED;
 
-	gi.linkentity(mortar);
+	if (!Mortar_HitSky(&tr))
+	{
+		/* Fired under a roof: the shell hits it and explodes there. */
+		shell->movetype = MOVETYPE_FLYMISSILE;
+		shell->clipmask = MASK_SHOT;
+		shell->solid = SOLID_BBOX;
+		shell->touch = Mortar_Touch;
+		shell->think = Mortar_Explode; /* fallback */
+		shell->nextthink = level.time + rise + 0.5f;
+		shell->dmg = damage;
+		shell->dmg_radius = damage_radius;
+		shell->classname = "mortar";
+		gi.linkentity(shell);
+		return;
+	}
+
+	/* Under the sky: up out of sight, through anything in the way. */
+	shell->movetype = MOVETYPE_NOCLIP;
+	shell->solid = SOLID_NOT;
+	shell->classname = "mortar_launch";
+	shell->think = G_FreeEdict;
+	shell->nextthink = level.time +
+		(rise > MORTAR_RISE_TIME ? MORTAR_RISE_TIME :
+		 rise > FRAMETIME ? rise : FRAMETIME);
+	gi.linkentity(shell);
+
+	/* The strike: an invisible marker where it will land, until it falls. */
+	strike = G_Spawn();
+	Mortar_FindTarget(self, eye, aimdir, strike->s.origin);
+	room = Mortar_LandOnRoofs(self, strike->s.origin);
+	strike->speed = (room > MORTAR_DROP_HEIGHT + 8.0f ?
+			MORTAR_DROP_HEIGHT + 8.0f : room) - 8.0f;
+	strike->movetype = MOVETYPE_NONE;
+	strike->solid = SOLID_NOT;
+	strike->owner = self;
+	strike->dmg = damage;
+	strike->dmg_radius = damage_radius;
+	strike->classname = "mortar";
+	strike->timestamp = level.time + MORTAR_IMPACT_TIME;
+	strike->think = Mortar_Whistle;
+	strike->nextthink = strike->timestamp - MORTAR_WHISTLE_TIME;
+	gi.linkentity(strike);
 }
 
 void
