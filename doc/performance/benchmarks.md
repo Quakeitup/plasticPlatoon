@@ -220,6 +220,13 @@ jobs. A single host pass is descriptive evidence, not a confidence interval.
 
 ## Capturing an existing playing session
 
+Enter `set cl_statshud 1` in the console for live FPS, world triangles,
+model triangles, and draw calls. Split screen shows one row per local player
+and a total for the display frame. FPS is shared by all views. The counts
+cover rendered scenes and exclude the HUD. The software renderer shows FPS
+and dashes for unavailable geometry counters. Use `set cl_statshud 0` for
+timed comparisons with the HUD disabled.
+
 The same instrumentation covers the normal split-screen path, which bypasses
 `V_RenderView`:
 

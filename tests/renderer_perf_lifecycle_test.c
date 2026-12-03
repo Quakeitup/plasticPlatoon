@@ -140,6 +140,27 @@ int main(void)
 	PP_PerfEnd();
 	assert(pp_view_serial == before);
 
+	/* The HUD publishes fresh geometry counts without starting timing capture. */
+	TestSet("cl_statshud", "1");
+	TestSet("r_perf_cpu_ms", "5.5");
+	PP_PerfBegin();
+	PP_RENDER_COUNT(world_triangles, 123);
+	PP_RENDER_COUNT(model_triangles, 456);
+	PP_RENDER_COUNT(draws, 7);
+	PP_PerfEnd();
+	assert(pp_view_serial == before + 1);
+	AssertValue("r_perf", "0");
+	AssertValue("r_perf_cpu_ms", "5.5");
+	AssertValue("r_perf_world_triangles", "123.000000");
+	AssertValue("r_perf_model_triangles", "456.000000");
+	AssertValue("r_perf_draws", "7.000000");
+	TestSet("cl_statshud", "0");
+	PP_PerfBegin();
+	PP_RENDER_COUNT(draws, 8);
+	PP_PerfEnd();
+	assert(pp_view_serial == before + 1);
+	AssertValue("r_perf_draws", "7.000000");
+
 	const char *invalid[] = { "", "-1", "12.5", "abc", "18446744073709551616" };
 	for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
 		TestSet("r_perf_serial", invalid[i]);
