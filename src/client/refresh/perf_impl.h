@@ -8,6 +8,7 @@
 #endif
 pp_refperf_t pp_refperf;
 cvar_t *r_perf;
+static cvar_t *pp_perf_hud;
 uint64_t pp_static_vertex_total, pp_static_index_total;
 static double pp_view_started;
 static uint64_t pp_view_serial;
@@ -23,6 +24,7 @@ void PP_PerfInit(void)
 	serial = strtoull(saved, &end, 10);
 	pp_view_serial = saved[0] >= '0' && saved[0] <= '9' && !*end && !errno ? serial : 0;
 	r_perf = ri.Cvar_Get("r_perf", "0", 0);
+	pp_perf_hud = ri.Cvar_Get("cl_statshud", "0", 0);
 	memset(&pp_refperf, 0, sizeof(pp_refperf));
 	pp_static_vertex_total = pp_static_index_total = 0;
 }
@@ -36,26 +38,31 @@ void PP_PerfBegin(void)
 {
 	if (!r_perf) PP_PerfInit();
 	memset(&pp_refperf, 0, sizeof(pp_refperf));
+	pp_refperf.hud_active = pp_perf_hud->value != 0;
 	pp_view_started = PP_PerfNow();
 }
 void PP_PerfEnd(void)
 {
 	char value[64];
-	if (!r_perf || !r_perf->value) return;
-	pp_refperf.cpu_ms = PP_PerfNow() - pp_view_started;
+	int capture = r_perf && r_perf->value;
+	if (!capture && !pp_refperf.hud_active) return;
+	if (capture) pp_refperf.cpu_ms = PP_PerfNow() - pp_view_started;
 #define PP_PUBLISH(field) do { snprintf(value, sizeof(value), "%.6f", (double)pp_refperf.field); ri.Cvar_Set("r_perf_" #field, value); } while (0)
-	PP_PUBLISH(cpu_ms); PP_PUBLISH(visibility_ms); PP_PUBLISH(model_ms);
 	PP_PUBLISH(draws); PP_PUBLISH(world_triangles); PP_PUBLISH(model_triangles);
-	PP_PUBLISH(static_vertex_bytes); PP_PUBLISH(static_index_bytes);
-	PP_PUBLISH(dynamic_vertex_bytes); PP_PUBLISH(dynamic_index_bytes);
-	PP_PUBLISH(client_vertex_bytes); PP_PUBLISH(client_index_bytes);
-	PP_PUBLISH(pose_vertices); PP_PUBLISH(pose_cache_hits); PP_PUBLISH(topology_builds);
-	PP_PUBLISH(pvs_builds); PP_PUBLISH(pvs_hits); PP_PUBLISH(lightmap_bytes);
+	if (capture) {
+		PP_PUBLISH(cpu_ms); PP_PUBLISH(visibility_ms); PP_PUBLISH(model_ms);
+		PP_PUBLISH(static_vertex_bytes); PP_PUBLISH(static_index_bytes);
+		PP_PUBLISH(dynamic_vertex_bytes); PP_PUBLISH(dynamic_index_bytes);
+		PP_PUBLISH(client_vertex_bytes); PP_PUBLISH(client_index_bytes);
+		PP_PUBLISH(pose_vertices); PP_PUBLISH(pose_cache_hits); PP_PUBLISH(topology_builds);
+		PP_PUBLISH(pvs_builds); PP_PUBLISH(pvs_hits); PP_PUBLISH(lightmap_bytes);
+		snprintf(value, sizeof(value), "%llu", (unsigned long long)pp_static_vertex_total);
+		ri.Cvar_Set("r_perf_static_vertex_total", value);
+		snprintf(value, sizeof(value), "%llu", (unsigned long long)pp_static_index_total);
+		ri.Cvar_Set("r_perf_static_index_total", value);
+	}
 #undef PP_PUBLISH
-	snprintf(value, sizeof(value), "%llu", (unsigned long long)pp_static_vertex_total);
-	ri.Cvar_Set("r_perf_static_vertex_total", value);
-	snprintf(value, sizeof(value), "%llu", (unsigned long long)pp_static_index_total);
-	ri.Cvar_Set("r_perf_static_index_total", value);
 	snprintf(value, sizeof(value), "%" PRIu64, ++pp_view_serial);
 	ri.Cvar_Set("r_perf_serial", value);
+	pp_refperf.hud_active = 0;
 }

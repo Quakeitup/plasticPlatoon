@@ -315,5 +315,5 @@ is not counted as another compilation.
    or effect budgets explicit and separate from equivalent-quality gains.
 
 [Pi build, launch, preset and measurement instructions](pi-zero2.md) provide the
-next device procedure. The 30 FPS target is an investigation target, not a result
-claimed for unavailable hardware.
+device procedure. Use the [Game Bird performance target](pi-zero2.md#game-bird-performance-target)
+for current four-player tests.

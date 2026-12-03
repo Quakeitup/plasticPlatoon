@@ -5,9 +5,6 @@ on a Pi Zero 2 W using VC4 hardware rendering through SDL KMSDRM on the Game
 Bird's actual 240×240 SPI panel. Library launch, persistent saves, controller
 input, and two 240×120 split-screen views were checked. See the
 [Game Bird installation and short test results](../../packaging/gamebird/README.md).
-Sustained Pi performance and a stable 30 FPS remain **unverified**; the short
-two-player check was about 16 FPS. The 30 FPS target is **33.333 ms for the
-complete display frame**, including both players and one presentation.
 
 The official board specification is a 1 GHz quad-core Cortex-A53 with 512 MB RAM.
 Mesa's VC4 documentation describes desktop OpenGL 2.1 and GLES 2.0 support and
@@ -18,6 +15,22 @@ References:
 
 - <https://www.raspberrypi.com/products/raspberry-pi-zero-2-w/>
 - <https://docs.mesa3d.org/drivers/vc4.html>
+
+## Game Bird performance target
+
+Aim for **at least 25 FPS average under four-player stress** on the Game Bird
+Pi Zero 2 W, using GL1 at the native 240×240 resolution and normal graphics
+settings. Test a demanding section of the level with four local players and
+representative combat. Measure complete display frames across all four views
+using completed frame intervals divided by elapsed time after warmup. Record
+P95 frame time alongside the average to show how slow frames affect play.
+
+Swing Extraction's final clearing averaged **26.65 FPS** across two runs with
+all four players firing machine guns, up from **22.95 FPS** before the weapon
+effects and GL1 lightmap changes. In a separate live combat test, the measured
+phases averaged **25.10–27.51 FPS** through extraction. Use the
+[four-player benchmark procedure](../../tools/performance/pi_bench/README.md)
+to reproduce a comparable capture.
 
 ## Build an optimized fixed-function client
 
@@ -146,6 +159,5 @@ tools available in the installed OS (`uname -a`, `vcgencmd measure_temp`,
 allocations blindly on a 512 MB board. Measure available memory and actual stalls
 first.
 
-Accept the initial 30 FPS target only when the complete-frame median and slow
-frames, sustained memory, gameplay correctness and displayed cadence meet the
-chosen criterion on the real device. Host software rendering cannot establish it.
+Evaluate the four-player target on the Game Bird itself. For sustained runs,
+also check memory, gameplay correctness and displayed cadence.

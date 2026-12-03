@@ -10,6 +10,7 @@ typedef struct
 	uint64_t dynamic_vertex_bytes, dynamic_index_bytes;
 	uint64_t client_vertex_bytes, client_index_bytes;
 	uint64_t pose_vertices, pose_cache_hits, topology_builds, pvs_builds, pvs_hits, lightmap_bytes;
+	int hud_active;
 } pp_refperf_t;
 extern pp_refperf_t pp_refperf;
 extern cvar_t *r_perf;
@@ -19,4 +20,5 @@ void PP_PerfBegin(void);
 void PP_PerfEnd(void);
 double PP_PerfNow(void);
 #define PP_PERF(field, amount) do { if (r_perf && r_perf->value) pp_refperf.field += (amount); } while (0)
+#define PP_RENDER_COUNT(field, amount) do { if ((r_perf && r_perf->value) || pp_refperf.hud_active) pp_refperf.field += (amount); } while (0)
 #endif

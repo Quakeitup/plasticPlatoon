@@ -284,9 +284,9 @@ R_ApplyGLBuffer(void)
 	if (qglBindBuffer && !reuse_world_arrays) qglBindBuffer(GL_ELEMENT_ARRAY_BUFFER, gl_buf.index_ebo);
 	PP_DrawElements(GL_TRIANGLES, draw_count, GL_UNSIGNED_SHORT, gl_buf.index_ebo ? NULL :
 		(gl_buf.external_indices ? gl_buf.external_indices : gl_buf.idx));
-	if (gl_buf.type == buf_alias || gl_buf.type == buf_shadow) PP_PERF(model_triangles, draw_count / 3);
+	if (gl_buf.type == buf_alias || gl_buf.type == buf_shadow) PP_RENDER_COUNT(model_triangles, draw_count / 3);
 	else if (gl_buf.type == buf_mtex || gl_buf.type == buf_singletex || gl_buf.type == buf_alpha)
-		PP_PERF(world_triangles, draw_count / 3);
+		PP_RENDER_COUNT(world_triangles, draw_count / 3);
 	if (!gl_buf.index_ebo) PP_PERF(client_index_bytes, draw_count * sizeof(GLushort));
 	unsigned submitted_vertices = gl_buf.external_vertex_count ? gl_buf.external_vertex_count : vtx_ptr;
 	if (!gl_buf.xyz_vbo) PP_PERF(client_vertex_bytes, submitted_vertices * vtx_size * sizeof(GLfloat));

@@ -2,9 +2,18 @@
 #ifndef CL_PERFORMANCE_H
 #define CL_PERFORMANCE_H
 
+#include <stdint.h>
+
+typedef struct {
+	uint64_t world_triangles, model_triangles, draws;
+	unsigned int views, supported_views;
+} cl_perf_hud_view_t;
+
 void CL_PerfInit(void);
 void CL_PerfShutdown(void);
 int CL_PerfEnabled(void);
+/* One entry per local player, or NULL when the HUD has no rendered views. */
+const cl_perf_hud_view_t *CL_PerfHUDViews(void);
 void CL_PerfAddServer(long long usec);
 void CL_PerfAddSimulation(long long usec);
 void CL_PerfAddSnapshot(long long usec);
