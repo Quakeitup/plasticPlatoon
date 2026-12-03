@@ -121,8 +121,10 @@ throwables. On a keyboard, use **H** to cycle and **G** to throw.
 
 ## Aiming and weapon update
 
-ADS look speed defaults to half normal speed for mouse, sticks, gyro and
-digital controls (`cl_ads_sensitivity 0.5`). The handheld profile enables
+While zoomed, look speed for mouse, sticks, gyro and digital controls follows
+the zoom, so the same input moves the crosshair the same distance on screen as
+at the hip. `cl_zoom_sensitivity` (sights) and `cl_scope_sensitivity` (sniper
+scope) multiply it, 1 by default; Options has both as sliders. The handheld profile enables
 `cl_gamebird_autolevel 1`: releasing ADS linearly returns pitch to level over
 `cl_gamebird_autolevel_time 0.25` seconds. New pitch input, re-aiming, a menu,
 death or a level transition cancels that return.
