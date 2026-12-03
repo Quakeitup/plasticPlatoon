@@ -24,7 +24,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { sys: mingw64, env: x86_64 }
+          - { sys: ucrt64, env: ucrt-x86_64 }
     steps:
     - uses: msys2/setup-msys2@v2
       with:
@@ -43,7 +43,7 @@ jobs:
           mingw-w64-${{matrix.env}}-openal
           mingw-w64-${{matrix.env}}-pkgconf
     - name: Check out repository code
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
     - name: Build
       shell: msys2 {0}
       run: |
@@ -78,6 +78,18 @@ jobs:
         wget -c -O curl-mingw-latest.zip "https://curl.se/windows/latest.cgi?p=win64-mingw.zip"
         unzip -o curl-mingw-latest.zip
         cp curl-*-win64-mingw/bin/libcurl-x64.dll publish/quake2-win64-${{github.sha}}/curl.dll
+        # License texts of the bundled DLLs, taken from the archives they came from
+        tp=publish/quake2-win64-${{github.sha}}/misc/docs/third-party
+        mkdir -p $tp/SDL3 $tp/OpenAL-Soft $tp/curl
+        cp SDL3/LICENSE.txt $tp/SDL3/
+        cp openal-soft-1.24.3-bin/COPYING openal-soft-1.24.3-bin/LICENSE-pffft $tp/OpenAL-Soft/
+        echo "OpenAL-Soft 1.24.3 (LGPL-2.0-or-later), source: https://github.com/kcat/openal-soft/releases/tag/1.24.3" > $tp/OpenAL-Soft/SOURCE.txt
+        curldir=$(ls -d curl-*-win64-mingw)
+        cp $curldir/COPYING.txt $curldir/BUILD-README.url $tp/curl/
+        for f in $curldir/dep/*/LICENSE* $curldir/dep/*/COPYING*; do
+          [ -f "$f" ] && cp "$f" "$tp/curl/$(basename "$(dirname "$f")")-$(basename "$f")"
+        done
+        echo "$curldir (curl.dll = bin/libcurl-x64.dll), https://curl.se/windows/" > $tp/curl/SOURCE.txt
     - name: Upload testbuild package
       uses: actions/upload-artifact@v7
       with:

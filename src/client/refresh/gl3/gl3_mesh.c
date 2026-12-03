@@ -186,7 +186,7 @@ DrawAliasCached(const gl3model_t *model, const dtrivertx_t *verts,
 	qglVertexAttribPointer(GL3_ATTRIB_TEXCOORD, 2, GL_FLOAT, GL_FALSE, 2*sizeof(float), 0);
 	GL3_BindEBO(model->alias_ebo);
 	PP_DrawElements(GL_TRIANGLES, mesh->num_indices, GL_UNSIGNED_SHORT, NULL);
-	PP_PERF(model_triangles, mesh->num_indices/3);
+	PP_RENDER_COUNT(model_triangles, mesh->num_indices/3);
 	/* Shadow and fallback paths use the original interleaved layout. */
 	GL3_BindVBO(gl3state.vboAlias);
 	qglVertexAttribPointer(GL3_ATTRIB_POSITION, 3, GL_FLOAT, GL_FALSE, sizeof(*buf), 0);
@@ -441,7 +441,7 @@ DrawAliasFrameLerp(const gl3model_t *model, dmdl_t *paliashdr, entity_t* entity,
 	glBufferData(GL_ELEMENT_ARRAY_BUFFER, da_count(idxBuf)*sizeof(GLushort), idxBuf.p, GL_STREAM_DRAW);
 	PP_PERF(dynamic_index_bytes, da_count(idxBuf)*sizeof(GLushort));
 	PP_DrawElements(GL_TRIANGLES, da_count(idxBuf), GL_UNSIGNED_SHORT, NULL);
-	PP_PERF(model_triangles, da_count(idxBuf)/3);
+	PP_RENDER_COUNT(model_triangles, da_count(idxBuf)/3);
 }
 
 static void
@@ -551,7 +551,7 @@ DrawAliasShadow(gl3_shadowinfo_t* shadowInfo)
 		GL3_BindEBO(model->alias_ebo);
 		PP_DrawElements(GL_TRIANGLES, mesh->num_indices, GL_UNSIGNED_SHORT, NULL);
 		PP_PERF(dynamic_vertex_bytes, mesh->num_vertices*sizeof(*buf));
-		PP_PERF(model_triangles, mesh->num_indices/3);
+		PP_RENDER_COUNT(model_triangles, mesh->num_indices/3);
 			return;
 	}
 	PP_PERF(topology_builds, 1);
@@ -648,7 +648,7 @@ DrawAliasShadow(gl3_shadowinfo_t* shadowInfo)
 	glBufferData(GL_ELEMENT_ARRAY_BUFFER, da_count(idxBuf)*sizeof(GLushort), idxBuf.p, GL_STREAM_DRAW);
 	PP_PERF(dynamic_index_bytes, da_count(idxBuf)*sizeof(GLushort));
 	PP_DrawElements(GL_TRIANGLES, da_count(idxBuf), GL_UNSIGNED_SHORT, NULL);
-	PP_PERF(model_triangles, da_count(idxBuf)/3);
+	PP_RENDER_COUNT(model_triangles, da_count(idxBuf)/3);
 }
 
 static qboolean
@@ -979,27 +979,12 @@ GL3_DrawAliasModel(entity_t *entity, const gl3model_t *model)
 
 	if (entity->flags & RF_WEAPONMODEL)
 	{
-		extern hmm_mat4 GL3_SetPerspective(GLdouble fovy, qboolean weapon_model);
-
 		origProjViewMat = gl3state.uni3DData.transProjViewMat4;
-
-		// render weapon with a different FOV (r_gunfov) so it's not distorted at high view FOV
-		hmm_mat4 projMat = GL3_SetPerspective( (r_gunfov->value < 0)?
-				r_newrefdef.fov_y : r_gunfov->value, true );
-
-		if(gl_lefthand->value == 1.0F)
+		gl3state.uni3DData.transProjViewMat4 = GL3_WeaponProjection();
+		if (gl_lefthand->value == 1.0f)
 		{
-			// to mirror gun so it's rendered left-handed, just invert X-axis column
-			// of projection matrix
-			for(int i=0; i<4; ++i)
-			{
-				projMat.Elements[0][i] = - projMat.Elements[0][i];
-			}
-			//GL3_UpdateUBO3D(); Note: GL3_RotateForEntity() will call this,no need to do it twice before drawing
-
 			glCullFace(GL_BACK);
 		}
-		gl3state.uni3DData.transProjViewMat4 = HMM_MultiplyMat4(projMat, gl3state.viewMat3D);
 	}
 
 

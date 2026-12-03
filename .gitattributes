@@ -1,3 +1,5 @@
-# Hash-pinned asset metadata and generators must keep identical checkout bytes.
-*.json text eol=lf
-*.py text eol=lf
+# Hash-pinned asset metadata, generators and generated headers must keep identical
+# checkout bytes, even in Git for Windows checkouts that default to CRLF.
+* text=auto eol=lf
+# cmd.exe can fail to find labels in batch files with LF line endings.
+*.bat text eol=crlf

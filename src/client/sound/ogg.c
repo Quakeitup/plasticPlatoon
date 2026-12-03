@@ -46,6 +46,7 @@ static cvar_t *ogg_shuffle;       /* Shuffle playback */
 static cvar_t *ogg_ignoretrack0;  /* Toggle track 0 playing */
 static cvar_t *ogg_volume;        /* Music volume. */
 static int ogg_curfile;           /* Index of currently played file. */
+static char ogg_current_filename[MAX_OSPATH]; /* Name for a non-numbered track. */
 static int ogg_numbufs;           /* Number of buffers for OpenAL */
 static int ogg_numsamples;        /* Number of sambles read from the current file */
 static int ogg_mapcdtrack;        /* Index of current map cdtrack */
@@ -53,6 +54,11 @@ static ogg_status_t ogg_status;   /* Status indicator. */
 static stb_vorbis *ogg_file;      /* Ogg Vorbis file. */
 static qboolean ogg_started;      /* Initialization flag. */
 static qboolean ogg_mutemusic;    /* Mute music */
+static qboolean ogg_mission_active;
+static int ogg_mission_start_frame = -1;
+static qboolean ogg_deathmatch;
+static int ogg_dm_servercount;
+static const char briefing_music[] = "briefing.ogg";
 
 enum { MAX_NUM_OGGTRACKS = 128 };
 static char* ogg_tracks[MAX_NUM_OGGTRACKS];
@@ -66,8 +72,11 @@ enum GameType {
 
 static struct {
 	qboolean saved;
+	qboolean deathmatch;
+	int dm_servercount;
 	int curfile;
 	int numsamples;
+	char filename[MAX_OSPATH];
 } ogg_saved_state;
 
 static void
@@ -268,10 +277,56 @@ OGG_InitTrackList(void)
 	}
 
 	/* if tracks have been found above, we would've returned there */
-	Com_Printf("No Ogg Vorbis music tracks have been found, so there will be no music.\n");
+	Com_DPrintf("No numbered Ogg Vorbis music tracks found.\n");
 }
 
 // --------
+
+/* Returns true if a named file was found, even if decoding failed. */
+static qboolean
+OGG_PlayNamedTrack(const char *track, qboolean flush)
+{
+	const char *path = NULL;
+	char name[MAX_OSPATH];
+
+	while ((path = FS_NextPath(path)))
+	{
+		Com_sprintf(name, sizeof(name), "%s/music/%s", path, track);
+		FILE *f = Q_fopen(name, "rb");
+
+		if (!f)
+		{
+			continue;
+		}
+
+		if (flush)
+		{
+			OGG_Stop();
+		}
+
+		int res = 0;
+		ogg_file = stb_vorbis_open_file(f, true, &res, NULL);
+
+		if (!ogg_file)
+		{
+			Com_Printf("%s: '%s' is not a valid Ogg Vorbis file (error %i).\n",
+				__func__, name, res);
+			return true;
+		}
+
+		ogg_curfile = 0;
+		if (track != ogg_current_filename)
+		{
+			Q_strlcpy(ogg_current_filename, track, sizeof(ogg_current_filename));
+		}
+		ogg_numsamples = 0;
+		ogg_status = PLAY;
+		ogg_mission_active = !strcmp(ogg_current_filename, PP_MISSION_COMPLETE_MUSIC);
+		return true;
+	}
+
+	return false;
+}
 
 /*
  * Play a portion of the currently opened file.
@@ -282,15 +337,32 @@ static OGG_Read(void)
 	short samples[4096] = {0};
 	float volume = (ogg_mutemusic == true) ? 0.0f : ogg_volume->value;
 
+	if (!strcmp(ogg_current_filename, briefing_music) ||
+		!strcmp(ogg_current_filename, "infiltration.ogg") ||
+		!strcmp(ogg_current_filename, "sandstorm.ogg"))
+	{
+		volume *= 0.85f;
+	}
+
 	int read_samples = stb_vorbis_get_samples_short_interleaved(ogg_file, ogg_file->channels, samples,
 		ARRLEN(samples));
 
 	if (read_samples > 0)
 	{
+		if (!ogg_numsamples && sound_started == SS_SDL &&
+			!strcmp(ogg_current_filename, PP_MISSION_COMPLETE_MUSIC))
+		{
+			ogg_mission_start_frame = Q_max(s_rawend, paintedtime);
+		}
 		ogg_numsamples += read_samples;
 
 		S_RawSamples(read_samples, ogg_file->sample_rate, sizeof(short), ogg_file->channels,
 			(byte *)samples, volume);
+	}
+	else if (ogg_deathmatch && !ogg_mission_active && ogg_numsamples &&
+		stb_vorbis_seek_start(ogg_file))
+	{
+		ogg_numsamples = 0;
 	}
 	else
 	{
@@ -301,10 +373,28 @@ static OGG_Read(void)
 		// samples from the old file.
 		stb_vorbis_close(ogg_file);
 		ogg_status = STOP;
-		ogg_numbufs = 0;
 		ogg_numsamples = 0;
 
-		OGG_PlayTrack(va("%d", ogg_curfile), false, false);
+		if (ogg_deathmatch)
+		{
+			if (ogg_mission_active)
+			{
+				/* Queue Briefing after the rest of the fanfare. */
+				OGG_PlayNamedTrack(briefing_music, false);
+			}
+			return;
+		}
+
+		ogg_numbufs = 0;
+		if (!ogg_current_filename[0])
+		{
+			OGG_PlayTrack(va("%d", ogg_curfile), false, false);
+		}
+		else if (ogg_shuffle->value != 1 &&
+			strcmp(ogg_current_filename, PP_MISSION_COMPLETE_MUSIC))
+		{
+			OGG_PlayTrack(ogg_current_filename, false, false);
+		}
 	}
 }
 
@@ -331,7 +421,7 @@ OGG_Stream(void)
 	if (ogg_pausewithgame->modified)
 	{
 		if ((ogg_pausewithgame->value == 0 && ogg_status == PAUSE) ||
-		    (ogg_pausewithgame->value == 1 && ogg_status == PLAY))
+		    (ogg_pausewithgame->value == 1 && ogg_status == PLAY && cls.state == ca_active))
 		{
 			OGG_TogglePlayback();
 		}
@@ -357,7 +447,7 @@ OGG_Stream(void)
 
 			/* active_buffers are all active OpenAL buffers,
 			   buffering normal sfx _and_ ogg/vorbis samples. */
-			while (active_buffers <= ogg_numbufs)
+			while (ogg_status == PLAY && active_buffers <= ogg_numbufs)
 			{
 				OGG_Read();
 			}
@@ -371,7 +461,7 @@ OGG_Stream(void)
 				   were played since the last call to this function.
 				   This keeps the buffer at all times at an "optimal"
 				   fill level. */
-				while (paintedtime + MAX_RAW_SAMPLES - 2048 > s_rawend)
+				while (ogg_status == PLAY && paintedtime + MAX_RAW_SAMPLES - 2048 > s_rawend)
 				{
 					OGG_Read();
 				}
@@ -406,8 +496,6 @@ OGG_Stream(void)
 void
 OGG_PlayTrack(const char *track, qboolean cdtrack, qboolean immediate)
 {
-	const char *path = NULL;
-	char name[MAX_OSPATH];
 	int trackNo;
 
 	if (sound_started == SS_NOT)
@@ -420,48 +508,40 @@ OGG_PlayTrack(const char *track, qboolean cdtrack, qboolean immediate)
 		return;
 	}
 
-	while (1)
+	qboolean deathmatch = cdtrack && !strncmp(track, PP_DM_MUSIC_PREFIX,
+		sizeof(PP_DM_MUSIC_PREFIX) - 1);
+	if (deathmatch)
 	{
-		int res = 0;
-		FILE* f;
+		track += sizeof(PP_DM_MUSIC_PREFIX) - 1;
+	}
 
-		path = FS_NextPath(path);
-
-		if (!path)
+	if (ogg_status != STOP && ogg_current_filename[0] && ogg_deathmatch == deathmatch &&
+		(!deathmatch || ogg_dm_servercount == cl.servercount))
+	{
+		/* Refreshing this map's music should keep its current phase. */
+		if (!strcmp(track, ogg_current_filename) ||
+			(deathmatch && !strcmp(track, PP_MISSION_COMPLETE_MUSIC) &&
+			 !strcmp(ogg_current_filename, briefing_music)))
 		{
-			break;
-		}
-
-		Com_sprintf(name, sizeof(name), "%s/music/%s", path, track);
-
-		/* Open ogg vorbis file. */
-		f = Q_fopen(name, "rb");
-		if (f == NULL)
-		{
-			continue;
-		}
-
-		/* Check running music. */
-		if (ogg_status == PLAY)
-		{
-			OGG_Stop();
-		}
-
-		// fclose is not required on error with close_on_free=true
-		ogg_file = stb_vorbis_open_file(f, true, &res, NULL);
-
-		if (res != 0)
-		{
-			Com_Printf("%s: '%s' is not a valid Ogg Vorbis file (error %i).\n",
-				__func__, name, res);
 			return;
 		}
+	}
 
-		/* Play file. */
-		ogg_curfile = 0;
-		ogg_numsamples = 0;
-		ogg_status = PLAY;
+	if (OGG_PlayNamedTrack(track, true))
+	{
+		if (cdtrack && ogg_status == PLAY)
+		{
+			ogg_mapcdtrack = 0;
+			ogg_deathmatch = deathmatch;
+			ogg_dm_servercount = cl.servercount;
+		}
+		return;
+	}
 
+	if (deathmatch)
+	{
+		OGG_Stop();
+		Com_Printf("%s: Missing deathmatch music '%s'.\n", __func__, track);
 		return;
 	}
 
@@ -571,7 +651,7 @@ OGG_PlayTrack(const char *track, qboolean cdtrack, qboolean immediate)
 	}
 
 	/* Check running music. */
-	if (ogg_status == PLAY)
+	if (ogg_status != STOP)
 	{
 		if (ogg_curfile == trackNo)
 		{
@@ -618,8 +698,69 @@ OGG_PlayTrack(const char *track, qboolean cdtrack, qboolean immediate)
 
 	/* Play file. */
 	ogg_curfile = trackNo;
+	ogg_current_filename[0] = '\0';
 	ogg_numsamples = 0;
 	ogg_status = PLAY;
+}
+
+void
+OGG_PlayMenuMusic(void)
+{
+	OGG_PlayTrack("plastic-platoon-theme.ogg", false, true);
+}
+
+void
+OGG_PlayMapMusic(void)
+{
+	const char *track = cl.configstrings[CS_CDTRACK];
+	const char *map = cl.configstrings[CS_MODELS + 1];
+
+	/* Keep the soundtrack assignment on the client so existing maps and
+	 * saves still use their original BSP and any explicit track wins. */
+	if (!track[0] || !strcmp(track, "0"))
+	{
+		if (!strcmp(map, "maps/pp_sandstorm_briefing.bsp"))
+		{
+			track = briefing_music;
+		}
+		else if (!strcmp(map, "maps/pp_garden_infiltration.bsp"))
+		{
+			track = "infiltration.ogg";
+		}
+		else if (!strcmp(map, "maps/pp_sandbreak_end.bsp"))
+		{
+			track = PP_MISSION_COMPLETE_MUSIC;
+		}
+	}
+
+	OGG_PlayTrack(track, true, true);
+}
+
+int
+OGG_MissionCompleteTime(void)
+{
+	if (!ogg_started || !ogg_mission_active || !ogg_enabled->value ||
+		ogg_mutemusic || ogg_volume->value <= 0 || ogg_status == PAUSE)
+	{
+		return -1;
+	}
+
+	/* The decoder reads ahead. Query the samples reaching the output device. */
+#ifdef USE_OPENAL
+	if (sound_started == SS_OAL)
+	{
+		return (int)(AL_RawPlaybackSeconds() * 1000.0f);
+	}
+#endif
+	if (sound_started == SS_SDL && sound.speed > 0)
+	{
+		int frames = ogg_mission_start_frame < 0 ? 0 :
+			Q_max(0, SDL_RawPlaybackFrame() - ogg_mission_start_frame);
+
+		return (int)(1000LL * frames / sound.speed);
+	}
+
+	return -1;
 }
 
 // ----
@@ -630,6 +771,9 @@ OGG_PlayTrack(const char *track, qboolean cdtrack, qboolean immediate)
 static void
 OGG_Info(void)
 {
+	const char *filename = ogg_current_filename[0] ? ogg_current_filename :
+		(ogg_curfile >= 0 ? ogg_tracks[ogg_curfile] : NULL);
+
 	Com_Printf("Tracks:\n");
 
 	for (int i = 2; i <= ogg_maxfileindex; i++)
@@ -650,22 +794,22 @@ OGG_Info(void)
 	{
 		case PLAY:
 			Com_Printf("State: Playing file %d (%s) at %i samples.\n",
-			           ogg_curfile, ogg_tracks[ogg_curfile], stb_vorbis_get_sample_offset(ogg_file));
+			           ogg_curfile, filename, stb_vorbis_get_sample_offset(ogg_file));
 			break;
 
 		case PAUSE:
 			Com_Printf("State: Paused file %d (%s) at %i samples.\n",
-			           ogg_curfile, ogg_tracks[ogg_curfile], stb_vorbis_get_sample_offset(ogg_file));
+			           ogg_curfile, filename, stb_vorbis_get_sample_offset(ogg_file));
 			break;
 
 		case STOP:
-			if (ogg_curfile == -1)
+			if (!filename)
 			{
 				Com_Printf("State: Stopped.\n");
 			}
 			else
 			{
-				Com_Printf("State: Stopped file %d (%s).\n", ogg_curfile, ogg_tracks[ogg_curfile]);
+				Com_Printf("State: Stopped file %d (%s).\n", ogg_curfile, filename);
 			}
 
 			break;
@@ -678,7 +822,13 @@ OGG_Info(void)
 void
 OGG_Stop(void)
 {
-	if (ogg_status == STOP)
+	qboolean pending_music = ogg_mission_active || ogg_deathmatch;
+
+	ogg_deathmatch = false;
+	ogg_mission_active = false;
+	ogg_mission_start_frame = -1;
+
+	if (ogg_status == STOP && !pending_music)
 	{
 		return;
 	}
@@ -690,7 +840,15 @@ OGG_Stop(void)
 	}
 #endif
 
-	stb_vorbis_close(ogg_file);
+	if (sound_started == SS_SDL)
+	{
+		s_rawend = 0;
+	}
+
+	if (ogg_status != STOP)
+	{
+		stb_vorbis_close(ogg_file);
+	}
 	ogg_status = STOP;
 	ogg_numbufs = 0;
 }
@@ -791,8 +949,11 @@ OGG_SaveState(void)
 	}
 
 	ogg_saved_state.saved = true;
+	ogg_saved_state.deathmatch = ogg_deathmatch;
+	ogg_saved_state.dm_servercount = ogg_dm_servercount;
 	ogg_saved_state.curfile = ogg_curfile;
 	ogg_saved_state.numsamples = ogg_numsamples;
+	Q_strlcpy(ogg_saved_state.filename, ogg_current_filename, sizeof(ogg_saved_state.filename));
 }
 
 /*
@@ -812,9 +973,15 @@ OGG_RecoverState(void)
 	int shuffle_state = ogg_shuffle->value;
 	Cvar_SetValue("ogg_shuffle", 0);
 
-	OGG_PlayTrack(va("%d", ogg_saved_state.curfile), false, true);
-	stb_vorbis_seek_frame(ogg_file, ogg_saved_state.numsamples);
-	ogg_numsamples = ogg_saved_state.numsamples;
+	OGG_PlayTrack(ogg_saved_state.filename[0] ? ogg_saved_state.filename :
+		va("%d", ogg_saved_state.curfile), false, true);
+	if (ogg_status == PLAY)
+	{
+		ogg_deathmatch = ogg_saved_state.deathmatch;
+		ogg_dm_servercount = ogg_saved_state.dm_servercount;
+		stb_vorbis_seek_frame(ogg_file, ogg_saved_state.numsamples);
+		ogg_numsamples = ogg_saved_state.numsamples;
+	}
 
 	Cvar_SetValue("ogg_shuffle", shuffle_state);
 }
@@ -839,7 +1006,7 @@ OGG_Init(void)
 	ogg_pausewithgame = Cvar_Get("ogg_pausewithgame", "0", CVAR_ARCHIVE);
 	ogg_shuffle = Cvar_Get("ogg_shuffle", "0", CVAR_ARCHIVE);
 	ogg_ignoretrack0 = Cvar_Get("ogg_ignoretrack0", "0", CVAR_ARCHIVE);
-	ogg_volume = Cvar_Get("ogg_volume", "0.7", CVAR_ARCHIVE);
+	ogg_volume = Cvar_Get("ogg_volume", "0.8", CVAR_ARCHIVE);
 	ogg_enabled = Cvar_Get("ogg_enable", "1", CVAR_ARCHIVE);
 
 	if (ogg_enabled->value != 1)
@@ -852,6 +1019,7 @@ OGG_Init(void)
 
 	// Global variables
 	ogg_curfile = -1;
+	ogg_current_filename[0] = '\0';
 	ogg_numsamples = 0;
 	ogg_status = STOP;
 

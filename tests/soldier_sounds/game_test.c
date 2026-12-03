@@ -11,7 +11,7 @@ extern void soldier_footstep(edict_t *self);
 extern void soldier_cock(edict_t *self);
 extern void soldier_idle(edict_t *self);
 extern game_export_t *GetGameAPI(game_import_t *import);
-extern mmove_t soldier_move_attack6;
+extern mmove_t soldier_move_attack6, soldier_move_stand1, soldier_heavy_move_stand;
 
 static cvar_t zero, one;
 static char sound_names[128][MAX_QPATH];
@@ -127,6 +127,7 @@ static edict_t *spawn_soldier_flags(struct soldier_case *test, int aiflags)
     edict_t *soldier = &g_edicts[2];
     memset(g_edicts, 0, game.maxentities * sizeof(*g_edicts));
     memset(&level, 0, sizeof(level));
+    Soldier_ResetIdleChatter();
     memset(&st, 0, sizeof(st));
     globals.num_edicts = 3;
     g_edicts[0].inuse = true;
@@ -196,7 +197,7 @@ static void test_soldier(struct soldier_case *test)
     expect_alert();
     {
         int before = sound_count;
-        sound_index("soldier/player/death4.wav");
+        sound_index("misc/udeath.wav");
         assert(sound_count == before);
     }
 
@@ -220,10 +221,15 @@ static void test_soldier(struct soldier_case *test)
     soldier->die(soldier, &g_edicts[0], &g_edicts[0], 20, point);
     assert(played == 0); /* No duplicate regular-death voice. */
 
+    /* Breaking an already-dead soldier must not replay a voice. */
+    soldier->health = soldier->gib_health;
+    soldier->die(soldier, &g_edicts[0], &g_edicts[0], 100, point);
+    expect_sound("misc/udeath.wav", CHAN_VOICE);
+
     soldier = spawn_soldier(test);
     soldier->health = soldier->gib_health;
     soldier->die(soldier, &g_edicts[0], &g_edicts[0], 100, point);
-    expect_sound("soldier/player/death4.wav", CHAN_VOICE);
+    expect_sound("misc/udeath.wav", CHAN_VOICE);
     for (i = 2; i < globals.num_edicts; i++)
     {
         edict_t *gib = &g_edicts[i];
@@ -289,6 +295,45 @@ static void test_frame_ownership_refresh(void)
     assert(actor->s.renderfx == (RF_GLOW | RF_PP_ENEMY_COLOR));
 }
 
+static void test_idle_cadence(void)
+{
+    edict_t *light = spawn_soldier(&cases[0]);
+    edict_t *heavy = &g_edicts[3], *distant = &g_edicts[4];
+    void (*light_idle)(edict_t *) = soldier_move_stand1.frame[0].thinkfunc;
+    void (*heavy_idle)(edict_t *) = soldier_heavy_move_stand.frame[0].thinkfunc;
+    int i;
+
+    heavy->health = distant->health = 100;
+    heavy->s.origin[0] = 100;
+    distant->s.origin[0] = 1600;
+    for (i = 0; i < 200 && !played; i++) heavy_idle(heavy);
+    expect_sound("soldier/solidle1.wav", CHAN_VOICE);
+    level.time += 11;
+    for (i = 0; i < 200; i++)
+    {
+        light_idle(light);
+        heavy_idle(heavy);
+    }
+    assert(played == 0); /* Both hooks honor the same nearby cooldown. */
+    for (i = 0; i < 200 && !played; i++) heavy_idle(distant);
+    expect_sound("soldier/solidle1.wav", CHAN_VOICE);
+    light->monsterinfo.sight(light, &g_edicts[0]);
+    expect_alert(); /* Idle cadence must not suppress combat alerts. */
+
+    level.time += 10;
+    light->enemy = &g_edicts[0];
+    for (i = 0; i < 200; i++) light_idle(light);
+    assert(played == 0);
+    light->enemy = NULL;
+    for (i = 0; i < 200 && !played; i++) light_idle(light);
+    expect_sound("soldier/solidle1.wav", CHAN_VOICE);
+    for (i = 0; i < 200; i++) heavy_idle(heavy);
+    assert(played == 0); /* Ordinary soldiers also quiet nearby heavies. */
+    Soldier_ResetIdleChatter();
+    for (i = 0; i < 200 && !played; i++) heavy_idle(heavy);
+    expect_sound("soldier/solidle1.wav", CHAN_VOICE);
+}
+
 static void test_alert_variations(struct soldier_case *test)
 {
     edict_t *soldier = spawn_soldier(test);
@@ -349,10 +394,11 @@ int main(void)
         test_soldier(&cases[i]);
         test_alert_variations(&cases[i]);
     }
+    test_idle_cadence();
     test_debris_ownership();
     test_frame_ownership_refresh();
     free(game.clients);
     free(g_edicts);
-    puts("five soldier variants: all ten alerts, no repeated wording, sight combat behavior, precaches, pain, death, gibs and footsteps passed");
+    puts("five soldier variants: all ten alerts, no repeated wording, idle cadence, sight combat behavior, precaches, pain, death, gibs and footsteps passed");
     return 0;
 }

@@ -13,14 +13,39 @@ typedef struct
 	float elapsed;
 } pp_ads_level_t;
 
+/* At or above this magnification a zoom counts as a scope (the sniper's
+ * base/8 is about 10x) and takes the scope multiplier. */
+#define PP_SCOPE_MAGNIFICATION 4.0f
+
 static inline float
-PP_ADSLookScale(qboolean ads, float configured)
+PP_ZoomMultiplier(float configured)
 {
-	if (!ads)
+	return isfinite(configured) ? Q_clamp(configured, 0.1f, 3.0f) : 1.0f;
+}
+
+/* Look input scale for the field of view on screen. The ratio of the
+ * tangents of the half angles is the zoom's magnification, so scaling by it
+ * moves the crosshair the same distance on screen for the same input at
+ * the hip, through sights and through a scope. base_fov is the player's fov
+ * setting, limited as the game limits it; sights and scope are the
+ * player's multipliers (1 = matched). */
+static inline float
+PP_ZoomLookScale(float fov, float base_fov, float sights, float scope)
+{
+	float ratio;
+
+	if (!isfinite(base_fov) || base_fov < 1.0f)
+	{
+		base_fov = 90.0f;
+	}
+	base_fov = Q_min(base_fov, 160.0f);
+	if (!isfinite(fov) || fov <= 0.0f || fov >= base_fov - 0.01f)
 	{
 		return 1.0f;
 	}
-	return isfinite(configured) ? Q_clamp(configured, 0.05f, 1.0f) : 0.5f;
+
+	ratio = tanf(fov * (float)M_PI / 360.0f) / tanf(base_fov * (float)M_PI / 360.0f);
+	return ratio * PP_ZoomMultiplier(ratio * PP_SCOPE_MAGNIFICATION <= 1.0f ? scope : sights);
 }
 
 static inline void

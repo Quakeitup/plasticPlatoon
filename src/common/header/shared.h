@@ -637,8 +637,18 @@ typedef enum
 	/* no acceleration or turning */
 	PM_DEAD,
 	PM_GIB, /* different bounding box */
-	PM_FREEZE
+	PM_FREEZE,
+	PM_VEHICLE /* Movement and aim are controlled by the occupied vehicle. */
 } pmtype_t;
+
+#define PP_TANK_TURRET_HEIGHT 24.0f
+#define PP_TANK_CANNON_HEIGHT 8.0f
+#define PP_TANK_CANNON_LENGTH 80.0f
+#define PP_TANK_PITCH_MIN -24.0f
+#define PP_TANK_PITCH_MAX 20.0f
+#define PP_VEHICLE_CAMERA_RADIUS 4.0f
+void PP_GroundVehicleCameraPoints(const vec3_t origin, float yaw, qboolean jeep,
+		vec3_t start, vec3_t end);
 
 /* pmove->pm_flags */
 #define PMF_DUCKED 1
@@ -648,6 +658,7 @@ typedef enum
 #define PMF_TIME_LAND 16        /* pm_time is time before rejump */
 #define PMF_TIME_TELEPORT 32    /* pm_time is non-moving time */
 #define PMF_NO_PREDICTION 64    /* temporarily disables prediction (used for grappling hook) */
+#define PMF_COOP_DOWNED 128
 
 /* this structure needs to be communicated bit-accurate/
  * from the server to the client to guarantee that
@@ -660,7 +671,7 @@ typedef struct
 
 	short origin[3];            /* 12.3 */
 	short velocity[3];          /* 12.3 */
-	byte pm_flags;              /* ducked, jump_held, etc */
+	unsigned short pm_flags;    /* ducked, jump_held, etc */
 	byte pm_time;               /* each unit = 8 ms */
 	short gravity;
 	short delta_angles[3];      /* add to command angles to get view direction
@@ -772,12 +783,14 @@ typedef struct
 #define RF_ORIENTED_SPRITE 0x00080000   /* sprite uses entity angles instead of facing camera */
 #define RF_PP_FRIENDLY_COLOR 0x00100000 /* Preserve allied plastic colors. */
 #define RF_PP_ENEMY_COLOR 0x00200000    /* Enemy ownership, including generic debris. */
+#define RF_PP_PLAYER_COLOR 0x00400000   /* skinnum carries the owning client number. */
 
 /* player_state_t->refdef flags */
 #define RDF_UNDERWATER 1            /* warp the screen as apropriate */
 #define RDF_NOWORLDMODEL 2          /* used for player configuration screen */
 #define RDF_IRGOGGLES 4
 #define RDF_UVGOGGLES 8
+#define RDF_SPLITSCREEN 16          /* local refdef flag for split-screen rendering */
 
 /* muzzle flashes / player effects */
 #define MZ_BLASTER 0
@@ -810,6 +823,9 @@ typedef struct
 #define MZ_NUKE2 37
 #define MZ_NUKE4 38
 #define MZ_NUKE8 39
+#define MZ_SMG 40
+#define MZ_SMG2 41
+#define MZ_THUNDERHEAD 42
 
 /* monster muzzle flashes */
 #define MZ2_TANK_BLASTER_1 1
@@ -1123,6 +1139,21 @@ typedef enum
 #define SPLASH_LAVA 5
 #define SPLASH_BLOOD 6
 
+/* Colored plastic hits use the existing TE_SPLASH packet layout. */
+typedef enum
+{
+	SPLASH_PLASTIC_GREEN = 128,
+	SPLASH_PLASTIC_RED,
+	SPLASH_PLASTIC_BLUE,
+	SPLASH_PLASTIC_GRAY,
+	SPLASH_PLASTIC_ORANGE,
+	SPLASH_PLASTIC_PINK,
+	SPLASH_PLASTIC_PURPLE,
+	SPLASH_PLASTIC_OLIVE,
+	SPLASH_PLASTIC_TAN,
+	SPLASH_PLASTIC_WHITE
+} plastic_splash_t;
+
 /* sound channels:
  * channel 0 never willingly overrides
  * other channels (1-7) allways override
@@ -1142,6 +1173,15 @@ typedef enum
 #define ATTN_IDLE 2
 #define ATTN_STATIC 3               /* diminish very rapidly with distance */
 
+/* Optional fields in a svc_sound packet, in encoding order. */
+#define SND_VOLUME (1 << 0)         /* a byte */
+#define SND_ATTENUATION (1 << 1)    /* a byte */
+#define SND_OFFSET (1 << 4)         /* a byte, msec offset from frame start */
+#define SND_ENT (1 << 3)            /* a short, low 3 bits are the channel */
+#define SND_POS (1 << 2)            /* three coordinates */
+#define DEFAULT_SOUND_PACKET_VOLUME 1.0
+#define DEFAULT_SOUND_PACKET_ATTENUATION 1.0
+
 /* player_state->stats[] indexes */
 #define STAT_HEALTH_ICON 0
 #define STAT_HEALTH 1
@@ -1154,9 +1194,32 @@ typedef enum
 #define STAT_PICKUP_STRING 8
 #define STAT_TIMER_ICON 9
 #define STAT_TIMER 10
+/* During DM awards and the DM shop, STAT_TIMER carries elapsed round-end ticks. */
+#define STAT_DM_INTERMISSION STAT_TIMER
 #define STAT_HELPICON 11
 #define STAT_SELECTED_ITEM 12
 #define STAT_LAYOUTS 13
+#define LAYOUT_QUARTERMASTER 4
+#define LAYOUT_DM_AWARDS 8
+#define LAYOUT_HELICOPTER_BOARD 16
+#define LAYOUT_HELICOPTER_PILOT 32
+#define LAYOUT_HELICOPTER_LANDED 64
+#define LAYOUT_TANK_BOARD 128
+#define LAYOUT_JEEP_BOARD 256
+#define LAYOUT_JEEP_DRIVER 512
+#define DM_AWARDS_DURATION 12
+#define DM_AWARD_COUNT 6
+#define DM_WINNER_LAYOUT "\n// dmwinner "
+#define QM_WEAPON_VISIBLE_ROWS 7
+
+typedef enum
+{
+	QM_PAGE_UPGRADES,
+	QM_PAGE_RESUPPLY,
+	QM_PAGE_WEAPONS,
+	QM_PAGE_COUNT
+} qm_page_t;
+
 #define STAT_FRAGS 14
 #define STAT_FLASHES 15                 /* cleared each frame, 1 = health, 2 = armor */
 #define STAT_CHASE 16
@@ -1166,14 +1229,63 @@ typedef enum
 #define STAT_AIMASSIST_FLAGS 20
 #define STAT_AIMASSIST_PITCH 21      /* Target error, degrees * 100. */
 #define STAT_AIMASSIST_YAW 22
+/* While in PM_VEHICLE, the disabled aim-assist slots carry vehicle state. */
+#define STAT_TANK_MG_HEAT STAT_AIMASSIST_PITCH /* Signed percent, negative during lockout. */
+#define STAT_VEHICLE_ENTITY STAT_AIMASSIST_YAW
 #define STAT_AIMASSIST_HIP_PITCH 23  /* Actual hip-fire aim offset, degrees * 100. */
 #define STAT_AIMASSIST_HIP_YAW 24
+#define STAT_SPRUES_ICON 25
+#define STAT_SPRUES_LOW 26
+#define STAT_SPRUES_HIGH 27
+#define STAT_COOP_RESCUE 28
+#define STAT_COOP_BLEEDOUT 29
+#define STAT_COOP_REVIVE 30
+#define STAT_COOP_TEAMMATE 31
+/* The current weapon's aim-down-sights walk speed in thousandths, 1000 when
+ * aiming does not slow the player. */
+#define STAT_ADS_MOVE_SCALE 32
+
+/* Aiming down sights slows the player. The server and the client's movement
+ * prediction both scale the command here, with the same integer scale from
+ * STAT_ADS_MOVE_SCALE, so prediction matches what the server does. */
+static inline void
+PM_ScaleADSMove(usercmd_t *cmd, unsigned short pm_flags, int scale)
+{
+	if (!(cmd->buttons & BUTTON_ADS) || (pm_flags & PMF_COOP_DOWNED) ||
+		scale <= 0 || scale >= 1000)
+	{
+		return;
+	}
+
+	cmd->forwardmove = (short)(cmd->forwardmove * scale / 1000);
+	cmd->sidemove = (short)(cmd->sidemove * scale / 1000);
+}
+
+enum
+{
+	COOP_RESCUE_NONE,
+	COOP_RESCUE_DOWNED,
+	COOP_RESCUE_WAITING,
+	COOP_RESCUE_TEAMMATE_DOWN,
+	COOP_RESCUE_IN_REACH
+};
+#define PP_SPRUES_ICON "i_sprues"
 #define AIMASSIST_ACTIVE 1
 #define AIMASSIST_TARGET 2
 #define AIMASSIST_CLOSE_TARGET 4
 #define AIMASSIST_CLOSE_PITCH 45.0f  /* Maximum downward acquisition, degrees. */
 
-#define MAX_STATS 32
+#define MAX_STATS 64
+
+typedef enum
+{
+	PP_TIP_NONE,
+	PP_TIP_DEPLOY,
+	PP_TIP_AIM,
+	PP_TIP_QUICK_GRENADE,
+	PP_TIP_CYCLE_GRENADE,
+	PP_TIP_COUNT
+} pp_tip_t;
 
 /* dmflags->value flags */
 #define DF_NO_HEALTH 0x00000001         /* 1 */
@@ -1216,6 +1328,9 @@ typedef enum
  * can be at most MAX_QPATH characters. */
 #define CS_NAME 0
 #define CS_CDTRACK 1
+#define PP_DM_MUSIC_PREFIX "dm:"
+#define PP_MISSION_COMPLETE_MUSIC "mission-complete.ogg"
+#define PP_DEMO_END_CARD "demo_complete.png"
 #define CS_SKY 2
 #define CS_SKYAXIS 3                /* %f %f %f format */
 #define CS_SKYROTATE 4

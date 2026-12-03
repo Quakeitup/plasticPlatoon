@@ -99,6 +99,22 @@ class MaterialColorTest(unittest.TestCase):
         for before, after in zip(original.getdata(), painted.getdata()):
             self.assertEqual(max(before[:3]), max(after[:3]))
 
+    def test_helicopter_pilot_paint_shares_one_atlas_for_all_colors(self):
+        manifest = json.loads(colors.MANIFEST.read_text())
+        helicopter = manifest['helicopter']
+        self.assertEqual(helicopter['models'], list(colors.HELICOPTER_MODELS))
+        self.assertEqual(set(helicopter['variants']), set(self.palette))
+        for model in helicopter['models']:
+            self.assertEqual(colors.md2_skins(colors.BASE / model), [helicopter['source']])
+        with Image.open(colors.BASE / helicopter['source']) as original:
+            for color, path in helicopter['variants'].items():
+                painted, mask, _ = colors.recolor_helicopter(original, color, self.palette)
+                self.assertGreater(mask.histogram()[255], 20000)
+                with Image.open(colors.BASE / path) as packaged:
+                    self.assertEqual(packaged.tobytes(), painted.tobytes(), color)
+        self.assertEqual(len({colors.sha((colors.BASE / path).read_bytes())
+                              for path in helicopter['variants'].values()}), len(self.palette))
+
     def test_enemy_bodies_parts_and_weapons_share_rich_red_pigment(self):
         for source in ('models/monsters/soldier/skin.png',
                        'models/monsters/plastic_helicopter/tan.png',
@@ -158,6 +174,12 @@ class MaterialColorTest(unittest.TestCase):
                 self.assertNotIn('/tall/', entry['variants']['red'][0])
         self.assertEqual(colors.archive_coverage(colors.inventory()), manifest['bundled_enemy_coverage'])
         self.assertGreaterEqual(sum(len(entry['models']) for entry in manifest['bundled_enemy_coverage']), 11)
+        attic = next(entry for entry in manifest['bundled_enemy_coverage']
+                     if entry['archive'] == 'operation-attic.pk3')
+        melted = next(entry for entry in attic['models']
+                      if entry['model'] == 'models/monsters/melted/tris.md2')
+        self.assertTrue(melted['skins'])
+        self.assertEqual(set(melted['skins']), {'models/monsters/melted/skin.png'})
 
     def test_rebuilding_representative_outputs_reproduces_exact_bytes(self):
         manifest = json.loads(colors.MANIFEST.read_text())

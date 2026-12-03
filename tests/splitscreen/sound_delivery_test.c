@@ -125,6 +125,47 @@ static void TestMuzzleAudioOccurrences(void)
     puts("PASS muzzle audio: player/monster once per occurrence, reverse receive order, identical shots, guest-only PVS, overflow fallback");
 }
 
+static void TestLocalShotEvents(void)
+{
+    static const int non_shots[] = {MZ_LOGIN, MZ_LOGOUT, MZ_RESPAWN, MZ_ITEMRESPAWN};
+    static const int shots[] = {
+        MZ_BLASTER | MZ_SILENCED, MZ_SHOTGUN, MZ_SSHOTGUN, MZ_MACHINEGUN, MZ_SMG, MZ_SMG2,
+        MZ_THUNDERHEAD, MZ_CHAINGUN1, MZ_CHAINGUN2, MZ_CHAINGUN3, MZ_GRENADE, MZ_ROCKET,
+        MZ_HYPERBLASTER, MZ_RAILGUN, MZ_BFG,
+    };
+
+    ResetAudioDelivery();
+    ss_local_player_t *guest = &ss_state.slots[1];
+    int host_seq = pp_viewmodel_muzzle_seq;
+    sizebuf_t saved_message = net_message;
+    byte message[8];
+    SZ_Init(&net_message, message, sizeof(message));
+
+    for (size_t i = 0; i < sizeof(non_shots) / sizeof(non_shots[0]); ++i) {
+        SZ_Clear(&net_message);
+        MSG_WriteShort(&net_message, 1);
+        MSG_WriteByte(&net_message, non_shots[i]);
+        MSG_BeginReading(&net_message);
+        CL_ParseMuzzleFlash(false, false);
+        SS_ParseLocalSlotMuzzleFlash(guest, 2, non_shots[i], true);
+        assert(pp_viewmodel_muzzle_seq == host_seq && guest->muzzle_flash_seq == 0);
+    }
+
+    for (size_t i = 0; i < sizeof(shots) / sizeof(shots[0]); ++i) {
+        SZ_Clear(&net_message);
+        MSG_WriteShort(&net_message, 1);
+        MSG_WriteByte(&net_message, shots[i]);
+        MSG_BeginReading(&net_message);
+        CL_ParseMuzzleFlash(false, false);
+        ++host_seq;
+        assert(pp_viewmodel_muzzle_seq == host_seq && guest->muzzle_flash_seq == (int)i);
+        SS_ParseLocalSlotMuzzleFlash(guest, 2, shots[i], true);
+        assert(pp_viewmodel_muzzle_seq == host_seq && guest->muzzle_flash_seq == (int)i + 1);
+    }
+    net_message = saved_message;
+    puts("PASS local recoil events: real shots advance only the firing player's sequence");
+}
+
 static void SetEventSnapshot(int observer, int frame, int event)
 {
     frame_t *snapshot;
@@ -229,6 +270,7 @@ int main(void)
     Swap_Init();
     TestSoundOccurrences();
     TestMuzzleAudioOccurrences();
+    TestLocalShotEvents();
     TestGuestEntityEvents();
     TestFourLocalRecipients();
     puts("All split-screen sound-delivery regressions passed.");

@@ -1,5 +1,5 @@
 /*
- * Plastic Platoon's tan molded attack helicopter.
+ * Plastic Platoon's attack helicopters.
  * Original game code, licensed under the GNU GPL, version 2 or later.
  */
 
@@ -16,6 +16,9 @@ void plastic_helicopter_rockets(edict_t *self);
 void plastic_helicopter_finish_attack(edict_t *self);
 void plastic_helicopter_crash_fall_think(edict_t *self);
 void plastic_helicopter_crash_burst_think(edict_t *self);
+void PP_HelicopterThink(edict_t *self);
+void PP_HelicopterDie(edict_t *self, edict_t *inflictor, edict_t *attacker,
+		int damage, vec3_t point);
 
 static mframe_t helicopter_frames_stand[] = {
 	{plastic_helicopter_idle, 0, NULL},
@@ -155,6 +158,23 @@ helicopter_rotor_angles(edict_t *rotor, edict_t *body)
 	}
 }
 
+static edict_t *
+helicopter_rotor_body(edict_t *rotor)
+{
+	edict_t *body = rotor->owner;
+	/* The pointer relationship also rejects an owner slot reused by a new enemy. */
+	if (!body || !body->inuse || !body->classname ||
+		(strcmp(body->classname, "monster_plastic_helicopter") &&
+		 strcmp(body->classname, "vehicle_plastic_helicopter")) || !body->chain ||
+		(!rotor->style && body->chain != rotor) ||
+		(rotor->style && body->chain->chain != rotor))
+	{
+		G_FreeEdict(rotor);
+		return NULL;
+	}
+	return body;
+}
+
 /* Called again after all physics so recycled edict slots and falling bodies
  * cannot leave an attachment one server frame behind its owner. */
 void
@@ -162,18 +182,8 @@ plastic_helicopter_sync_rotor(edict_t *rotor)
 {
 	edict_t *body;
 	vec3_t pivot;
-	if (!rotor)
+	if (!rotor || !(body = helicopter_rotor_body(rotor)))
 	{
-		return;
-	}
-	body = rotor->owner;
-	/* The pointer relationship also rejects an owner slot reused by a new enemy. */
-	if (!body || !body->inuse || !body->classname ||
-		strcmp(body->classname, "monster_plastic_helicopter") || !body->chain ||
-		(!rotor->style && body->chain != rotor) ||
-		(rotor->style && body->chain->chain != rotor))
-	{
-		G_FreeEdict(rotor);
 		return;
 	}
 	rotor->svflags = body->svflags & SVF_NOCLIENT;
@@ -201,23 +211,17 @@ plastic_helicopter_rotor_think(edict_t *rotor)
 {
 	edict_t *body;
 	float power = 1;
-	if (!rotor)
+	if (!rotor || !(body = helicopter_rotor_body(rotor)))
 	{
-		return;
-	}
-	body = rotor->owner;
-	/* Validate ownership before consulting the body or advancing the spin. */
-	if (!body || !body->inuse || !body->classname ||
-		strcmp(body->classname, "monster_plastic_helicopter") || !body->chain ||
-		(!rotor->style && body->chain != rotor) ||
-		(rotor->style && body->chain->chain != rotor))
-	{
-		G_FreeEdict(rotor);
 		return;
 	}
 	if (body->deadflag == DEAD_DEAD)
 	{
 		power = Q_clamp(1 - (level.time - body->pain_debounce_time) / 2.5f, .12f, 1);
+	}
+	else if (body->think == PP_HelicopterThink)
+	{
+		power = body->accel;
 	}
 	if (!(body->svflags & SVF_NOCLIENT))
 	{
@@ -313,6 +317,11 @@ plastic_helicopter_hover(edict_t *self, float dist)
 	{
 		return;
 	}
+	if ((self->monsterinfo.aiflags & AI_COMBAT_POINT) && self->goalentity)
+	{
+		M_MoveToGoal(self, dist);
+		return;
+	}
 	if (!helicopter_live_enemy(self))
 	{
 		if (self->movetarget)
@@ -404,7 +413,8 @@ helicopter_shot(edict_t *self, int side, qboolean rocket,
 		return false;
 	}
 	tr = gi.trace(start, NULL, NULL, target, self, MASK_SHOT);
-	return !tr.startsolid && !tr.allsolid && (tr.fraction == 1 || tr.ent == self->enemy);
+	return !tr.startsolid && !tr.allsolid && (tr.fraction == 1 || tr.ent == self->enemy ||
+		(tr.ent && tr.ent == PP_HelicopterForPilot(self->enemy)));
 }
 
 void
@@ -632,15 +642,46 @@ plastic_helicopter_die(edict_t *self, edict_t *inflictor, edict_t *attacker,
 	gi.linkentity(self);
 }
 
+static void
+helicopter_spawn_rotors(edict_t *self)
+{
+	edict_t *main = G_Spawn(), *tail = G_Spawn();
+	self->chain = main;
+	main->chain = tail;
+	main->classname = "plastic_helicopter_main_rotor";
+	tail->classname = "plastic_helicopter_tail_rotor";
+	main->owner = tail->owner = self;
+	tail->style = 1;
+	main->movetype = tail->movetype = MOVETYPE_NONE;
+	main->solid = tail->solid = SOLID_NOT;
+	main->s.modelindex = gi.modelindex("models/monsters/plastic_helicopter/main_rotor.md2");
+	tail->s.modelindex = gi.modelindex("models/monsters/plastic_helicopter/tail_rotor.md2");
+	main->think = tail->think = plastic_helicopter_rotor_think;
+	plastic_helicopter_rotor_think(main);
+	plastic_helicopter_rotor_think(tail);
+	VectorCopy(main->s.origin, main->s.old_origin);
+	VectorCopy(tail->s.origin, tail->s.old_origin);
+}
+
+static void
+helicopter_precache_weapons(void)
+{
+	gi.soundindex("weapons/machgf1b.wav");
+	gi.soundindex("weapons/rocklf1a.wav");
+	gi.soundindex("weapons/rockfly.wav");
+	gi.soundindex("weapons/rocklr1b.wav");
+	gi.modelindex("models/objects/rocket/tris.md2");
+}
+
 /* QUAKED monster_plastic_helicopter (0.76 0.62 0.39) (-72 -56 -32) (72 56 48) Ambush Trigger_Spawn Sight
  * Tan molded toy helicopter, 500 health. Four paired machinegun shots per
  * burst; two rockets per salvo. Place airborne with room for 184-unit rotors.
  * Crashes under gravity, then explodes on contact. Supports normal triggers.
+ * Use a combattarget to fly to a point_combat before engaging.
  */
 void
 SP_monster_plastic_helicopter(edict_t *self)
 {
-	edict_t *main, *tail;
 	if (deathmatch->value)
 	{
 		G_FreeEdict(self);
@@ -671,36 +712,391 @@ SP_monster_plastic_helicopter(edict_t *self)
 	self->s.sound = gi.soundindex("bosshovr/bhvengn1.wav");
 	gi.soundindex("bosshovr/bhvpain1.wav");
 	gi.soundindex("bosshovr/bhvdeth1.wav");
-	gi.soundindex("weapons/machgf1b.wav");
-	gi.soundindex("weapons/rocklf1a.wav");
-	gi.soundindex("weapons/rockfly.wav");
-	gi.soundindex("weapons/rocklr1b.wav");
-	gi.modelindex("models/objects/rocket/tris.md2");
+	helicopter_precache_weapons();
 	plastic_helicopter_stand(self);
 	gi.linkentity(self);
 	flymonster_start(self);
 
-	main = G_Spawn();
-	tail = G_Spawn();
-	self->chain = main;
-	main->chain = tail;
-	main->classname = "plastic_helicopter_main_rotor";
-	tail->classname = "plastic_helicopter_tail_rotor";
-	main->owner = tail->owner = self;
-	main->style = 0;
-	tail->style = 1;
-	main->movetype = tail->movetype = MOVETYPE_NONE;
-	main->solid = tail->solid = SOLID_NOT;
-	main->s.modelindex = gi.modelindex("models/monsters/plastic_helicopter/main_rotor.md2");
-	tail->s.modelindex = gi.modelindex("models/monsters/plastic_helicopter/tail_rotor.md2");
-	main->think = tail->think = plastic_helicopter_rotor_think;
 	/* Hide all three pieces immediately for trigger-spawned helicopters. */
 	if (self->spawnflags & 2)
 	{
 		self->svflags |= SVF_NOCLIENT;
 	}
-	plastic_helicopter_rotor_think(main);
-	plastic_helicopter_rotor_think(tail);
-	VectorCopy(main->s.origin, main->s.old_origin);
-	VectorCopy(tail->s.origin, tail->s.old_origin);
+	helicopter_spawn_rotors(self);
+}
+
+qboolean
+PP_HelicopterLanded(edict_t *helicopter)
+{
+	vec3_t below;
+	trace_t tr;
+	if (helicopter->velocity[2] > 10)
+	{
+		return false;
+	}
+	VectorCopy(helicopter->s.origin, below);
+	below[2] -= 3;
+	tr = gi.trace(helicopter->s.origin, helicopter->mins, helicopter->maxs,
+		below, helicopter, MASK_PLAYERSOLID);
+	return !tr.startsolid && tr.fraction < 1 && tr.plane.normal[2] > .7f;
+}
+
+edict_t *
+PP_HelicopterForPilot(const edict_t *pilot)
+{
+	edict_t *helicopter = pilot->client ? pilot->target_ent : NULL;
+	return helicopter && helicopter->inuse && helicopter->think == PP_HelicopterThink &&
+		helicopter->activator == pilot ? helicopter : NULL;
+}
+
+edict_t *
+PP_HelicopterBoardingTarget(edict_t *pilot)
+{
+	edict_t *nearest = NULL;
+	float best = 112 * 112;
+	vec3_t eye;
+
+	if (!pilot->inuse || !pilot->client || pilot->client->tank || pilot->client->jeep ||
+		pilot->movetype != MOVETYPE_WALK || pilot->health <= 0 ||
+		pilot->client->resp.spectator || pilot->client->coop_rescue.bleedout_frame ||
+		level.intermissiontime || PP_HelicopterForPilot(pilot))
+	{
+		return NULL;
+	}
+
+	VectorCopy(pilot->s.origin, eye);
+	eye[2] += pilot->viewheight;
+	for (int i = game.maxclients + 1; i < globals.num_edicts; i++)
+	{
+		edict_t *helicopter = &g_edicts[i];
+		vec3_t delta;
+		float distance;
+		trace_t tr;
+
+		if (!helicopter->inuse || helicopter->think != PP_HelicopterThink || helicopter->activator)
+		{
+			continue;
+		}
+		VectorSubtract(helicopter->s.origin, pilot->s.origin, delta);
+		distance = DotProduct(delta, delta);
+		if (distance >= best || !PP_HelicopterLanded(helicopter))
+		{
+			continue;
+		}
+		tr = gi.trace(eye, NULL, NULL, helicopter->s.origin, pilot, MASK_PLAYERSOLID);
+		if (!tr.startsolid && (tr.fraction == 1 || tr.ent == helicopter))
+		{
+			best = distance;
+			nearest = helicopter;
+		}
+	}
+	return nearest;
+}
+
+qboolean
+PP_HelicopterTryBoard(edict_t *pilot)
+{
+	edict_t *helicopter = PP_HelicopterBoardingTarget(pilot);
+	if (!helicopter)
+	{
+		return false;
+	}
+
+	helicopter->activator = pilot;
+	pilot->target_ent = helicopter;
+	helicopter->s.renderfx |= RF_PP_PLAYER_COLOR;
+	helicopter->s.skinnum = pilot - g_edicts - 1;
+	VectorCopy(pilot->s.origin, helicopter->pos1);
+	VectorCopy(helicopter->s.angles, helicopter->move_angles);
+	PP_HelicopterEnterPlayer(pilot, helicopter);
+	return true;
+}
+
+static qboolean
+helicopter_exit_point(edict_t *helicopter, edict_t *pilot, qboolean forced, vec3_t exitpoint)
+{
+	/* Use standing player bounds even when the pilot was crouched on entry. */
+	static const int exit_yaws[] = {90, -90, 135, -135, 45, -45, 180, 0};
+	vec3_t mins = {-16, -16, -24}, maxs = {16, 16, 32};
+	vec3_t angles = {0, 0, 0}, forward, point, below;
+	trace_t tr;
+	int i;
+
+	for (i = 0; i < sizeof(exit_yaws) / sizeof(exit_yaws[0]); i++)
+	{
+		/* Favor the left and right doors, then try the rest of the perimeter. */
+		angles[YAW] = helicopter->s.angles[YAW] + exit_yaws[i];
+		AngleVectors(angles, forward, NULL, NULL);
+		VectorMA(helicopter->s.origin, 124, forward, point);
+		tr = gi.trace(helicopter->s.origin, mins, maxs, point, helicopter, MASK_PLAYERSOLID);
+		if (tr.startsolid || tr.fraction < 1)
+		{
+			continue;
+		}
+		VectorCopy(point, below);
+		below[2] -= 40;
+		tr = gi.trace(point, mins, maxs, below, pilot, MASK_PLAYERSOLID);
+		if (!tr.startsolid && (forced || (tr.fraction < 1 && tr.plane.normal[2] > .7f)))
+		{
+			VectorCopy(tr.endpos, exitpoint);
+			return true;
+		}
+	}
+
+	if (forced)
+	{
+		VectorCopy(helicopter->s.origin, point);
+		point[2] += helicopter->maxs[2] - mins[2] + 4;
+		tr = gi.trace(helicopter->s.origin, mins, maxs, point, helicopter, MASK_PLAYERSOLID);
+		if (!tr.startsolid && tr.fraction == 1)
+		{
+			VectorCopy(point, exitpoint);
+			return true;
+		}
+
+		/* An emergency exit in a confined space can use the boarding position. */
+		tr = gi.trace(helicopter->pos1, mins, maxs, helicopter->pos1, pilot, MASK_PLAYERSOLID);
+		if (!tr.startsolid)
+		{
+			VectorCopy(helicopter->pos1, exitpoint);
+			return true;
+		}
+	}
+	return false;
+}
+
+static void
+helicopter_clear_pilot(edict_t *helicopter)
+{
+	helicopter->activator = NULL;
+	helicopter->s.renderfx &= ~RF_PP_PLAYER_COLOR;
+	helicopter->s.skinnum = 0;
+	VectorClear(helicopter->movedir);
+}
+
+qboolean
+PP_HelicopterExit(edict_t *pilot, qboolean forced)
+{
+	edict_t *helicopter = PP_HelicopterForPilot(pilot);
+	vec3_t exitpoint;
+	if (!helicopter)
+	{
+		return false;
+	}
+	if (!forced && !PP_HelicopterLanded(helicopter))
+	{
+		gi.centerprintf(pilot, "Land the helicopter before exiting.\n");
+		return false;
+	}
+	if (!helicopter_exit_point(helicopter, pilot, forced, exitpoint))
+	{
+		if (!forced)
+		{
+			gi.centerprintf(pilot, "Land somewhere with room to exit.\n");
+			return false;
+		}
+		VectorCopy(helicopter->s.origin, exitpoint);
+	}
+
+	helicopter_clear_pilot(helicopter);
+	pilot->target_ent = NULL;
+	PP_HelicopterRestorePlayer(pilot, exitpoint);
+	return true;
+}
+
+static void
+helicopter_pilot_fire(edict_t *helicopter, const vec3_t viewangles, qboolean rockets)
+{
+	vec3_t forward, camera, target, local, muzzle, direction;
+	edict_t *pilot = helicopter->activator;
+	trace_t tr;
+	int side;
+
+	if (fabsf(helicopter_angle_delta(viewangles[YAW], helicopter->s.angles[YAW])) > 65)
+	{
+		return;
+	}
+
+	AngleVectors(viewangles, forward, NULL, NULL);
+	PP_HelicopterCamera(helicopter, viewangles, camera);
+	VectorMA(camera, 8192, forward, target);
+	tr = gi.trace(camera, NULL, NULL, target, helicopter, MASK_SHOT);
+	VectorSubtract(tr.endpos, camera, direction);
+	VectorMA(camera, fmaxf(224, VectorLength(direction)), forward, target);
+
+	for (side = -1; side <= 1; side += 2)
+	{
+		int flash;
+		VectorSet(local, rockets ? 30 : 64, side * (rockets ? 46 : 24), rockets ? -2 : -10);
+		helicopter_project(helicopter, local, muzzle);
+		tr = gi.trace(helicopter->s.origin, NULL, NULL, muzzle, helicopter, MASK_SHOT);
+		if (tr.startsolid || tr.fraction < 1)
+		{
+			continue;
+		}
+		VectorSubtract(target, muzzle, direction);
+		VectorNormalize(direction);
+		if (rockets)
+		{
+			fire_mounted_rocket(helicopter, pilot, muzzle, direction, 58, 760, 108, 50);
+			flash = side > 0 ? MZ2_HELICOPTER_ROCKET_L : MZ2_HELICOPTER_ROCKET_R;
+			helicopter->wait = level.time + 1;
+		}
+		else
+		{
+			fire_mounted_bullet(helicopter, pilot, muzzle, direction, 9, 3, 180, 180, MOD_MACHINEGUN);
+			flash = side > 0 ? MZ2_HELICOPTER_MACHINEGUN_L : MZ2_HELICOPTER_MACHINEGUN_R;
+			helicopter->delay = level.time + FRAMETIME;
+		}
+		gi.WriteByte(svc_muzzleflash2);
+		gi.WriteShort(helicopter - g_edicts);
+		gi.WriteByte(flash);
+		gi.multicast(muzzle, MULTICAST_PVS);
+	}
+}
+
+void
+PP_HelicopterPilotCommand(edict_t *helicopter, const usercmd_t *cmd, const vec3_t viewangles)
+{
+	VectorSet(helicopter->movedir, Q_clamp(cmd->forwardmove / 200.0f, -1, 1),
+		Q_clamp(cmd->sidemove / 200.0f, -1, 1), Q_clamp(cmd->upmove / 200.0f, -1, 1));
+	VectorCopy(viewangles, helicopter->move_angles);
+	helicopter->last_move_time = level.time;
+
+	if ((cmd->buttons & BUTTON_ATTACK) && level.time >= helicopter->delay)
+	{
+		helicopter_pilot_fire(helicopter, viewangles, false);
+	}
+	if ((cmd->buttons & BUTTON_ADS) && level.time >= helicopter->wait)
+	{
+		helicopter_pilot_fire(helicopter, viewangles, true);
+	}
+}
+
+static float
+helicopter_approach(float current, float target, float rate)
+{
+	return current + Q_clamp(target - current, -rate * FRAMETIME, rate * FRAMETIME);
+}
+
+static void
+helicopter_tilt(edict_t *helicopter, int axis, float desired)
+{
+	/* A damped spring lets the airframe swing through level after a maneuver. */
+	helicopter->avelocity[axis] += (desired - helicopter->s.angles[axis]) * 20 * FRAMETIME;
+	helicopter->avelocity[axis] *= .72f;
+	helicopter->s.angles[axis] += helicopter->avelocity[axis] * FRAMETIME;
+}
+
+void
+PP_HelicopterThink(edict_t *self)
+{
+	edict_t *pilot = self->activator;
+	qboolean landed = PP_HelicopterLanded(self);
+	qboolean powered;
+	vec3_t input, yaw, forward, right, desired, horizontal;
+	float target_z, pitch = 0, roll = 0, yaw_step = 0;
+
+	self->nextthink = level.time + FRAMETIME;
+	if (pilot && PP_HelicopterForPilot(pilot) != self)
+	{
+		helicopter_clear_pilot(self);
+		pilot = NULL;
+	}
+	/* A saved co-op pilot slot can be reserved while its player reconnects. */
+	powered = pilot && pilot->inuse && pilot->client && pilot->client->pers.connected;
+	self->accel = helicopter_approach(self->accel, powered ? 1 : 0, powered ? 1.8f : .8f);
+	self->s.sound = self->accel > .12f ? gi.soundindex("bosshovr/bhvengn1.wav") : 0;
+	VectorClear(input);
+	if (powered && level.time - self->last_move_time < .35f)
+	{
+		VectorCopy(self->movedir, input);
+		yaw_step = Q_clamp(helicopter_angle_delta(self->move_angles[YAW], self->s.angles[YAW]) * .35f,
+			-110 * FRAMETIME, 110 * FRAMETIME);
+		self->s.angles[YAW] = anglemod(self->s.angles[YAW] + yaw_step);
+	}
+
+	VectorClear(desired);
+	target_z = landed ? 0 : -110;
+	if (powered && (!landed || input[2] > 0))
+	{
+		float phase = level.time * 2.8f + self->s.number;
+		VectorSet(yaw, 0, self->s.angles[YAW], 0);
+		AngleVectors(yaw, forward, right, NULL);
+		VectorScale(forward, input[0] * 380, desired);
+		VectorMA(desired, input[1] * 310, right, desired);
+		if (VectorLength(desired) > 380)
+		{
+			VectorNormalize(desired);
+			VectorScale(desired, 380, desired);
+		}
+		target_z = input[2] * (input[2] < 0 ? 155 : 210) + sinf(phase) * 6;
+		pitch = 29 * input[0] - DotProduct(self->velocity, forward) * .022f + cosf(phase) * 1.5f;
+		roll = 27 * input[1] - DotProduct(self->velocity, right) * .024f - yaw_step * .9f + sinf(phase) * 2;
+	}
+
+	VectorSet(horizontal, desired[0] - self->velocity[0], desired[1] - self->velocity[1], 0);
+	if (VectorNormalize(horizontal) > 290 * FRAMETIME)
+	{
+		VectorMA(self->velocity, 290 * FRAMETIME, horizontal, self->velocity);
+	}
+	else
+	{
+		self->velocity[0] = desired[0];
+		self->velocity[1] = desired[1];
+	}
+	self->velocity[2] = helicopter_approach(self->velocity[2], target_z, 320);
+	helicopter_tilt(self, PITCH, Q_clamp(pitch, -32, 32));
+	helicopter_tilt(self, ROLL, Q_clamp(roll, -34, 34));
+	if (landed && input[2] <= 0)
+	{
+		VectorClear(self->velocity);
+		return;
+	}
+
+	SV_FlyMove(self, FRAMETIME, MASK_PLAYERSOLID);
+	if (self->inuse)
+	{
+		gi.linkentity(self);
+	}
+}
+
+void
+PP_HelicopterDie(edict_t *self, edict_t *inflictor, edict_t *attacker, int damage, vec3_t point)
+{
+	if (self->activator)
+	{
+		PP_HelicopterExit(self->activator, true);
+	}
+	plastic_helicopter_die(self, inflictor, attacker, damage, point);
+}
+
+/* QUAKED vehicle_plastic_helicopter (.3 .6 .3) (-66 -66 -30) (66 66 40)
+ * Flyable helicopter. Place on an open pad with room for the rotors and for
+ * players to board. Optional health sets hull strength (default 450).
+ */
+void
+SP_vehicle_plastic_helicopter(edict_t *self)
+{
+	self->movetype = MOVETYPE_NONE;
+	self->solid = SOLID_BBOX;
+	self->clipmask = MASK_PLAYERSOLID;
+	self->s.modelindex = gi.modelindex("models/monsters/plastic_helicopter/body.md2");
+	self->s.renderfx = RF_PP_FRIENDLY_COLOR;
+	VectorSet(self->mins, -66, -66, -30);
+	VectorSet(self->maxs, 66, 66, 40);
+	self->health = self->health > 0 ? self->health : 450;
+	self->max_health = self->health;
+	self->mass = 500;
+	self->flags |= FL_NO_KNOCKBACK;
+	self->takedamage = DAMAGE_YES;
+	self->accel = self->wait = self->delay = 0;
+	self->die = PP_HelicopterDie;
+	self->think = PP_HelicopterThink;
+	self->nextthink = level.time + FRAMETIME;
+	gi.soundindex("bosshovr/bhvengn1.wav");
+	gi.soundindex("bosshovr/bhvdeth1.wav");
+	helicopter_precache_weapons();
+	gi.linkentity(self);
+	helicopter_spawn_rotors(self);
 }

@@ -2,6 +2,8 @@
 /debug/
 /release/
 /asset-backups/
+/baseq2/plastic-platoon.pk3
+/baseq2/plastic-platoon.manifest.json
 *.mk
 *.user
 *.d
@@ -47,4 +49,7 @@ __pycache__/
 /stuff/icon/
 /.codex-attachments/
 /maps/source/autosave/
+/maps/source/pp_garden_infiltration-crash.log
+/maps/source/pp_garden_infiltration-crash.map
+/maps/source/pp_garden_infiltration-crash.txt
 /tools/performance/pi_bench/input_driver*.so

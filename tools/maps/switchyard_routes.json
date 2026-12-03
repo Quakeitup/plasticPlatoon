@@ -1500,6 +1500,54 @@
         192,
         -104
       ]
+    },
+    {
+      "classname": "item_sprue_pack",
+      "origin": [
+        90,
+        315,
+        -104
+      ]
+    },
+    {
+      "classname": "item_sprue_pack",
+      "origin": [
+        -360,
+        650,
+        184
+      ]
+    },
+    {
+      "classname": "item_sprue",
+      "origin": [
+        683,
+        -486,
+        24
+      ]
+    },
+    {
+      "classname": "item_sprue",
+      "origin": [
+        -665,
+        476,
+        24
+      ]
+    },
+    {
+      "classname": "item_sprue",
+      "origin": [
+        640,
+        840,
+        24
+      ]
+    },
+    {
+      "classname": "item_sprue",
+      "origin": [
+        -640,
+        -840,
+        24
+      ]
     }
   ],
   "budget_note": "At most7/6 Temple compiled/renderable triangles; runtime samples reported separately."

@@ -1329,7 +1329,8 @@ Char_Event(int key)
 
 		/* Console is really open but key_dest is game anyway (not connected) */
 		case key_game:
-			if(cls.state == ca_disconnected || cls.state == ca_connecting)
+			if (!SS_HandleSessionKey(key, true, true) &&
+				(cls.state == ca_disconnected || cls.state == ca_connecting))
 				Key_Console(key);
 
 			break;
@@ -1344,11 +1345,53 @@ Char_Event(int key)
  * This is only for movement and special characters,
  * anything else is handled by Char_Event().
  */
+const char *
+Key_QuartermasterCommand(int key, qboolean gamepad)
+{
+	if (gamepad)
+	{
+		switch (key)
+		{
+			case K_DPAD_UP:
+			case K_UPARROW: return "qm_nav up";
+			case K_DPAD_DOWN:
+			case K_DOWNARROW: return "qm_nav down";
+			case K_SHOULDER_LEFT:
+			case K_TRIG_LEFT:
+			case K_DPAD_LEFT:
+			case K_LEFTARROW: return "qm_nav prev";
+			case K_SHOULDER_RIGHT:
+			case K_DPAD_RIGHT:
+			case K_RIGHTARROW: return "qm_nav next";
+			/* An empty command consumes confirm while the intro is showing. */
+			case K_BTN_SOUTH:
+			case K_TRIG_RIGHT: return SCR_QuartermasterConfirm() ? "qm_nav select" : "";
+			default: return NULL;
+		}
+	}
+
+	switch (key)
+	{
+		case K_UPARROW: return "qm_nav up";
+		case K_DOWNARROW: return "qm_nav down";
+		case K_LEFTARROW:
+		case 'a': return "qm_nav prev";
+		case K_RIGHTARROW:
+		case 'd': return "qm_nav next";
+		case '1': return "qm_nav 1";
+		case '2': return "qm_nav 2";
+		case '3': return "qm_nav 3";
+		default: return NULL;
+	}
+}
+
 void
 Key_Event(int key, qboolean down, qboolean special)
 {
 	char cmd[1024];
-	char *kb;
+	const char *kb;
+	const char *profile_binding = NULL;
+	int event_key = key;
 	cvar_t *fullscreen;
 	unsigned int time = Sys_Milliseconds();
 
@@ -1385,7 +1428,7 @@ Key_Event(int key, qboolean down, qboolean special)
 
 		if (SS_IsSessionActive() && cls.key_dest == key_game)
 		{
-			qboolean handled = SS_HandleSessionKey(key, down) ||
+			qboolean handled = SS_HandleSessionKey(key, down, false) ||
 				SS_HandleGameplayKey(key, down);
 
 			primary = SS_GetSlot(0);
@@ -1401,11 +1444,20 @@ Key_Event(int key, qboolean down, qboolean special)
 			{
 				return;
 			}
+			profile_binding = SS_PadBindingOverride(primary, key);
+		}
+		else if (!down && keydown[key] && SS_IsSessionActive())
+		{
+			primary = SS_GetSlot(0);
+			if (primary && primary->device_index == key_event_gamepad_index + 2)
+			{
+				profile_binding = SS_PadBindingOverride(primary, key);
+			}
 		}
 	}
 
 	// evil hack for the joystick key altselector, which turns K_BTN_x into K_BTN_x_ALT
-	if(joy_altselector_pressed && key >= K_JOY_FIRST_BTN && key < K_JOY_FIRST_BTN_ALT)
+	if(!profile_binding && joy_altselector_pressed && key >= K_JOY_FIRST_BTN && key < K_JOY_FIRST_BTN_ALT)
 	{
 		// make sure key is not the altselector itself (which we won't turn into *_ALT)
 		if(keybindings[key] == NULL || strcmp(keybindings[key], "+joyaltselector") != 0)
@@ -1476,7 +1528,7 @@ Key_Event(int key, qboolean down, qboolean special)
 		return;
 	}
 
-	if (key_event_gamepad_index < 0 && SS_HandleSessionKey(key, down))
+	if (key_event_gamepad_index < 0 && SS_HandleSessionKey(key, down, false))
 	{
 		return;
 	}
@@ -1487,7 +1539,7 @@ Key_Event(int key, qboolean down, qboolean special)
 	}
 
 	if (key_event_gamepad_index < 0 && SS_IsSessionActive() &&
-		cls.key_dest == key_game && key != K_ESCAPE)
+		cls.key_dest == key_game)
 	{
 		ss_local_player_t *primary = SS_GetSlot(0);
 		if (!primary || primary->device_index != 1)
@@ -1514,7 +1566,7 @@ Key_Event(int key, qboolean down, qboolean special)
 	}
 
 	/* Key is unbound */
-	if ((key >= K_MOUSE1) && !keybindings[key] && (cls.key_dest != key_console) &&
+	if ((key >= K_MOUSE1) && !profile_binding && !keybindings[key] && (cls.key_dest != key_console) &&
 		(cls.state == ca_active))
 	{
 		Com_Printf("%s (%d) is unbound, hit F4 to set.\n", Key_KeynumToString(key), key);
@@ -1544,7 +1596,8 @@ Key_Event(int key, qboolean down, qboolean special)
 		}
 
 		/* Close the help computer */
-		if (cl.frame.playerstate.stats[STAT_LAYOUTS] &&
+		if ((cl.frame.playerstate.stats[STAT_LAYOUTS] &
+			(3 | LAYOUT_QUARTERMASTER | LAYOUT_DM_AWARDS)) &&
 			(cls.key_dest == key_game))
 		{
 			Cbuf_AddText("cmd putaway\n");
@@ -1617,7 +1670,7 @@ Key_Event(int key, qboolean down, qboolean special)
 	   kenum as a parameter, so multiple downs can be matched with ups */
 	if (!down)
 	{
-		kb = keybindings[key];
+		kb = profile_binding ? profile_binding : keybindings[key];
 
 		if (kb && (kb[0] == '+'))
 		{
@@ -1632,9 +1685,23 @@ Key_Event(int key, qboolean down, qboolean special)
 			((cls.key_dest == key_game) && ((cls.state == ca_active) ||
 			  !consolekeys[key])))
 	{
-		kb = keybindings[key];
+		if (cls.key_dest == key_game && cls.state == ca_active &&
+			(cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER))
+		{
+			const char *shop = Key_QuartermasterCommand(event_key, key_event_gamepad_index >= 0);
 
-		if (kb)
+			if (shop)
+			{
+				if (shop[0])
+				{
+					Cbuf_AddText(va("cmd %s\n", shop));
+				}
+				return;
+			}
+		}
+		kb = profile_binding ? profile_binding : keybindings[key];
+
+		if (kb && kb[0])
 		{
 			if (kb[0] == '+')
 			{
@@ -1644,7 +1711,7 @@ Key_Event(int key, qboolean down, qboolean special)
 			}
 			else
 			{
-				Cbuf_AddText(kb);
+				Cbuf_AddText((char *)kb);
 				Cbuf_AddText("\n");
 			}
 		}

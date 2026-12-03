@@ -29,6 +29,7 @@
 #include "../client/sound/header/local.h"
 
 void CL_ParseStatusMessage(void);
+void CL_WriteConfiguration(void);
 
 extern cvar_t *rcon_client_password;
 extern cvar_t *rcon_address;
@@ -110,8 +111,34 @@ CL_Drop(void)
  * We have gotten a challenge from the server, so try and
  * connect.
  */
+static const char *
+CL_CoopPlayerId(void)
+{
+	cvar_t *id = Cvar_Get("cl_coop_player_id", "", CVAR_ARCHIVE);
+	byte random[COOP_PLAYER_ID_LENGTH / 2];
+	char value[COOP_PLAYER_ID_LENGTH + 1];
+
+	if (strlen(id->string) == COOP_PLAYER_ID_LENGTH &&
+		strspn(id->string, "0123456789abcdef") == COOP_PLAYER_ID_LENGTH)
+	{
+		return id->string;
+	}
+	if (!Sys_RandomBytes(random, sizeof(random)))
+	{
+		Com_Printf("Could not create a co-op player ID.\n");
+		return "";
+	}
+	for (size_t i = 0; i < sizeof(random); ++i)
+	{
+		Com_sprintf(value + i * 2, 3, "%02x", random[i]);
+	}
+	Cvar_Set(id->name, value);
+	CL_WriteConfiguration();
+	return id->string;
+}
+
 static void
-CL_SendConnectPacket(void)
+CL_SendConnectPacket(const netadr_t *challenge_address, qboolean coop_profile)
 {
 	netadr_t adr;
 	int port;
@@ -129,13 +156,19 @@ CL_SendConnectPacket(void)
 	{
 		adr.port = BigShort(PORT_SERVER);
 	}
+	if (challenge_address && (cls.state != ca_connecting ||
+		!NET_CompareAdr(*challenge_address, adr)))
+	{
+		return;
+	}
 
 	port = Cvar_VariableValue("qport");
 
 	userinfo_modified = false;
 
-	Netchan_OutOfBandPrint(NS_CLIENT, adr, "connect %i %i %i \"%s\"\n",
-			PROTOCOL_VERSION, port, cls.challenge, Cvar_Userinfo());
+	Netchan_OutOfBandPrint(NS_CLIENT, adr, "connect %i %i %i \"%s\" %s\n",
+			PROTOCOL_VERSION, port, cls.challenge, SS_PrimaryUserinfo(),
+			coop_profile ? CL_CoopPlayerId() : "");
 }
 
 /*
@@ -152,7 +185,7 @@ CL_CheckForResend(void)
 		cls.state = ca_connecting;
 		Q_strlcpy(cls.servername, "localhost", sizeof(cls.servername));
 		/* we don't need a challenge on the localhost */
-		CL_SendConnectPacket();
+		CL_SendConnectPacket(NULL, false);
 		return;
 	}
 
@@ -279,7 +312,6 @@ CL_Rcon_f(void)
 	NET_SendPacket(NS_CLIENT, strlen(message) + 1, message, to);
 }
 
-void CL_WriteConfiguration(void);
 
 /*
  * Goes from a connected state to full screen
@@ -709,7 +741,7 @@ CL_ConnectionlessPacket(void)
 	if (!strcmp(c, "challenge"))
 	{
 		cls.challenge = (int)strtol(Cmd_Argv(1), (char **)NULL, 10);
-		CL_SendConnectPacket();
+		CL_SendConnectPacket(&net_from, !strcmp(Cmd_Argv(3), "coop-profile"));
 		return;
 	}
 
@@ -762,7 +794,7 @@ CL_ReadPackets(void)
 		CL_ParseServerMessage();
 	}
 
-	SS_RunLocalClients();
+	SS_RunLocalClients(false);
 
 	/* check timeout */
 	if ((cls.state >= ca_connected) &&

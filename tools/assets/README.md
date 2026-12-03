@@ -16,26 +16,40 @@ The asset target uses standard-library Python and Pillow generators for original
 branding, palette/font/UI, provisional support sounds, props and color variants,
 then creates
 `release/baseq2/plastic-platoon.pk3`. It stages every `operation-*.pk3` mission,
-the launcher, notices and an identical loose `tuning/default.json` needed by the
+the launchers (shell scripts; batch files for a Windows build), notices, loose
+`music/*.ogg` tracks and an identical loose `tuning/default.json` needed by the
 game module. Personal configs and saves are never packaging inputs.
 
-To update the canonical source pack after editing runtime files:
+Regenerate the release pack after editing runtime files:
 
 ```sh
-python3 tools/assets/build_overlay.py --output baseq2/plastic-platoon.pk3
-python3 tools/assets/build_overlay.py --verify --output baseq2/plastic-platoon.pk3
+make -j4 assets
 python3 tools/assets/build_overlay.py --verify
 ```
+
+For tools that run directly from `baseq2`, use
+`python3 tools/assets/build_overlay.py --output baseq2/plastic-platoon.pk3`
+to generate a local copy. Both locations are build outputs.
 
 Archive manifests record every entry's size/hash. MD2 skin and SP2 image
 references must resolve within the pack. Legacy male/grunt media has no exception
 and is excluded from both the source tree and its conversion inputs.
 
+## Music
+
+The game streams Ogg Vorbis from `baseq2/music`. The menu plays
+`plastic-platoon-theme.ogg`, the briefing room plays `briefing.ogg`, and
+`pp_garden_infiltration` plays `infiltration.ogg`. The briefing music is encoded
+8 dB below its source level to leave room for the General's voice. Briefing,
+Infiltration and Sandstorm play at 85% of the music volume setting.
+`mission-complete.ogg` plays once at the full music volume setting during
+mission intermissions or in the Sandbreak debrief room.
+
 ## Reproduce models and textures
 
 ### Skyboxes
 
-Each skybox uses six 256×256 faces baked from a toy soldier's eye height.
+Each skybox uses six 256×256 faces rendered from one fixed viewpoint.
 
 - `pp_garage` frames a workshop with the garage door toward +X and the
   workbench toward −Y. A concrete floor complements the slab near the horizon.
@@ -47,6 +61,13 @@ Each skybox uses six 256×256 faces baked from a toy soldier's eye height.
 - `pp_attic` looks out from 9 cm above worn floorboards, with a dresser toward
   +X, stacked cartons toward +Y, and a sheet-covered chair and trunk toward −Y.
   One bare bulb lights the exposed rafters and cobwebs.
+- `pp_kitchen` frames a retro kitchen from the checker-tile floor, with
+  the range toward +X, the sink window toward +Y, and the breakfast nook
+  toward −Y.
+- `pp_window_yard` looks out across the same property from 1.62 m above
+  the lawn. The oak, vegetable beds, and sandcastle are toward −X. The
+  driveway, sidewalks, and houses across the street are toward +X. Build
+  the foreground house and window frames in the map.
 
 On a map with sky surfaces, run `sky pp_backyard` in the console to preview
 the yard, or substitute another name. For the map default, set the `sky`
@@ -61,6 +82,8 @@ blender -b -t 8 --python-exit-code 1 --python tools/assets/render_garage_skybox.
 blender -b -t 8 --python-exit-code 1 --python tools/assets/render_bedroom_skybox.py
 blender -b -t 8 --python-exit-code 1 --python tools/assets/render_backyard_skybox.py
 blender -b -t 8 --python-exit-code 1 --python tools/assets/render_attic_skybox.py
+blender -b -t 8 --python-exit-code 1 --python tools/assets/render_kitchen_skybox.py
+blender -b -t 8 --python-exit-code 1 --python tools/assets/render_window_yard_skybox.py
 ```
 
 ### Models and other textures
@@ -73,10 +96,11 @@ rebuilding, visual review, validation and performance limits. Its dedicated
 generator and manifest own these paths; the old decimation records remain
 under `superseded_*` only for historical comparison.
 
-The long beveled pistol uses 598 first-person triangles with a fitted high
-mitten grip and tapered wrist, and 200 for each world/held version. It shares
-the M16's molded-plastic palette and hand style. It uses actual
-model sights in single-player and split-screen. See [the pistol notes](../../doc/performance/pistol-simple-shapes.md).
+The P-7 pistol uses 624 first-person triangles with a sculpted hand that
+wraps around the backstrap, a continuous thumb and palm, and a rolled cuff.
+Its 256 by 256 atlas follows the selected player's pigment across the entire model. The world
+and held versions use 200 triangles each. Single-player and split-screen
+use the model's sights. See [the pistol notes](../../doc/performance/pistol-simple-shapes.md).
 
 The pump shotgun uses 752 first-person triangles including the M16-style
 molded hands, and 300 triangles in each world/held version, with actual model
@@ -108,14 +132,14 @@ a close near clipping plane only for weapon models, keeping the complete tube
 visible through aiming and recoil. See
 [the rocket-launcher notes](../../doc/performance/rlauncher-simple-shapes.md).
 
-The sniper rifle uses 920 first-person triangles including molded mitten
-hands, and 492 triangles for pickup/player-held versions, with an open modeled
-scope. First-person, pickup and all player-held versions share
-the design, and aiming raises the actual scope into view. See
+The sniper rifle uses 996 first-person triangles including molded mitten
+hands, and 520 triangles for pickup and player-held versions. The rounded
+stock, beveled receiver and flared open scope share the molded plastic
+finish. Aiming raises the actual scope into view. See
 [the sniper notes](../../doc/performance/sniper-simple-shapes.md).
 
-The M1 Flamethrower uses 804 first-person triangles with mitten hands and a
-hose, and 648 triangles for the complete pickup/player-held assembly. Twin
+The M1 Flamethrower uses 888 first-person triangles with mitten hands and a
+hose, and 736 triangles for the complete pickup and held assembly. Twin
 tanks follow the soldier's back independently from the wand, and an authored
 hose bends between them. Aiming raises the actual model. See
 [the flamethrower notes](../../doc/performance/flamethrower-simple-shapes.md).
@@ -146,9 +170,9 @@ plate-carrier vest, using 76, 248, 168 and 212 triangles respectively. The
 existing shard/jacket/combat/body classes keep their gameplay rules. See
 [the armor notes](../../doc/performance/armor-simple-shapes.md).
 
-The friendly green dropship uses a dedicated 656-triangle transport body and
-76-triangle main rotor, retaining the original large mission silhouette and
-existing rotor attachment. The shared legacy enemy helicopter stays intact.
+The friendly green dropship uses a dedicated 680-triangle transport body and
+80-triangle main rotor. The framed cockpit, marked cargo doors and shrouded
+tail fan fit within the existing mission clearance and use the same rotor attachment.
 See [the dropship notes](../../doc/performance/dropship-simple-shapes.md).
 
 Install the tested conversion dependencies separately from the game build:
@@ -214,10 +238,10 @@ models are original procedural assets generated by those scripts. Run the
 scripts without `--verify` to regenerate them; the ant and spider builders also
 accept `--review` for a decoded animation review sheet.
 
-The dedicated friendly dropship media are also appended to the existing
-Endline and Sandstorm preview archives by `build_dropship_overlays.py`.
-It preserves all 91 existing Endline members and the same 55 immutable
-Sandstorm map/material/compatibility members. The booster and dropship have
+The dedicated friendly dropship media are synchronized into the Endline,
+Garden Infiltration and Sandstorm preview archives by `build_dropship_overlays.py`.
+It verifies 91 immutable Endline members, 46 Garden Infiltration members and
+55 Sandstorm map, material and compatibility members. The booster and dropship have
 explicit, registered peer exclusions in Sandstorm: each archive gate checks
 its own exact payload, and both gates together check every authored payload.
 Neither sync invokes a map packager. Future mission packagers collect the

@@ -47,13 +47,14 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--label', required=True)
     p.add_argument('--source', type=Path, default=ROOT / 'release')
-    p.add_argument('--assets', type=Path, default=ROOT / 'baseq2')
+    p.add_argument('--assets', type=Path, help='asset directory, defaults to the selected release baseq2')
     p.add_argument('--weapons', nargs='+', choices=WEAPONS, default=list(WEAPONS))
     p.add_argument('--poses', nargs='+', choices=POSES, default=list(POSES))
     p.add_argument('--backend', choices=['wayland', 'offscreen', 'x11'], default='wayland')
     p.add_argument('--renderer', choices=['gl1', 'gl3'], default='gl1')
     p.add_argument('--split', action='store_true', help='First-person shooter plus a real second local observer')
     args = p.parse_args()
+    assets = args.assets if args.assets is not None else args.source / 'baseq2'
     if not args.label.replace('-', '').replace('_', '').isalnum():
         p.error('plain label required')
     out = ROOT / 'build/muzzle-qa' / args.label
@@ -68,12 +69,12 @@ def main():
     for name in ('quake2', 'ref_gl1.so', 'ref_gl3.so'):
         shutil.copy2(args.source / name, runtime / name)
     shutil.copy2(args.source / 'baseq2/game.so', base / 'game.so')
-    for path in args.assets.glob('*.pk3'):
+    for path in assets.glob('*.pk3'):
         shutil.copy2(path, base / path.name)
-    shutil.copytree(args.assets / 'tuning', base / 'tuning')
+    shutil.copytree(assets / 'tuning', base / 'tuning')
     # Only the client sprite duration changes, in a private archive; balancing
     # and first-person settings stay byte-for-byte semantically unchanged.
-    tuning = json.loads((args.assets / 'tuning/default.json').read_text())
+    tuning = json.loads((assets / 'tuning/default.json').read_text())
     for weapon in tuning['weapon_overrides'].values():
         for section in ('muzzle_flash_thirdperson', 'muzzle_flash2_thirdperson'):
             if section in weapon: weapon[section]['duration_ms'] = 1500

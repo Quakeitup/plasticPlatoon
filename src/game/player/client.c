@@ -28,7 +28,6 @@
 #include "../monster/misc/player.h"
 
 void ClientUserinfoChanged(edict_t *ent, char *userinfo);
-void SP_misc_teleporter_dest(edict_t *ent);
 void Touch_Item(edict_t *ent, edict_t *other, cplane_t *plane, csurface_t *surf);
 
 /*
@@ -228,7 +227,7 @@ SP_info_player_deathmatch(edict_t *self)
 		return;
 	}
 
-	SP_misc_teleporter_dest(self);
+	self->svflags |= SVF_NOCLIENT;
 }
 
 /*
@@ -427,6 +426,14 @@ ClientObituary(edict_t *self, edict_t *inflictor /* unused */,
 			case MOD_TRIGGER_HURT:
 				message = "was in the wrong place";
 				break;
+			case MOD_TANK_DESTROYED:
+			case MOD_JEEP_DESTROYED:
+				if (!attacker || !attacker->client)
+				{
+					message = mod == MOD_JEEP_DESTROYED ?
+						"went down with their jeep" : "went down with their tank";
+				}
+				break;
 		}
 
 		if (attacker == self)
@@ -435,6 +442,9 @@ ClientObituary(edict_t *self, edict_t *inflictor /* unused */,
 			{
 				case MOD_HELD_GRENADE:
 					message = "tried to put the pin back in";
+					break;
+				case MOD_PROX_MINE:
+					message = "got caught in their own mine blast";
 					break;
 				case MOD_HG_SPLASH:
 				case MOD_G_SPLASH:
@@ -471,6 +481,12 @@ ClientObituary(edict_t *self, edict_t *inflictor /* unused */,
 					break;
 				case MOD_BFG_BLAST:
 					message = "should have used a smaller gun";
+					break;
+				case MOD_TANK_DESTROYED:
+					message = "went down with their tank";
+					break;
+				case MOD_JEEP_DESTROYED:
+					message = "went down with their jeep";
 					break;
 				default:
 
@@ -515,12 +531,25 @@ ClientObituary(edict_t *self, edict_t *inflictor /* unused */,
 				case MOD_BLASTER:
 					message = "was blasted by";
 					break;
+				case MOD_KNIFE:
+					message = "was slashed by";
+					break;
 				case MOD_SHOTGUN:
 					message = "was gunned down by";
 					break;
 				case MOD_SSHOTGUN:
 					message = "was blown away by";
 					message2 = "'s super shotgun";
+					break;
+				case MOD_THUNDERHEAD:
+					message = "was blasted by";
+					message2 = "'s Thunderhead";
+					break;
+				case MOD_TANK_DESTROYED:
+					message = "lost their tank to";
+					break;
+				case MOD_JEEP_DESTROYED:
+					message = "lost their jeep to";
 					break;
 				case MOD_MACHINEGUN:
 					message = "was machinegunned by";
@@ -572,6 +601,10 @@ ClientObituary(edict_t *self, edict_t *inflictor /* unused */,
 					message = "didn't see";
 					message2 = "'s handgrenade";
 					break;
+				case MOD_PROX_MINE:
+					message = "triggered";
+					message2 = "'s proximity mine";
+					break;
 				case MOD_HELD_GRENADE:
 					message = "feels";
 					message2 = "'s pain";
@@ -609,6 +642,7 @@ ClientObituary(edict_t *self, edict_t *inflictor /* unused */,
 					else
 					{
 						attacker->client->resp.score++;
+						DM_RewardFrag(attacker);
 					}
 				}
 
@@ -645,7 +679,8 @@ TossClientWeapon(edict_t *self)
 
 	item = self->client->pers.weapon;
 
-	if (!self->client->pers.inventory[self->client->ammo_index])
+	if (self->client->ammo_index &&
+		!self->client->pers.inventory[self->client->ammo_index])
 	{
 		item = NULL;
 	}
@@ -755,6 +790,15 @@ player_die(edict_t *self, edict_t *inflictor, edict_t *attacker,
 		return;
 	}
 
+	PP_Tank_ReleaseDriver(self);
+	PP_Jeep_ReleaseDriver(self);
+	PP_HelicopterExit(self, true);
+	int mod = meansOfDeath & ~MOD_FRIENDLY_FIRE;
+	if (mod != MOD_TANK_DESTROYED && mod != MOD_JEEP_DESTROYED && Coop_DownPlayer(self))
+	{
+		return;
+	}
+
 	VectorClear(self->avelocity);
 
 	self->takedamage = DAMAGE_YES;
@@ -777,6 +821,7 @@ player_die(edict_t *self, edict_t *inflictor, edict_t *attacker,
 		self->client->respawn_time = level.time + 1.0;
 		LookAtKiller(self, inflictor, attacker);
 		self->client->ps.pmove.pm_type = PM_DEAD;
+		DM_RecordDeath(self);
 		ClientObituary(self, inflictor, attacker);
 		TossClientWeapon(self);
 
@@ -889,6 +934,8 @@ InitClientPersistant(gclient_t *client)
 	}
 
 	memset(&client->pers, 0, sizeof(client->pers));
+	memset(&client->quartermaster, 0, sizeof(client->quartermaster));
+	client->weapon_state.selected_throwable = AMMO_THROWABLE_GRENADE;
 
 	item = FindItem("Blaster");
 	client->pers.selected_item = ITEM_INDEX(item);
@@ -896,9 +943,11 @@ InitClientPersistant(gclient_t *client)
 
 	client->pers.weapon = item;
 
-	/* Give starting bullets for the blaster pistol */
-	item = FindItem("Bullets");
-	client->pers.inventory[ITEM_INDEX(item)] = 50;
+	item = FindItem("Knife");
+	client->pers.inventory[ITEM_INDEX(item)] = 1;
+
+	item = FindItem("Light Bullets");
+	client->pers.inventory[ITEM_INDEX(item)] = item->quantity;
 
 	client->pers.health = 100;
 	client->pers.max_health = 100;
@@ -923,6 +972,7 @@ InitClientResp(gclient_t *client)
 	}
 
 	memset(&client->resp, 0, sizeof(client->resp));
+	memset(&client->deathmatch_round, 0, sizeof(client->deathmatch_round));
 	client->resp.enterframe = level.framenum;
 	client->resp.coop_respawn = client->pers;
 }
@@ -933,6 +983,19 @@ InitClientResp(gclient_t *client)
  * be mirrored out to the client structure before all the
  * edicts are wiped.
  */
+static void
+SavePlayerData(edict_t *ent)
+{
+	gclient_t *client = ent->client;
+	client->pers.health = Coop_IsIncapacitated(ent) ? ent->max_health : ent->health;
+	client->pers.max_health = ent->max_health;
+	client->pers.savedFlags = ent->flags & (FL_GODMODE | FL_NOTARGET | FL_POWER_ARMOR);
+	if (coop->value)
+	{
+		client->pers.score = client->resp.score;
+	}
+}
+
 void
 SaveClientData(void)
 {
@@ -948,15 +1011,7 @@ SaveClientData(void)
 			continue;
 		}
 
-		game.clients[i].pers.health = ent->health;
-		game.clients[i].pers.max_health = ent->max_health;
-		game.clients[i].pers.savedFlags =
-			(ent->flags & (FL_GODMODE | FL_NOTARGET | FL_POWER_ARMOR));
-
-		if (coop->value)
-		{
-			game.clients[i].pers.score = ent->client->resp.score;
-		}
+		SavePlayerData(ent);
 	}
 }
 
@@ -1503,6 +1558,7 @@ spectator_respawn(edict_t *ent)
 
 	/* clear client on respawn */
 	ent->client->resp.score = ent->client->pers.score = 0;
+	ent->client->deathmatch_round.streak = 0;
 
 	ent->svflags &= ~SVF_NOCLIENT;
 	PutClientInServer(ent);
@@ -1537,12 +1593,62 @@ spectator_respawn(edict_t *ent)
 
 /* ============================================================== */
 
-/*
- * Called when a player connects to
- * a server or respawns in a deathmatch.
- */
-void
-PutClientInServer(edict_t *ent)
+static qboolean
+SpawnSpaceClear(edict_t *ent, vec3_t origin, vec3_t mins, vec3_t maxs)
+{
+	vec3_t point;
+	trace_t trace;
+
+	VectorCopy(origin, point);
+	point[2] += 1; /* Same origin used by the standing player hull. */
+	trace = gi.trace(point, mins, maxs, point, ent, MASK_PLAYERSOLID);
+	return !trace.startsolid && !trace.allsolid;
+}
+
+static void
+FindRetrySpace(edict_t *ent, vec3_t origin, vec3_t mins, vec3_t maxs)
+{
+	static const int offsets[][2] = {
+		{1, 0}, {0, 1}, {-1, 0}, {0, -1},
+		{1, 1}, {-1, 1}, {-1, -1}, {1, -1}
+	};
+	int distance, i;
+
+	if (SpawnSpaceClear(ent, origin, mins, maxs))
+	{
+		return;
+	}
+	/* Some maps have fewer co-op starts than players. Spread out at
+	 * the mission start instead of downing the teammate who spawned first. */
+	for (distance = 48; distance <= 144; distance += 48)
+	{
+		for (i = 0; i < ARRLEN(offsets); ++i)
+		{
+			vec3_t point, floor;
+			trace_t trace;
+
+			VectorCopy(origin, point);
+			point[0] += distance * offsets[i][0];
+			point[1] += distance * offsets[i][1];
+			if (!SpawnSpaceClear(ent, point, mins, maxs))
+			{
+				continue;
+			}
+			VectorCopy(point, floor);
+			floor[2] -= 40;
+			trace = gi.trace(point, mins, maxs, floor, ent, MASK_PLAYERSOLID);
+			if (!trace.startsolid && trace.fraction < 1 && trace.plane.normal[2] >= 0.7f &&
+				!(gi.pointcontents(trace.endpos) & (CONTENTS_LAVA | CONTENTS_SLIME)))
+			{
+				VectorCopy(point, origin);
+				return;
+			}
+		}
+	}
+}
+
+static void
+PutClientAtSpawn(edict_t *ent, const vec3_t origin, const vec3_t angles)
 {
 	char userinfo[MAX_INFO_STRING];
 
@@ -1559,14 +1665,35 @@ PutClientInServer(edict_t *ent)
 	int i;
 	client_persistant_t saved;
 	client_respawn_t resp;
+	quartermaster_progress_t progress;
+	deathmatch_round_t deathmatch_round;
+	pp_ammo_id_t selected_throwable;
+	unsigned int tips_seen;
+	qboolean recovering = Coop_IsIncapacitated(ent);
 
-	/* find a spawn point do it before setting
-	   health back up, so farthest ranging
-	   doesn't count this client */
-	SelectSpawnPoint(ent, spawn_origin, spawn_angles);
+	PP_Tank_ReleaseDriver(ent);
+	PP_Jeep_ReleaseDriver(ent);
+	PP_HelicopterExit(ent, true);
+
+	/* Choose the spawn before restoring health. */
+	if (origin)
+	{
+		VectorCopy(origin, spawn_origin);
+		VectorCopy(angles, spawn_angles);
+	}
+	else
+	{
+		SelectSpawnPoint(ent, spawn_origin, spawn_angles);
+		if (recovering || coop->value)
+		{
+			FindRetrySpace(ent, spawn_origin, mins, maxs);
+		}
+	}
 
 	index = ent - g_edicts - 1;
 	client = ent->client;
+	progress = client->quartermaster.progress;
+	deathmatch_round = client->deathmatch_round;
 
 	/* deathmatch wipes most client data every spawn */
 	if (deathmatch->value)
@@ -1580,9 +1707,17 @@ PutClientInServer(edict_t *ent)
 	{
 		resp = client->resp;
 		memcpy(userinfo, client->pers.userinfo, sizeof(userinfo));
-		resp.coop_respawn.game_helpchanged = client->pers.game_helpchanged;
-		resp.coop_respawn.helpchanged = client->pers.helpchanged;
-		client->pers = resp.coop_respawn;
+		if (recovering)
+		{
+			client->pers.health = ent->max_health;
+			client->pers.max_health = ent->max_health;
+		}
+		else
+		{
+			resp.coop_respawn.game_helpchanged = client->pers.game_helpchanged;
+			resp.coop_respawn.helpchanged = client->pers.helpchanged;
+			client->pers = resp.coop_respawn;
+		}
 		ClientUserinfoChanged(ent, userinfo);
 
 		if (resp.score > client->pers.score)
@@ -1600,21 +1735,35 @@ PutClientInServer(edict_t *ent)
 
 	/* clear everything but the persistant data */
 	saved = client->pers;
+	selected_throwable = client->weapon_state.selected_throwable;
+	tips_seen = client->tips_seen;
 	memset(client, 0, sizeof(*client));
 	client->pers = saved;
+	client->weapon_state.selected_throwable = selected_throwable;
+	client->tips_seen = tips_seen;
 
 	if (client->pers.health <= 0)
 	{
 		InitClientPersistant(client);
 	}
+	client->quartermaster.progress = progress;
+	client->deathmatch_round = deathmatch_round;
 
 	client->resp = resp;
 
 	/* copy some data from the client to the entity */
 	FetchClientEntData(ent);
+	if (deathmatch->value)
+	{
+		QM_ApplyDeathmatchUpgrades(ent);
+	}
 
 	/* clear entity values */
 	ent->groundentity = NULL;
+	if (recovering)
+	{
+		ent->enemy = NULL;
+	}
 	ent->client = &game.clients[index];
 	ent->takedamage = DAMAGE_AIM;
 	ent->movetype = MOVETYPE_WALK;
@@ -1712,7 +1861,7 @@ PutClientInServer(edict_t *ent)
 		client->resp.spectator = false;
 	}
 
-	if (!KillBox(ent))
+	if (!origin && !recovering && !KillBox(ent))
 	{
 		/* could't spawn in? */
 	}
@@ -1722,6 +1871,27 @@ PutClientInServer(edict_t *ent)
 	/* force the current weapon up */
 	client->newweapon = client->pers.weapon;
 	ChangeWeapon(ent);
+}
+
+void
+PutClientInServer(edict_t *ent)
+{
+	PutClientAtSpawn(ent, NULL, NULL);
+}
+
+void
+Coop_RedeployAt(edict_t *ent, edict_t *spot)
+{
+	vec3_t mins = {-16, -16, -24}, maxs = {16, 16, 32}, origin;
+
+	VectorCopy(spot->s.origin, origin);
+	origin[2] += 9; /* Same offset as SelectSpawnPoint. */
+	if (!SpawnSpaceClear(ent, origin, mins, maxs))
+	{
+		return;
+	}
+	PutClientAtSpawn(ent, origin, spot->s.angles);
+	ent->s.event = EV_PLAYER_TELEPORT;
 }
 
 /*
@@ -1763,10 +1933,28 @@ ClientBeginDeathmatch(edict_t *ent)
 	ClientEndServerFrame(ent);
 }
 
-/*
- * called when a client has finished connecting, and is ready
- * to be placed into the game.  This will happen every level load.
- */
+void
+Coop_StashBody(edict_t *ent)
+{
+	coop_rescue_t *rescue = &ent->client->coop_rescue;
+	ent->inuse = false;
+	ent->svflags |= SVF_NOCLIENT;
+	if (rescue->bleedout_frame)
+	{
+		rescue->bleedout_frame = Q_max(1, rescue->bleedout_frame - level.framenum);
+	}
+	rescue->revive_target = 0;
+	rescue->last_use_frame = 0;
+	rescue->require_use_release = false;
+}
+
+qboolean
+Coop_HasSavedBody(const edict_t *ent)
+{
+	return coop->value && !ent->inuse && ent->classname && !strcmp(ent->classname, "player");
+}
+
+/* Called when a client is ready to be placed in the game, including level changes. */
 void
 ClientBegin(edict_t *ent)
 {
@@ -1778,12 +1966,30 @@ ClientBegin(edict_t *ent)
 	}
 
 	ent->client = game.clients + (ent - g_edicts - 1);
+	ent->client->pers.connected = true;
 	PP_AimAssist_ResetClient(ent);
 
 	if (deathmatch->value)
 	{
 		ClientBeginDeathmatch(ent);
 		return;
+	}
+
+	if (Coop_HasSavedBody(ent))
+	{
+		ent->inuse = true;
+		if (!ent->client->coop_rescue.awaiting_redeploy && !ent->client->tank && !ent->client->jeep &&
+			!PP_HelicopterForPilot(ent))
+		{
+			ent->svflags &= ~SVF_NOCLIENT;
+			FindRetrySpace(ent, ent->s.origin, ent->mins, ent->maxs);
+			VectorCopy(ent->s.origin, ent->s.old_origin);
+		}
+		if (ent->client->coop_rescue.bleedout_frame)
+		{
+			ent->client->coop_rescue.bleedout_frame += level.framenum;
+		}
+		gi.linkentity(ent);
 	}
 
 	/* if there is already a body waiting for us (a loadgame),
@@ -1805,11 +2011,18 @@ ClientBegin(edict_t *ent)
 		/* a spawn point will completely reinitialize the entity
 		   except for the persistant data that was initialized at
 		   ClientConnect() time */
+		if (!coop->value && !QM_Campaign())
+		{
+			gitem_t *light_bullets = FindItem("Light Bullets");
+			ent->client->pers.inventory[ITEM_INDEX(light_bullets)] = light_bullets->quantity;
+		}
 		G_InitEdict(ent);
 		ent->classname = "player";
 		InitClientResp(ent->client);
 		PutClientInServer(ent);
 	}
+
+	QM_ClampStock(ent);
 
 	if (level.intermissiontime)
 	{
@@ -1986,15 +2199,14 @@ ClientConnect(edict_t *ent, char *userinfo)
 
 	/* if there is already a body waiting for us (a loadgame),
 	   just take it, otherwise spawn one from scratch */
-	if (ent->inuse == false)
+	if (!ent->inuse && !Coop_HasSavedBody(ent))
 	{
-		/* clear the respawning variables */
-		InitClientResp(ent->client);
-
-		if (!game.autosaved || !ent->client->pers.weapon)
+		memset(&ent->client->coop_rescue, 0, sizeof(ent->client->coop_rescue));
+		if (!(coop->value || game.autosaved) || !ent->client->pers.weapon)
 		{
 			InitClientPersistant(ent->client);
 		}
+		InitClientResp(ent->client);
 	}
 
 	ClientUserinfoChanged(ent, userinfo);
@@ -2004,7 +2216,10 @@ ClientConnect(edict_t *ent, char *userinfo)
 		gi.dprintf("%s connected\n", ent->client->pers.netname);
 	}
 
-	ent->svflags = 0; /* make sure we start with known default */
+	if (!Coop_HasSavedBody(ent) && !PP_HelicopterForPilot(ent))
+	{
+		ent->svflags = ent->client->coop_rescue.awaiting_redeploy ? SVF_NOCLIENT : 0;
+	}
 	ent->client->pers.connected = true;
 	return true;
 }
@@ -2028,7 +2243,17 @@ ClientDisconnect(edict_t *ent)
 		return;
 	}
 
+	PP_Tank_ReleaseDriver(ent);
+	PP_Jeep_ReleaseDriver(ent);
+	PP_HelicopterExit(ent, true);
+
 	gi.bprintf(PRINT_HIGH, "%s disconnected\n", ent->client->pers.netname);
+	if (coop->value && ent->inuse)
+	{
+		SavePlayerData(ent);
+	}
+	PP_RemoveOwnedMines(ent);
+	PP_ClearMountedRocketCredit(ent);
 
 	/* send effect */
 	gi.WriteByte(svc_muzzleflash);
@@ -2037,11 +2262,39 @@ ClientDisconnect(edict_t *ent)
 	gi.multicast(ent->s.origin, MULTICAST_PVS);
 
 	gi.unlinkentity(ent);
-	ent->s.modelindex = 0;
-	ent->solid = SOLID_NOT;
-	ent->inuse = false;
-	ent->classname = "disconnected";
+
+	if (Coop_RescueActive())
+	{
+		int i;
+
+		Coop_InterruptRevive(ent);
+		ent->client->chase_target = NULL;
+		for (i = 1; i <= game.maxclients; ++i)
+		{
+			edict_t *viewer = &g_edicts[i];
+			if (viewer->inuse && viewer->client->chase_target == ent)
+			{
+				viewer->client->chase_target = NULL;
+			}
+		}
+	}
+	if (coop->value && ent->inuse)
+	{
+		Coop_StashBody(ent);
+	}
+	else
+	{
+		ent->s.modelindex = 0;
+		ent->solid = SOLID_NOT;
+		ent->inuse = false;
+		ent->classname = "disconnected";
+	}
 	ent->client->pers.connected = false;
+	if (deathmatch->value)
+	{
+		memset(&ent->client->quartermaster, 0, sizeof(ent->client->quartermaster));
+		memset(&ent->client->deathmatch_round, 0, sizeof(ent->client->deathmatch_round));
+	}
 
 	playernum = ent - g_edicts - 1;
 	gi.configstring(CS_PLAYERSKINS + playernum, "");
@@ -2058,7 +2311,7 @@ static edict_t *pm_passent;
 static trace_t
 PM_trace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end)
 {
-	if (pm_passent->health > 0)
+	if (pm_passent->health > 0 || (pm_passent->client->ps.pmove.pm_flags & PMF_COOP_DOWNED))
 	{
 		return gi.trace(start, mins, maxs, end, pm_passent, MASK_PLAYERSOLID);
 	}
@@ -2103,6 +2356,171 @@ PrintPmove(pmove_t *pm)
 	gi.dprintf("sv %3i:%i %i\n", pm->cmd.impulse, c1, c2);
 }
 
+void
+ClientUpdateWeaponFov(gclient_t *client)
+{
+	int weapon = client->pers.weapon ? client->pers.weapon->weapmodel : 0;
+	float base_fov = 90.0f;
+
+	if (!deathmatch->value || !((int)dmflags->value & DF_FIXED_FOV))
+	{
+		float fov = (float)strtol(Info_ValueForKey(client->pers.userinfo, "fov"), NULL, 10);
+		if (fov >= 1.0f)
+		{
+			base_fov = Q_min(fov, 160.0f);
+		}
+	}
+
+	client->weapon_state.ads_active = (client->buttons & BUTTON_ADS) && weapon != WEAP_KNIFE;
+	client->ps.fov = base_fov;
+	if (client->weapon_state.ads_active)
+	{
+		client->ps.fov = Q_max(5.0f, base_fov / (weapon == WEAP_RAILGUN ? 8.0f : 2.0f));
+	}
+}
+
+void
+PP_HelicopterEnterPlayer(edict_t *pilot, edict_t *helicopter)
+{
+	gclient_t *client = pilot->client;
+	vec3_t view = {6, helicopter->s.angles[YAW], 0};
+
+	Coop_InterruptRevive(pilot);
+	client->coop_rescue.last_use_frame = 0;
+	PP_AimAssist_ResetClient(pilot);
+	client->showinventory = client->showscores = client->showhelp = false;
+	client->weapon_thunk = false;
+	client->weapon_sound = 0;
+	client->latched_buttons = 0;
+	client->buttons &= ~BUTTON_ADS;
+	ClientUpdateWeaponFov(client);
+	client->ps.gunindex = 0;
+	client->ps.pmove.pm_type = PM_FREEZE;
+	client->ps.pmove.pm_flags = PMF_NO_PREDICTION;
+	client->ps.pmove.pm_time = 0;
+	for (int i = 0; i < 3; i++)
+	{
+		client->ps.pmove.delta_angles[i] = ANGLE2SHORT(view[i] - client->resp.cmd_angles[i]);
+	}
+	VectorCopy(view, client->v_angle);
+	VectorCopy(view, client->ps.viewangles);
+	VectorClear(client->kick_origin);
+	VectorClear(client->kick_angles);
+	VectorClear(client->oldvelocity);
+	pilot->s.sound = 0;
+	pilot->svflags |= SVF_NOCLIENT;
+	pilot->solid = SOLID_NOT;
+	pilot->movetype = MOVETYPE_NONE;
+	pilot->takedamage = DAMAGE_NO;
+	pilot->groundentity = NULL;
+	pilot->waterlevel = pilot->watertype = 0;
+	pilot->viewheight = 0;
+	VectorClear(pilot->velocity);
+	VectorCopy(helicopter->s.origin, pilot->s.origin);
+	VectorCopy(pilot->s.origin, pilot->s.old_origin);
+	gi.linkentity(pilot);
+}
+
+void
+PP_HelicopterRestorePlayer(edict_t *pilot, const vec3_t exitpoint)
+{
+	gclient_t *client = pilot->client;
+
+	if (pilot->inuse)
+	{
+		pilot->svflags &= ~SVF_NOCLIENT;
+	}
+	pilot->solid = SOLID_BBOX;
+	pilot->movetype = MOVETYPE_WALK;
+	pilot->takedamage = DAMAGE_AIM;
+	pilot->groundentity = NULL;
+	pilot->viewheight = 22;
+	pilot->air_finished = level.time + 12;
+	VectorSet(pilot->mins, -16, -16, -24);
+	VectorSet(pilot->maxs, 16, 16, 32);
+	VectorCopy(exitpoint, pilot->s.origin);
+	VectorCopy(exitpoint, pilot->s.old_origin);
+	VectorClear(pilot->velocity);
+	VectorClear(client->oldvelocity);
+	client->ps.pmove.pm_type = PM_NORMAL;
+	client->ps.pmove.pm_flags = 0;
+	client->ps.pmove.pm_time = 0;
+	for (int i = 0; i < 3; i++)
+	{
+		client->ps.pmove.origin[i] = exitpoint[i] * 8;
+		client->ps.pmove.velocity[i] = 0;
+	}
+	VectorCopy(client->v_angle, client->ps.viewangles);
+	VectorSet(client->ps.viewoffset, 0, 0, pilot->viewheight);
+	client->ps.gunindex = client->pers.weapon ? gi.modelindex(client->pers.weapon->view_model) : 0;
+	client->latched_buttons = 0;
+	client->ps.stats[STAT_LAYOUTS] &= ~(LAYOUT_HELICOPTER_PILOT | LAYOUT_HELICOPTER_LANDED);
+	if (pilot->inuse)
+	{
+		gi.linkentity(pilot);
+	}
+}
+
+static qboolean
+ClientThinkHelicopter(edict_t *ent, usercmd_t *cmd)
+{
+	gclient_t *client = ent->client;
+	edict_t *helicopter = PP_HelicopterForPilot(ent);
+	qboolean use_pressed = (cmd->buttons & BUTTON_USE) && !(client->buttons & BUTTON_USE);
+
+	/* Leave the Use press to a teammate who can be revived. */
+	if (!helicopter && (!use_pressed || client->tank || client->jeep ||
+		client->ps.stats[STAT_COOP_RESCUE] == COOP_RESCUE_IN_REACH))
+	{
+		return false;
+	}
+
+	for (int i = 0; i < 3; i++)
+	{
+		client->resp.cmd_angles[i] = SHORT2ANGLE(cmd->angles[i]);
+	}
+
+	if (!helicopter && !PP_HelicopterTryBoard(ent))
+	{
+		return false;
+	}
+
+	client->oldbuttons = client->buttons;
+	client->buttons = cmd->buttons;
+	client->latched_buttons = 0;
+	ent->light_level = cmd->lightlevel;
+	if (helicopter)
+	{
+		for (int i = 0; i < 3; i++)
+		{
+			client->v_angle[i] = SHORT2ANGLE((short)(cmd->angles[i] + client->ps.pmove.delta_angles[i]));
+		}
+		client->v_angle[PITCH] = Q_clamp(client->v_angle[PITCH], -85.0f, 85.0f);
+		client->v_angle[ROLL] = 0;
+		if (!use_pressed || !PP_HelicopterExit(ent, false))
+		{
+			PP_HelicopterPilotCommand(helicopter, cmd, client->v_angle);
+		}
+	}
+	return true;
+}
+
+int
+PP_GroundVehicleBoardingHint(edict_t *player)
+{
+	edict_t *tank = PP_Tank_BoardingTarget(player);
+	edict_t *jeep = PP_Jeep_BoardingTarget(player);
+	if (tank && jeep)
+	{
+		vec3_t to_tank, to_jeep;
+		VectorSubtract(tank->s.origin, player->s.origin, to_tank);
+		VectorSubtract(jeep->s.origin, player->s.origin, to_jeep);
+		return DotProduct(to_jeep, to_jeep) < DotProduct(to_tank, to_tank) ?
+			LAYOUT_JEEP_BOARD : LAYOUT_TANK_BOARD;
+	}
+	return jeep ? LAYOUT_JEEP_BOARD : tank ? LAYOUT_TANK_BOARD : 0;
+}
+
 /*
  * This will be called once for each client frame, which will
  * usually be a couple times for each server frame.
@@ -2126,17 +2544,68 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 	{
 		client->ps.pmove.pm_type = PM_FREEZE;
 
+		if (level.intermission_state == INTERMISSION_QUARTERMASTER)
+		{
+			if (QM_IsOpen())
+			{
+				QM_Input(ent, ucmd);
+			}
+			return;
+		}
+		if (level.intermission_state == INTERMISSION_DM_AWARDS)
+		{
+			return;
+		}
+
 		/* can exit intermission after five seconds */
 		if ((level.time > level.intermissiontime + 5.0) &&
 			(ucmd->buttons & BUTTON_ANY))
 		{
-			level.exitintermission = true;
+			level.intermission_state = INTERMISSION_EXIT;
 		}
 
 		return;
 	}
 
 	pm_passent = ent;
+
+	if (client->coop_rescue.awaiting_redeploy)
+	{
+		for (i = 0; i < 3; ++i)
+		{
+			client->resp.cmd_angles[i] = SHORT2ANGLE(ucmd->angles[i]);
+		}
+		if (ucmd->upmove >= 10 && !(client->ps.pmove.pm_flags & PMF_JUMP_HELD) &&
+			client->chase_target)
+		{
+			ChaseNext(ent);
+		}
+		if (ucmd->upmove >= 10)
+		{
+			client->ps.pmove.pm_flags |= PMF_JUMP_HELD;
+		}
+		else
+		{
+			client->ps.pmove.pm_flags &= ~PMF_JUMP_HELD;
+		}
+		return;
+	}
+
+	if (ClientThinkHelicopter(ent, ucmd))
+	{
+		return;
+	}
+	int boarding = 0;
+	if (!client->tank && !client->jeep && (ucmd->buttons & BUTTON_USE) &&
+		!(client->buttons & BUTTON_USE))
+	{
+		boarding = PP_GroundVehicleBoardingHint(ent);
+	}
+	if (((client->tank || boarding == LAYOUT_TANK_BOARD) && PP_Tank_ClientThink(ent, ucmd)) ||
+		((client->jeep || boarding == LAYOUT_JEEP_BOARD) && PP_Jeep_ClientThink(ent, ucmd)))
+	{
+		return;
+	}
 
 	if (ent->client->chase_target)
 	{
@@ -2185,28 +2654,9 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 
 		pm.cmd = *ucmd;
 
-		/* Plastic Platoon: Apply ADS movement speed reduction */
-		if ((ucmd->buttons & BUTTON_ADS) && client->pers.weapon)
-		{
-			pp_weapon_id_t weap_id = PP_Weapon_FromQ2Weapon(client->pers.weapon->weapmodel);
-			float speed_scale = ADS_MOVE_SPEED_DEFAULT;
-			float tuned_scale;
-
-			if (weap_id != WEAP_PP_NONE)
-			{
-				tuned_scale = PP_Weapon_GetMoveSpeedScale(ent, weap_id);
-				if (tuned_scale < 1.0f)
-				{
-					speed_scale = tuned_scale;
-				}
-			}
-
-			if (speed_scale < 1.0f)
-			{
-				pm.cmd.forwardmove = (short)(pm.cmd.forwardmove * speed_scale);
-				pm.cmd.sidemove = (short)(pm.cmd.sidemove * speed_scale);
-			}
-		}
+		/* Plastic Platoon: ADS slows movement. The client predicts the same
+		 * scale from STAT_ADS_MOVE_SCALE. */
+		PM_ScaleADSMove(&pm.cmd, pm.s.pm_flags, PP_Weapon_ADSMoveScaleMilli(ent));
 
 		pm.trace = PM_trace; /* adds default parms */
 		pm.pointcontents = gi.pointcontents;
@@ -2268,6 +2718,11 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 			G_TouchTriggers(ent);
 		}
 
+		if (Coop_IsIncapacitated(ent) || (level.intermissiontime && Coop_RescueActive()))
+		{
+			return;
+		}
+
 		/* touch other objects */
 		for (i = 0; i < pm.numtouch; i++)
 		{
@@ -2292,7 +2747,16 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 			}
 
 			other->touch(other, ent, NULL, NULL);
+			if (Coop_IsIncapacitated(ent))
+			{
+				return;
+			}
 		}
+	}
+
+	if (Coop_RescueActive())
+	{
+		Coop_RescueInput(ent, ucmd);
 	}
 
 	client->oldbuttons = client->buttons;
@@ -2300,61 +2764,16 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 	client->latched_buttons |= client->buttons & ~client->oldbuttons;
 	PP_AimAssist_Update(ent, ucmd);
 
-	/* Plastic Platoon: Update ADS state */
+	ClientUpdateWeaponFov(client);
+	if (client->pers.weapon)
 	{
-		pp_client_weapon_state_t *ws = &client->weapon_state;
-		qboolean ads_button = (client->buttons & BUTTON_ADS) != 0;
-		pp_weapon_id_t weap_id = WEAP_PP_NONE;
-		float base_fov;
-
-		/* Get current weapon ID */
-		if (client->pers.weapon)
-		{
-			weap_id = PP_Weapon_FromQ2Weapon(client->pers.weapon->weapmodel);
-		}
-
-		ws->ads_active = ads_button;
-
-		if (weap_id != WEAP_PP_NONE)
+		pp_weapon_id_t weap_id = PP_Weapon_FromQ2Weapon(client->pers.weapon->weapmodel);
+		/* SMG and Thunderhead bloom decay during weapon ticks so usercmd rate
+		 * does not change how quickly a burst spreads. */
+		if (weap_id != WEAP_PP_NONE && weap_id != WEAP_PP_SMG &&
+			weap_id != WEAP_PP_THUNDERHEAD)
 		{
 			PP_Weapon_UpdateBloom(ent, weap_id, FRAMETIME);
-		}
-
-		if (deathmatch->value && ((int)dmflags->value & DF_FIXED_FOV))
-		{
-			base_fov = 90.0f;
-		}
-		else
-		{
-			base_fov = (float)strtol(Info_ValueForKey(client->pers.userinfo, "fov"), (char **)NULL, 10);
-
-			if (base_fov < 1.0f)
-			{
-				base_fov = 90.0f;
-			}
-			else if (base_fov > 160.0f)
-			{
-				base_fov = 160.0f;
-			}
-		}
-
-		client->ps.fov = base_fov;
-
-		if (ws->ads_active)
-		{
-			if (weap_id == WEAP_PP_SNIPER_RIFLE)
-			{
-				client->ps.fov = base_fov / 8.0f;
-			}
-			else
-			{
-				client->ps.fov = base_fov / 2.0f;
-			}
-
-			if (client->ps.fov < 5.0f)
-			{
-				client->ps.fov = 5.0f;
-			}
 		}
 	}
 
@@ -2415,7 +2834,8 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 	{
 		other = g_edicts + i;
 
-		if (other->inuse && (other->client->chase_target == ent))
+		if (other->inuse && (other->client->chase_target == ent) &&
+			!other->client->coop_rescue.awaiting_redeploy)
 		{
 			UpdateChaseCam(other);
 		}
@@ -2445,11 +2865,21 @@ ClientBeginServerFrame(edict_t *ent)
 
 	client = ent->client;
 
+	if (Coop_IsIncapacitated(ent))
+	{
+		return;
+	}
+
 	if (deathmatch->value &&
 		(client->pers.spectator != client->resp.spectator) &&
 		((level.time - client->respawn_time) >= 5))
 	{
 		spectator_respawn(ent);
+		return;
+	}
+
+	if (client->tank || client->jeep || PP_HelicopterForPilot(ent))
+	{
 		return;
 	}
 

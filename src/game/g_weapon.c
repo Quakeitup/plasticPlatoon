@@ -170,8 +170,8 @@ fire_hit(edict_t *self, vec3_t aim, int damage, int kick)
  * This is an internal support routine
  * used for bullet/pellet based weapons.
  */
-void
-fire_lead(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick,
+static void
+fire_lead_from(edict_t *self, edict_t *attacker, vec3_t start, vec3_t aimdir, int damage, int kick,
 		int te_impact, int hspread, int vspread, int mod)
 {
 	trace_t tr;
@@ -279,7 +279,7 @@ fire_lead(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick,
 		{
 			if (tr.ent->takedamage)
 			{
-				T_Damage(tr.ent, self, self, aimdir, tr.endpos, tr.plane.normal,
+				T_Damage(tr.ent, self, attacker, aimdir, tr.endpos, tr.plane.normal,
 						damage, kick, DAMAGE_BULLET, mod);
 			}
 			else
@@ -292,9 +292,9 @@ fire_lead(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick,
 					gi.WriteDir(tr.plane.normal);
 					gi.multicast(tr.endpos, MULTICAST_PVS);
 
-					if (self->client)
+					if (attacker->client)
 					{
-						PlayerNoise(self, tr.endpos, PNOISE_IMPACT);
+						PlayerNoise(attacker, tr.endpos, PNOISE_IMPACT);
 					}
 				}
 			}
@@ -329,6 +329,20 @@ fire_lead(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick,
 		gi.WritePosition(tr.endpos);
 		gi.multicast(pos, MULTICAST_PVS);
 	}
+}
+
+void
+fire_lead(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick,
+		int te_impact, int hspread, int vspread, int mod)
+{
+	fire_lead_from(self, self, start, aimdir, damage, kick, te_impact, hspread, vspread, mod);
+}
+
+void
+fire_mounted_bullet(edict_t *mount, edict_t *attacker, vec3_t start, vec3_t aimdir,
+		int damage, int kick, int hspread, int vspread, int mod)
+{
+	fire_lead_from(mount, attacker, start, aimdir, damage, kick, TE_GUNSHOT, hspread, vspread, mod);
 }
 
 /*
@@ -667,16 +681,11 @@ fire_blaster(edict_t *self, vec3_t start, vec3_t dir, int damage,
 	}
 }
 
-void
-Grenade_Explode(edict_t *ent)
+static void
+Grenade_Blast(edict_t *ent, int direct_mod, int splash_mod)
 {
 	vec3_t origin;
-	int mod;
-
-	if (!ent)
-	{
-		return;
-	}
+	qboolean surface_blast = ent->groundentity || splash_mod == MOD_PROX_MINE;
 
 	if (ent->owner && ent->owner->client)
 	{
@@ -695,40 +704,18 @@ Grenade_Explode(edict_t *ent)
 		points = ent->dmg - 0.5 * VectorLength(v);
 		VectorSubtract(ent->enemy->s.origin, ent->s.origin, dir);
 
-		if (ent->spawnflags & 1)
-		{
-			mod = MOD_HANDGRENADE;
-		}
-		else
-		{
-			mod = MOD_GRENADE;
-		}
-
 		T_Damage(ent->enemy, ent, ent->owner, dir, ent->s.origin, vec3_origin,
-				(int)points, (int)points, DAMAGE_RADIUS, mod);
+				(int)points, (int)points, DAMAGE_RADIUS, direct_mod);
 	}
 
-	if (ent->spawnflags & 2)
-	{
-		mod = MOD_HELD_GRENADE;
-	}
-	else if (ent->spawnflags & 1)
-	{
-		mod = MOD_HG_SPLASH;
-	}
-	else
-	{
-		mod = MOD_G_SPLASH;
-	}
-
-	T_RadiusDamage(ent, ent->owner, ent->dmg, ent->enemy, ent->dmg_radius, mod);
+	T_RadiusDamage(ent, ent->owner, ent->dmg, ent->enemy, ent->dmg_radius, splash_mod);
 
 	VectorMA(ent->s.origin, -0.02, ent->velocity, origin);
 	gi.WriteByte(svc_temp_entity);
 
 	if (ent->waterlevel)
 	{
-		if (ent->groundentity)
+		if (surface_blast)
 		{
 			gi.WriteByte(TE_GRENADE_EXPLOSION_WATER);
 		}
@@ -739,7 +726,7 @@ Grenade_Explode(edict_t *ent)
 	}
 	else
 	{
-		if (ent->groundentity)
+		if (surface_blast)
 		{
 			gi.WriteByte(TE_GRENADE_EXPLOSION);
 		}
@@ -753,6 +740,17 @@ Grenade_Explode(edict_t *ent)
 	gi.multicast(ent->s.origin, MULTICAST_PHS);
 
 	G_FreeEdict(ent);
+}
+
+void
+Grenade_Explode(edict_t *ent)
+{
+	if (ent)
+	{
+		qboolean hand = (ent->spawnflags & 1) != 0;
+		Grenade_Blast(ent, hand ? MOD_HANDGRENADE : MOD_GRENADE,
+			(ent->spawnflags & 2) ? MOD_HELD_GRENADE : (hand ? MOD_HG_SPLASH : MOD_G_SPLASH));
+	}
 }
 
 void
@@ -903,6 +901,256 @@ fire_grenade2(edict_t *self, vec3_t start, vec3_t aimdir, int damage,
 	}
 }
 
+#define PROX_MINE_TRIGGER_RADIUS 108.0f
+/* Any hit sets off a planted mine: a shot, a blast, fire. */
+#define PROX_MINE_HEALTH 1
+#define PROX_MINE_HALF_SIZE 4.0f
+
+void ProximityMine_Detonate(edict_t *mine);
+
+static qboolean
+ProximityMine_Hostile(const edict_t *mine, edict_t *target)
+{
+	if (!target->inuse || target == mine->owner || target->health <= 0 ||
+		!target->takedamage)
+	{
+		return false;
+	}
+
+	if (target->client)
+	{
+		return deathmatch->value && !target->client->resp.spectator &&
+			!OnSameTeam(mine->owner, target);
+	}
+
+	return (target->svflags & SVF_MONSTER) && !(target->monsterinfo.aiflags & AI_GOOD_GUY);
+}
+
+static qboolean
+ProximityMine_UpdateMount(edict_t *mine)
+{
+	edict_t *surface = mine->target_ent;
+	vec3_t forward, right, up, normal;
+
+	if (!surface)
+	{
+		return true;
+	}
+	if (!surface->inuse || surface->solid != SOLID_BSP || surface->s.modelindex != mine->count)
+	{
+		return false;
+	}
+
+	AngleVectors(surface->s.angles, forward, right, up);
+	VectorCopy(surface->s.origin, mine->s.origin);
+	VectorMA(mine->s.origin, mine->pos1[0], forward, mine->s.origin);
+	VectorMA(mine->s.origin, mine->pos1[1], right, mine->s.origin);
+	VectorMA(mine->s.origin, mine->pos1[2], up, mine->s.origin);
+	VectorScale(forward, mine->pos2[0], normal);
+	VectorMA(normal, mine->pos2[1], right, normal);
+	VectorMA(normal, mine->pos2[2], up, normal);
+	vectoangles(normal, mine->s.angles);
+	gi.linkentity(mine);
+	return true;
+}
+
+void
+ProximityMine_Think(edict_t *mine)
+{
+	edict_t *nearby[MAX_EDICTS];
+	vec3_t mins, maxs;
+	int count;
+
+	if (!mine->owner || !mine->owner->inuse || !ProximityMine_UpdateMount(mine))
+	{
+		G_FreeEdict(mine);
+		return;
+	}
+
+	mine->nextthink = level.time + FRAMETIME;
+	if (level.time < mine->delay)
+	{
+		return;
+	}
+
+	/* The second model skin lights the detector when the mine is armed. */
+	mine->s.skinnum = 1;
+	for (int i = 0; i < 3; i++)
+	{
+		mins[i] = mine->s.origin[i] - PROX_MINE_TRIGGER_RADIUS;
+		maxs[i] = mine->s.origin[i] + PROX_MINE_TRIGGER_RADIUS;
+	}
+	count = gi.BoxEdicts(mins, maxs, nearby, ARRLEN(nearby), AREA_SOLID);
+	for (int i = 0; i < count; i++)
+	{
+		edict_t *target = nearby[i];
+		vec3_t offset;
+
+		if (!ProximityMine_Hostile(mine, target))
+		{
+			continue;
+		}
+		VectorAdd(target->mins, target->maxs, offset);
+		VectorMA(target->s.origin, 0.5f, offset, offset);
+		VectorSubtract(offset, mine->s.origin, offset);
+		if (DotProduct(offset, offset) <= PROX_MINE_TRIGGER_RADIUS * PROX_MINE_TRIGGER_RADIUS &&
+			CanDamage(target, mine))
+		{
+			ProximityMine_Detonate(mine);
+			return;
+		}
+	}
+}
+
+void
+ProximityMine_Detonate(edict_t *mine)
+{
+	/* Out of its own blast; other mines in range are set off by it. */
+	mine->takedamage = DAMAGE_NO;
+	mine->enemy = NULL;
+	mine->waterlevel = (gi.pointcontents(mine->s.origin) & MASK_WATER) != 0;
+	Grenade_Blast(mine, MOD_PROX_MINE, MOD_PROX_MINE);
+}
+
+/* Shot or caught in a blast. It goes off a frame later, so a chain of mines
+ * goes off one after another and no blast recurses into the next. The
+ * player who set it off owns the blast and its kills. */
+void
+ProximityMine_Die(edict_t *mine, edict_t *inflictor, edict_t *attacker,
+		int damage, vec3_t point)
+{
+	(void)inflictor;
+	(void)damage;
+	(void)point;
+
+	mine->takedamage = DAMAGE_NO;
+	if (attacker && attacker->inuse && attacker->client)
+	{
+		mine->owner = attacker;
+	}
+	mine->think = ProximityMine_Detonate;
+	mine->nextthink = level.time + FRAMETIME;
+}
+
+void
+ProximityMine_Touch(edict_t *mine, edict_t *other, cplane_t *plane, csurface_t *surface)
+{
+	if (surface && (surface->flags & SURF_SKY))
+	{
+		G_FreeEdict(mine);
+		return;
+	}
+	if (!plane || VectorCompare(plane->normal, vec3_origin) || other == mine->owner)
+	{
+		return;
+	}
+
+	/* The model's mounting face is perpendicular to local X. Leave a little
+	 * clearance so the detector and the blast traces start outside the brush. */
+	VectorMA(mine->s.origin, 0.5f, plane->normal, mine->s.origin);
+	vectoangles(plane->normal, mine->s.angles);
+	VectorClear(mine->velocity);
+	VectorClear(mine->avelocity);
+	mine->movetype = MOVETYPE_NONE;
+	/* Shootable, but clipped like a corpse: shots, projectiles and blasts
+	 * hit it, players and monsters walk over it, and client prediction never
+	 * sees it as solid. */
+	mine->solid = SOLID_BBOX;
+	mine->svflags |= SVF_DEADMONSTER;
+	VectorSet(mine->mins, -PROX_MINE_HALF_SIZE, -PROX_MINE_HALF_SIZE, -PROX_MINE_HALF_SIZE);
+	VectorSet(mine->maxs, PROX_MINE_HALF_SIZE, PROX_MINE_HALF_SIZE, PROX_MINE_HALF_SIZE);
+	mine->takedamage = DAMAGE_YES;
+	mine->health = PROX_MINE_HEALTH;
+	mine->die = ProximityMine_Die;
+	mine->touch = NULL;
+	mine->delay = level.time + mine->wait;
+	mine->nextthink = level.time + FRAMETIME;
+	mine->think = ProximityMine_Think;
+
+	if (other && other != g_edicts && other->solid == SOLID_BSP)
+	{
+		vec3_t forward, right, up, offset;
+
+		mine->target_ent = other;
+		mine->count = other->s.modelindex;
+		AngleVectors(other->s.angles, forward, right, up);
+		VectorSubtract(mine->s.origin, other->s.origin, offset);
+		VectorSet(mine->pos1, DotProduct(offset, forward), DotProduct(offset, right),
+			DotProduct(offset, up));
+		VectorSet(mine->pos2, DotProduct(plane->normal, forward), DotProduct(plane->normal, right),
+			DotProduct(plane->normal, up));
+	}
+
+	gi.linkentity(mine);
+	gi.sound(mine, CHAN_VOICE, gi.soundindex("weapons/hgrenb1a.wav"), 1, ATTN_NORM, 0);
+}
+
+qboolean
+fire_proximity_mine(edict_t *owner, vec3_t start, vec3_t aimdir,
+		const pp_throwable_params_t *params, int damage)
+{
+	vec3_t eye;
+	trace_t trace;
+	edict_t *mine;
+
+	VectorCopy(owner->s.origin, eye);
+	eye[2] += owner->viewheight;
+	trace = gi.trace(eye, NULL, NULL, start, owner, MASK_SOLID);
+	if (trace.startsolid)
+	{
+		return false;
+	}
+
+	mine = G_SpawnOptional();
+	if (!mine)
+	{
+		return false;
+	}
+
+	mine->classname = "proximity_mine";
+	mine->owner = owner;
+	mine->dmg = damage;
+	mine->dmg_radius = params->radius;
+	mine->wait = params->arm_delay_sec;
+	mine->s.modelindex = gi.modelindex(PP_PROX_MINE_MODEL);
+	mine->solid = SOLID_BBOX;
+	mine->movetype = MOVETYPE_TOSS;
+	mine->clipmask = MASK_SOLID;
+	mine->touch = ProximityMine_Touch;
+	mine->think = G_FreeEdict;
+	mine->nextthink = level.time + 8.0f;
+	VectorCopy(trace.endpos, mine->s.origin);
+	VectorCopy(trace.endpos, mine->s.old_origin);
+	VectorScale(aimdir, params->speed, mine->velocity);
+	mine->velocity[2] += 140;
+	VectorSet(mine->avelocity, 480, 120, 240);
+	gi.sound(owner, CHAN_WEAPON, gi.soundindex("weapons/hgrent1a.wav"), 1, ATTN_NORM, 0);
+
+	if (trace.fraction < 1.0f)
+	{
+		ProximityMine_Touch(mine, trace.ent, &trace.plane, trace.surface);
+	}
+	else
+	{
+		gi.linkentity(mine);
+	}
+	return true;
+}
+
+void
+PP_RemoveOwnedMines(edict_t *owner)
+{
+	edict_t *mine = NULL;
+
+	while ((mine = G_Find(mine, FOFS(classname), "proximity_mine")) != NULL)
+	{
+		if (mine->owner == owner)
+		{
+			G_FreeEdict(mine);
+		}
+	}
+}
+
 void
 Mortar_Explode(edict_t *ent)
 {
@@ -960,49 +1208,263 @@ Mortar_Touch(edict_t *ent, edict_t *other, cplane_t *plane /* unused */, csurfac
 	Mortar_Explode(ent);
 }
 
-void
-fire_mortar(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int speed,
-		float timer, float damage_radius)
+/*
+ * The mortar is an indirect-fire strike, not a lobbed grenade. The shell
+ * leaves the barrel straight up and vanishes into the sky; a new shell then
+ * falls straight down onto the ground under the crosshair, always
+ * MORTAR_IMPACT_TIME after the shot, wherever that is. The incoming whistle
+ * plays where it will land and ends at impact, which warns whoever stands
+ * there.
+ *
+ * It needs sky overhead at both ends. Fired under a roof, the shell hits the
+ * roof and explodes there. A target under a roof is hit on top of the roof,
+ * so cover protects against it.
+ */
+#define MORTAR_RANGE 8192.0f
+#define MORTAR_RISE_SPEED 1500.0f
+#define MORTAR_RISE_TIME 0.3f
+#define MORTAR_FALL_SPEED 1200.0f
+#define MORTAR_DROP_HEIGHT 1000.0f
+#define MORTAR_IMPACT_TIME 1.6f
+#define MORTAR_WHISTLE_TIME 1.3f /* length of weapons/mortar_whistle.wav */
+#define MORTAR_OVERSHOOT 4.0f /* aim into the ground to touch it on the impact frame */
+#define MORTAR_MAX_ROOFS 4
+
+static qboolean
+Mortar_HitSky(const trace_t *tr)
 {
-	edict_t *mortar;
-	vec3_t dir;
-	vec3_t forward, right, up;
+	return tr->fraction == 1.0f || (tr->surface && (tr->surface->flags & SURF_SKY));
+}
+
+/*
+ * Moves point up onto the top of any roofs above it, so it is the spot a shell
+ * falling from the sky would hit, and returns the room above that spot.
+ */
+static float
+Mortar_LandOnRoofs(edict_t *ignore, vec3_t point)
+{
+	trace_t tr;
+	vec3_t top, inside;
+	int roof, step;
+
+	for (roof = 0; roof < MORTAR_MAX_ROOFS; roof++)
+	{
+		VectorCopy(point, top);
+		top[2] += MORTAR_RANGE;
+		tr = gi.trace(point, NULL, NULL, top, ignore, MASK_SOLID);
+
+		if (Mortar_HitSky(&tr))
+		{
+			return tr.fraction * MORTAR_RANGE;
+		}
+
+		/* Climb through the roof, then come back down onto its top. */
+		VectorCopy(tr.endpos, inside);
+		inside[2] += 2.0f;
+
+		for (step = 0; step < 32 && (gi.pointcontents(inside) & MASK_SOLID); step++)
+		{
+			inside[2] += 16.0f;
+		}
+
+		if (step == 32)
+		{
+			/* No open space above it: burst under the roof instead. */
+			VectorCopy(tr.endpos, point);
+			return 0;
+		}
+
+		tr = gi.trace(inside, NULL, NULL, tr.endpos, ignore, MASK_SOLID);
+		VectorCopy(tr.endpos, point);
+	}
+
+	return 0;
+}
+
+/* Ground point under where the shooter is aiming. */
+void
+Mortar_FindTarget(edict_t *self, vec3_t eye, vec3_t aimdir, vec3_t target)
+{
+	trace_t tr;
+	vec3_t end, from;
+
+	VectorMA(eye, MORTAR_RANGE, aimdir, end);
+	tr = gi.trace(eye, NULL, NULL, end, self, MASK_SHOT);
+	VectorCopy(tr.endpos, from);
+
+	if (tr.fraction < 1.0f && !(tr.surface && (tr.surface->flags & SURF_SKY)) &&
+			tr.plane.normal[2] >= 0.7f && !(tr.ent && tr.ent->client))
+	{
+		/* Floor or gentle slope: land right there. */
+		VectorCopy(tr.endpos, target);
+		return;
+	}
+
+	if (tr.fraction < 1.0f)
+	{
+		/* Wall, sky or a body: step back out of it, then drop to the floor. */
+		VectorMA(tr.endpos, -8.0f, aimdir, from);
+	}
+
+	VectorCopy(from, end);
+	end[2] -= MORTAR_RANGE;
+	tr = gi.trace(from, NULL, NULL, end, self, MASK_SOLID);
+	VectorCopy(tr.endpos, target);
+}
+
+/* Shortly before impact: the shell falls in from above the target. */
+void
+Mortar_Drop(edict_t *ent)
+{
+	float height;
+
+	if (!ent)
+	{
+		return;
+	}
+
+	/* ent->speed holds the room above the landing spot. Thinks run on whole
+	   frames, so fall from just high enough to land at the impact time. The
+	   landing spot sits just above the ground; aiming slightly below it makes
+	   the shell touch the ground on the impact frame, not the frame after. */
+	height = MORTAR_FALL_SPEED * (ent->timestamp - level.time) - MORTAR_OVERSHOOT;
+
+	if (height > ent->speed)
+	{
+		height = ent->speed;
+	}
+
+	if (height < 1.0f)
+	{
+		Mortar_Explode(ent);
+		return;
+	}
+
+	ent->s.origin[2] += height;
+	VectorCopy(ent->s.origin, ent->s.old_origin);
+	VectorSet(ent->velocity, 0, 0, -MORTAR_FALL_SPEED);
+	VectorSet(ent->avelocity, 0, 0, 300);
+	ent->s.angles[PITCH] = 90; /* nose down */
+	ent->movetype = MOVETYPE_FLYMISSILE;
+	ent->clipmask = MASK_SHOT;
+	ent->solid = SOLID_BBOX;
+	ent->s.effects |= EF_GRENADE;
+	ent->s.modelindex = gi.modelindex("models/objects/grenade/tris.md2");
+	ent->touch = Mortar_Touch;
+	/* Fallback in case it never touches anything. */
+	ent->think = Mortar_Explode;
+	ent->nextthink = ent->timestamp + 0.5f;
+	gi.linkentity(ent);
+}
+
+/* The incoming whistle where the shell will land, ending at impact. */
+void
+Mortar_Whistle(edict_t *ent)
+{
+	if (!ent)
+	{
+		return;
+	}
+
+	gi.positioned_sound(ent->s.origin, ent, CHAN_AUTO,
+			gi.soundindex("weapons/mortar_whistle.wav"), 1, ATTN_NORM, 0);
+
+	if (ent->speed < 1.0f)
+	{
+		/* No room to fall: burst there on time. */
+		ent->think = Mortar_Explode;
+		ent->nextthink = ent->timestamp;
+		return;
+	}
+
+	ent->think = Mortar_Drop;
+	ent->nextthink = ent->timestamp - ent->speed / MORTAR_FALL_SPEED;
+
+	if (ent->nextthink < level.time + FRAMETIME)
+	{
+		ent->nextthink = level.time + FRAMETIME;
+	}
+}
+
+void
+fire_mortar(edict_t *self, vec3_t start, vec3_t eye, vec3_t aimdir,
+		int damage, float damage_radius)
+{
+	edict_t *shell, *strike;
+	trace_t tr;
+	vec3_t top;
+	float rise, room;
 
 	if (!self)
 	{
 		return;
 	}
 
-	vectoangles(aimdir, dir);
-	AngleVectors(dir, forward, right, up);
+	/* The visible shot goes straight up. */
+	shell = G_Spawn();
+	VectorCopy(start, shell->s.origin);
+	VectorCopy(start, shell->s.old_origin);
+	VectorSet(shell->velocity, 0, 0, MORTAR_RISE_SPEED);
+	VectorSet(shell->avelocity, 0, 0, 300);
+	shell->s.angles[PITCH] = -90; /* nose up */
+	shell->s.effects |= EF_GRENADE;
+	shell->s.modelindex = gi.modelindex("models/objects/grenade/tris.md2");
+	shell->owner = self;
 
-	mortar = G_Spawn();
-	VectorCopy(start, mortar->s.origin);
-	VectorScale(aimdir, speed, mortar->velocity);
-	VectorMA(mortar->velocity, 650.0f, up, mortar->velocity);
-	VectorSet(mortar->avelocity, 300, 300, 300);
-	mortar->movetype = MOVETYPE_BOUNCE;
-	mortar->clipmask = MASK_SHOT;
-	mortar->solid = SOLID_BBOX;
-	mortar->s.effects |= EF_GRENADE;
-	VectorClear(mortar->mins);
-	VectorClear(mortar->maxs);
-	mortar->s.modelindex = gi.modelindex("models/objects/grenade/tris.md2");
-	mortar->owner = self;
-	mortar->touch = Mortar_Touch;
-	mortar->nextthink = level.time + timer;
-	mortar->think = Mortar_Explode;
-	mortar->dmg = damage;
-	mortar->dmg_radius = damage_radius;
-	mortar->classname = "mortar";
+	VectorCopy(start, top);
+	top[2] += MORTAR_RANGE;
+	tr = gi.trace(start, NULL, NULL, top, self, MASK_SOLID);
+	rise = tr.fraction * MORTAR_RANGE / MORTAR_RISE_SPEED;
 
-	gi.linkentity(mortar);
+	if (!Mortar_HitSky(&tr))
+	{
+		/* Fired under a roof: the shell hits it and explodes there. */
+		shell->movetype = MOVETYPE_FLYMISSILE;
+		shell->clipmask = MASK_SHOT;
+		shell->solid = SOLID_BBOX;
+		shell->touch = Mortar_Touch;
+		shell->think = Mortar_Explode; /* fallback */
+		shell->nextthink = level.time + rise + 0.5f;
+		shell->dmg = damage;
+		shell->dmg_radius = damage_radius;
+		shell->classname = "mortar";
+		gi.linkentity(shell);
+		return;
+	}
+
+	/* Under the sky: up out of sight, through anything in the way. */
+	shell->movetype = MOVETYPE_NOCLIP;
+	shell->solid = SOLID_NOT;
+	shell->classname = "mortar_launch";
+	shell->think = G_FreeEdict;
+	shell->nextthink = level.time +
+		(rise > MORTAR_RISE_TIME ? MORTAR_RISE_TIME :
+		 rise > FRAMETIME ? rise : FRAMETIME);
+	gi.linkentity(shell);
+
+	/* The strike: an invisible marker where it will land, until it falls. */
+	strike = G_Spawn();
+	Mortar_FindTarget(self, eye, aimdir, strike->s.origin);
+	room = Mortar_LandOnRoofs(self, strike->s.origin);
+	strike->speed = (room > MORTAR_DROP_HEIGHT + 8.0f ?
+			MORTAR_DROP_HEIGHT + 8.0f : room) - 8.0f;
+	strike->movetype = MOVETYPE_NONE;
+	strike->solid = SOLID_NOT;
+	strike->owner = self;
+	strike->dmg = damage;
+	strike->dmg_radius = damage_radius;
+	strike->classname = "mortar";
+	strike->timestamp = level.time + MORTAR_IMPACT_TIME;
+	strike->think = Mortar_Whistle;
+	strike->nextthink = strike->timestamp - MORTAR_WHISTLE_TIME;
+	gi.linkentity(strike);
 }
 
 void
 rocket_touch(edict_t *ent, edict_t *other, cplane_t *plane, csurface_t *surf)
 {
 	vec3_t origin;
+	edict_t *attacker;
 	int n;
 
 	if (!ent || !other) /* plane and surf can be NULL */
@@ -1022,9 +1484,17 @@ rocket_touch(edict_t *ent, edict_t *other, cplane_t *plane, csurface_t *surf)
 		return;
 	}
 
-	if (ent->owner && ent->owner->client)
+	attacker = ent->owner;
+	if (ent->activator)
 	{
-		PlayerNoise(ent->owner, ent->s.origin, PNOISE_IMPACT);
+		/* The hull is the collision owner. Keep credit with the pilot who fired. */
+		edict_t *pilot = ent->activator;
+		attacker = (pilot->inuse && pilot->client && pilot->client->pers.connected) ?
+			pilot : &g_edicts[0];
+	}
+	if (attacker && attacker->client)
+	{
+		PlayerNoise(attacker, ent->s.origin, PNOISE_IMPACT);
 	}
 
 	/* calculate position for the explosion entity */
@@ -1034,12 +1504,12 @@ rocket_touch(edict_t *ent, edict_t *other, cplane_t *plane, csurface_t *surf)
 	{
 		if (plane)
 		{
-			T_Damage(other, ent, ent->owner, ent->velocity, ent->s.origin,
+			T_Damage(other, ent, attacker, ent->velocity, ent->s.origin,
 					plane->normal, ent->dmg, 0, 0, MOD_ROCKET);
 		}
 		else
 		{
-			T_Damage(other, ent, ent->owner, ent->velocity, ent->s.origin,
+			T_Damage(other, ent, attacker, ent->velocity, ent->s.origin,
 					vec3_origin, ent->dmg, 0, 0, MOD_ROCKET);
 		}
 	}
@@ -1062,7 +1532,7 @@ rocket_touch(edict_t *ent, edict_t *other, cplane_t *plane, csurface_t *surf)
 		}
 	}
 
-	T_RadiusDamage(ent, ent->owner, ent->radius_dmg, other, ent->dmg_radius,
+	T_RadiusDamage(ent, attacker, ent->radius_dmg, other, ent->dmg_radius,
 			MOD_R_SPLASH);
 
 	gi.WriteByte(svc_temp_entity);
@@ -1083,8 +1553,8 @@ rocket_touch(edict_t *ent, edict_t *other, cplane_t *plane, csurface_t *surf)
 }
 
 void
-fire_rocket(edict_t *self, vec3_t start, vec3_t dir, int damage,
-		int speed, float damage_radius, int radius_damage)
+fire_mounted_rocket(edict_t *self, edict_t *attacker, vec3_t start, vec3_t dir,
+		int damage, int speed, float damage_radius, int radius_damage)
 {
 	edict_t *rocket;
 
@@ -1106,6 +1576,7 @@ fire_rocket(edict_t *self, vec3_t start, vec3_t dir, int damage,
 	VectorClear(rocket->maxs);
 	rocket->s.modelindex = gi.modelindex("models/objects/rocket/tris.md2");
 	rocket->owner = self;
+	rocket->activator = attacker == self ? NULL : attacker;
 	rocket->touch = rocket_touch;
 	rocket->nextthink = level.time + 8000 / speed;
 	rocket->think = G_FreeEdict;
@@ -1115,12 +1586,32 @@ fire_rocket(edict_t *self, vec3_t start, vec3_t dir, int damage,
 	rocket->s.sound = gi.soundindex("weapons/rockfly.wav");
 	rocket->classname = "rocket";
 
-	if (self->client)
+	if (attacker && attacker->client)
 	{
 		check_dodge(self, rocket->s.origin, dir, speed);
 	}
 
 	gi.linkentity(rocket);
+}
+
+void
+fire_rocket(edict_t *self, vec3_t start, vec3_t dir, int damage,
+		int speed, float damage_radius, int radius_damage)
+{
+	fire_mounted_rocket(self, self, start, dir, damage, speed, damage_radius, radius_damage);
+}
+
+void
+PP_ClearMountedRocketCredit(edict_t *pilot)
+{
+	for (int i = game.maxclients + 1; i < globals.num_edicts; i++)
+	{
+		edict_t *rocket = &g_edicts[i];
+		if (rocket->inuse && rocket->touch == rocket_touch && rocket->activator == pilot)
+		{
+			rocket->activator = &g_edicts[0];
+		}
+	}
 }
 
 void
@@ -1646,7 +2137,7 @@ get_surface_type(vec3_t pos, csurface_t *surf)
 	return SURFACE_NORMAL;
 }
 
-static void FirePuddle_Think(edict_t *self);
+void FirePuddle_Think(edict_t *self);
 static void spawn_fire_puddle_at(edict_t *owner, vec3_t origin, int tier, int surface_type);
 
 /* Chain ignition - spread fire to nearby puddles */
@@ -1688,7 +2179,7 @@ try_chain_ignition(edict_t *self)
 	self->pain_debounce_time = level.time + FIRE_PUDDLE_CHAIN_DELAY;
 }
 
-static void
+void
 FirePuddle_Think(edict_t *self)
 {
 	edict_t *ent = NULL;
@@ -1976,7 +2467,7 @@ add_heat_at_location(edict_t *owner, vec3_t origin, csurface_t *surf)
 #define FLAME_GROWTH_SKIN_MIN 12
 #define FLAME_GROWTH_SKIN_MAX 255
 
-static void
+void
 Flame_Think(edict_t *self)
 {
 	float age;
@@ -2039,7 +2530,7 @@ Flame_Think(edict_t *self)
 	self->nextthink = level.time + 0.05f;
 }
 
-static void
+void
 Flame_Touch(edict_t *self, edict_t *other, cplane_t *plane, csurface_t *surf)
 {
 	qboolean hit_world;

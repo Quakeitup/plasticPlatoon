@@ -11,7 +11,8 @@ static char commands[1024];
 static float joy_pitch = 120.0f;
 static cvar_t forward_speed, side_speed, up_speed, yaw_speed, pitch_speed;
 static cvar_t run, angle_speed, center_time;
-static cvar_t ads_sensitivity, autolevel, autolevel_time;
+static cvar_t zoom_sensitivity, scope_sensitivity, fov_setting, autolevel, autolevel_time;
+cvar_t *fov;
 
 char *Cmd_Argv(int index)
 {
@@ -31,6 +32,18 @@ void Cbuf_AddText(char *text)
 }
 
 void Com_Printf(const char *fmt, ...) {}
+
+qboolean CL_IsKnifeEquipped(const player_state_t *ps) { return false; }
+
+qboolean SS_IsSessionActive(void) { return false; }
+ss_local_player_t *SS_GetSlot(int index) { (void)index; return NULL; }
+float SS_ProfileLookScale(const ss_local_player_t *slot) { (void)slot; return 1; }
+float SS_ProfilePitchFactor(const ss_local_player_t *slot, float default_pitch)
+{
+    (void)slot;
+    (void)default_pitch;
+    return 1;
+}
 
 static void key(void (*handler)(void), int number)
 {
@@ -70,7 +83,8 @@ static void reset(void)
     run.value = 0;
     angle_speed.value = 1.5f;
     center_time.value = 0;
-    ads_sensitivity.value = 0.5f;
+    zoom_sensitivity.value = scope_sensitivity.value = 1.0f;
+    fov_setting.value = 90.0f;
     autolevel.value = 0;
     autolevel_time.value = 0.25f;
     cl_forwardspeed = &forward_speed;
@@ -81,11 +95,32 @@ static void reset(void)
     cl_run = &run;
     cl_anglespeedkey = &angle_speed;
     cl_centertime = &center_time;
-    cl_ads_sensitivity = &ads_sensitivity;
+    cl_zoom_sensitivity = &zoom_sensitivity;
+    cl_scope_sensitivity = &scope_sensitivity;
+    fov = &fov_setting;
     cl_gamebird_autolevel = &autolevel;
     cl_gamebird_autolevel_time = &autolevel_time;
     cls.state = ca_active;
     cls.key_dest = key_game;
+}
+
+static void test_throwable_chord(void)
+{
+    reset();
+    key(IN_GameBirdGrenadeDown, 121);
+    key(IN_GameBirdModifierDown, 120);
+    key(IN_GameBirdGrenadeDown, 121);
+    assert(!strcmp(commands, "quickgrenade\n"));
+
+    key(IN_GameBirdGrenadeUp, 121);
+    key(IN_GameBirdGrenadeDown, 121);
+    key(IN_GameBirdModifierUp, 120);
+    key(IN_GameBirdGrenadeDown, 121);
+    assert(!strcmp(commands, "quickgrenade\ncyclegrenade\n"));
+
+    CL_ReleaseGameBirdKeys();
+    key(IN_GameBirdGrenadeDown, 121);
+    assert(!strcmp(commands, "quickgrenade\ncyclegrenade\nquickgrenade\n"));
 }
 
 static void test_movement_and_aim(void)
@@ -290,7 +325,7 @@ static void test_death_and_keyboard(void)
 
 static void test_ads_slowdown_and_linear_return(void)
 {
-    float normal_yaw, pitched;
+    float normal_yaw, before_yaw, pitched;
     vec3_t before = {20, 350, 0}, angles = {30, 370, 0};
     reset();
     key(IN_GameBirdLeftDown, 102);
@@ -298,14 +333,24 @@ static void test_ads_slowdown_and_linear_return(void)
     normal_yaw = cl.viewangles[YAW];
     key(IN_ADSDown, 110);
     frame();
-    assert(fabsf((cl.viewangles[YAW] - normal_yaw) - normal_yaw * 0.5f) < 0.001f);
+    /* Held before the server's zoom arrives: the view is not magnified yet. */
+    assert(fabsf((cl.viewangles[YAW] - normal_yaw) - normal_yaw) < 0.001f);
+    normal_yaw = cl.viewangles[YAW] - normal_yaw;
+    cl.frame.playerstate.fov = 45;
+    before_yaw = cl.viewangles[YAW];
+    frame();
+    assert(fabsf((cl.viewangles[YAW] - before_yaw) - normal_yaw * tanf(22.5f * M_PI / 180)) < 0.001f);
     key(IN_GameBirdUpDown, 100);
     frame();
-    assert(fabsf(cl.viewangles[PITCH] + 6) < 0.001f);
+    assert(fabsf(cl.viewangles[PITCH] + 12 * tanf(22.5f * M_PI / 180)) < 0.001f);
     /* The backend's boundary scales mouse/stick/gyro deltas, including yaw
      * crossing 360 degrees, while preserving the angle before input. */
+    cl.frame.playerstate.fov = 45;
+    scope_sensitivity.value = 0.25f; /* not a scope: no effect at 2.4x */
     PP_ScaleADSLook(before, angles, CL_ADSLookScale());
-    assert(angles[PITCH] == 25 && angles[YAW] == 360);
+    assert(fabsf(angles[PITCH] - (20 + 10 * tanf(22.5f * M_PI / 180))) < 0.001f);
+    assert(fabsf(angles[YAW] - (350 + 20 * tanf(22.5f * M_PI / 180))) < 0.001f);
+    scope_sensitivity.value = 1.0f;
 
     reset();
     autolevel.value = 1;
@@ -356,13 +401,44 @@ static void test_ads_slowdown_and_linear_return(void)
     assert(cl.viewangles[PITCH] == 30);
 }
 
+/* Same input, same on-screen distance: scale x magnification == multiplier. */
+static void test_zoom_look_scale(void)
+{
+    static const float fovs[] = {80, 45, 22.5f, 11.25f, 5};
+    const float sniper = tanf(11.25f * M_PI / 360);
+    size_t i;
+
+    assert(PP_ZoomLookScale(90, 90, 0.5f, 0.5f) == 1.0f);
+    assert(PP_ZoomLookScale(100, 90, 0.5f, 0.5f) == 1.0f);
+    assert(PP_ZoomLookScale(0, 90, 0.5f, 0.5f) == 1.0f);
+    assert(PP_ZoomLookScale(NAN, 90, 0.5f, 0.5f) == 1.0f);
+    for (i = 0; i < sizeof(fovs) / sizeof(fovs[0]); ++i)
+    {
+        float magnification = 1.0f / tanf(fovs[i] * M_PI / 360);
+        assert(fabsf(PP_ZoomLookScale(fovs[i], 90, 1, 1) * magnification - 1) < 0.0001f);
+    }
+    /* Sights (2.4x) and the sniper scope (10.2x) take their own multiplier. */
+    assert(fabsf(PP_ZoomLookScale(45, 90, 0.5f, 2) - 0.5f * tanf(22.5f * M_PI / 180)) < 0.0001f);
+    assert(fabsf(PP_ZoomLookScale(11.25f, 90, 2, 0.5f) - 0.5f * sniper) < 0.0001f);
+    /* The base is the player's fov as the game limits it (1..160, else 90). */
+    assert(fabsf(PP_ZoomLookScale(60, 120, 1, 1) - tanf(30 * M_PI / 180) / tanf(60 * M_PI / 180)) < 0.0001f);
+    assert(PP_ZoomLookScale(45, 0, 1, 1) == PP_ZoomLookScale(45, 90, 1, 1));
+    assert(PP_ZoomLookScale(45, 200, 1, 1) == PP_ZoomLookScale(45, 160, 1, 1));
+    /* Multipliers are limited to 0.1..3, and a broken value means matched. */
+    assert(PP_ZoomLookScale(45, 90, 10, 1) == PP_ZoomLookScale(45, 90, 3, 1));
+    assert(PP_ZoomLookScale(45, 90, 0, 1) == PP_ZoomLookScale(45, 90, 0.1f, 1));
+    assert(PP_ZoomLookScale(45, 90, NAN, 1) == PP_ZoomLookScale(45, 90, 1, 1));
+}
+
 int main(void)
 {
+    test_zoom_look_scale();
     test_movement_and_aim();
     test_modifier_and_crouch();
+    test_throwable_chord();
     test_held_direction_and_reset();
     test_death_and_keyboard();
     test_ads_slowdown_and_linear_return();
-    puts("Game Bird movement, ADS inversion, modifier, crouch, jump and reset passed");
+    puts("Game Bird movement, ADS inversion, modifier, throwable chord, crouch, jump and reset passed");
     return 0;
 }

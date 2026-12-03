@@ -135,6 +135,8 @@ Killed(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 		{
 			level.killed_monsters++;
 
+			DropMonsterSprues(targ);
+
 			if (coop->value && attacker->client)
 			{
 				attacker->client->resp.score++;
@@ -174,6 +176,49 @@ SpawnDamage(int type, vec3_t origin, vec3_t normal)
 	gi.WritePosition(origin);
 	gi.WriteDir(normal);
 	gi.multicast(origin, MULTICAST_PVS);
+}
+
+static plastic_splash_t
+PlayerImpactColor(gclient_t *client)
+{
+	static const struct
+	{
+		const char *skin;
+		plastic_splash_t color;
+	} colors[] = {
+		{"soldier/blue", SPLASH_PLASTIC_BLUE},
+		{"soldier/gray", SPLASH_PLASTIC_GRAY},
+		{"soldier/orange", SPLASH_PLASTIC_ORANGE},
+		{"soldier/pink", SPLASH_PLASTIC_PINK},
+		{"soldier/purple", SPLASH_PLASTIC_PURPLE},
+		{"soldier/red", SPLASH_PLASTIC_RED},
+		{"soldier/skin", SPLASH_PLASTIC_OLIVE},
+		{"soldier/tan", SPLASH_PLASTIC_TAN},
+		{"soldier/white", SPLASH_PLASTIC_WHITE}
+	};
+	const char *skin = Info_ValueForKey(client->pers.userinfo, "skin");
+	size_t i;
+
+	for (i = 0; i < sizeof(colors) / sizeof(colors[0]); ++i)
+	{
+		if (!Q_stricmp(skin, colors[i].skin))
+		{
+			return colors[i].color;
+		}
+	}
+	return SPLASH_PLASTIC_GREEN;
+}
+
+static void
+SpawnPlasticImpact(plastic_splash_t color, vec3_t point, vec3_t normal)
+{
+	gi.WriteByte(svc_temp_entity);
+	gi.WriteByte(TE_SPLASH);
+	gi.WriteByte(60);
+	gi.WritePosition(point);
+	gi.WriteDir(normal);
+	gi.WriteByte(color);
+	gi.multicast(point, MULTICAST_PVS);
 }
 
 /*
@@ -544,7 +589,7 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 	/* friendly fire avoidance if enabled you
 	   can't hurt teammates (but you can hurt
 	   yourself) knockback still occurs */
-	if ((targ != attacker) && ((deathmatch->value &&
+	if (mod != MOD_TANK_DESTROYED && mod != MOD_JEEP_DESTROYED && (targ != attacker) && ((deathmatch->value &&
 		  ((int)(dmflags->value) & (DF_MODELTEAMS | DF_SKINTEAMS))) ||
 		 coop->value))
 	{
@@ -562,6 +607,23 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 	}
 
 	meansOfDeath = mod;
+
+	if ((targ->flags & FL_FIRE_ONLY) && (mod & ~MOD_FRIENDLY_FIRE) != MOD_FLAME &&
+		(mod & ~MOD_FRIENDLY_FIRE) != MOD_FLAME_SPLASH)
+	{
+		if (damage > 0)
+		{
+			SpawnDamage(TE_SPARKS, point, normal);
+
+			if (attacker->client && !(attacker->flags & FL_NOTARGET))
+			{
+				M_ReactToDamage(targ, attacker);
+				targ->pain(targ, attacker, 0, damage);
+			}
+		}
+
+		return;
+	}
 
 	/* easy mode takes half damage */
 	if ((skill->value == SKILL_EASY) && (deathmatch->value == 0) && targ->client)
@@ -643,23 +705,45 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 	/* treat cheat/powerup savings the same as armor */
 	asave += save;
 
+	if (client && Coop_RescueActive() && (take > 0 || asave > save || psave > 0))
+	{
+		Coop_InterruptRevive(targ);
+	}
+
 	/* do the damage */
 	if (take)
 	{
-		if ((targ->svflags & SVF_MONSTER) || (client))
+		if (client)
 		{
-			/* Plastic Platoon blood colors:
-			 * players -> green, enemies -> tan */
-			SpawnDamage(client ? TE_GREENBLOOD : TE_BLOOD, point, normal);
+			SpawnPlasticImpact(PlayerImpactColor(client), point, normal);
+		}
+		else if (targ->svflags & SVF_MONSTER)
+		{
+			if (targ->classname && (!strcmp(targ->classname, "monster_ant") ||
+				!strcmp(targ->classname, "monster_spider")))
+			{
+				SpawnDamage(TE_GREENBLOOD, point, normal);
+			}
+			else if (targ->monsterinfo.aiflags & AI_GOOD_GUY)
+			{
+				SpawnPlasticImpact(SPLASH_PLASTIC_GREEN, point, normal);
+			}
+			else
+			{
+				SpawnDamage(TE_BLOOD, point, normal);
+			}
 		}
 		else
 		{
 			SpawnDamage(te_sparks, point, normal);
 		}
 
-		targ->health = targ->health - take;
+		if (!client || !client->coop_rescue.bleedout_frame)
+		{
+			targ->health -= take;
+		}
 
-		if (targ->health <= 0)
+		if (targ->health <= 0 && (!client || !client->coop_rescue.bleedout_frame))
 		{
 			if ((targ->svflags & SVF_MONSTER) || (client))
 			{
@@ -671,9 +755,18 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 		}
 	}
 
+	/* Paratroopers can take damage and die, but react only once on the ground. */
+	if (targ->monsterinfo.aiflags & AI_PARACHUTING)
+	{
+		return;
+	}
+
 	if (targ->svflags & SVF_MONSTER)
 	{
-		M_ReactToDamage(targ, attacker);
+		if (!(targ->flags & FL_FIRE_ONLY) || attacker->client)
+		{
+			M_ReactToDamage(targ, attacker);
+		}
 
 		if (!(targ->monsterinfo.aiflags & AI_DUCKED) && (take))
 		{

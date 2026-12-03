@@ -8,10 +8,14 @@ viddef_t viddef;
 
 static cvar_t hud_scale, compact_hud;
 static int draws, icon_x[4], icon_y[4], last_x, last_y, last_w, last_h;
+static int fills, fields, digit_count;
+static char digits[64];
+static float digit_scale;
 static qboolean check_bounds;
 static qboolean check_text_bounds;
 static int text_rows, text_y, text_length;
 static char rendered_text[1024];
+static int tier_width;
 
 void Draw_GetPicSize(int *w, int *h, const char *name)
 {
@@ -27,14 +31,37 @@ void Draw_PicScaled(int x, int y, const char *name, float scale)
     Draw_GetPicSize(&w, &h, name);
     w = (int)(w * scale); h = (int)(h * scale);
     ++draws;
+    if (!strcmp(name, "field_3")) ++fields;
+    if (!strncmp(name, "num_", 4))
+    {
+        assert(digit_count + 1 < sizeof(digits));
+        digits[digit_count++] = name[4] == 'm' ? '-' : name[4];
+        digits[digit_count] = '\0';
+        digit_scale = scale;
+    }
     last_x = x; last_y = y; last_w = w; last_h = h;
     if (check_bounds)
         assert(x >= 0 && y >= 0 && x + w <= viddef.width && y + h <= viddef.height);
     if (!strcmp(name, "i_health")) index = 0;
     if (!strcmp(name, "i_jacketarmor")) index = 1;
     if (!strcmp(name, "a_bullets")) index = 2;
-    if (!strcmp(name, "a_grenades")) index = 3;
+    if (!strcmp(name, "a_grenades") || !strcmp(name, "a_throwable_mine")) index = 3;
     if (index >= 0) { icon_x[index] = x; icon_y[index] = y; }
+}
+
+void Draw_Fill(int x, int y, int w, int h, int c)
+{
+    ++fills;
+    if (c == PP_UI_BRASS && x >= 196 && x <= 202 && y >= 115 && y <= 120)
+        tier_width = w;
+    if (check_bounds)
+        assert(x >= 0 && y >= 0 && x + w <= viddef.width && y + h <= viddef.height);
+}
+
+void Draw_StretchPic(int x, int y, int w, int h, const char *name)
+{
+    if (check_bounds)
+        assert(x >= 0 && y >= 0 && x + w <= viddef.width && y + h <= viddef.height);
 }
 
 void Draw_CharScaled(int x, int y, int c, float scale)
@@ -55,12 +82,20 @@ void DrawStringScaled(int x, int y, const char *s, float scale) {}
 void DrawAltStringScaled(int x, int y, const char *s, float scale) {}
 void Com_DPrintf(const char *fmt, ...) {}
 void Com_Printf(const char *fmt, ...) {}
+/* The vehicle hint names the +use key; the HUD tests run without bindings or local players. */
+char *keybindings[K_LAST];
+char *Key_KeynumToString(int keynum) { (void)keynum; return "E"; }
+char *Key_KeynumToString_Joy(int key) { (void)key; return "B"; }
+qboolean Key_UsingGamepad(void) { return false; }
+ss_local_player_t *SS_GetSlot(int slot_index) { (void)slot_index; return NULL; }
+const char *SS_PadBindingOverride(const ss_local_player_t *slot, int key) { (void)slot; (void)key; return NULL; }
 
 static void setup(int width, int height)
 {
     memset(&cl, 0, sizeof(cl));
     memset(icon_x, -1, sizeof(icon_x));
-    draws = 0;
+    draws = fills = fields = digit_count = 0;
+    digits[0] = '\0';
     text_rows = text_length = 0;
     rendered_text[0] = 0;
     viddef.width = width; viddef.height = height;
@@ -80,6 +115,39 @@ static void setup(int width, int height)
     Q_strlcpy(cl.configstrings[CS_IMAGES + 4], "a_grenades", MAX_QPATH);
 }
 
+static void check_purchase_frame(const char *balance, int expected_tier_width)
+{
+    quartermaster_panel_t panel = {.page = QM_PAGE_UPGRADES, .focus = 0, .balance = "500 Sprues"};
+    Q_strlcpy(panel.rows[0].text, "> Reinforced Body", sizeof(panel.rows[0].text));
+    text_rows = text_length = tier_width = 0;
+    SCR_DrawQuartermasterPanel(&panel, &cl.qm_purchase, 0, 0, 320, 246,
+        false, false, "10000", NULL);
+    assert(strstr(rendered_text, balance) && tier_width == expected_tier_width);
+}
+
+static void test_quartermaster_purchase(void)
+{
+    setup(320, 246);
+    check_bounds = true;
+    cls.realtime = 1000;
+    SCR_QuartermasterPurchase("quartermaster qmup 10000 qmbuy 0 1 600 500 ", &cl.qm_purchase);
+    check_purchase_frame("600 Sprues", 6);
+    cls.realtime = 1095;
+    check_purchase_frame("595 Sprues", 14);
+    cls.realtime = 1350;
+    SCR_QuartermasterPurchase("quartermaster qmup 10000 xv 16 qmdm ", &cl.qm_purchase);
+    assert(SCR_QMPurchaseBalance(&cl.qm_purchase) == 550 && cl.qm_purchase.start_time == 1000);
+
+    cl_qm_purchase_t rapid = cl.qm_purchase;
+    SCR_QuartermasterPurchase("quartermaster qmup 20000 qmbuy 0 2 500 325 ", &rapid);
+    assert(rapid.tier == 2 && rapid.from_balance == 550 && rapid.to_balance == 325);
+
+    cls.realtime = 1700;
+    check_purchase_frame("500 Sprues", 10);
+    SCR_QuartermasterPurchase("scores", &cl.qm_purchase);
+    assert(!cl.qm_purchase.tier);
+}
+
 int main(void)
 {
     setup(240, 240);
@@ -89,6 +157,11 @@ int main(void)
     assert(icon_x[1] - icon_x[0] == 80 && icon_x[2] - icon_x[1] == 80);
     assert(icon_y[0] == icon_y[1] && icon_y[1] == icon_y[2]);
     assert(icon_y[0] > 200 && icon_y[3] == 4 && icon_x[3] > 200);
+    setup(240, 240);
+    Q_strlcpy(cl.configstrings[CS_IMAGES + 4], "a_throwable_mine", MAX_QPATH);
+    cl.frame.playerstate.stats[STAT_GRENADES] = 2;
+    SCR_DrawStats();
+    assert(icon_y[3] == 4 && icon_x[3] > 200);
     /* Ammo-less pistol leaves its column empty, without a zero or flash. */
     setup(240, 240);
     cl.frame.playerstate.stats[STAT_AMMO] = -1;
@@ -107,6 +180,23 @@ int main(void)
     setup(320, 240);
     SCR_DrawStats();
     assert(icon_x[0] >= 0 && icon_x[2] + 32 <= 320 && icon_y[3] == 4);
+
+    setup(240, 240);
+    player_state_t *ps = &cl.frame.playerstate;
+    ps->stats[STAT_SPRUES_ICON] = 5;
+    ps->stats[STAT_SPRUES_LOW] = -1;
+    ps->stats[STAT_SPRUES_HIGH] = -1;
+    Q_strlcpy(cl.configstrings[CS_IMAGES + 5], PP_SPRUES_ICON, MAX_QPATH);
+    SCR_DrawGrenadeHUD(ps, 236, 4, 0.75f);
+    assert(!strcmp(digits, "999") && digit_scale == 0.75f);
+    SCR_DrawSpruesHUD(ps, 236, 31, 0.75f, false);
+    assert(!strcmp(digits, "9994294967295") && digit_scale == 0.75f);
+    assert(last_x == icon_x[3] && last_y == 31);
+    SCR_DrawSpruesHUD(ps, 236, 31, 0.75f, true);
+    assert(digit_scale == 0.375f);
+    SCR_DrawHUDStat(236, 4, 4, "AM", 50, true, 0.75f);
+    assert(digit_scale == 0.75f && !strcmp(digits + digit_count - 2, "50"));
+    assert(fills == 0 && fields == 0);
 
     setup(240, 240);
     SCR_ExecuteLayoutString("xv 32 yv 8 picn help");
@@ -128,6 +218,8 @@ int main(void)
     text_rows = text_length = 0;
     SCR_ExecuteLayoutString("xv 0 yv 54 cstring2 \"Infiltrate Sandcastle One via the broken wall or drainage pipe. Destroy its communications radio.\"");
     assert(text_rows == 1);
+    test_quartermaster_purchase();
     puts("Game Bird HUD bounds, stat columns, grenade placement and word-wrapped mission help passed");
+    puts("Quartermaster upgrade pop, balance countdown and consecutive purchases passed");
     return 0;
 }

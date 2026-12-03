@@ -1,0 +1,269 @@
+{
+  "schema": 1,
+  "dimensions": [
+    32,
+    32
+  ],
+  "icons": [
+    {
+      "icon": "a_bullets",
+      "legacy": "baseq2/pics/a_bullets.png",
+      "legacy_background": "translucent baked-in tile",
+      "legacy_sha256": "e4e32433003d36078521f471f1d3158297d6d65c0c2815e9ef788d0696f76a94",
+      "runtime": "baseq2/pics/hud/a_bullets.png",
+      "method": "built-in ImageGen",
+      "sha256": "8986a62127d9becea6f82c53f152e7e75a14ac19050a6b7dac047f77575f943e",
+      "source_sha256": "fcae16f4dd5f573270930ea0fd54869c3f526442541a73353bdd6aaf4df224d6",
+      "imagegen_prompt": "Use case: style-transfer. Asset type: Plastic Platoon game HUD sprite, readable at 32\u00d732 pixels. Image 1 is the edit target and silhouette reference: exactly two stout upright heavy cartridges side by side. Image 2 is only the style and palette reference: low-poly olive-green molded-plastic Army Men toy, crisp facets and dark olive contours. Re-render the two cartridges as a single centered asset on genuinely transparent RGBA. Olive-green plastic with restrained lighter upper-left facets, near-side orthographic view, emphasize the two separated chunky profiles and tips. The sprite should fill about 84% of the canvas in its dominant dimension. No gray tile, background tint, real metal, glow, floor shadow, text, or additional parts."
+    },
+    {
+      "icon": "a_cells",
+      "legacy": "baseq2/pics/a_cells.png",
+      "legacy_background": "translucent baked-in tile",
+      "legacy_sha256": "fb9c7f22d845a6e1b27980cc2ad416890786d7eff330e0a56de64516223773a6",
+      "runtime": "baseq2/pics/hud/a_cells.png",
+      "method": "built-in ImageGen",
+      "sha256": "ac5859dd5086a3e0dcdfecb9a651586f35c623c90a84a8ffe446f3af807c3e59",
+      "source_sha256": "4d7b3240c82a528ea0814afe113607dc3701608ddcef0ec38f432c89952427bc",
+      "imagegen_prompt": "Use case: style-transfer. Asset type: one game HUD sprite for Plastic Platoon at 32\u00d732. Image 1 is the original sprite and subject reference. Image 2 is the sole style/palette reference. Re-render the target subject as one upright blocky napalm fuel canister, slightly rotated to show its broad front and one side, with a large recognizable carry handle or looped hose close to its left side. A small subdued amber strap identifies the fuel. Keep a clear grouped silhouette. Use the reference's slightly chunky low-poly olive-green molded toy plastic, bevels, upper-left pale olive highlights, and a thin dark olive contour with very few internal planes; simplify fine detail. Near-orthographic. Full silhouette centered with comfortable transparent margins. Output square genuine transparent RGBA, no plate, checkerboard, flare, shadow outside the silhouette, text, or other objects."
+    },
+    {
+      "icon": "a_gl_rounds",
+      "legacy": "baseq2/pics/a_gl_rounds.png",
+      "legacy_background": "translucent baked-in tile",
+      "legacy_sha256": "8f1475a4a016c037ca5aaa20933a32dd4787eb6c8f342dd354e81c4e215cda1a",
+      "runtime": "baseq2/pics/hud/a_gl_rounds.png",
+      "method": "project mesh render",
+      "sha256": "9edc0faa40506c8becfc48a56999d41dc4f414103fff99e17765c25e30477e89",
+      "source_mesh": "add_gl_round in tools/assets/ammo_geometry.py",
+      "imagegen_prompt": "Use case: style-transfer. Asset type: one game HUD sprite for Plastic Platoon at 32\u00d732. Image 1 is the original sprite and subject reference. Image 2 is the sole style/palette reference. Re-render the target subject as one thick short upright cylinder with a rounded blunt cap, a bold casing rim and a subdued amber casing band. This is the unmistakable stubby GL ammo capsule. No slender pointed tip or fins. Use the reference's slightly chunky low-poly olive-green molded toy plastic, bevels, upper-left pale olive highlights, and a thin dark olive contour with very few internal planes; simplify fine detail. Near-orthographic. Full silhouette centered with comfortable transparent margins. Output square genuine transparent RGBA, no plate, checkerboard, flare, shadow outside the silhouette, text, or other objects.",
+      "note": "The built-in ImageGen output filter blocked this result."
+    },
+    {
+      "icon": "a_grenades",
+      "legacy": "baseq2/pics/a_grenades.png",
+      "legacy_background": "transparent",
+      "legacy_sha256": "abb0db220fc384a287a86bb1679e6951d74c024b048f4bf0dd3e910aaa7171a5",
+      "runtime": "baseq2/pics/hud/a_grenades.png",
+      "method": "existing project mesh render",
+      "sha256": "abb0db220fc384a287a86bb1679e6951d74c024b048f4bf0dd3e910aaa7171a5",
+      "imagegen_prompt": "Use case: style-transfer. Asset type: one game HUD sprite for Plastic Platoon at 32\u00d732. Image 1 is the original sprite and subject reference. Image 2 is the sole style/palette reference. Re-render the target subject as one upright egg-shaped army-toy frag grenade with a prominent bent safety lever on its right and a tiny clear pull-ring silhouette near the top. Keep the broad rounded body, dark rim, and green cap of the target, with a few bold facets. Use the reference's slightly chunky low-poly olive-green molded toy plastic, bevels, upper-left pale olive highlights, and a thin dark olive contour with very few internal planes; simplify fine detail. Near-orthographic. Full silhouette centered with comfortable transparent margins. Output square genuine transparent RGBA, no plate, checkerboard, flare, shadow outside the silhouette, text, or other objects.",
+      "note": "The built-in ImageGen output filter blocked this result."
+    },
+    {
+      "icon": "a_light_bullets",
+      "legacy": "baseq2/pics/a_light_bullets.png",
+      "legacy_background": "transparent",
+      "legacy_sha256": "7a824bc58dca0c835d0343520b64b869db449f8c1b662720d1f345e94b76e0f6",
+      "runtime": "baseq2/pics/hud/a_light_bullets.png",
+      "method": "built-in ImageGen",
+      "sha256": "cc17e6ad947dea0af8b410c8ff0012952068d0c1f7d805cef7c147915f577efe",
+      "source_sha256": "71266e3d057d834c882d25cd34a0805210340965d5883c06fbd59d667c1015b3",
+      "imagegen_prompt": "Use case: style-transfer. Asset type: one game HUD sprite for Plastic Platoon at 32\u00d732. Image 1 is the original sprite and subject reference. Image 2 is the sole style/palette reference. Re-render the target subject as one upright curved light-bullets magazine. Preserve the visibly curved molded profile and one central rib from the target and its small muted amber exposed round at its top. Show just the magazine with opening at top. Use the reference's slightly chunky low-poly olive-green molded toy plastic, bevels, upper-left pale olive highlights, and a thin dark olive contour with very few internal planes; simplify fine detail. Near-orthographic. Full silhouette centered with comfortable transparent margins. Output square genuine transparent RGBA, no plate, checkerboard, flare, shadow outside the silhouette, text, or other objects."
+    },
+    {
+      "icon": "a_mortar",
+      "legacy": "baseq2/pics/a_mortar.png",
+      "legacy_background": "translucent baked-in tile",
+      "legacy_sha256": "7ed256b10230cf69adf8861a594dfb8d57669c31b16982231037de002ee38740",
+      "runtime": "baseq2/pics/hud/a_mortar.png",
+      "method": "built-in ImageGen",
+      "sha256": "70eecb52c593896d070fa319dfbda1ecb0082c07874f8de0f5a549360de01c00",
+      "source_sha256": "8de16ad0ab89e22ece84197561e7c87c757af59d2145765e25ef2b77658def6b",
+      "imagegen_prompt": "Use case: style-transfer. Asset type: one game HUD sprite for Plastic Platoon at 32\u00d732. Image 1 is the original sprite and subject reference. Image 2 is the sole style/palette reference. Re-render the target subject as one broad, teardrop-bodied mortar round with a short conspicuous flared four-fin tail. Angle it up from lower-left to upper-right as in the edit target. Clearly distinguish it from the tall slim upright rocket. Use the reference's slightly chunky low-poly olive-green molded toy plastic, bevels, upper-left pale olive highlights, and a thin dark olive contour with very few internal planes; simplify fine detail. Near-orthographic. Full silhouette centered with comfortable transparent margins. Output square genuine transparent RGBA, no plate, checkerboard, flare, shadow outside the silhouette, text, or other objects."
+    },
+    {
+      "icon": "a_rockets",
+      "legacy": "baseq2/pics/a_rockets.png",
+      "legacy_background": "translucent baked-in tile",
+      "legacy_sha256": "c41e2c92c29dd6b5e237250b18e25998dfcff951e20b69f16e574856c2d8299e",
+      "runtime": "baseq2/pics/hud/a_rockets.png",
+      "method": "built-in ImageGen",
+      "sha256": "3d5e395df6fce31ad1a887983bc9cc2bd1ef7daa6d5529e003a2fcd14024f4e1",
+      "source_sha256": "74f7c9df8d7534dcff5ee36bfa0a678c0009e0a7b644eae7506abb3a05b040e2",
+      "imagegen_prompt": "Use case: style-transfer. Asset type: one game HUD sprite for Plastic Platoon at 32\u00d732. Image 1 is the original sprite and subject reference. Image 2 is the sole style/palette reference. Re-render the target subject as one vertically upright slim toy rocket, pointed tip up, long narrow straight body and a prominent pair of large fins low on the sides, as in the edit target. Keep it distinctly narrower and longer than the mortar bomb. Use the reference's slightly chunky low-poly olive-green molded toy plastic, bevels, upper-left pale olive highlights, and a thin dark olive contour with very few internal planes; simplify fine detail. Near-orthographic. Full silhouette centered with comfortable transparent margins. Output square genuine transparent RGBA, no plate, checkerboard, flare, shadow outside the silhouette, text, or other objects."
+    },
+    {
+      "icon": "a_shells",
+      "legacy": "baseq2/pics/a_shells.png",
+      "legacy_background": "translucent baked-in tile",
+      "legacy_sha256": "f9c61dd01532de38465392c5756dfac2001cd3fa90459dd5ff37776b2c026d0f",
+      "runtime": "baseq2/pics/hud/a_shells.png",
+      "method": "built-in ImageGen",
+      "sha256": "ef3179914bb7d7d4e40b32ba695fd928fa6aaaca19f9414abe3047862e274025",
+      "source_sha256": "985429c71a5346fd3691aeaf72e95b37ee3c2ad16189b11f816523b1788640be",
+      "imagegen_prompt": "Use case: style-transfer. Asset type: one game HUD sprite for Plastic Platoon at 32\u00d732. Image 1 is the original sprite and subject reference. Image 2 is the sole style/palette reference. Re-render the target subject as exactly two short chunky upright shotgun shells with flat ends, side by side with a clear gap. Give their bottom ends a muted amber band for immediate distinction from the pointed green Heavy Bullets. Use the reference's slightly chunky low-poly olive-green molded toy plastic, bevels, upper-left pale olive highlights, and a thin dark olive contour with very few internal planes; simplify fine detail. Near-orthographic. Full silhouette centered with comfortable transparent margins. Output square genuine transparent RGBA, no plate, checkerboard, flare, shadow outside the silhouette, text, or other objects."
+    },
+    {
+      "icon": "a_slugs",
+      "legacy": "baseq2/pics/a_slugs.png",
+      "legacy_background": "translucent baked-in tile",
+      "legacy_sha256": "4e3db0ef73e30464be40dea25edcdfaa0a14d883641bf153f0c0ab1b4f6aa3a2",
+      "runtime": "baseq2/pics/hud/a_slugs.png",
+      "method": "built-in ImageGen",
+      "sha256": "b5cf3a2201aee2f34279152fe9661f88a875e217922807b9410d9c195a656203",
+      "source_sha256": "8b7b67ff703b6359ed25bf7ee2115a8c1784d14159c7d036b578c499697b526b",
+      "imagegen_prompt": "Use case: style-transfer. Asset type: one game HUD sprite for Plastic Platoon at 32\u00d732. Image 1 is the original sprite and subject reference. Image 2 is the sole style/palette reference. Re-render the target subject as one tall, slim pointed sniper cartridge with a pronounced narrow neck and a longer pointed tip. Keep it distinctly one cartridge and much slimmer than either Heavy Bullets cartridge. Small subdued amber base rim. Use the reference's slightly chunky low-poly olive-green molded toy plastic, bevels, upper-left pale olive highlights, and a thin dark olive contour with very few internal planes; simplify fine detail. Near-orthographic. Full silhouette centered with comfortable transparent margins. Output square genuine transparent RGBA, no plate, checkerboard, flare, shadow outside the silhouette, text, or other objects."
+    },
+    {
+      "icon": "a_throwable_mine",
+      "legacy": "baseq2/pics/a_throwable_mine.png",
+      "legacy_background": "transparent",
+      "legacy_sha256": "8fc7bd554cefd911bc0a06d26a5b0056a5cee21c9c0cc20f08c41eeb4df248b7",
+      "runtime": "baseq2/pics/hud/a_throwable_mine.png",
+      "method": "built-in ImageGen",
+      "sha256": "22b53b294c06e3e081bdaa280f078759e6a5afb4652bed6f7ae71b8c0cb7a15f",
+      "source_sha256": "4a517330b9ffb5d76306883aaf276e5c0643bd5a6b601bbe3eb8939d30be793d",
+      "imagegen_prompt": "Use case: style-transfer. Asset type: one game HUD sprite for Plastic Platoon at 32\u00d732. Image 1 is the original sprite and subject reference. Image 2 is the sole style/palette reference. Re-render the target subject as one squat circular proximity mine viewed from slightly above, show its low flattened round disc profile and one distinct central warm ochre detector cap. Preserve the squat stacked green silhouette and one thin amber band in the edit target. Use the reference's slightly chunky low-poly olive-green molded toy plastic, bevels, upper-left pale olive highlights, and a thin dark olive contour with very few internal planes; simplify fine detail. Near-orthographic. Full silhouette centered with comfortable transparent margins. Output square genuine transparent RGBA, no plate, checkerboard, flare, shadow outside the silhouette, text, or other objects."
+    },
+    {
+      "icon": "w_bfg",
+      "legacy": "baseq2/pics/w_bfg.png",
+      "legacy_background": "opaque baked-in tile",
+      "legacy_sha256": "2f92df317ac3960196fb299364b79115b196be0fba7b0dd085663b7aff4514a7",
+      "runtime": "baseq2/pics/hud/w_bfg.png",
+      "method": "built-in ImageGen",
+      "sha256": "947ccad664bb0c48274b78789d2788f9bdea81a30e977d4c19a673845cb1d542",
+      "source_sha256": "0c757eaee580975b448282491aedea15ae83910556cdced295f78ce1b4c3401b",
+      "imagegen_prompt": "Use case: style-transfer. Asset type: one Plastic Platoon HUD sprite legible at 32\u00d732. Image 1 is the project's actual toy model render and silhouette reference. Image 2 is for style and palette only. Make a fresh icon of the angled mortar cannon from the model render, open tube leaning up-left, tripod legs and one large rounded base plate. The tube and its support make the silhouette. Do not substitute a handheld weapon. Match the second reference's low-poly molded olive-green toy plastic, restrained pale olive upper-left highlights, simple facets, and a thin dark olive outer contour. Near-side orthographic game sprite, keep core proportions, simplify tiny details, emphasize the diagnostic shapes. Center the complete silhouette with transparent margins in a square canvas. True transparent RGBA. One sprite only; no blue tile, other backgrounds, cast shadows, digits, badges, text, brand, realistic metal or other objects."
+    },
+    {
+      "icon": "w_blaster",
+      "legacy": "baseq2/pics/w_blaster.png",
+      "legacy_background": "transparent",
+      "legacy_sha256": "8e41e065cdd29678f5b2492f43b2e5b6c3e63bc3e9a43bda4dfdd9d48e208432",
+      "runtime": "baseq2/pics/hud/w_blaster.png",
+      "method": "built-in ImageGen",
+      "sha256": "73e8fc2aa9405f20c48968035d4c47c0ccd5d4a0ebe703b6fcaa8cf59457ad03",
+      "source_sha256": "712fc25555cf522b78c8789febb6156226ed7ab9db45e79628c1688cd53c004b",
+      "imagegen_prompt": "Use case: style-transfer. Asset type: one Plastic Platoon HUD sprite legible at 32\u00d732. Image 1 is the project's actual toy model render and silhouette reference. Image 2 is for style and palette only. Make a fresh icon of the simple chunky pistol shape from the model render, a long continuous rectangular slide with subtly beveled edges, one prominent angled rear grip, and a compact open trigger guard. Muzzle points left. Match the second reference's low-poly molded olive-green toy plastic, restrained pale olive upper-left highlights, simple facets, and a thin dark olive outer contour. Near-side orthographic game sprite, keep core proportions, simplify tiny details, emphasize the diagnostic shapes. Center the complete silhouette with transparent margins in a square canvas. True transparent RGBA. One sprite only; no blue tile, other backgrounds, cast shadows, digits, badges, text, brand, realistic metal or other objects."
+    },
+    {
+      "icon": "w_chaingun",
+      "legacy": "baseq2/pics/w_chaingun.png",
+      "legacy_background": "opaque baked-in tile",
+      "legacy_sha256": "edfb8a22be23f62de150994bb810ebe785f41d2fcc8585a981585d8fed2d02fc",
+      "runtime": "baseq2/pics/hud/w_chaingun.png",
+      "method": "project mesh render",
+      "sha256": "08afc331b3de51a1050020ee0f5ab67e6fdc26582d5ba110b776d3a06710b78b",
+      "source_mesh": "baseq2/models/weapons/g_chain/tris.md2",
+      "imagegen_prompt": "Use case: style-transfer. Asset type: one Plastic Platoon HUD sprite legible at 32\u00d732. Image 1 is the project's actual toy model render and silhouette reference. Image 2 is for style and palette only. Make a fresh icon of the heavy machine gun from the model render, with a long slender barrel pointing left, front sight and short folded support under it, a large chunky rectangular box magazine under its center, distinct rear pistol grip and full shoulder stock. Exactly one barrel; it is not a rotary gun. Match the second reference's low-poly molded olive-green toy plastic, restrained pale olive upper-left highlights, simple facets, and a thin dark olive outer contour. Near-side orthographic game sprite, keep core proportions, simplify tiny details, emphasize the diagnostic shapes. Center the complete silhouette with transparent margins in a square canvas. True transparent RGBA. One sprite only; no blue tile, other backgrounds, cast shadows, digits, badges, text, brand, realistic metal or other objects.",
+      "note": "The built-in ImageGen output filter blocked this result."
+    },
+    {
+      "icon": "w_glauncher",
+      "legacy": "baseq2/pics/w_glauncher.png",
+      "legacy_background": "opaque baked-in tile",
+      "legacy_sha256": "d5a1544b580d23f36da7d9f3d97413d3802e1d307716ce159029f50cdb0b87b2",
+      "runtime": "baseq2/pics/hud/w_glauncher.png",
+      "method": "project mesh render",
+      "sha256": "e225eec1ef1174394c838738a0c74aeecb27ef05d696d7354ca0b76cdd23c546",
+      "source_mesh": "baseq2/models/weapons/g_launch/tris.md2",
+      "imagegen_prompt": "Use case: style-transfer. Asset type: one Plastic Platoon HUD sprite legible at 32\u00d732. Image 1 is the project's actual toy model render and silhouette reference. Image 2 is for style and palette only. Make a fresh icon of the rotary grenade launcher from the model render, with an oversized, near-circular multi-chamber drum centered underneath the receiver, short heavy barrel pointing left, small forward vertical handle and full shoulder stock. Keep the drum clearly wider and larger than a normal magazine. Match the second reference's low-poly molded olive-green toy plastic, restrained pale olive upper-left highlights, simple facets, and a thin dark olive outer contour. Near-side orthographic game sprite, keep core proportions, simplify tiny details, emphasize the diagnostic shapes. Center the complete silhouette with transparent margins in a square canvas. True transparent RGBA. One sprite only; no blue tile, other backgrounds, cast shadows, digits, badges, text, brand, realistic metal or other objects.",
+      "note": "The built-in ImageGen output filter blocked this result."
+    },
+    {
+      "icon": "w_hyperblaster",
+      "legacy": "baseq2/pics/w_hyperblaster.png",
+      "legacy_background": "opaque baked-in tile",
+      "legacy_sha256": "5467922668b4d2eb5f22d8a4567f7e9d80f504417ab54ec674b3174894d9a816",
+      "runtime": "baseq2/pics/hud/w_hyperblaster.png",
+      "method": "built-in ImageGen",
+      "sha256": "523cd9f84dd69e514d3dafc9c3bb784de40475e471e3531d945395f3097bc86f",
+      "source_sha256": "8f018b6f7c088827009419009b1469a1c6c6d9930af68276a1913b6090bf87ad",
+      "imagegen_prompt": "Use case: style-transfer. Asset type: one Plastic Platoon HUD sprite legible at 32\u00d732. Image 1 is the project's actual toy model render and silhouette reference. Image 2 is for style and palette only. Make a fresh icon of the M1 toy flamethrower from the model render: left-facing long thin wand with front nozzle on the left, two squat upright backpack fuel cylinders on the right, connected by one curved hose beneath. The gun and tanks form one unmistakable connected sprite. Match the second reference's low-poly molded olive-green toy plastic, restrained pale olive upper-left highlights, simple facets, and a thin dark olive outer contour. Near-side orthographic game sprite, keep core proportions, simplify tiny details, emphasize the diagnostic shapes. Center the complete silhouette with transparent margins in a square canvas. True transparent RGBA. One sprite only; no blue tile, other backgrounds, cast shadows, digits, badges, text, brand, realistic metal or other objects."
+    },
+    {
+      "icon": "w_knife",
+      "legacy": "baseq2/pics/w_knife.png",
+      "legacy_background": "opaque baked-in tile",
+      "legacy_sha256": "21dad66c13bd10597d0ba7121d47d93e1659ed37fdbced30bcb95330ffc9d06b",
+      "runtime": "baseq2/pics/hud/w_knife.png",
+      "method": "built-in ImageGen",
+      "sha256": "2bb8230a5a8b8422b37a91794af91f5c780d394a78784c67e80c292dd5764970",
+      "source_sha256": "faa1ec8cb654e9964066ae232d0d66902ea0624cace9f6c558a5a950b718b97c",
+      "imagegen_prompt": "Use case: style-transfer. Asset type: one Plastic Platoon HUD sprite legible at 32\u00d732. Image 1 is the project's actual toy model render and silhouette reference. Image 2 is for style and palette only. Make a fresh icon of the toy knife from the model render, broad pointed blade with one clean bevel, short dark molded straight handle and small crossguard. Angle the blade tip up-right around 30 degrees, full handle visible. Olive-green toy plastic even on the blade. Match the second reference's low-poly molded olive-green toy plastic, restrained pale olive upper-left highlights, simple facets, and a thin dark olive outer contour. Near-side orthographic game sprite, keep core proportions, simplify tiny details, emphasize the diagnostic shapes. Center the complete silhouette with transparent margins in a square canvas. True transparent RGBA. One sprite only; no blue tile, other backgrounds, cast shadows, digits, badges, text, brand, realistic metal or other objects."
+    },
+    {
+      "icon": "w_machinegun",
+      "legacy": "baseq2/pics/w_machinegun.png",
+      "legacy_background": "opaque baked-in tile",
+      "legacy_sha256": "ed8a9d30d7e544e19ce01ae3ae3e00b31fa2f3d784b2d28492905dce35d78c26",
+      "runtime": "baseq2/pics/hud/w_machinegun.png",
+      "method": "built-in ImageGen",
+      "sha256": "008415c3010c5e0c0695ffde1992b85b7e2f30fe765feb9c247d296f93c0f035",
+      "source_sha256": "99e4baf95ae053f485043d5b0157803291c8b458b62e403af3b355c40e7d58ae",
+      "imagegen_prompt": "Use case: style-transfer. Asset type: one Plastic Platoon HUD sprite legible at 32\u00d732. Image 1 is the project's actual toy model render and silhouette reference. Image 2 is for style and palette only. Make a fresh icon of the rifle from the model render, long slim barrel pointing left, triangular raised front sight, long carry handle along the top, medium curved magazine under the receiver, angled grip, and solid stock. Avoid telescopic sights, box or drum magazines. Match the second reference's low-poly molded olive-green toy plastic, restrained pale olive upper-left highlights, simple facets, and a thin dark olive outer contour. Near-side orthographic game sprite, keep core proportions, simplify tiny details, emphasize the diagnostic shapes. Center the complete silhouette with transparent margins in a square canvas. True transparent RGBA. One sprite only; no blue tile, other backgrounds, cast shadows, digits, badges, text, brand, realistic metal or other objects."
+    },
+    {
+      "icon": "w_railgun",
+      "legacy": "baseq2/pics/w_railgun.png",
+      "legacy_background": "opaque baked-in tile",
+      "legacy_sha256": "e0cd43559db89a7a52cedafb61ac5ee47a8bebd5b711d4f6c855fda165208c4f",
+      "runtime": "baseq2/pics/hud/w_railgun.png",
+      "method": "built-in ImageGen",
+      "sha256": "fc41715ef99e536a55b9ce2f3ae651eb2038ee0cae9f91d546c50f9a37014b6d",
+      "source_sha256": "bcdb364f7b4565993da420ce044fefce19be8949d655404f3a877a4e0ad77e5b",
+      "imagegen_prompt": "Use case: style-transfer. Asset type: one Plastic Platoon HUD sprite legible at 32\u00d732. Image 1 is the project's actual toy model render and silhouette reference. Image 2 is for style and palette only. Make a fresh icon of the sniper rifle from the model render, unmistakably long left-facing slender barrel and one very prominent tubular scope centered over the receiver. Compact box magazine, angled grip and a stock. Exaggerate the scope mildly so the silhouette reads at HUD size. Match the second reference's low-poly molded olive-green toy plastic, restrained pale olive upper-left highlights, simple facets, and a thin dark olive outer contour. Near-side orthographic game sprite, keep core proportions, simplify tiny details, emphasize the diagnostic shapes. Center the complete silhouette with transparent margins in a square canvas. True transparent RGBA. One sprite only; no blue tile, other backgrounds, cast shadows, digits, badges, text, brand, realistic metal or other objects."
+    },
+    {
+      "icon": "w_rlauncher",
+      "legacy": "baseq2/pics/w_rlauncher.png",
+      "legacy_background": "opaque baked-in tile",
+      "legacy_sha256": "c12178740d7caa5baa86406e9433b9e30ab80f4498b1d2d1284863a05444bfbd",
+      "runtime": "baseq2/pics/hud/w_rlauncher.png",
+      "method": "project mesh render",
+      "sha256": "5bb4194e400e60fd4de4fea7a6063c179cdd6c4910f9d2b235fc009ec5dbec55",
+      "source_mesh": "baseq2/models/weapons/g_rocket/tris.md2",
+      "imagegen_prompt": "Use case: style-transfer. Asset type: one Plastic Platoon HUD sprite legible at 32\u00d732. Image 1 is the project's actual toy model render and silhouette reference. Image 2 is for style and palette only. Make a fresh icon of the toy rocket launcher from the model render, a long, almost unbroken thick straight cylindrical launch tube pointing left with raised end collars, visibly simple tube silhouette, and two small lower grips. The open front end can show as a small dark ellipse. No scope or magazine. Match the second reference's low-poly molded olive-green toy plastic, restrained pale olive upper-left highlights, simple facets, and a thin dark olive outer contour. Near-side orthographic game sprite, keep core proportions, simplify tiny details, emphasize the diagnostic shapes. Center the complete silhouette with transparent margins in a square canvas. True transparent RGBA. One sprite only; no blue tile, other backgrounds, cast shadows, digits, badges, text, brand, realistic metal or other objects.",
+      "note": "The built-in ImageGen output filter blocked this result."
+    },
+    {
+      "icon": "w_shotgun",
+      "legacy": "baseq2/pics/w_shotgun.png",
+      "legacy_background": "opaque baked-in tile",
+      "legacy_sha256": "5274321309f5e7c1a385bbc66e37bbbf39198a9cbf72fa41c96ebeeca0568aba",
+      "runtime": "baseq2/pics/hud/w_shotgun.png",
+      "method": "project mesh render",
+      "sha256": "867404d2758325fc29f9676884593332518d8ad1244da4d36b891d5683f3f8be",
+      "source_mesh": "baseq2/models/weapons/g_shotg/tris.md2",
+      "imagegen_prompt": "Use case: style-transfer. Asset type: one Plastic Platoon HUD sprite legible at 32\u00d732. Image 1 is the project's actual toy model render and silhouette reference. Image 2 is for style and palette only. Make a fresh icon of the single-barrel pump shotgun from the model render, one long left-facing barrel, distinct wide ribbed pump under its midsection, narrow receiver and a long flared traditional stock. Preserve one barrel and the pump, with no magazine. Match the second reference's low-poly molded olive-green toy plastic, restrained pale olive upper-left highlights, simple facets, and a thin dark olive outer contour. Near-side orthographic game sprite, keep core proportions, simplify tiny details, emphasize the diagnostic shapes. Center the complete silhouette with transparent margins in a square canvas. True transparent RGBA. One sprite only; no blue tile, other backgrounds, cast shadows, digits, badges, text, brand, realistic metal or other objects.",
+      "note": "The built-in ImageGen output filter blocked this result."
+    },
+    {
+      "icon": "w_smg",
+      "legacy": "baseq2/pics/w_smg.png",
+      "legacy_background": "transparent",
+      "legacy_sha256": "827958062f0305a1b3e52082f125953fd99473a5a5ce3d5e3ce58a835044d559",
+      "runtime": "baseq2/pics/hud/w_smg.png",
+      "method": "project mesh render",
+      "sha256": "24440c21dd864632017a96fb0e538e2b2d246afc4d2469cbac30b878620c36e1",
+      "source_mesh": "baseq2/models/weapons/g_smg/tris.md2",
+      "imagegen_prompt": "Use case: style-transfer. Asset type: one Plastic Platoon HUD sprite legible at 32\u00d732. Image 1 is the project's actual toy model render and silhouette reference. Image 2 is for style and palette only. Make a fresh icon of the compact toy SMG from the model render, short left-facing barrel, chunky receiver, very prominent long straight/slightly angled stick magazine, and open triangular folding stock on the right. It must have a stick magazine and never a round drum. Match the second reference's low-poly molded olive-green toy plastic, restrained pale olive upper-left highlights, simple facets, and a thin dark olive outer contour. Near-side orthographic game sprite, keep core proportions, simplify tiny details, emphasize the diagnostic shapes. Center the complete silhouette with transparent margins in a square canvas. True transparent RGBA. One sprite only; no blue tile, other backgrounds, cast shadows, digits, badges, text, brand, realistic metal or other objects.",
+      "note": "The built-in ImageGen output filter blocked this result."
+    },
+    {
+      "icon": "w_sshotgun",
+      "legacy": "baseq2/pics/w_sshotgun.png",
+      "legacy_background": "opaque baked-in tile",
+      "legacy_sha256": "33e7e850d8297506dd8d4e37bb576ed843aa3ad921cbf58e30ab3fcaa1af7199",
+      "runtime": "baseq2/pics/hud/w_sshotgun.png",
+      "method": "project mesh render",
+      "sha256": "40105be7e4eb5022da72486fb01b9ce8536d0d97221448a6c82715ae23d216b7",
+      "source_mesh": "baseq2/models/weapons/g_shotg2/tris.md2",
+      "imagegen_prompt": "Use case: style-transfer. Asset type: one Plastic Platoon HUD sprite legible at 32\u00d732. Image 1 is the project's actual toy model render and silhouette reference. Image 2 is for style and palette only. Make a fresh icon of the long double-barrel side-by-side shotgun from the model render. Slightly rotate the left-facing front towards the viewer enough to show two distinctly separate dark muzzle mouths at the left end. Preserve the sleek long parallel barrel profiles and the flared full stock. Smooth fore-end, no pump and no magazine. Match the second reference's low-poly molded olive-green toy plastic, restrained pale olive upper-left highlights, simple facets, and a thin dark olive outer contour. Near-side orthographic game sprite, keep core proportions, simplify tiny details, emphasize the diagnostic shapes. Center the complete silhouette with transparent margins in a square canvas. True transparent RGBA. One sprite only; no blue tile, other backgrounds, cast shadows, digits, badges, text, brand, realistic metal or other objects.",
+      "note": "The built-in ImageGen output filter blocked this result."
+    },
+    {
+      "icon": "w_thunderhead",
+      "legacy": "baseq2/pics/w_thunderhead.png",
+      "legacy_background": "transparent",
+      "legacy_sha256": "a3006b2dd3ca491ffb5fe86627fd82add02dcf51a237385dac2625c02a1ca3bb",
+      "runtime": "baseq2/pics/hud/w_thunderhead.png",
+      "method": "built-in ImageGen",
+      "sha256": "4647204e9d1a95cd33646a974c22fbd4d7cb6c06f607f2f25a32f8a02c8edb92",
+      "source_sha256": "257fd9887c004f31f084b34e11c59b83e98f5031e5a3c0af96701ebce41e3826",
+      "imagegen_prompt": "Use case: style-transfer. Asset type: one Plastic Platoon HUD sprite legible at 32\u00d732. Image 1 is the project's actual toy model render and silhouette reference. Image 2 is for style and palette only. Make a fresh icon of the compact Thunderhead toy automatic from the model render, left-facing short barrel, conspicuous single large round drum underneath, angular pistol grip and solid flared rear stock. Distinguish its compact profile and lower round drum from the more massive rotary grenade launcher. Match the second reference's low-poly molded olive-green toy plastic, restrained pale olive upper-left highlights, simple facets, and a thin dark olive outer contour. Near-side orthographic game sprite, keep core proportions, simplify tiny details, emphasize the diagnostic shapes. Center the complete silhouette with transparent margins in a square canvas. True transparent RGBA. One sprite only; no blue tile, other backgrounds, cast shadows, digits, badges, text, brand, realistic metal or other objects."
+    }
+  ]
+}

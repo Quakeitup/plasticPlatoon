@@ -6,11 +6,34 @@ static int freed_entities;
 static int event_gamepad, loopback_slot, sent_slot, transmitted;
 static char sent_command[128];
 client_static_t cls;
+client_state_t cl;
+int pp_viewmodel_muzzle_seq;
+server_static_t svs;
+server_t sv;
 char *keybindings[K_LAST];
+static cvar_t no_server_clients;
+cvar_t *maxclients = &no_server_clients;
 static cvar_t move_speed = {.value = 200}, turn_speed = {.value = 140};
 static cvar_t pitch_speed = {.value = 150}, run = {.value = 1}, light = {.value = 128};
-static float pad_pitch_speed = 120, pad_yaw_speed = 160, pad_deadzone = 0.16f;
-static float ads_sensitivity = 0.5f, auto_level, auto_level_time = 0.25f;
+
+static cvar_t pad_pitch = {.value = 120}, pad_yaw = {.value = 160}, pad_dead = {.value = 0.16f};
+static cvar_t pad_zero, pad_one = {.value = 1};
+#define pad_pitch_speed pad_pitch.value
+#define pad_yaw_speed pad_yaw.value
+#define pad_deadzone pad_dead.value
+static cvar_t *joy_yawspeed = &pad_yaw;
+static cvar_t *joy_left_deadzone = &pad_dead, *joy_right_deadzone = &pad_dead;
+static cvar_t *joy_left_expo = &pad_one, *joy_right_expo = &pad_one;
+static cvar_t *joy_left_snapaxis = &pad_zero, *joy_right_snapaxis = &pad_zero;
+cvar_t *joy_layout = &pad_zero;
+static cvar_t *joy_outer_threshold = &pad_zero;
+static cvar_t *joy_ramp_time = &pad_zero, *joy_extra_yawspeed = &pad_zero, *joy_extra_pitchspeed = &pad_zero;
+static cvar_t *joy_flick_threshold = &pad_one, *joy_flick_smoothed = &pad_zero;
+static cvar_t *joy_forwardsensitivity = &pad_one, *joy_sidesensitivity = &pad_one;
+cvar_t *m_forward = &pad_one, *m_side = &pad_one;
+#include "../../src/client/input/gamepad_move.inc"
+
+static float auto_level, auto_level_time = 0.25f;
 cvar_t *cl_forwardspeed = &move_speed, *cl_sidespeed = &move_speed;
 cvar_t *cl_upspeed = &move_speed, *cl_yawspeed = &turn_speed;
 cvar_t *cl_pitchspeed = &pitch_speed, *cl_run = &run, *cl_lightlevel = &light;
@@ -25,7 +48,7 @@ float Cvar_VariableValue(const char *name)
 {
 	if (!strcmp(name, "joy_pitchspeed")) return pad_pitch_speed;
 	if (!strcmp(name, "joy_yawspeed")) return pad_yaw_speed;
-	if (!strcmp(name, "cl_ads_sensitivity")) return ads_sensitivity;
+	if (!strcmp(name, "fov")) return 90.0f;
 	if (!strcmp(name, "cl_gamebird_autolevel")) return auto_level;
 	if (!strcmp(name, "cl_gamebird_autolevel_time")) return auto_level_time;
 	if (!strcmp(name, "joy_left_deadzone") || !strcmp(name, "joy_right_deadzone"))
@@ -36,6 +59,10 @@ void Com_Printf(const char *fmt, ...) {}
 void Com_Error(int code, const char *fmt, ...) { abort(); }
 void Z_Free(void *ptr) { ++freed_entities; free(ptr); }
 int Key_GetEventGamepadIndex(void) { return event_gamepad; }
+const char *Key_QuartermasterCommand(int key, qboolean gamepad) { return NULL; }
+void SCR_QuartermasterInput(int slot, const player_state_t *ps, usercmd_t *cmd) {}
+int CL_UserCommandMsec(void) { return 16; }
+qboolean NET_CompareAdr(netadr_t a, netadr_t b) { return false; }
 int NET_GetLoopbackSlot(netsrc_t sock) { return loopback_slot; }
 void NET_SetLoopbackSlot(netsrc_t sock, int slot) { loopback_slot = slot; }
 void MSG_WriteByte(sizebuf_t *buf, int value) {}
@@ -95,8 +122,43 @@ static void test_assignment_and_join(void)
 	assert(SS_JoinLobbyDevice(4) == -1);
 	assert(SS_JoinLobbyDevice(0) == -1);
 	assert(SS_AssignSlotDevice(0, 1));
-	assert(SS_JoinLobbyDevice(3) == 0);
-	assert(SS_GetSlot(0)->device_index == 3);
+	assert(SS_JoinLobbyDevice(3) == 2);
+	assert(SS_GetSlot(0)->device_index == 1);
+}
+
+static void test_open_seats(void)
+{
+	begin(4, 100, 200, 300, 400);
+	SS_BeginJoinLobby(4);
+	assert(SS_GetSlot(0)->device_index == 4);
+	assert(!SS_GetSlot(1)->active && !SS_GetSlot(2)->active && !SS_GetSlot(3)->active);
+	assert(SS_SetSlotReady(0, true) && !SS_AreAllSlotsReady());
+	assert(SS_JoinLobbyDevice(2) == 1 && SS_GetPlayerCount() == 2);
+	assert(!SS_GetSlot(1)->ready && SS_SetSlotReady(1, true));
+	assert(SS_AreAllSlotsReady());
+	assert(SS_JoinLobbyDevice(3) == 2 && SS_GetPlayerCount() == 3);
+	assert(!SS_AreAllSlotsReady());
+	assert(SS_JoinLobbyDevice(5) == 3 && SS_GetPlayerCount() == 4);
+	assert(SS_JoinLobbyDevice(1) == -1);
+}
+
+static void test_slot_display_names(void)
+{
+	begin(2, 100, 200, -1, -1);
+	ss_local_player_t *host = SS_GetSlot(0), *guest = SS_GetSlot(1);
+	Q_strlcpy(host->profile.name, "Platoon", sizeof(host->profile.name));
+	Q_strlcpy(guest->profile.name, "Scout", sizeof(guest->profile.name));
+	assert(!strcmp(SS_SlotDisplayName(host), "Platoon"));
+	assert(!strcmp(SS_SlotDisplayName(guest), "Scout"));
+
+	guest->profile.name[0] = '\0';
+	guest->playernum = 3;
+	Q_strlcpy(cl.clientinfo[3].name, "Guest", sizeof(cl.clientinfo[3].name));
+	assert(!strcmp(SS_SlotDisplayName(guest), "Player 2"));
+	guest->snapshot_valid = true;
+	guest->servercount = cl.servercount;
+	assert(!strcmp(SS_SlotDisplayName(guest), "Guest"));
+	cl.clientinfo[3].name[0] = '\0';
 }
 
 static void test_hotplug_and_sparse_registry(void)
@@ -263,41 +325,50 @@ static void test_secondary_motion_and_menu(void)
 	cls.key_dest = key_game;
 	cls.nframetime = 0.1f;
 	SS_SetDeviceAxis(3, SS_AXIS_RIGHT_X, 32767);
-	SS_SetDeviceAxis(3, SS_AXIS_RIGHT_Y, 32767);
 	SS_SetDeviceAxis(3, SS_AXIS_LEFT_Y, -32768);
 	p2->attack_down = p2->ads_down = p2->jump_down = p2->use_down = true;
-	SS_BuildSlotCmd(p2);
-	assert(fabsf(p2->viewangles[YAW] + 8) < 0.001f);
-	assert(fabsf(p2->viewangles[PITCH] - 6) < 0.001f);
+	p2->snapshot_valid = true;
+	p2->frame.playerstate.fov = 45; /* the server's 2x sights zoom */
+	SS_BuildSlotCmd(p2, cls.nframetime);
+	assert(fabsf(p2->viewangles[YAW] + 16 * tanf(22.5f * M_PI / 180)) < 0.001f);
+	assert(!p2->viewangles[PITCH]);
 	assert(p2->cmd.forwardmove == 400 && p2->cmd.upmove == 200);
 	assert((p2->cmd.buttons & (BUTTON_ATTACK | BUTTON_ADS | BUTTON_USE)) ==
 		(BUTTON_ATTACK | BUTTON_ADS | BUTTON_USE));
 	assert(!p1->viewangles[YAW] && !p1->viewangles[PITCH]);
 	pad_pitch_speed = -60;
 	pad_yaw_speed = 80;
-	SS_BuildSlotCmd(p2);
-	assert(fabsf(p2->viewangles[YAW] + 12) < 0.001f);
-	assert(fabsf(p2->viewangles[PITCH] - 3) < 0.001f);
+	SS_SetDeviceAxis(3, SS_AXIS_RIGHT_X, 0);
+	SS_SetDeviceAxis(3, SS_AXIS_RIGHT_Y, -32768);
+	keybindings[K_STICK_LEFT] = "+walk";
+	event_gamepad = 1;
+	assert(SS_HandleGameplayKey(K_STICK_LEFT, true));
+	SS_BuildSlotCmd(p2, cls.nframetime);
+	assert(fabsf(p2->viewangles[YAW] + 16 * tanf(22.5f * M_PI / 180)) < 0.001f);
+	assert(fabsf(p2->viewangles[PITCH] - 6 * tanf(22.5f * M_PI / 180)) < 0.001f);
+	assert(p2->cmd.forwardmove == 200 && !p1->walk_down);
+	assert(SS_HandleGameplayKey(K_STICK_LEFT, false));
 	SS_SetDeviceAxis(3, SS_AXIS_LEFT_Y, 2000);
 	SS_SetDeviceAxis(3, SS_AXIS_RIGHT_X, 2000);
 	SS_SetDeviceAxis(3, SS_AXIS_RIGHT_Y, 2000);
-	SS_BuildSlotCmd(p2);
+	SS_BuildSlotCmd(p2, cls.nframetime);
 	assert(p2->cmd.forwardmove == 0);
-	assert(fabsf(p2->viewangles[YAW] + 12) < 0.001f);
+	assert(fabsf(p2->viewangles[YAW] + 16 * tanf(22.5f * M_PI / 180)) < 0.001f);
 	SS_OpenSlotMenu(p2);
 	assert(!p2->attack_down && !p2->ads_down && !p2->jump_down && !p2->use_down);
 	assert(!p2->axis_right_x && !p2->axis_right_y);
 	SS_CloseSlotMenu(p2);
+	p2->frame.playerstate.fov = 90; /* sights released: the server unzooms */
 	assert(SS_AssignSlotDevice(1, 1));
 	assert(SS_AddDeviceMouseMotion(1, 4, -3));
-	assert(fabsf(p2->viewangles[YAW] + 8) < 0.001f);
-	assert(fabsf(p2->viewangles[PITCH]) < 0.001f);
+	assert(fabsf(p2->viewangles[YAW] - (4 - 16 * tanf(22.5f * M_PI / 180))) < 0.001f);
+	assert(fabsf(p2->viewangles[PITCH] - (6 * tanf(22.5f * M_PI / 180) - 3)) < 0.001f);
 	assert(!p1->viewangles[YAW] && !p1->viewangles[PITCH]);
 	assert(SS_AddDeviceMouseMotion(1, 0, 1000));
 	assert(p2->viewangles[PITCH] == 89);
 	SS_OpenSlotMenu(p2);
 	assert(SS_AddDeviceMouseMotion(1, 10, -10));
-	assert(p2->viewangles[PITCH] == 89 && fabsf(p2->viewangles[YAW] + 8) < 0.001f);
+	assert(p2->viewangles[PITCH] == 89 && fabsf(p2->viewangles[YAW] - (4 - 16 * tanf(22.5f * M_PI / 180))) < 0.001f);
 }
 
 static void test_secondary_gamebird_controls(void)
@@ -322,29 +393,41 @@ static void test_secondary_gamebird_controls(void)
 	keybindings[K_BTN_WEST] = "+gb_modifier";
 	keybindings[K_BTN_NORTH] = "+ads";
 	keybindings[K_BTN_EAST] = "+moveup";
+	keybindings[K_BTN_BACK] = "+gb_grenade";
+	before = transmitted;
+	assert(SS_HandleGameplayKey(K_BTN_BACK, true));
+	assert(transmitted == before + 1 && sent_slot == 1 && !strcmp(sent_command, "quickgrenade"));
+	assert(SS_HandleGameplayKey(K_BTN_WEST, true));
+	assert(SS_HandleGameplayKey(K_BTN_BACK, true) && transmitted == before + 1);
+	assert(SS_HandleGameplayKey(K_BTN_BACK, false));
+	assert(SS_HandleGameplayKey(K_BTN_BACK, true));
+	assert(transmitted == before + 2 && sent_slot == 1 && !strcmp(sent_command, "cyclegrenade"));
+	assert(!p1->gb_modifier_down && !p1->gb_grenade_down);
+	assert(SS_HandleGameplayKey(K_BTN_BACK, false));
+	assert(SS_HandleGameplayKey(K_BTN_WEST, false));
 	assert(SS_HandleGameplayKey(K_DPAD_UP, true));
 	assert(SS_HandleGameplayKey(K_DPAD_LEFT, true));
-	SS_BuildSlotCmd(p2);
+	SS_BuildSlotCmd(p2, cls.nframetime);
 	assert(p2->cmd.forwardmove > 0 && p2->viewangles[YAW] > 0);
 	assert(!p2->viewangles[PITCH] && !p1->gb_up_down && !p1->gb_left_down);
 	assert(SS_HandleGameplayKey(K_BTN_NORTH, true));
-	SS_BuildSlotCmd(p2);
+	SS_BuildSlotCmd(p2, cls.nframetime);
 	assert(!p2->cmd.forwardmove && p2->viewangles[PITCH] < 0);
 	pitch = p2->viewangles[PITCH];
 	pad_pitch_speed = -120;
-	SS_BuildSlotCmd(p2);
+	SS_BuildSlotCmd(p2, cls.nframetime);
 	assert(!p2->cmd.forwardmove && p2->viewangles[PITCH] > pitch);
 	assert(SS_HandleGameplayKey(K_BTN_NORTH, false));
-	SS_BuildSlotCmd(p2);
+	SS_BuildSlotCmd(p2, cls.nframetime);
 	assert(p2->cmd.forwardmove > 0);
 	assert(SS_HandleGameplayKey(K_DPAD_UP, false));
 	assert(SS_HandleGameplayKey(K_DPAD_LEFT, false));
 	assert(SS_HandleGameplayKey(K_DPAD_DOWN, true));
-	SS_BuildSlotCmd(p2);
+	SS_BuildSlotCmd(p2, cls.nframetime);
 	assert(p2->cmd.forwardmove < 0);
 	/* Holding a direction before the modifier does not trigger a toggle. */
 	assert(SS_HandleGameplayKey(K_BTN_WEST, true));
-	SS_BuildSlotCmd(p2);
+	SS_BuildSlotCmd(p2, cls.nframetime);
 	assert(!p2->gb_crouched && !p2->cmd.forwardmove);
 	assert(SS_HandleGameplayKey(K_DPAD_DOWN, false));
 	before = transmitted;
@@ -373,18 +456,18 @@ static void test_secondary_gamebird_controls(void)
 	assert(SS_HandleGameplayKey(K_BTN_NORTH, true));
 	yaw = p2->viewangles[YAW];
 	pitch = p2->viewangles[PITCH];
-	SS_BuildSlotCmd(p2);
+	SS_BuildSlotCmd(p2, cls.nframetime);
 	assert(!p2->cmd.forwardmove && p2->cmd.upmove < 0);
 	assert(p2->viewangles[YAW] == yaw && p2->viewangles[PITCH] == pitch);
 	/* Releasing the modifier restores the held directions in ADS mode. */
 	assert(SS_HandleGameplayKey(K_BTN_WEST, false));
 	pad_pitch_speed = 120;
-	SS_BuildSlotCmd(p2);
+	SS_BuildSlotCmd(p2, cls.nframetime);
 	assert(!p2->cmd.forwardmove && p2->viewangles[YAW] < yaw);
 	assert(p2->viewangles[PITCH] > pitch);
 	pitch = p2->viewangles[PITCH];
 	pad_pitch_speed = -120;
-	SS_BuildSlotCmd(p2);
+	SS_BuildSlotCmd(p2, cls.nframetime);
 	assert(p2->viewangles[PITCH] < pitch);
 	SS_OpenSlotMenu(p2);
 	assert(!p2->gb_down_down && !p2->gb_right_down && !p2->gb_modifier_down);
@@ -392,12 +475,23 @@ static void test_secondary_gamebird_controls(void)
 	SS_CloseSlotMenu(p2);
 	assert(SS_HandleGameplayKey(K_DPAD_DOWN, false));
 	assert(SS_HandleGameplayKey(K_DPAD_RIGHT, false));
-	SS_BuildSlotCmd(p2);
+	SS_BuildSlotCmd(p2, cls.nframetime);
 	assert(p2->gb_crouched && p2->cmd.upmove < 0 && !p2->cmd.forwardmove);
 	assert(SS_HandleGameplayKey(K_BTN_EAST, true));
-	SS_BuildSlotCmd(p2);
+	SS_BuildSlotCmd(p2, cls.nframetime);
 	assert(!p2->gb_crouched && p2->cmd.upmove > 0);
 	assert(SS_HandleGameplayKey(K_BTN_EAST, false));
+	p2->snapshot_valid = true;
+	p2->frame.playerstate.stats[STAT_COOP_RESCUE] = COOP_RESCUE_IN_REACH;
+	assert(SS_HandleGameplayKey(K_BTN_WEST, true));
+	assert(SS_HandleGameplayKey(K_BTN_EAST, true));
+	SS_BuildSlotCmd(p2, cls.nframetime);
+	assert((p2->cmd.buttons & BUTTON_USE) && p2->cmd.upmove == 0);
+	assert(!p1->use_down && !p1->jump_down);
+	assert(SS_HandleGameplayKey(K_BTN_EAST, false));
+	SS_BuildSlotCmd(p2, cls.nframetime);
+	assert(!(p2->cmd.buttons & BUTTON_USE));
+	p2->frame.playerstate.stats[STAT_COOP_RESCUE] = COOP_RESCUE_NONE;
 	assert(SS_HandleGameplayKey(K_BTN_WEST, true));
 	assert(SS_HandleGameplayKey(K_DPAD_DOWN, true));
 	assert(p2->gb_crouched);
@@ -408,7 +502,7 @@ static void test_secondary_gamebird_controls(void)
 	assert(SS_HandleGameplayKey(K_DPAD_DOWN, true));
 	p2->snapshot_valid = true;
 	p2->frame.playerstate.pmove.pm_type = PM_DEAD;
-	SS_BuildSlotCmd(p2);
+	SS_BuildSlotCmd(p2, cls.nframetime);
 	assert(!p2->gb_crouched && !p2->cmd.upmove);
 	p2->gb_crouched = true;
 	SS_ClearSlotSnapshot(p2);
@@ -432,37 +526,114 @@ static void test_secondary_ads_level_and_mouse(void)
 	auto_level = 1;
 	p2->viewangles[PITCH] = 30;
 	p2->ads_down = true;
-	SS_BuildSlotCmd(p2);
+	SS_BuildSlotCmd(p2, cls.nframetime);
 	p2->ads_down = false;
-	SS_BuildSlotCmd(p2);
+	SS_BuildSlotCmd(p2, cls.nframetime);
 	assert(fabsf(p2->viewangles[PITCH] - 18) < 0.001f);
-	SS_BuildSlotCmd(p2);
+	SS_BuildSlotCmd(p2, cls.nframetime);
 	assert(fabsf(p2->viewangles[PITCH] - 6) < 0.001f);
-	SS_BuildSlotCmd(p2);
+	SS_BuildSlotCmd(p2, cls.nframetime);
 	assert(fabsf(p2->viewangles[PITCH]) < 0.001f);
 	assert(SS_AssignSlotDevice(1, 1));
 	p2->ads_down = true;
+	p2->snapshot_valid = true;
+	p2->frame.playerstate.fov = 11.25f; /* the sniper scope, 10.2x */
 	assert(SS_AddDeviceMouseMotion(1, 20, 10));
-	assert(fabsf(p2->viewangles[YAW] - 10) < 0.001f);
-	assert(fabsf(p2->viewangles[PITCH] - 5) < 0.001f);
-	SS_BuildSlotCmd(p2);
+	assert(fabsf(p2->viewangles[YAW] - 20 * tanf(5.625f * M_PI / 180)) < 0.001f);
+	assert(fabsf(p2->viewangles[PITCH] - 10 * tanf(5.625f * M_PI / 180)) < 0.001f);
+	SS_BuildSlotCmd(p2, cls.nframetime);
+	p2->frame.playerstate.fov = 90;
 	/* Mouse pitch on the release frame cancels the spring before it starts. */
 	p2->ads_down = false;
 	assert(SS_AddDeviceMouseMotion(1, 0, 3));
 	pitch = p2->viewangles[PITCH];
-	SS_BuildSlotCmd(p2);
+	SS_BuildSlotCmd(p2, cls.nframetime);
 	assert(!p2->gb_autolevel.active && p2->viewangles[PITCH] == pitch);
-	p2->ads_down = true; SS_BuildSlotCmd(p2);
-	p2->ads_down = false; SS_BuildSlotCmd(p2);
+	p2->ads_down = true; SS_BuildSlotCmd(p2, cls.nframetime);
+	p2->ads_down = false; SS_BuildSlotCmd(p2, cls.nframetime);
 	SS_OpenSlotMenu(p2);
 	assert(!p2->gb_autolevel.active);
 	auto_level = 0;
+}
+
+static void test_guest_camera_waits_for_new_level(void)
+{
+	begin(2, 100, 200, -1, -1);
+	ss_local_player_t *guest = SS_GetSlot(1);
+	ss_state.session_active = true;
+	guest->connection_state = ca_active;
+	guest->snapshot_valid = true;
+	VectorSet(guest->viewangles, -15, 180, 40);
+	guest->forward_down = true;
+	cls.key_dest = key_game;
+
+	SS_HandleStuffText(guest, "changing\n");
+	assert(!guest->snapshot_valid);
+	assert(VectorCompare(guest->viewangles, vec3_origin));
+
+	SS_HandleStuffText(guest, "precache 2\n");
+	SS_UpdateLocalCommands();
+	assert(!guest->cmd.msec && !guest->cmd.forwardmove);
+
+	guest->snapshot_valid = true;
+	SS_UpdateLocalCommands();
+	assert(guest->cmd.msec == 16 && guest->cmd.forwardmove > 0);
+	assert(!guest->cmd.angles[ROLL]);
+}
+
+static void test_viewmodel_recoil_requires_shot(void)
+{
+	static const char *models[] = {
+		"v_blast", "v_shotg", "v_shotg2", "v_machn", "v_smg", "v_thunderhead",
+		"v_chain", "v_launch", "v_rocket", "v_hyperb", "v_rail", "v_bfg",
+	};
+	player_state_t ps = {.gunindex = 2};
+
+	for (size_t i = 0; i < sizeof(models) / sizeof(models[0]); ++i)
+	{
+		begin(2, 100, 200, -1, -1);
+		ss_local_player_t *host = SS_GetSlot(0), *guest = SS_GetSlot(1);
+		snprintf(cl.configstrings[CS_MODELS + ps.gunindex], MAX_QPATH,
+			"models/weapons/%s/tris.md2", models[i]);
+		cls.key_dest = key_game;
+		cls.realtime = 1000;
+		cls.rframetime = .016f;
+		pp_viewmodel_muzzle_seq = 0;
+
+		for (int tap = 0; tap < 4; ++tap)
+		{
+			cl.cmd.buttons = tap % 2 ? 0 : BUTTON_ATTACK;
+			guest->attack_down = !(tap % 2);
+			SS_UpdateSlotCombatVisualState(0, &ps, false);
+			SS_UpdateSlotCombatVisualState(1, &ps, true);
+			assert(host->viewmodel_recoil == 0 && guest->viewmodel_recoil == 0);
+			assert(guest->ads_kick_offset == 0);
+		}
+
+		++pp_viewmodel_muzzle_seq;
+		SS_UpdateSlotCombatVisualState(0, &ps, false);
+		SS_UpdateSlotCombatVisualState(1, &ps, true);
+		assert(host->viewmodel_recoil > 0 && guest->viewmodel_recoil == 0);
+		++guest->muzzle_flash_seq;
+		SS_UpdateSlotCombatVisualState(1, &ps, true);
+		assert(guest->viewmodel_recoil > 0 && guest->ads_kick_offset > 0);
+
+		float host_recoil = host->viewmodel_recoil, guest_recoil = guest->viewmodel_recoil;
+		cls.realtime += 16;
+		cl.cmd.buttons = BUTTON_ATTACK;
+		guest->attack_down = true;
+		SS_UpdateSlotCombatVisualState(0, &ps, false);
+		SS_UpdateSlotCombatVisualState(1, &ps, true);
+		assert(host->viewmodel_recoil < host_recoil && guest->viewmodel_recoil < guest_recoil);
+	}
 }
 
 int main(void)
 {
 	test_two_gamepads();
 	test_assignment_and_join();
+	test_open_seats();
+	test_slot_display_names();
 	test_hotplug_and_sparse_registry();
 	test_insufficient_controllers();
 	test_state_validation_and_reentry();
@@ -470,6 +641,8 @@ int main(void)
 	test_secondary_motion_and_menu();
 	test_secondary_gamebird_controls();
 	test_secondary_ads_level_and_mouse();
-	puts("split-screen state: assignment, readiness, hotplug, bindings, motion and player isolation passed");
+	test_guest_camera_waits_for_new_level();
+	test_viewmodel_recoil_requires_shot();
+	puts("split-screen state: assignment, readiness, hotplug, bindings, motion, recoil and player isolation passed");
 	return 0;
 }

@@ -44,6 +44,7 @@ typedef struct
 typedef struct
 {
 	qboolean restart_sound;
+	qboolean demo_end_card;
 	int s_rate;
 	int s_width;
 	int s_channels;
@@ -70,6 +71,7 @@ void
 SCR_StopCinematic(void)
 {
 	cl.cinematictime = 0; /* done */
+	cin.demo_end_card = false;
 
 	if (cin.pic)
 	{
@@ -112,6 +114,11 @@ SCR_StopCinematic(void)
 void
 SCR_FinishCinematic(void)
 {
+	if (cin.demo_end_card)
+	{
+		return;
+	}
+
 	/* tell the server to advance to the next map / cinematic */
 	MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
 	SZ_Print(&cls.netchan.message, va("nextserver %i\n", cl.servercount));
@@ -372,6 +379,15 @@ SCR_RunCinematic(void)
 
 	if (cl.cinematicframe == -1)
 	{
+		if (cin.demo_end_card && (!cin.pic || cls.realtime - cl.cinematictime >= 8000))
+		{
+			if (NET_IsLocalAddress(cls.netchan.remote_address))
+			{
+				Cbuf_AddText("killserver\n");
+			}
+			CL_Drop();
+			Cbuf_AddText("menu_main\n");
+		}
 		return; /* static image */
 	}
 
@@ -473,14 +489,10 @@ SCR_DrawCinematic(void)
 		return true;
 	}
 
-	if (cin_force43->value && cin.height && cin.width)
+	if ((cin.demo_end_card || cin_force43->value) && cin.height && cin.width)
 	{
-		/* Try to left original aspect ratio */
-		w = viddef.height * cin.width / cin.height;
-		if (w > viddef.width)
-		{
-			w = viddef.width;
-		}
+		/* Fit the image without changing its aspect ratio. */
+		w = Q_min(viddef.width, viddef.height * cin.width / cin.height);
 		w &= ~3;
 		h = w * cin.height / cin.width;
 		x = (viddef.width - w) / 2;
@@ -627,7 +639,8 @@ SCR_PlayCinematic(char *arg)
 		}
 
 		cl.cinematicframe = -1;
-		cl.cinematictime = 1;
+		cin.demo_end_card = !Q_stricmp(arg, PP_DEMO_END_CARD);
+		cl.cinematictime = cin.demo_end_card ? Q_max(1, cls.realtime) : 1;
 		SCR_EndLoadingPlaque();
 
 		cls.state = ca_active;
@@ -635,7 +648,10 @@ SCR_PlayCinematic(char *arg)
 		if (!cin.pic)
 		{
 			Com_Printf("%s not found.\n", name);
-			cl.cinematictime = 0;
+			if (!cin.demo_end_card)
+			{
+				cl.cinematictime = 0;
+			}
 		}
 		else if (palette)
 		{

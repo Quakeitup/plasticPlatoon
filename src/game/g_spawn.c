@@ -91,6 +91,8 @@ void SP_target_earthquake(edict_t *ent);
 void SP_target_character(edict_t *ent);
 void SP_target_string(edict_t *ent);
 void SP_target_screen_image(edict_t *ent);
+void SP_target_player_tip(edict_t *ent);
+void SP_trigger_player_tip(edict_t *ent);
 
 void SP_worldspawn(edict_t *ent);
 void SP_viewthing(edict_t *ent);
@@ -117,6 +119,7 @@ void SP_misc_bigviper(edict_t *self);
 void SP_misc_strogg_ship(edict_t *self);
 void SP_misc_teleporter(edict_t *self);
 void SP_misc_platoon_dropship(edict_t *self);
+void SP_misc_platoon_briefing(edict_t *ent);
 void SP_misc_teleporter_dest(edict_t *self);
 void SP_misc_blackhole(edict_t *self);
 void SP_misc_eastertank(edict_t *self);
@@ -134,6 +137,8 @@ void SP_monster_gladiator(edict_t *self);
 void SP_monster_gunner(edict_t *self);
 void SP_monster_infantry(edict_t *self);
 void SP_monster_soldier_light(edict_t *self);
+void SP_monster_melted(edict_t *self);
+void SP_info_melted_path(edict_t *self);
 void SP_monster_soldier(edict_t *self);
 void SP_monster_soldier_ss(edict_t *self);
 void SP_monster_soldier_heavy(edict_t *self);
@@ -141,6 +146,7 @@ void SP_monster_soldier_rocket(edict_t *self);
 void SP_monster_tank(edict_t *self);
 void SP_monster_plastic_tank(edict_t *self);
 void SP_monster_plastic_helicopter(edict_t *self);
+void SP_vehicle_plastic_helicopter(edict_t *self);
 void SP_monster_medic(edict_t *self);
 void SP_monster_flipper(edict_t *self);
 void SP_monster_chick(edict_t *self);
@@ -212,6 +218,7 @@ static spawn_t spawns[] = {
 	{"trigger_once", SP_trigger_once},
 	{"trigger_platoon_extract", SP_trigger_platoon_extract},
 	{"trigger_multiple", SP_trigger_multiple},
+	{"trigger_player_tip", SP_trigger_player_tip},
 	{"trigger_relay", SP_trigger_relay},
 	{"trigger_push", SP_trigger_push},
 	{"trigger_hurt", SP_trigger_hurt},
@@ -225,6 +232,7 @@ static spawn_t spawns[] = {
 	{"target_speaker", SP_target_speaker},
 	{"target_explosion", SP_target_explosion},
 	{"target_changelevel", SP_target_changelevel},
+	{"target_platoon_checkpoint", SP_target_platoon_checkpoint},
 	{"target_platoon_intermission", SP_target_platoon_intermission},
 	{"target_secret", SP_target_secret},
 	{"target_goal", SP_target_goal},
@@ -240,6 +248,7 @@ static spawn_t spawns[] = {
 	{"target_character", SP_target_character},
 	{"target_string", SP_target_string},
 	{"target_screen_image", SP_target_screen_image},
+	{"target_player_tip", SP_target_player_tip},
 
 	{"worldspawn", SP_worldspawn},
 	{"viewthing", SP_viewthing},
@@ -251,6 +260,7 @@ static spawn_t spawns[] = {
 	{"func_group", SP_info_null},
 	{"info_notnull", SP_info_notnull},
 	{"path_corner", SP_path_corner},
+	{"info_melted_path", SP_info_melted_path},
 	{"point_combat", SP_point_combat},
 
 	{"misc_explobox", SP_misc_explobox},
@@ -267,6 +277,7 @@ static spawn_t spawns[] = {
 	{"misc_strogg_ship", SP_misc_strogg_ship},
 	{"misc_teleporter", SP_misc_teleporter},
 	{"misc_platoon_dropship", SP_misc_platoon_dropship},
+	{"misc_platoon_briefing", SP_misc_platoon_briefing},
 	{"misc_teleporter_dest", SP_misc_teleporter_dest},
 	{"misc_blackhole", SP_misc_blackhole},
 	{"misc_eastertank", SP_misc_eastertank},
@@ -276,6 +287,8 @@ static spawn_t spawns[] = {
 	{"misc_heli", SP_misc_heli},
 	{"misc_plane", SP_misc_plane},
 	{"misc_jeep", SP_misc_jeep},
+	{"pp_vehicle_tank", SP_pp_vehicle_tank},
+	{"pp_vehicle_jeep", SP_pp_vehicle_jeep},
 
 	{"monster_ant", SP_monster_ant},
 	{"monster_spider", SP_monster_spider},
@@ -284,6 +297,7 @@ static spawn_t spawns[] = {
 	{"monster_gunner", SP_platoon_legacy_heavy},
 	{"monster_infantry", SP_monster_infantry},
 	{"monster_soldier_light", SP_monster_soldier_light},
+	{"monster_melted", SP_monster_melted},
 	{"monster_soldier", SP_monster_soldier},
 	{"monster_soldier_ss", SP_monster_soldier_ss},
 	{"monster_soldier_heavy", SP_monster_soldier_heavy},
@@ -291,6 +305,7 @@ static spawn_t spawns[] = {
 	{"monster_tank", SP_platoon_legacy_tank},
 	{"monster_plastic_tank", SP_monster_plastic_tank},
 	{"monster_plastic_helicopter", SP_monster_plastic_helicopter},
+	{"vehicle_plastic_helicopter", SP_vehicle_plastic_helicopter},
 	{"monster_tank_commander", SP_platoon_legacy_tank},
 	{"monster_medic", SP_monster_medic},
 	{"monster_flipper", SP_monster_flipper},
@@ -325,7 +340,6 @@ ED_CallSpawn(edict_t *ent)
 {
 	spawn_t *s;
 	gitem_t *item;
-	int i;
 
 	if (!ent)
 	{
@@ -340,19 +354,11 @@ ED_CallSpawn(edict_t *ent)
 	}
 
 	/* check item spawn functions */
-	for (i = 0, item = itemlist; i < game.num_items; i++, item++)
+	item = FindItemByClassname(ent->classname);
+	if (item)
 	{
-		if (!item->classname)
-		{
-			continue;
-		}
-
-		if (!strcmp(item->classname, ent->classname))
-		{
-			/* found it */
-			SpawnItem(ent, item);
-			return;
-		}
+		SpawnItem(ent, item);
+		return;
 	}
 
 	/* check normal spawn functions */
@@ -657,11 +663,21 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 	}
 
 	SaveClientData();
+	if (deathmatch->value || (level.mapname[0] && Q_stricmp(level.mapname, mapname)))
+	{
+		for (i = 0; i < game.maxclients; ++i)
+		{
+			game.clients[i].quartermaster.progress.kills_earned = 0;
+			game.clients[i].quartermaster.progress.discoveries_earned = 0;
+		}
+	}
 
 	gi.FreeTags(TAG_LEVEL);
 
 	memset(&level, 0, sizeof(level));
+	Soldier_ResetIdleChatter();
 	memset(g_edicts, 0, game.maxentities * sizeof(g_edicts[0]));
+	QM_ClearMapWeapons();
 
 	Q_strlcpy(level.mapname, mapname, sizeof(level.mapname));
 	Q_strlcpy(game.spawnpoint, spawnpoint, sizeof(game.spawnpoint));
@@ -670,6 +686,7 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 	for (i = 0; i < game.maxclients; i++)
 	{
 		g_edicts[i + 1].client = game.clients + i;
+		game.clients[i].tank = NULL;
 	}
 
 	ent = NULL;
@@ -748,6 +765,10 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 		}
 
 		ED_CallSpawn(ent);
+		if (ent->inuse && ent->item)
+		{
+			QM_RecordMapWeapon(ent->item);
+		}
 	}
 
 	/* in case the last entity in the entstring has spawntemp fields */
@@ -961,7 +982,18 @@ SP_worldspawn(edict_t *ent)
 	gi.configstring(CS_SKYAXIS, va("%f %f %f",
 				st.skyaxis[0], st.skyaxis[1], st.skyaxis[2]));
 
-	if (st.music && st.music[0])
+	if (deathmatch->value)
+	{
+		static const char *const match_music[] = {
+			"infiltration.ogg", "sandstorm.ogg", "treehouse.ogg"
+		};
+		/* Mix in wall time so a fresh server's deterministic seed can vary. */
+		unsigned long choice = (unsigned long)time(NULL) ^ (unsigned int)randk();
+
+		gi.configstring(CS_CDTRACK,
+			va(PP_DM_MUSIC_PREFIX "%s", match_music[choice % ARRLEN(match_music)]));
+	}
+	else if (st.music && st.music[0])
 	{
 		gi.configstring(CS_CDTRACK, st.music);
 	}
@@ -987,6 +1019,8 @@ SP_worldspawn(edict_t *ent)
 	/* help icon for statusbar */
 	gi.imageindex("i_help");
 	level.pic_health = gi.imageindex("i_health");
+	PrecacheSprues();
+	QM_Precache();
 	gi.imageindex("help");
 	gi.imageindex("field_3");
 
@@ -1050,6 +1084,7 @@ SP_worldspawn(edict_t *ent)
 		gi.modelindex("#w_railgun.md2");
 		gi.modelindex("#w_bfg.md2");
 	}
+	PrecacheAddedWeapons();
 
 	/* ------------------- */
 

@@ -37,10 +37,6 @@
 #include "../sound/header/local.h"
 #include "header/qmenu.h"
 
-/* Number of the frames of the spinning quake logo */
-#define NUM_CURSOR_FRAMES 15
-static int m_cursor_width = 0;
-
 /* Signals the file system to start the demo loop. */
 qboolean menu_startdemoloop;
 
@@ -243,7 +239,7 @@ M_PushMenu(menuframework_s* menu)
 #endif
 
 	/* pause music */
-	if (Cvar_VariableValue("ogg_pausewithgame") == 1 &&
+	if (cls.state == ca_active && Cvar_VariableValue("ogg_pausewithgame") == 1 &&
 		OGG_Status() == PLAY && cl.attractloop == false)
 	{
 		Cbuf_AddText("ogg toggle\n");
@@ -485,36 +481,6 @@ M_DrawPic(int x, int y, char *pic)
 			   (y + ((viddef.height - 240) >> 1)) * scale, pic, scale);
 }
 
-/*
- * Draws an animating cursor with the point at
- * x,y. The pic will extend to the left of x,
- * and both above and below y.
- */
-static void
-M_DrawCursor(int x, int y, int f)
-{
-	char cursorname[80];
-	static qboolean cached;
-	float scale = SCR_GetMenuScale();
-
-	if (!cached)
-	{
-		int i;
-
-		for (i = 0; i < NUM_CURSOR_FRAMES; i++)
-		{
-			Com_sprintf(cursorname, sizeof(cursorname), "m_cursor%d", i);
-
-			Draw_FindPic(cursorname);
-		}
-
-		cached = true;
-	}
-
-	Com_sprintf(cursorname, sizeof(cursorname), "m_cursor%d", f);
-	Draw_PicScaled(x * scale, y * scale, cursorname, scale);
-}
-
 static void
 M_DrawTextBox(int x, int y, int width, int lines)
 {
@@ -682,14 +648,7 @@ M_Popup(void)
  */
 
 static menuframework_s s_main;
-static menubitmap_s s_plaque;
-static menubitmap_s s_logo;
-static menubitmap_s s_game;
-static menubitmap_s s_multiplayer;
-static menubitmap_s s_options;
-static menubitmap_s s_video;
-static menubitmap_s s_quit;
-static menuaction_s s_compact_main[6];
+static menuaction_s s_main_actions[6];
 
 static void
 ResumeGameFunc(void *unused)
@@ -732,172 +691,87 @@ QuitFunc(void *unused)
 static void
 InitMainMenu(void)
 {
-	float scale = SCR_GetMenuScale();
-	int i = 0;
-	int x = 0;
-	int y = 0;
-	int w = 0;
-	int h = 0;
-	int widest = -1;
-
-	char * names[] = {
-		"m_main_game",
-		"m_main_multiplayer",
-		"m_main_options",
-		"m_main_video",
-		"m_main_quit",
-		0
+	static const struct
+	{
+		const char *label;
+		const char *help;
+		void (*callback)(void *);
+	} actions[] = {
+		{"Resume mission", "Return to the action", ResumeGameFunc},
+		{"New game / saves", "Difficulty & saves", GameFunc},
+		{"Multiplayer", "Local & network play", MultiplayerFunc},
+		{"Options & controls", "Sound, input & aim", OptionsFunc},
+		{"Display settings", "Video & performance", VideoFunc},
+		{"Quit", "Close Plastic Platoon", QuitFunc}
 	};
+	int first = cls.state == ca_active ? 0 : 1;
 
-	if (Menu_IsCompact())
+	memset(&s_main, 0, sizeof(s_main));
+	s_main.title = "PLASTIC PLATOON";
+	memset(s_main_actions, 0, sizeof(s_main_actions));
+	for (int i = first; i < ARRLEN(actions); i++)
 	{
-		static const char *labels[] = {
-			"Resume mission", "New game / saves", "Multiplayer",
-			"Options & controls", "Display settings", "Return to Game Bird"
-		};
-		static const char *help[] = {
-			"Return to the action", "Difficulty, load & save",
-			"Local co-op & network play", "Sound, input & aiming",
-			"Video & performance", "Close Plastic Platoon"
-		};
-		void (*callbacks[])(void *) = {
-			ResumeGameFunc, GameFunc, MultiplayerFunc, OptionsFunc, VideoFunc, QuitFunc
-		};
+		menucommon_s *item = &s_main_actions[i].generic;
 
-		memset(&s_main, 0, sizeof(s_main));
-		memset(s_compact_main, 0, sizeof(s_compact_main));
-		s_main.title = "PLASTIC PLATOON";
-		s_main.subtitle = cls.state == ca_active ? "MISSION PAUSED" : "FIELD COMMAND";
-		for (i = cls.state == ca_active ? 0 : 1; i < 6; i++)
-		{
-			s_compact_main[i].generic.type = MTYPE_ACTION;
-			s_compact_main[i].generic.name = labels[i];
-			s_compact_main[i].generic.statusbar = help[i];
-			s_compact_main[i].generic.callback = callbacks[i];
-			Menu_AddItem(&s_main, &s_compact_main[i]);
-		}
-		return;
+		item->type = MTYPE_ACTION;
+		item->name = actions[i].label;
+		item->statusbar = actions[i].help;
+		item->callback = actions[i].callback;
+		Menu_AddItem(&s_main, item);
 	}
-
-	for (i = 0; names[i] != 0; i++)
-	{
-		Draw_GetPicSize(&w, &h, names[i]);
-
-		if (w > widest)
-		{
-			widest = w;
-		}
-	}
-
-	x = (viddef.width / scale - widest + 70) / 2;
-	y = (viddef.height / (2 * scale) - 110);
-
-	memset(&s_main, 0, sizeof( menuframework_s ));
-
-	Draw_GetPicSize(&w, &h, "m_main_plaque");
-
-	s_plaque.generic.type = MTYPE_BITMAP;
-	s_plaque.generic.flags = QMF_LEFT_JUSTIFY | QMF_INACTIVE;
-	s_plaque.generic.x = (x - (m_cursor_width + 5) - w);
-	s_plaque.generic.y = y;
-	s_plaque.generic.name = "m_main_plaque";
-	s_plaque.generic.callback = 0;
-	s_plaque.focuspic = 0;
-
-	s_logo.generic.type = MTYPE_BITMAP;
-	s_logo.generic.flags = QMF_LEFT_JUSTIFY | QMF_INACTIVE;
-	s_logo.generic.x = (x - (m_cursor_width + 5) - w);
-	s_logo.generic.y = y + h + 5;
-	s_logo.generic.name = "m_main_logo";
-	s_logo.generic.callback = 0;
-	s_logo.focuspic = 0;
-
-	y += 10;
-
-	s_game.generic.type = MTYPE_BITMAP;
-	s_game.generic.flags = QMF_LEFT_JUSTIFY | QMF_HIGHLIGHT_IF_FOCUS;
-	s_game.generic.x = x;
-	s_game.generic.y = y;
-	s_game.generic.name = "m_main_game";
-	s_game.generic.callback = GameFunc;
-	s_game.focuspic = "m_main_game_sel";
-
-	Draw_GetPicSize(&w, &h, ( char * )s_game.generic.name);
-	y += h + 8;
-
-	s_multiplayer.generic.type = MTYPE_BITMAP;
-	s_multiplayer.generic.flags = QMF_LEFT_JUSTIFY | QMF_HIGHLIGHT_IF_FOCUS;
-	s_multiplayer.generic.x = x;
-	s_multiplayer.generic.y = y;
-	s_multiplayer.generic.name = "m_main_multiplayer";
-	s_multiplayer.generic.callback = MultiplayerFunc;
-	s_multiplayer.focuspic = "m_main_multiplayer_sel";
-
-	Draw_GetPicSize(&w, &h, ( char * )s_multiplayer.generic.name);
-	y += h + 8;
-
-	s_options.generic.type = MTYPE_BITMAP;
-	s_options.generic.flags = QMF_LEFT_JUSTIFY | QMF_HIGHLIGHT_IF_FOCUS;
-	s_options.generic.x = x;
-	s_options.generic.y = y;
-	s_options.generic.name = "m_main_options";
-	s_options.generic.callback = OptionsFunc;
-	s_options.focuspic = "m_main_options_sel";
-
-	Draw_GetPicSize(&w, &h, ( char * )s_options.generic.name);
-	y += h + 8;
-
-	s_video.generic.type = MTYPE_BITMAP;
-	s_video.generic.flags = QMF_LEFT_JUSTIFY | QMF_HIGHLIGHT_IF_FOCUS;
-	s_video.generic.x = x;
-	s_video.generic.y = y;
-	s_video.generic.name = "m_main_video";
-	s_video.generic.callback = VideoFunc;
-	s_video.focuspic = "m_main_video_sel";
-
-	Draw_GetPicSize(&w, &h, ( char * )s_video.generic.name);
-	y += h + 8;
-
-	s_quit.generic.type = MTYPE_BITMAP;
-	s_quit.generic.flags = QMF_LEFT_JUSTIFY | QMF_HIGHLIGHT_IF_FOCUS;
-	s_quit.generic.x = x;
-	s_quit.generic.y = y;
-	s_quit.generic.name = "m_main_quit";
-	s_quit.generic.callback = QuitFunc;
-	s_quit.focuspic = "m_main_quit_sel";
-
-	Menu_AddItem(&s_main, (void *)&s_plaque);
-	Menu_AddItem(&s_main, (void *)&s_logo);
-	Menu_AddItem(&s_main, (void *)&s_game);
-	Menu_AddItem(&s_main, (void *)&s_multiplayer);
-	Menu_AddItem(&s_main, (void *)&s_options);
-	Menu_AddItem(&s_main, (void *)&s_video);
-	Menu_AddItem(&s_main, (void *)&s_quit);
-
-	Menu_Center(&s_main);
 }
-
 
 static void
 M_Main_Draw(void)
 {
-	const menucommon_s * item = NULL;
-	int x = 0;
-	int y = 0;
+	const menucommon_s *focus = Menu_ItemAtCursor(&s_main);
+	qboolean compact = Menu_IsCompact();
+	qboolean paused = cls.state == ca_active;
+	float scale = compact ? 1.0f : fmaxf(1.25f, SCR_GetMenuScale());
+	int glyph;
+	int x, y, panel, row_height;
+	float title_scale;
 
-	item = ( menucommon_s * )s_main.items[s_main.cursor];
+	scale = fminf(scale, fminf(viddef.width / (compact ? 238.0f : 400.0f),
+		viddef.height / 224.0f));
+	glyph = Q_max(1, (int)(scale * 8));
+	scale = glyph / 8.0f;
+	title_scale = (compact ? 2.0f : 3.0f) * scale;
+	panel = 21 * glyph;
+	row_height = (compact ? 19 : 24) * scale;
+	x = compact ? 10 * scale : viddef.width / 15;
+	y = (viddef.height - (int)(88 * scale) - s_main.nitems * row_height) / 2;
 
-	if (item)
+	Draw_Fill(x, y, 22 * scale, Q_max(1, (int)(2 * scale)), PP_UI_BRASS);
+	if (paused)
 	{
-		x = item->x;
-		y = item->y;
+		DrawAltStringScaled(x + 30 * scale, y - 3 * scale, "MISSION PAUSED", scale);
+	}
+	DrawStringScaled(x, y + 12 * scale, "PLASTIC", title_scale);
+	DrawStringScaled(x, y + (compact ? 34 : 38) * scale, "PLATOON", title_scale);
+	y += (compact ? 62 : 70) * scale;
+
+	for (int i = 0; i < s_main.nitems; i++, y += row_height)
+	{
+		const menucommon_s *item = s_main.items[i];
+		qboolean selected = item == focus;
+		int row_gap = Q_max(1, (int)(2 * scale));
+
+		Draw_Fill(x, y, panel, row_height - row_gap, selected ? PP_UI_FOCUS : PP_UI_ROW);
+		if (selected)
+		{
+			Draw_Fill(x, y, Q_max(1, (int)(2 * scale)), row_height - row_gap, PP_UI_BRASS);
+			DrawAltStringScaled(x + panel - 12 * scale, y + (row_height - glyph) / 2, ">", scale);
+		}
+		DrawStringScaled(x + 7 * scale, y + (row_height - glyph) / 2, item->name, scale);
 	}
 
-	s_main.title = "PLASTIC PLATOON";
-	Menu_Draw(&s_main);
-	if (Menu_IsCompact()) return;
-	M_DrawCursor(x - m_cursor_width, y,
-		( int )(cls.realtime / 100) % NUM_CURSOR_FRAMES);
+	if (focus && focus->statusbar)
+	{
+		int hint_y = y + (int)(8 * scale);
+
+		DrawAltStringScaled(x, hint_y, focus->statusbar, scale);
+	}
 }
 
 static const char *
@@ -911,27 +785,14 @@ M_Menu_Main_f(void)
 {
 	InitMainMenu();
 
-	// force first available item to have focus
-	while (s_main.cursor >= 0 && s_main.cursor < s_main.nitems)
-	{
-		const menucommon_s * item = NULL;
-
-		item = ( menucommon_s * )s_main.items[s_main.cursor];
-
-		if ((item->flags & (QMF_INACTIVE)))
-		{
-			s_main.cursor++;
-		}
-		else
-		{
-			break;
-		}
-	}
-
 	s_main.draw = M_Main_Draw;
 	s_main.key  = M_Main_Key;
 
 	M_PushMenu(&s_main);
+	if (cls.state == ca_disconnected && cls.key_dest == key_menu)
+	{
+		OGG_PlayMenuMusic();
+	}
 }
 
 /*
@@ -940,7 +801,6 @@ M_Menu_Main_f(void)
 
 static menuframework_s s_multiplayer_menu;
 static menulist_s s_play_mode_box;
-static menulist_s s_split_players_box;
 static menuaction_s s_join_network_server_action;
 static menuaction_s s_start_network_server_action;
 static menuaction_s s_player_setup_action;
@@ -948,59 +808,41 @@ static menuaction_s s_customize_options_action;
 
 static const char *play_mode_names[] =
 {
-	"internet",
-	"local",
 	"split-screen",
+	"local",
+	"internet",
 	0
 };
 
-static const char *split_player_count_names[] =
+static void
+Multiplayer_UpdateRows(void)
 {
-	"2",
-	"3",
-	"4",
-	0
-};
+	qboolean split = SS_IsSplitScreenSelected();
+	s_join_network_server_action.generic.name = SS_GetTransport() == SS_TRANSPORT_INTERNET ?
+		" join network server" : " find LAN servers";
+	s_start_network_server_action.generic.name = split ? " set up split-screen" : " configure session";
+	s_multiplayer_menu.nitems = 0;
+	Menu_AddItem(&s_multiplayer_menu, &s_play_mode_box);
+	Menu_AddItem(&s_multiplayer_menu, &s_start_network_server_action);
+	Menu_AddItem(&s_multiplayer_menu, &s_join_network_server_action);
+	if (!split)
+	{
+		Menu_AddItem(&s_multiplayer_menu, &s_player_setup_action);
+		Menu_AddItem(&s_multiplayer_menu, &s_customize_options_action);
+	}
+	Menu_Center(&s_multiplayer_menu);
+}
 
 static void
 MultiplayerPlayModeCallback(void *unused)
 {
 	SS_SetTransport((ss_transport_t)s_play_mode_box.curvalue);
-}
-
-static void
-MultiplayerSplitPlayersCallback(void *unused)
-{
-	SS_SetPlayerCount(s_split_players_box.curvalue + 2);
+	Multiplayer_UpdateRows();
 }
 
 static void
 Multiplayer_MenuDraw(void)
 {
-	if (SS_GetTransport() == SS_TRANSPORT_INTERNET)
-	{
-		s_join_network_server_action.generic.flags &= ~QMF_INACTIVE;
-	}
-	else
-	{
-		s_join_network_server_action.generic.flags |= QMF_INACTIVE;
-	}
-
-	if (SS_IsSplitScreenSelected())
-	{
-		s_split_players_box.generic.flags &= ~QMF_INACTIVE;
-		s_start_network_server_action.generic.name = " set up split-screen";
-		s_player_setup_action.generic.flags |= QMF_INACTIVE;
-		s_customize_options_action.generic.name = " gamepad settings";
-	}
-	else
-	{
-		s_split_players_box.generic.flags |= QMF_INACTIVE;
-		s_start_network_server_action.generic.name = " configure session";
-		s_player_setup_action.generic.flags &= ~QMF_INACTIVE;
-		s_customize_options_action.generic.name = " customize controls";
-	}
-
 	M_Banner("m_banner_multiplayer");
 
 	Menu_AdjustCursor(&s_multiplayer_menu, 1);
@@ -1017,14 +859,7 @@ PlayerSetupFunc(void *unused)
 static void
 MultplayerCustomizeControlsFunc(void *unused)
 {
-	if (SS_IsSplitScreenSelected())
-	{
-		M_Menu_Joy_f();
-	}
-	else
-	{
-		M_Menu_Multiplayer_Keys_f();
-	}
+	M_Menu_Multiplayer_Keys_f();
 }
 
 static void
@@ -1063,52 +898,36 @@ Multiplayer_MenuInit(void)
 	s_play_mode_box.itemnames = play_mode_names;
 	s_play_mode_box.curvalue = (int)SS_GetTransport();
 
-	s_split_players_box.generic.type = MTYPE_SPINCONTROL;
-	s_split_players_box.generic.x = 0;
-	s_split_players_box.generic.y = 10;
-	s_split_players_box.generic.name = "split players";
-	s_split_players_box.generic.callback = MultiplayerSplitPlayersCallback;
-	s_split_players_box.itemnames = split_player_count_names;
-	s_split_players_box.curvalue = SS_GetPlayerCount() - 2;
-
 	s_join_network_server_action.generic.type = MTYPE_ACTION;
 	s_join_network_server_action.generic.flags = QMF_LEFT_JUSTIFY;
 	s_join_network_server_action.generic.x = 0;
-	s_join_network_server_action.generic.y = 24;
+	s_join_network_server_action.generic.y = 28;
 	s_join_network_server_action.generic.name = " join network server";
 	s_join_network_server_action.generic.callback = JoinNetworkServerFunc;
 
 	s_start_network_server_action.generic.type = MTYPE_ACTION;
 	s_start_network_server_action.generic.flags = QMF_LEFT_JUSTIFY;
 	s_start_network_server_action.generic.x = 0;
-	s_start_network_server_action.generic.y = 34;
+	s_start_network_server_action.generic.y = 16;
 	s_start_network_server_action.generic.name = " configure session";
 	s_start_network_server_action.generic.callback = StartNetworkServerFunc;
 
 	s_player_setup_action.generic.type = MTYPE_ACTION;
 	s_player_setup_action.generic.flags = QMF_LEFT_JUSTIFY;
 	s_player_setup_action.generic.x = 0;
-	s_player_setup_action.generic.y = 44;
+	s_player_setup_action.generic.y = 40;
 	s_player_setup_action.generic.name = " player setup";
 	s_player_setup_action.generic.callback = PlayerSetupFunc;
 
 	s_customize_options_action.generic.type = MTYPE_ACTION;
 	s_customize_options_action.generic.flags = QMF_LEFT_JUSTIFY;
 	s_customize_options_action.generic.x = 0;
-	s_customize_options_action.generic.y = 54;
+	s_customize_options_action.generic.y = 52;
 	s_customize_options_action.generic.name = " customize controls";
 	s_customize_options_action.generic.callback = MultplayerCustomizeControlsFunc;
 
-	Menu_AddItem(&s_multiplayer_menu, (void *)&s_play_mode_box);
-	Menu_AddItem(&s_multiplayer_menu, (void *)&s_split_players_box);
-	Menu_AddItem(&s_multiplayer_menu, (void *)&s_join_network_server_action);
-	Menu_AddItem(&s_multiplayer_menu, (void *)&s_start_network_server_action);
-	Menu_AddItem(&s_multiplayer_menu, (void *)&s_player_setup_action);
-	Menu_AddItem(&s_multiplayer_menu, (void *)&s_customize_options_action);
-
 	Menu_SetStatusBar(&s_multiplayer_menu, NULL);
-
-	Menu_Center(&s_multiplayer_menu);
+	Multiplayer_UpdateRows();
 }
 
 static const char *
@@ -1136,6 +955,7 @@ char *bindnames[][2] =
 	{"+attack", "attack"},
 	{"+ads", "aim down sights"},
 	{"quickgrenade", "quick grenade"},
+	{"cyclegrenade", "cycle throwables"},
 	{"weapnext", "next weapon"},
 	{"weapprev", "previous weapon"},
 	{"+forward", "walk forward"},
@@ -1155,6 +975,7 @@ char *bindnames[][2] =
 	{"+movedown", "down / crouch"},
 	{"inven", "inventory"},
 	{"invuse", "use item"},
+	{"+use", "interact / revive"},
 	{"invdrop", "drop item"},
 	{"invprev", "prev item"},
 	{"invnext", "next item"},
@@ -1662,6 +1483,9 @@ GamepadMenu_StatusPrompt(menuframework_s *m)
 char *controller_bindnames[][2] =
 {
 	{"+attack", "attack"},
+	{"+walk", "hold to walk"},
+	{"quickgrenade", "quick grenade"},
+	{"cyclegrenade", "cycle throwables"},
 	{"+moveup", "up / jump"},
 	{"+movedown", "down / crouch"},
 	{"weapnext", "next weapon"},
@@ -1683,6 +1507,7 @@ char *controller_bindnames[][2] =
 	{"centerview", "center view"},
 	{"inven", "inventory"},
 	{"invuse", "use item"},
+	{"+use", "interact / revive"},
 	{"invdrop", "drop item"},
 	{"invprev", "prev item"},
 	{"invnext", "next item"},
@@ -1844,6 +1669,8 @@ M_Menu_ControllerButtons_f(void)
 
 char *controller_alt_bindnames[][2] =
 {
+	{"quickgrenade", "quick grenade"},
+	{"cyclegrenade", "cycle throwables"},
 	{"weapnext", "next weapon"},
 	{"weapprev", "previous weapon"},
 	{"cycleweap weapon_plasmabeam weapon_boomer weapon_chaingun weapon_etf_rifle"
@@ -2794,12 +2621,15 @@ static menuaction_s s_options_defaults_action;
 static menuaction_s s_options_customize_options_action;
 static menuaction_s s_options_customize_joy_action;
 static menuslider_s s_options_sensitivity_slider;
+static menuslider_s s_options_zoom_sensitivity_slider;
+static menuslider_s s_options_scope_sensitivity_slider;
 static menulist_s s_options_freelook_box;
 static menulist_s s_options_alwaysrun_box;
 static menulist_s s_options_invertmouse_box;
 static menulist_s s_options_lookstrafe_box;
 static menulist_s s_options_crosshair_box;
 static menuslider_s s_options_sfxvolume_slider;
+static menuslider_s s_options_voicevolume_slider;
 static menulist_s s_options_oggshuffle_box;
 static menuslider_s s_options_oggvolume_slider;
 static menulist_s s_options_oggenable_box;
@@ -2899,7 +2729,11 @@ EnableOGGMusic(void *unused)
 
 		if (cls.state == ca_active)
 		{
-			OGG_PlayTrack(cl.configstrings[CS_CDTRACK], true, true);
+			OGG_PlayMapMusic();
+		}
+		else if (cls.state == ca_disconnected)
+		{
+			OGG_PlayMenuMusic();
 		}
 	}
 	else
@@ -3018,6 +2852,14 @@ Options_MenuInit(void)
 	s_options_sfxvolume_slider.minvalue = 0.0f;
 	s_options_sfxvolume_slider.maxvalue = 1.0f;
 
+	s_options_voicevolume_slider.generic.type = MTYPE_SLIDER;
+	s_options_voicevolume_slider.generic.x = 0;
+	s_options_voicevolume_slider.generic.y = (y += 10);
+	s_options_voicevolume_slider.generic.name = "voice volume";
+	s_options_voicevolume_slider.cvar = "s_voice_volume";
+	s_options_voicevolume_slider.minvalue = 0.0f;
+	s_options_voicevolume_slider.maxvalue = S_MAX_VOICE_VOLUME;
+
 	s_options_oggvolume_slider.generic.type = MTYPE_SLIDER;
 	s_options_oggvolume_slider.generic.x = 0;
 	s_options_oggvolume_slider.generic.y = (y += 10);
@@ -3055,6 +2897,26 @@ Options_MenuInit(void)
 	s_options_sensitivity_slider.minvalue = 0;
 	s_options_sensitivity_slider.maxvalue = 11;
 	s_options_sensitivity_slider.slidestep = 0.5f;
+
+	/* 1 = the same mouse movement covers the same distance on screen as
+	 * without zoom; see PP_ZoomLookScale. */
+	s_options_zoom_sensitivity_slider.generic.type = MTYPE_SLIDER;
+	s_options_zoom_sensitivity_slider.generic.x = 0;
+	s_options_zoom_sensitivity_slider.generic.y = (y += 10);
+	s_options_zoom_sensitivity_slider.generic.name = "sights speed";
+	s_options_zoom_sensitivity_slider.cvar = "cl_zoom_sensitivity";
+	s_options_zoom_sensitivity_slider.minvalue = 0.1f;
+	s_options_zoom_sensitivity_slider.maxvalue = 2;
+	s_options_zoom_sensitivity_slider.slidestep = 0.1f;
+
+	s_options_scope_sensitivity_slider.generic.type = MTYPE_SLIDER;
+	s_options_scope_sensitivity_slider.generic.x = 0;
+	s_options_scope_sensitivity_slider.generic.y = (y += 10);
+	s_options_scope_sensitivity_slider.generic.name = "scope speed";
+	s_options_scope_sensitivity_slider.cvar = "cl_scope_sensitivity";
+	s_options_scope_sensitivity_slider.minvalue = 0.1f;
+	s_options_scope_sensitivity_slider.maxvalue = 2;
+	s_options_scope_sensitivity_slider.slidestep = 0.1f;
 
 	s_options_alwaysrun_box.generic.type = MTYPE_SPINCONTROL;
 	s_options_alwaysrun_box.generic.x = 0;
@@ -3129,12 +2991,14 @@ Options_MenuInit(void)
 	ControlsSetMenuItemValues();
 
 	Menu_AddItem(&s_options_menu, (void *)&s_options_sfxvolume_slider);
-
+	Menu_AddItem(&s_options_menu, (void *)&s_options_voicevolume_slider);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_oggvolume_slider);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_oggenable_box);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_oggshuffle_box);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_quality_list);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_sensitivity_slider);
+	Menu_AddItem(&s_options_menu, (void *)&s_options_zoom_sensitivity_slider);
+	Menu_AddItem(&s_options_menu, (void *)&s_options_scope_sensitivity_slider);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_alwaysrun_box);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_invertmouse_box);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_lookstrafe_box);
@@ -3193,6 +3057,16 @@ static int credits_start_time;
 static const char **credits;
 static char *creditsIndex[CREDITS_SIZE];
 static char *creditsBuffer;
+static const char *platooncredits[] = {
+	"+Plastic Platoon",
+	"by Austin Morgan",
+	"",
+	"Thanks for playing",
+	"the demo!",
+	"",
+	"Built on Yamagi Quake II.",
+	NULL
+};
 static const char *idcredits[] = {
 	"+QUAKE II BY ID SOFTWARE",
 	"",
@@ -3657,9 +3531,11 @@ M_Menu_Credits_f(void)
 	char *p;
 
 	creditsBuffer = NULL;
-	count = FS_LoadFile("credits", (void **)&creditsBuffer);
-
-	if (count != -1)
+	if (M_IsGame(BASEDIRNAME))
+	{
+		credits = platooncredits;
+	}
+	else if ((count = FS_LoadFile("credits", (void **)&creditsBuffer)) != -1)
 	{
 		int n;
 		p = creditsBuffer;
@@ -4143,6 +4019,7 @@ static char m_compact_savestrings[MAX_SAVESLOTS][64];
 static qboolean m_savevalid[MAX_SAVESLOTS];
 
 static int m_loadsave_page;
+static qboolean m_savemenu_coop;
 static char m_loadsave_statusbar[32];
 
 static menuframework_s s_loadgame_menu;
@@ -4154,6 +4031,20 @@ static menuaction_s s_savegame_actions[MAX_SAVESLOTS + 1]; // One for quick
 /* DELETE SAVEGAME */
 
 static qboolean menukeyitem_delete = false;
+
+static const char *
+M_SaveSlotName(int slot)
+{
+	if (slot < 0)
+	{
+		return m_savemenu_coop ? "coopquick" : "quick";
+	}
+	if (slot == 0 && m_savemenu_coop)
+	{
+		return "coopauto";
+	}
+	return va("%s%d", m_savemenu_coop ? "coopsave" : "save", slot);
+}
 
 static void
 PromptDeleteSaveFunc(menuframework_s *m)
@@ -4194,15 +4085,8 @@ ExecDeleteSaveFunc(menuframework_s *m, int menu_key)
 	if (menu_key == K_ENTER || menu_key == 'y' || menu_key == 'Y')
 	{
 		char name[MAX_OSPATH] = {0};
-		if (item->localdata[0] == -1)	// quicksave
-		{
-			Com_sprintf(name, sizeof(name), "%s/save/quick/", FS_Gamedir());
-		}
-		else
-		{
-			Com_sprintf(name, sizeof(name), "%s/save/save%d/", FS_Gamedir(),
-						item->localdata[0]);
-		}
+		Com_sprintf(name, sizeof(name), "%s/save/%s/", FS_Gamedir(),
+			M_SaveSlotName(item->localdata[0]));
 		Sys_RemoveDir(name);
 		return true;
 	}
@@ -4230,7 +4114,7 @@ Create_Savestrings(void)
 	fileHandle_t f;
 
 	// The quicksave slot...
-	FS_FOpenFile("save/quick/server.ssv", &f, true);
+	FS_FOpenFile(m_savemenu_coop ? "save/coopquick/server.ssv" : "save/quick/server.ssv", &f, true);
 
 	if (!f)
 	{
@@ -4266,7 +4150,8 @@ Create_Savestrings(void)
 	{
 		char name[MAX_OSPATH];
 
-		Com_sprintf(name, sizeof(name), "save/save%i/server.ssv", m_loadsave_page * MAX_SAVESLOTS + i);
+		Com_sprintf(name, sizeof(name), "save/%s/server.ssv",
+			M_SaveSlotName(m_loadsave_page * MAX_SAVESLOTS + i));
 		FS_FOpenFile(name, &f, true);
 
 		if (!f)
@@ -4482,10 +4367,11 @@ M_Menu_LoadGame_f(void)
 {
 	if (SS_IsSessionActive())
 	{
-		SplitScreenMenuBlockedMessage("Save/load is unavailable in split-screen sessions.");
+		SplitScreenMenuBlockedMessage("Continue co-op saves from Multiplayer.");
 		return;
 	}
 
+	m_savemenu_coop = false;
 	LoadSave_AdjustPage(0);
 	LoadGame_MenuInit();
 	s_loadgame_menu.draw = LoadGame_MenuDraw;
@@ -4522,7 +4408,9 @@ SaveGameCallback(void *self)
 		return;
 	}
 
-	Cbuf_AddText(va("save save%i\n", a->generic.localdata[0]));
+	char command[32];
+	Com_sprintf(command, sizeof(command), "save %s\n", M_SaveSlotName(a->generic.localdata[0]));
+	Cbuf_AddText(command);
 	M_ForceMenuOff();
 }
 
@@ -4645,12 +4533,7 @@ M_Menu_SaveGame_f(void)
 		return; /* not playing a game */
 	}
 
-	if (SS_IsSessionActive())
-	{
-		SplitScreenMenuBlockedMessage("Save/load is unavailable in split-screen sessions.");
-		return;
-	}
-
+	m_savemenu_coop = Cvar_VariableValue("coop") != 0;
 	LoadSave_AdjustPage(0);
 	SaveGame_MenuInit();
 	s_savegame_menu.draw = SaveGame_MenuDraw;
@@ -4869,10 +4752,18 @@ M_Menu_JoinServer_f(void)
  */
 
 static menuframework_s s_startserver_menu;
+static menuframework_s s_coop_save_menu;
 static char **mapnames = NULL;
 static int nummaps;
+static const char *no_maps[] = {"<no maps>", NULL};
+static const char *platoon_deathmatch_maps[] = {
+	"Sandbox\npp_sandbox2",
+	NULL,
+};
 
 static menuaction_s s_startserver_start_action;
+static menuaction_s s_coop_continue_action;
+static menuaction_s s_coop_load_action;
 static menuaction_s s_startserver_dmoptions_action;
 static menufield_s s_timelimit_field;
 static menufield_s s_fraglimit_field;
@@ -4881,6 +4772,8 @@ static menufield_s s_maxclients_field;
 static menufield_s s_hostname_field;
 static menulist_s s_startmap_list;
 static menulist_s s_rules_box;
+static menulist_s s_coop_difficulty_box;
+static const char *coop_difficulties[] = {"Easy", "Medium", "Hard", "Hard+", NULL};
 
 static void
 DMOptionsFunc(void *self)
@@ -4888,69 +4781,164 @@ DMOptionsFunc(void *self)
 	M_Menu_DMOptions_f();
 }
 
+#define MAX_COOP_CHOICES (MAX_SAVESLOTS * MAX_SAVEPAGES * 2 + 4)
+
+static menulist_s s_coop_save_box;
+static char s_coop_save_slots[MAX_COOP_CHOICES][MAX_QPATH];
+static char s_coop_save_titles[MAX_COOP_CHOICES][48];
+static const char *s_coop_save_names[MAX_COOP_CHOICES + 1];
+static int s_coop_save_count;
+
+static void
+StartServer_AddCoopSave(const char *slot, const char *label)
+{
+	char comment[32];
+	int i = s_coop_save_count;
+
+	if (i >= MAX_COOP_CHOICES ||
+		!SV_CoopSaveInfo(slot, comment, sizeof(comment), SS_IsSplitScreenSelected() ? 2 : 1))
+	{
+		return;
+	}
+	for (int j = 0; j < i; ++j)
+	{
+		if (!strcmp(s_coop_save_slots[j], slot))
+		{
+			return;
+		}
+	}
+	Q_strlcpy(s_coop_save_slots[i], slot, sizeof(s_coop_save_slots[i]));
+	Com_sprintf(s_coop_save_titles[i], sizeof(s_coop_save_titles[i]), "%.14s: %s",
+		label, M_CompactSaveTitle(comment));
+	s_coop_save_names[i] = s_coop_save_titles[i];
+	++s_coop_save_count;
+}
+
+static void
+StartServer_FindCoopSaves(void)
+{
+	char pattern[MAX_OSPATH];
+	int count = 0;
+
+	s_coop_save_count = 0;
+	StartServer_AddCoopSave("coopquick", "Quick");
+	StartServer_AddCoopSave("coopauto", "Auto");
+	/* Earlier co-op saves used the same slots as solo games. */
+	StartServer_AddCoopSave("quick", "Quick");
+	StartServer_AddCoopSave("save0", "Auto");
+	Com_sprintf(pattern, sizeof(pattern), "%s/save/*", FS_Gamedir());
+	char **saves = FS_ListFiles(pattern, &count, SFF_SUBDIR, 0);
+	for (int i = 0; saves && saves[i]; ++i)
+	{
+		char *slot = strrchr(saves[i], '/') + 1;
+		char *extension = strchr(slot, '.');
+		if (extension && !strcmp(extension, ".previous"))
+		{
+			*extension = '\0';
+		}
+		if (strcmp(slot, "current"))
+		{
+			const char *label = !strncmp(slot, "coopsave", 8) ? slot + 8 : slot;
+			StartServer_AddCoopSave(slot, label);
+		}
+	}
+	FS_FreeList(saves, count);
+	s_coop_save_names[s_coop_save_count] = NULL;
+}
+
+static void
+StartServer_AddRow(menucommon_s *item)
+{
+	item->y = s_startserver_menu.nitems * 18;
+	Menu_AddItem(&s_startserver_menu, item);
+}
+
 static void
 RulesChangeFunc(void *self)
 {
-	/* Deathmatch */
-	if (s_rules_box.curvalue == 0)
+	qboolean ctf = M_IsGame("ctf");
+	qboolean coop = !ctf && s_rules_box.curvalue == 0;
+	qboolean split = SS_IsSplitScreenSelected();
+
+	s_startserver_menu.nitems = 0;
+	if (!ctf)
 	{
-		s_maxclients_field.generic.statusbar = NULL;
-		s_startserver_dmoptions_action.generic.statusbar = NULL;
+		StartServer_AddRow(&s_rules_box.generic);
 	}
 
-	/* Ground Zero game modes */
-	else if (M_IsGame("rogue"))
+	if (coop)
 	{
-		if (s_rules_box.curvalue == 2)
-		{
-			s_maxclients_field.generic.statusbar = NULL;
-			s_startserver_dmoptions_action.generic.statusbar = NULL;
-		}
+		StartServer_AddRow(&s_coop_difficulty_box.generic);
 	}
+	else
+	{
+		StartServer_AddRow(&s_startmap_list.generic);
+		if (ctf)
+		{
+			StartServer_AddRow(&s_capturelimit_field.generic);
+		}
+		StartServer_AddRow(&s_timelimit_field.generic);
+		StartServer_AddRow(&s_fraglimit_field.generic);
+	}
+
+	if (!split)
+	{
+		StartServer_AddRow(&s_maxclients_field.generic);
+		StartServer_AddRow(&s_hostname_field.generic);
+	}
+	if (!coop)
+	{
+		StartServer_AddRow(&s_startserver_dmoptions_action.generic);
+	}
+	s_startserver_start_action.generic.name = coop ? " new game" : (split ? " next" : " begin");
+	StartServer_AddRow(&s_startserver_start_action.generic);
+	if (coop && s_coop_save_count)
+	{
+		StartServer_AddRow(&s_coop_continue_action.generic);
+	}
+	Menu_Center(&s_startserver_menu);
 }
 
 static void
 StartServer_ExecuteConfig(const ss_match_config_t *config, qboolean activate_split_session)
 {
-	if (!config || !config->startmap[0])
-	{
-		return;
-	}
-
-	/* Disconnecting resets split-screen state. Finish the old connection
-	 * before enabling the newly confirmed local players. */
-	if (activate_split_session && cls.state > ca_disconnected)
+	if (cls.state > ca_disconnected)
 	{
 		CL_Disconnect();
 	}
-
-	if (config->has_capturelimit)
+	if (Com_ServerState())
 	{
-		Cvar_SetValue("capturelimit",
-			ClampCvar(0, config->capturelimit, config->capturelimit));
+		SV_Shutdown("Starting a new session.\n", false);
 	}
 
-	Cvar_SetValue("maxclients", ClampCvar(0, config->maxclients, config->maxclients));
-	Cvar_SetValue("timelimit", ClampCvar(0, config->timelimit, config->timelimit));
-	Cvar_SetValue("fraglimit", ClampCvar(0, config->fraglimit, config->fraglimit));
+	Cvar_SetValue("public", SS_GetTransport() == SS_TRANSPORT_INTERNET);
+	if (config->has_capturelimit)
+	{
+		Cvar_SetValue("capturelimit", Q_max(0, config->capturelimit));
+	}
+	Cvar_SetValue("maxclients", config->maxclients);
+	Cvar_SetValue("timelimit", Q_max(0, config->timelimit));
+	Cvar_SetValue("fraglimit", Q_max(0, config->fraglimit));
 	Cvar_Set("hostname", config->hostname);
 	Cvar_SetValue("singleplayer", 0);
-	Cvar_SetValue("deathmatch", (float)config->deathmatch);
-	Cvar_SetValue("coop", (float)config->coop);
+	Cvar_SetValue("deathmatch", config->deathmatch);
+	Cvar_SetValue("coop", config->coop);
+	if (config->coop && !config->save_slot[0])
+	{
+		Cvar_ForceSet("skill", va("%d", config->difficulty));
+	}
 
 	if (activate_split_session)
 	{
-		SS_ApplyPrimaryProfile();
 		SS_BeginSession();
 	}
 
-	if (config->use_spot)
+	if (config->save_slot[0])
 	{
-		if (Com_ServerState() && !activate_split_session)
-		{
-			Cbuf_AddText("disconnect\n");
-		}
-
+		Cbuf_AddText(va("load %s\n", config->save_slot));
+	}
+	else if (config->use_spot)
+	{
 		Cbuf_AddText(va("gamemap \"*%s$%s\"\n", config->startmap, config->spot));
 	}
 	else
@@ -4960,111 +4948,81 @@ StartServer_ExecuteConfig(const ss_match_config_t *config, qboolean activate_spl
 }
 
 static void
-StartServerActionFunc(void *self)
+StartServer_Launch(int save_index)
 {
-	ss_match_config_t config;
-	char *spot;
-	float maxclients;
-	float timelimit;
-	float fraglimit;
+	ss_match_config_t config = {0};
+	qboolean ctf = M_IsGame("ctf");
+	qboolean split = SS_IsSplitScreenSelected();
 
-	memset(&config, 0, sizeof(config));
+	if (SS_IsSessionActive() && Com_ServerState())
+	{
+		SplitScreenMenuBlockedMessage("Exit the current split-screen match first.");
+		return;
+	}
+	if (SS_IsSessionActive())
+	{
+		SS_EndSession();
+	}
 
-	Q_strlcpy(config.startmap, strchr(mapnames[s_startmap_list.curvalue], '\n') + 1,
-		sizeof(config.startmap));
-
-	maxclients = (float)strtod(s_maxclients_field.buffer, (char **)NULL);
-	timelimit = (float)strtod(s_timelimit_field.buffer, (char **)NULL);
-	fraglimit = (float)strtod(s_fraglimit_field.buffer, (char **)NULL);
-	config.maxclients = maxclients;
-	config.timelimit = timelimit;
-	config.fraglimit = fraglimit;
+	config.coop = !ctf && s_rules_box.curvalue == 0;
+	config.deathmatch = !config.coop;
+	config.difficulty = s_coop_difficulty_box.curvalue;
+	config.maxclients = strtod(s_maxclients_field.buffer, NULL);
 	Q_strlcpy(config.hostname, s_hostname_field.buffer, sizeof(config.hostname));
 
-	if (M_IsGame("ctf"))
+	if (config.coop)
 	{
-		config.capturelimit = (float)strtod(s_capturelimit_field.buffer, (char **)NULL);
-		config.has_capturelimit = true;
-	}
-
-	if (SS_IsSplitScreenSelected())
-	{
-		if (config.maxclients < SS_GetPlayerCount())
+		config.maxclients = split ? COOP_MAX_PLAYERS : Q_clamp(config.maxclients, 2, COOP_MAX_PLAYERS);
+		if (save_index >= 0)
 		{
-			config.maxclients = (float)SS_GetPlayerCount();
+			const char *slot = s_coop_save_slots[save_index];
+			if (!SV_CoopSaveInfo(slot, NULL, 0, split ? 2 : 1))
+			{
+				SplitScreenMenuBlockedMessage("This save is unavailable for the selected squad.");
+				return;
+			}
+			Q_strlcpy(config.save_slot, slot, sizeof(config.save_slot));
+			Q_strlcpy(config.save_title, s_coop_save_titles[save_index], sizeof(config.save_title));
 		}
-	}
-
-	if ((s_rules_box.curvalue < 2) || M_IsGame("rogue"))
-	{
-		config.deathmatch = !s_rules_box.curvalue;
-		config.coop = s_rules_box.curvalue;
+		else if (M_IsGame(BASEDIRNAME))
+		{
+			Q_strlcpy(config.startmap, "pp_sandstorm_briefing", sizeof(config.startmap));
+		}
+		else if (M_IsGame("rogue") || M_IsGame("xatrix"))
+		{
+			config.use_spot = true;
+			Q_strlcpy(config.startmap, M_IsGame("rogue") ? "rmine1" : "xswamp",
+				sizeof(config.startmap));
+			Q_strlcpy(config.spot, "start", sizeof(config.spot));
+		}
+		else
+		{
+			Q_strlcpy(config.startmap, "base1", sizeof(config.startmap));
+		}
 	}
 	else
 	{
-		config.deathmatch = 1; /* deathmatch is always true for rogue games */
-		config.coop = 0; /* This works for at least the main game and both addons */
-	}
-
-	spot = NULL;
-
-	if (!M_IsGame("ctf") && s_rules_box.curvalue == 1)
-	{
-		if (Q_stricmp(config.startmap, "bunk1") == 0)
+		const char *level = s_startmap_list.itemnames[s_startmap_list.curvalue];
+		const char *map = level ? strchr(level, '\n') : NULL;
+		if (!map)
 		{
-			spot = "start";
-		}
-
-		else if (Q_stricmp(config.startmap, "mintro") == 0)
-		{
-			spot = "start";
-		}
-
-		else if (Q_stricmp(config.startmap, "fact1") == 0)
-		{
-			spot = "start";
-		}
-
-		else if (Q_stricmp(config.startmap, "power1") == 0)
-		{
-			spot = "pstart";
-		}
-
-		else if (Q_stricmp(config.startmap, "biggun") == 0)
-		{
-			spot = "bstart";
-		}
-
-		else if (Q_stricmp(config.startmap, "hangar1") == 0)
-		{
-			spot = "unitstart";
-		}
-
-		else if (Q_stricmp(config.startmap, "city1") == 0)
-		{
-			spot = "unitstart";
-		}
-
-		else if (Q_stricmp(config.startmap, "boss1") == 0)
-		{
-			spot = "bosstart";
-		}
-	}
-
-	if (spot)
-	{
-		config.use_spot = true;
-		Q_strlcpy(config.spot, spot, sizeof(config.spot));
-	}
-
-	if (SS_IsSplitScreenSelected())
-	{
-		if (SS_IsSessionActive())
-		{
-			SplitScreenMenuBlockedMessage("Exit the current split-screen match\nbefore setting up another.");
+			SplitScreenMenuBlockedMessage("No deathmatch maps are available.");
 			return;
 		}
+		Q_strlcpy(config.map_title, level,
+			Q_min(sizeof(config.map_title), (size_t)(map - level) + 1));
+		Q_strlcpy(config.startmap, map + 1, sizeof(config.startmap));
+		config.timelimit = strtod(s_timelimit_field.buffer, NULL);
+		config.fraglimit = strtod(s_fraglimit_field.buffer, NULL);
+		if (ctf)
+		{
+			config.capturelimit = strtod(s_capturelimit_field.buffer, NULL);
+			config.has_capturelimit = true;
+		}
+	}
 
+	if (split)
+	{
 		SS_SetPendingMatch(&config);
 		M_Menu_SplitScreenLobby_f();
 		return;
@@ -5072,6 +5030,63 @@ StartServerActionFunc(void *self)
 
 	StartServer_ExecuteConfig(&config, false);
 	M_ForceMenuOff();
+}
+
+static void
+StartServerActionFunc(void *self)
+{
+	StartServer_Launch(-1);
+}
+
+static void
+StartServer_LoadCoop(void *self)
+{
+	StartServer_Launch(s_coop_save_box.curvalue);
+}
+
+static void
+StartServer_DrawMenu(menuframework_s *menu)
+{
+	if (!Menu_IsCompact())
+	{
+		int width = (int)(strlen(menu->title) * 8 * SCR_GetMenuScale());
+		Menu_DrawStringDark((viddef.width - width) / 2, menu->y - 28, menu->title);
+	}
+	Menu_Draw(menu);
+	M_Popup();
+}
+
+static void
+CoopSave_MenuDraw(void)
+{
+	StartServer_DrawMenu(&s_coop_save_menu);
+}
+
+static const char *
+CoopSave_MenuKey(int key)
+{
+	return Default_MenuKey(&s_coop_save_menu, key);
+}
+
+static void
+StartServer_ContinueCoop(void *self)
+{
+	s_coop_save_box.generic = (menucommon_s){
+		.type = MTYPE_SPINCONTROL, .name = "save",
+	};
+	s_coop_save_box.itemnames = s_coop_save_names;
+	s_coop_load_action.generic = (menucommon_s){
+		.type = MTYPE_ACTION, .name = " continue", .y = 18,
+		.flags = QMF_LEFT_JUSTIFY, .callback = StartServer_LoadCoop,
+	};
+	s_coop_save_menu = (menuframework_s){
+		.x = (int)(viddef.width * 0.25f), .title = "CONTINUE CAMPAIGN",
+		.draw = CoopSave_MenuDraw, .key = CoopSave_MenuKey,
+	};
+	Menu_AddItem(&s_coop_save_menu, &s_coop_save_box);
+	Menu_AddItem(&s_coop_save_menu, &s_coop_load_action);
+	Menu_Center(&s_coop_save_menu);
+	M_PushMenu(&s_coop_save_menu);
 }
 
 void
@@ -5088,6 +5103,8 @@ CleanCachedMapsList(void)
 
 		free(mapnames);
 		mapnames = NULL;
+		s_startmap_list.itemnames = no_maps;
+		s_startmap_list.curvalue = 0;
 	}
 }
 
@@ -5341,148 +5358,80 @@ GetCombinedMapsList(int *nummaps)
 static void
 StartServer_MenuInit(void)
 {
-	static const char *dm_coop_names[] =
-	{
-		"deathmatch",
-		"cooperative",
-		0
-	};
-	static const char *dm_coop_names_rogue[] =
-	{
-		"deathmatch",
-		"cooperative",
-		"tag",
-		0
-	};
-
+	static const char *rules[] = {"Co-op", "Deathmatch", NULL};
+	static const char *rogue_rules[] = {"Co-op", "Deathmatch", "Tag", NULL};
 	float scale = SCR_GetMenuScale();
 
-	/* initialize list of maps once, reuse it afterwards (=> it isn't freed unless the game dir is changed) */
-	if (mapnames == NULL)
-	{
-		nummaps = 0;
-		s_startmap_list.curvalue = 0;
+	StartServer_FindCoopSaves();
 
-		mapnames = GetCombinedMapsList(&nummaps);
+	s_startserver_menu.x = (int)(viddef.width * 0.42f);
+	s_startserver_menu.cursor = 0;
 
-		if (!mapnames || !nummaps)
-		{
-			Com_Error(ERR_DROP, "no maps in maps.lst\n");
-			return;
-		}
-	}
+	s_rules_box.generic.type = MTYPE_SPINCONTROL;
+	s_rules_box.generic.name = "rules";
+	s_rules_box.itemnames = M_IsGame("rogue") ? rogue_rules : rules;
+	s_rules_box.curvalue = 0;
+	s_rules_box.generic.callback = RulesChangeFunc;
 
-	/* initialize the menu stuff */
-	s_startserver_menu.x = (int)(viddef.width * 0.50f);
-	s_startserver_menu.nitems = 0;
-	Menu_SetStatusBar(&s_startserver_menu, NULL);
+	s_coop_save_box.curvalue = 0;
+	s_coop_difficulty_box.generic.type = MTYPE_SPINCONTROL;
+	s_coop_difficulty_box.generic.name = "difficulty";
+	s_coop_difficulty_box.itemnames = coop_difficulties;
+	s_coop_difficulty_box.curvalue = Q_clamp((int)Cvar_Get("skill", "1", CVAR_LATCH)->value, 0, 3);
 
 	s_startmap_list.generic.type = MTYPE_SPINCONTROL;
-	s_startmap_list.generic.x = 0;
-
-	if (M_IsGame("ctf"))
-		s_startmap_list.generic.y = -8;
-	else
-		s_startmap_list.generic.y = 0;
-
-	s_startmap_list.generic.name = "initial map";
-	s_startmap_list.itemnames = (const char **)mapnames;
-
-	if (M_IsGame("ctf"))
+	s_startmap_list.generic.name = "level";
+	s_startmap_list.generic.flags = QMF_SINGLE_LINE;
+	if (M_IsGame(BASEDIRNAME))
 	{
-		s_capturelimit_field.generic.type = MTYPE_FIELD;
-		s_capturelimit_field.generic.name = "capture limit";
-		s_capturelimit_field.generic.flags = QMF_NUMBERSONLY;
-		s_capturelimit_field.generic.x = 0;
-		s_capturelimit_field.generic.y = 18;
-		s_capturelimit_field.generic.statusbar = "0 = no limit";
-		s_capturelimit_field.length = 3;
-		s_capturelimit_field.visible_length = 3;
-		Q_strlcpy(s_capturelimit_field.buffer, Cvar_VariableString("capturelimit"),
-			sizeof(s_capturelimit_field.buffer));
+		s_startmap_list.curvalue = 0;
+		s_startmap_list.itemnames = platoon_deathmatch_maps;
 	}
 	else
 	{
-		s_rules_box.generic.type = MTYPE_SPINCONTROL;
-		s_rules_box.generic.x = 0;
-		s_rules_box.generic.y = 20;
-		s_rules_box.generic.name = "rules";
-
-		/* Ground Zero games only available with rogue game */
-		if (M_IsGame("rogue"))
+		if (!mapnames)
 		{
-			s_rules_box.itemnames = dm_coop_names_rogue;
+			nummaps = 0;
+			s_startmap_list.curvalue = 0;
+			mapnames = GetCombinedMapsList(&nummaps);
 		}
-		else
-		{
-			s_rules_box.itemnames = dm_coop_names;
-		}
-
-		if (Cvar_VariableValue("coop"))
-		{
-			s_rules_box.curvalue = 1;
-		}
-		else
-		{
-			s_rules_box.curvalue = 0;
-		}
-
-		s_rules_box.generic.callback = RulesChangeFunc;
+		s_startmap_list.itemnames = mapnames && nummaps ? (const char **)mapnames : no_maps;
 	}
+
+	s_capturelimit_field.generic.type = MTYPE_FIELD;
+	s_capturelimit_field.generic.name = "capture limit";
+	s_capturelimit_field.generic.flags = QMF_NUMBERSONLY;
+	s_capturelimit_field.generic.statusbar = "0 = no limit";
+	s_capturelimit_field.length = s_capturelimit_field.visible_length = 3;
+	Q_strlcpy(s_capturelimit_field.buffer, Cvar_VariableString("capturelimit"),
+		sizeof(s_capturelimit_field.buffer));
 
 	s_timelimit_field.generic.type = MTYPE_FIELD;
 	s_timelimit_field.generic.name = "time limit";
 	s_timelimit_field.generic.flags = QMF_NUMBERSONLY;
-	s_timelimit_field.generic.x = 0;
-	s_timelimit_field.generic.y = 36;
-	s_timelimit_field.generic.statusbar = "0 = no limit";
-	s_timelimit_field.length = 3;
-	s_timelimit_field.visible_length = 3;
+	s_timelimit_field.generic.statusbar = "D-PAD +/-5   0 = NO LIMIT";
+	s_timelimit_field.length = s_timelimit_field.visible_length = 3;
 	Q_strlcpy(s_timelimit_field.buffer, Cvar_VariableString("timelimit"),
 		sizeof(s_timelimit_field.buffer));
 
 	s_fraglimit_field.generic.type = MTYPE_FIELD;
 	s_fraglimit_field.generic.name = "frag limit";
 	s_fraglimit_field.generic.flags = QMF_NUMBERSONLY;
-	s_fraglimit_field.generic.x = 0;
-	s_fraglimit_field.generic.y = 54;
-	s_fraglimit_field.generic.statusbar = "0 = no limit";
-	s_fraglimit_field.length = 3;
-	s_fraglimit_field.visible_length = 3;
+	s_fraglimit_field.generic.statusbar = "D-PAD +/-5   0 = NO LIMIT";
+	s_fraglimit_field.length = s_fraglimit_field.visible_length = 3;
 	Q_strlcpy(s_fraglimit_field.buffer, Cvar_VariableString("fraglimit"),
 		sizeof(s_fraglimit_field.buffer));
 
-	/* maxclients determines the maximum number of players that can join
-	   the game. If maxclients is only "1" then we should default the menu
-	   option to 8 players, otherwise use whatever its current value is.
-	   Clamping will be done when the server is actually started. */
 	s_maxclients_field.generic.type = MTYPE_FIELD;
 	s_maxclients_field.generic.name = "max players";
 	s_maxclients_field.generic.flags = QMF_NUMBERSONLY;
-	s_maxclients_field.generic.x = 0;
-	s_maxclients_field.generic.y = 72;
-	s_maxclients_field.generic.statusbar = NULL;
-	s_maxclients_field.length = 3;
-	s_maxclients_field.visible_length = 3;
-
-	if (Cvar_VariableValue("maxclients") == 1)
-	{
-		strcpy(s_maxclients_field.buffer, "8");
-	}
-	else
-	{
-		Q_strlcpy(s_maxclients_field.buffer, Cvar_VariableString("maxclients"),
-			sizeof(s_maxclients_field.buffer));
-	}
+	s_maxclients_field.length = s_maxclients_field.visible_length = 3;
+	Com_sprintf(s_maxclients_field.buffer, sizeof(s_maxclients_field.buffer), "%d",
+		Cvar_VariableValue("maxclients") > 1 ? (int)Cvar_VariableValue("maxclients") : COOP_MAX_PLAYERS);
 
 	s_hostname_field.generic.type = MTYPE_FIELD;
 	s_hostname_field.generic.name = "hostname";
-	s_hostname_field.generic.flags = 0;
-	s_hostname_field.generic.x = 0;
-	s_hostname_field.generic.y = 90;
-	s_hostname_field.generic.statusbar = NULL;
-	s_hostname_field.length = 12;
-	s_hostname_field.visible_length = 12;
+	s_hostname_field.length = s_hostname_field.visible_length = 12;
 	Q_strlcpy(s_hostname_field.buffer, Cvar_VariableString("hostname"),
 		sizeof(s_hostname_field.buffer));
 	s_hostname_field.cursor = strlen(s_hostname_field.buffer);
@@ -5491,50 +5440,16 @@ StartServer_MenuInit(void)
 	s_startserver_dmoptions_action.generic.name = " deathmatch flags";
 	s_startserver_dmoptions_action.generic.flags = QMF_LEFT_JUSTIFY;
 	s_startserver_dmoptions_action.generic.x = 24 * scale;
-	s_startserver_dmoptions_action.generic.y = 108;
-	s_startserver_dmoptions_action.generic.statusbar = NULL;
 	s_startserver_dmoptions_action.generic.callback = DMOptionsFunc;
 
 	s_startserver_start_action.generic.type = MTYPE_ACTION;
-	s_startserver_start_action.generic.name = SS_IsSplitScreenSelected() ?
-		" next: controllers" : " begin";
 	s_startserver_start_action.generic.flags = QMF_LEFT_JUSTIFY;
 	s_startserver_start_action.generic.x = 24 * scale;
-	s_startserver_start_action.generic.y = 128;
 	s_startserver_start_action.generic.callback = StartServerActionFunc;
+	s_coop_continue_action.generic = s_startserver_start_action.generic;
+	s_coop_continue_action.generic.name = " continue game";
+	s_coop_continue_action.generic.callback = StartServer_ContinueCoop;
 
-	Menu_AddItem(&s_startserver_menu, &s_startmap_list);
-
-	if (M_IsGame("ctf"))
-	{
-		Menu_AddItem(&s_startserver_menu, &s_capturelimit_field);
-	}
-	else
-	{
-		Menu_AddItem(&s_startserver_menu, &s_rules_box);
-	}
-
-	Menu_AddItem(&s_startserver_menu, &s_timelimit_field);
-	Menu_AddItem(&s_startserver_menu, &s_fraglimit_field);
-	if (!SS_IsSplitScreenSelected())
-	{
-		Menu_AddItem(&s_startserver_menu, &s_maxclients_field);
-		Menu_AddItem(&s_startserver_menu, &s_hostname_field);
-	}
-	else
-	{
-		Com_sprintf(s_maxclients_field.buffer, sizeof(s_maxclients_field.buffer),
-			"%d", SS_GetPlayerCount());
-		s_startserver_dmoptions_action.generic.y = 76;
-		s_startserver_start_action.generic.y = 96;
-		Menu_SetStatusBar(&s_startserver_menu, Menu_IsCompact() ? "1 MATCH > 2 SQUAD > 3 PLAY" : "1. Match settings   2. Controllers   3. Play");
-	}
-	Menu_AddItem(&s_startserver_menu, &s_startserver_dmoptions_action);
-	Menu_AddItem(&s_startserver_menu, &s_startserver_start_action);
-
-	Menu_Center(&s_startserver_menu);
-
-	/* call this now to set proper inital state */
 	RulesChangeFunc(NULL);
 }
 
@@ -5542,12 +5457,28 @@ static void
 StartServer_MenuDraw(void)
 {
 	s_startserver_menu.title = "MATCH SETTINGS";
-	Menu_Draw(&s_startserver_menu);
+	StartServer_DrawMenu(&s_startserver_menu);
 }
 
 static const char *
 StartServer_MenuKey(int key)
 {
+	menufield_s *field = Menu_ItemAtCursor(&s_startserver_menu);
+	int direction = Key_GetMenuKey(key);
+
+	if (Key_GetEventGamepadIndex() >= 0 &&
+		(field == &s_timelimit_field || field == &s_fraglimit_field) &&
+		(direction == K_LEFTARROW || direction == K_RIGHTARROW))
+	{
+		long limit = strtol(field->buffer, NULL, 10);
+		int step = direction == K_LEFTARROW ? -5 : 5;
+
+		limit = Q_clamp(limit, 0, 999) + step;
+		Com_sprintf(field->buffer, sizeof(field->buffer), "%ld", Q_clamp(limit, 0, 999));
+		field->cursor = strlen(field->buffer);
+		return menu_move_sound;
+	}
+
 	return Default_MenuKey(&s_startserver_menu, key);
 }
 
@@ -7177,6 +7108,25 @@ PlayerConfig_AnimateModel(entity_t *entity, int count, int curTime)
 }
 
 static void
+PlayerConfig_LoadPreviewBody(entity_t *body, clientinfo_t *preview,
+	const char *model, const char *skin)
+{
+	char path[MAX_QPATH];
+	struct image_s *body_skin;
+
+	Com_sprintf(path, sizeof(path), "players/%s/tris.md2", model);
+	body->model = R_RegisterModel(path);
+	Com_sprintf(path, sizeof(path), "players/%s/%s.pcx", model, skin);
+	body->skin = R_RegisterSkin(path);
+	CL_SetClientWeaponColor(preview, skin);
+	body_skin = CL_PlayerBodySkin(model, preview);
+	if (body_skin)
+	{
+		body->skin = body_skin;
+	}
+}
+
+static void
 PlayerConfig_MenuDraw(void)
 {
 	refdef_t refdef;
@@ -7224,7 +7174,6 @@ PlayerConfig_MenuDraw(void)
 	{
 		entity_t entities[2];
 		clientinfo_t preview = {0};
-		struct image_s *body_skin;
 		char scratch[MAX_QPATH];
 		char* mdlname = s_modelname.data[s_player_model_box.curvalue];
 		char* imgname = s_skinnames[s_player_model_box.curvalue].data[s_player_skin_box.curvalue];
@@ -7232,15 +7181,7 @@ PlayerConfig_MenuDraw(void)
 
 		memset(&entities, 0, sizeof(entities));
 
-		Com_sprintf(scratch, sizeof(scratch), "players/%s/tris.md2", mdlname);
-		entities[0].model = R_RegisterModel(scratch);
-
-		Com_sprintf(scratch, sizeof(scratch), "players/%s/%s.pcx", mdlname,
-			imgname);
-		entities[0].skin = R_RegisterSkin(scratch);
-		CL_SetClientWeaponColor(&preview, imgname);
-		body_skin = CL_PlayerBodySkin(mdlname, &preview);
-		if (body_skin) entities[0].skin = body_skin;
+		PlayerConfig_LoadPreviewBody(&entities[0], &preview, mdlname, imgname);
 
 		curTime = Sys_Milliseconds();
 
@@ -7423,10 +7364,6 @@ M_Menu_Quit_f(void)
 void
 M_Init(void)
 {
-	char cursorname[MAX_QPATH];
-	int w = 0;
-	int h = 0;
-
 	Cmd_AddCommand("playermodels", ListModels_f);
 
 	Cmd_AddCommand("menu_main", M_Menu_Main_f);
@@ -7461,19 +7398,36 @@ M_Init(void)
 		Com_sprintf(buffer, sizeof(buffer), "adr%d", index);
 		Cvar_Get(buffer, "", CVAR_ARCHIVE);
 	}
+}
 
-	// cache the cursor frames
-	for (int i = 0; i < NUM_CURSOR_FRAMES; i++)
+static void
+M_DrawMenuBackground(void)
+{
+	qboolean compact = viddef.width * 3 < viddef.height * 4;
+	const char *pic = compact ? "pp_menu_backyard_compact.jpg" : "pp_menu_backyard_wide.jpg";
+	int width, height, draw_width, draw_height;
+
+	Draw_GetPicSize(&width, &height, pic);
+	if (width <= 0 || height <= 0)
 	{
-		Com_sprintf(cursorname, sizeof(cursorname), "m_cursor%d", i);
-		Draw_FindPic(cursorname);
-		Draw_GetPicSize(&w, &h, cursorname);
-
-		if (w > m_cursor_width)
-		{
-			m_cursor_width = w;
-		}
+		pic = compact ? "pp_menu_background_square.jpg" : "pp_menu_background.jpg";
+		Draw_GetPicSize(&width, &height, pic);
 	}
+	if (width <= 0 || height <= 0)
+	{
+		Draw_Fill(0, 0, viddef.width, viddef.height, 0);
+		return;
+	}
+
+	/* Fit the art inside the screen, including on the software renderer. */
+	draw_width = Q_min(viddef.width, viddef.height * width / height);
+	draw_height = Q_min(viddef.height, viddef.width * height / width);
+	if (draw_width != viddef.width || draw_height != viddef.height)
+	{
+		Draw_Fill(0, 0, viddef.width, viddef.height, 0);
+	}
+	Draw_StretchPic((viddef.width - draw_width) / 2, (viddef.height - draw_height) / 2,
+		draw_width, draw_height, pic);
 }
 
 void
@@ -7487,12 +7441,18 @@ M_Draw(void)
 	/* repaint everything next frame */
 	SCR_DirtyScreen();
 
-	/* dim everything behind it down */
 	if (cl.cinematictime > 0)
 	{
 		Draw_Fill(0, 0, viddef.width, viddef.height, 0);
 	}
-
+	else if (cls.state == ca_disconnected)
+	{
+		M_DrawMenuBackground();
+		if (m_active.draw != M_Main_Draw && !Menu_IsCompact())
+		{
+			Draw_FadeScreen();
+		}
+	}
 	else
 	{
 		Draw_FadeScreen();

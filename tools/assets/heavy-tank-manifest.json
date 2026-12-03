@@ -2,7 +2,7 @@
   "schema": 1,
   "description": "Original molded tan toy tracked heavy tank, procedurally authored for Plastic Platoon",
   "builder": "tools/assets/build_heavy_tank.py",
-  "builder_sha256": "5da0d7bb354272457b8c677125d2fb513dc439986567ed8ebbf89b35aef9980b",
+  "builder_sha256": "d104bf090f3d7a9e8da56144fbdb769735e85d9e5f31e88c8aec6790da7adfb1",
   "sources": "Original geometry and texture; no external asset inputs",
   "face_winding": "Clockwise exterior triangles for Quake II GL_FRONT culling; outward lighting normals",
   "coordinate_contract": {
@@ -16,6 +16,11 @@
     "rocket_muzzle_in_turret": [
       80.0,
       0.0,
+      8.0
+    ],
+    "machine_gun_muzzle_in_turret": [
+      50.0,
+      -13.0,
       8.0
     ],
     "turret_yaw_degrees": "unrestricted",
@@ -62,9 +67,9 @@
     },
     {
       "path": "models/monsters/plastic_tank/turret.md2",
-      "triangles": 516,
-      "position_vertices": 728,
-      "render_vertices": 904,
+      "triangles": 584,
+      "position_vertices": 816,
+      "render_vertices": 1024,
       "frames": 1,
       "frame_names": [
         "idle01"
@@ -76,12 +81,12 @@
         256,
         256
       ],
-      "gl_command_primitives": 258,
-      "gl_command_triangles": 516,
+      "gl_command_primitives": 292,
+      "gl_command_triangles": 584,
       "duplicate_gl_triangles": 0,
       "unused_bytes_per_frame": 0,
-      "file_bytes": 23064,
-      "sha256": "9c29b98b64bf3a89b2cf508079ccad5e968349e378c4d3b7a3275d4e5c3986e2",
+      "file_bytes": 26080,
+      "sha256": "a7d8c1b6c7021a815c424b4b12a94f6b70cd8f07cd07eeb27322b67c5bac72f2",
       "bounds": [
         [
           -29.0,

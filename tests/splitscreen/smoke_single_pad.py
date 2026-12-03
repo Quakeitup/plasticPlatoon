@@ -24,6 +24,7 @@ def main():
                            (ROOT/'release/ref_gl1.so', runtime/'ref_gl1.so'),
                            (ROOT/'release/baseq2/game.so', base/'game.so'),
                            (ROOT/'release/baseq2/plastic-platoon.pk3', base/'plastic-platoon.pk3'),
+                           (ROOT/'baseq2/operation-sandstorm-briefing.pk3', base/'operation-sandstorm-briefing.pk3'),
                            (ROOT/'packaging/gamebird/gamebird.cfg', base/'gamebird-test.cfg')):
         shutil.copy2(source, target)
     (base/'maps.lst').write_text('pp_ant_test "Ant test"\n')
@@ -47,33 +48,50 @@ def main():
         action('button', pad, number, 1, delay=90)
         action('button', pad, number, 0)
 
+    def key(name):
+        action('keydown', name, delay=90)
+        action('keyup', name)
+
     def snapshot(label):
         labels.append(label)
         action('state', label)
-        action('keydown', 'F12', delay=90)
-        action('keyup', 'F12')
+        key('F12')
 
     # Navigate exclusively with the physical pad into a two-player lobby.
     button(12); button(0)  # Main -> Multiplayer.
-    button(14); button(14); button(12); button(12); button(0)
-    button(11); button(0)  # Match settings -> lobby.
+    button(12); button(0)
+    button(12); button(12); button(0)  # Match settings -> New Game.
     snapshot('one-pad-lobby')
-    button(0); snapshot('guest-ready')
-    button(1); snapshot('guest-unready')
+    button(0); snapshot('host-ready')
+    button(1); snapshot('host-unready')
     button(1); snapshot('cancel-back')
     button(0); snapshot('reopened-select')
     button(4); snapshot('select-back')
-    button(0); button(6); snapshot('start-blocked')
-    button(1); button(1); button(1); snapshot('main-menu')
-    # Reenter, then cancel from a newly attached, unassigned pad as well.
-    # Normal menus retain their selected actions when revisited.
-    button(0); button(0); button(0)
+    button(0); button(0); button(6); snapshot('start-blocked')
+    button(1); button(1); button(1); button(1); snapshot('main-menu')
+    # Reenter and confirm an unassigned pad cannot back out the host.
+    button(0); button(0); button(12); button(12); button(0)
     snapshot('reopened-unassigned')
     # SDL debounces hotplug for 30 input updates; allow the 30-FPS Pi preset
     # to finish registration before pressing the new controller's button.
     action('attach', 1, delay=2000)
     snapshot('unassigned-connected')
     button(1, pad=1); snapshot('unassigned-back')
+    button(1); snapshot('host-back')
+    key('Return')  # Reenter as keyboard host.
+    button(0, pad=1); button(0, pad=1)
+    key('Return'); key('F10')
+    now += 6500
+    action('state', 'keyboard_started')
+    button(6, pad=1); button(11, pad=1); button(0, pad=1)
+    key('Escape'); key('Down'); key('Return'); key('Return')
+    action('keydown', 'x', delay=0)
+    action('text', 'Z', delay=90)  # SDL text applies keyboard layout and modifiers.
+    action('keyup', 'x')
+    key('Return')
+    action('state', 'keyboard_name_updated')
+    key('Escape'); key('Escape')
+    action('state', 'keyboard_resumed')
     action('quit', delay=0)
     inputs = output/'input.txt'
     inputs.write_text('\n'.join(script)+'\n')
@@ -102,17 +120,28 @@ def main():
     for label in labels:
         check(label in states, 'missing '+label)
     if all(label in states for label in labels):
-        check([s['device'] for s in states['one-pad-lobby']['slots']] == [1,2], 'one pad not assigned as guest')
+        check([s['device'] for s in states['one-pad-lobby']['slots']] == [2,0], 'opening pad did not become host')
         check(states['one-pad-lobby']['connected_pads'] == 1, 'initial lobby does not have exactly one controller')
-        check(states['guest-ready']['lobby'] and states['guest-ready']['slots'][1]['ready'], 'guest ready failed')
-        check(states['guest-unready']['lobby'] and not states['guest-unready']['slots'][1]['ready'], 'first cancel must only unready')
-        for label in ('cancel-back','select-back','unassigned-back'):
+        check(states['host-ready']['lobby'] and states['host-ready']['slots'][0]['ready'], 'host ready failed')
+        check(states['host-unready']['lobby'] and not states['host-unready']['slots'][0]['ready'], 'first cancel must only unready')
+        for label in ('cancel-back','select-back','host-back'):
             check(not states[label]['lobby'] and states[label]['menu_depth'] == 3, label+' did not return to match settings')
         check(states['reopened-select']['lobby'], 'could not reopen after cancel')
-        check(states['start-blocked']['lobby'] and not states['start-blocked']['session'], 'guest Start launched without host/all ready')
+        check(states['start-blocked']['lobby'] and not states['start-blocked']['session'], 'Start launched without a second player')
         check(states['main-menu']['menu_depth'] == 1 and not states['main-menu']['lobby'], 'pad could not return to main menu')
         check(states['reopened-unassigned']['lobby'], 'could not reenter for unassigned pad case')
         check(states['unassigned-connected']['connected_pads'] == 2, 'new unassigned controller not registered')
+        check(states['unassigned-back']['lobby'], 'unassigned controller closed the lobby')
+    started = states.get('keyboard_started', {})
+    edited = states.get('keyboard_name_updated', {}).get('slots', [])
+    resumed = states.get('keyboard_resumed', {}).get('slots', [])
+    check(started.get('session') and started['slots'][0]['device'] == 1,
+          'keyboard host could not launch with a gamepad guest')
+    check(len(edited) == 2 and all(s['options_open'] for s in edited) and started.get('slots') and
+          edited[0]['wire_name'] == started['slots'][0]['wire_name'] + 'Z',
+          'keyboard name edit did not use SDL text or stay within the host viewport')
+    check(len(resumed) == 2 and not resumed[0]['menu_open'] and resumed[1]['options_open'],
+          'closing the keyboard host options also affected the gamepad guest')
     images = sorted((base/'scrnshot').glob('*.png'))
     for label, image in zip(labels, images): shutil.copy2(image, output/(label+'.png'))
     check(len(images) == len(labels), 'missing screenshots')

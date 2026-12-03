@@ -57,11 +57,16 @@
 #define QAL_EFX_MAX 1
 #define QAL_REVERB_EFFECT 0
 
+#ifndef AL_GAIN_LIMIT_SOFT
+#define AL_GAIN_LIMIT_SOFT 0x200E
+#endif
+
 /* Globals */
 int active_buffers;
 
 /* Locals */
 static qboolean streamPlaying;
+static double stream_played_seconds;
 static ALuint s_srcnums[MAX_CHANNELS - 1];
 static ALuint streamSource;
 static int s_framecount;
@@ -70,6 +75,7 @@ static ALuint ReverbEffect[QAL_EFX_MAX] = {0};
 static ALuint ReverbEffectSlot[QAL_EFX_MAX] = {0};
 static int lastreverteffect = -1; /* just some invalid index value */
 static qboolean snd_is_underwater_enabled = false;
+static float al_voice_gain_limit = 1.0f;
 
 /* ----------------------------------------------------------------- */
 
@@ -88,6 +94,7 @@ AL_StreamDie(void)
 	}
 
 	streamPlaying = false;
+	stream_played_seconds = 0.0;
 	qalSourceStop(streamSource);
 
 	/* Un-queue any buffers, and delete them */
@@ -126,7 +133,17 @@ AL_StreamUpdate(void)
 		while (numBuffers--)
 		{
 			ALuint buffer;
+			ALint bytes, bits, channels, rate;
+
 			qalSourceUnqueueBuffers(streamSource, 1, &buffer);
+			qalGetBufferi(buffer, AL_SIZE, &bytes);
+			qalGetBufferi(buffer, AL_BITS, &bits);
+			qalGetBufferi(buffer, AL_CHANNELS, &channels);
+			qalGetBufferi(buffer, AL_FREQUENCY, &rate);
+			if (bits > 0 && channels > 0 && rate > 0)
+			{
+				stream_played_seconds += bytes * 8.0 / (bits * channels * (double)rate);
+			}
 			qalDeleteBuffers(1, &buffer);
 			active_buffers--;
 		}
@@ -179,6 +196,64 @@ AL_GetFormat(int width, int channels)
  * This is not nice but necessary for the
  * frontend to work.
  */
+/*
+ * OpenAL plays a buffer with more than one channel without 3D
+ * spatialization or distance attenuation: a stereo effect would be heard
+ * at full volume, centered, anywhere on the map. Average the channels into
+ * one, as the SDL backend does for its spatial mixer. Returns a malloc'ed
+ * buffer of samples / channels frames, or NULL.
+ */
+static byte *
+AL_DownmixToMono(const wavinfo_t *s_info, const byte *data)
+{
+	int frames = s_info->samples / s_info->channels;
+	byte *mono;
+	int i;
+
+	if (frames <= 0)
+	{
+		return NULL;
+	}
+
+	mono = malloc((size_t)frames * s_info->width);
+
+	if (!mono)
+	{
+		return NULL;
+	}
+
+	for (i = 0; i < frames; i++)
+	{
+		int sum = 0;
+		int channel;
+
+		for (channel = 0; channel < s_info->channels; channel++)
+		{
+			int sample = i * s_info->channels + channel;
+
+			if (s_info->width == 2)
+			{
+				sum += LittleShort(((const short *)data)[sample]);
+			}
+			else
+			{
+				sum += data[sample];
+			}
+		}
+
+		if (s_info->width == 2)
+		{
+			((short *)mono)[i] = (short)(sum / s_info->channels);
+		}
+		else
+		{
+			mono[i] = (byte)(sum / s_info->channels);
+		}
+	}
+
+	return mono;
+}
+
 sfxcache_t *
 AL_UploadSfx(sfx_t *s, wavinfo_t *s_info, byte *data, short volume,
 			 int begin_length, int  end_length,
@@ -188,14 +263,29 @@ AL_UploadSfx(sfx_t *s, wavinfo_t *s_info, byte *data, short volume,
 	ALsizei size;
 	ALenum format;
 	ALuint name;
+	byte *mono = NULL;
+	int frames = s_info->samples / s_info->channels;
 
-	size = s_info->samples * s_info->width;
+	if (s_info->channels > 1)
+	{
+		mono = AL_DownmixToMono(s_info, data);
+
+		if (!mono)
+		{
+			return NULL;
+		}
+
+		data = mono;
+	}
+
+	size = frames * s_info->width;
 
 	/* Work out format */
-	format = AL_GetFormat(s_info->width, s_info->channels);
+	format = AL_GetFormat(s_info->width, 1);
 
 	if (!size)
 	{
+		free(mono);
 		return NULL;
 	}
 
@@ -203,6 +293,7 @@ AL_UploadSfx(sfx_t *s, wavinfo_t *s_info, byte *data, short volume,
 	qalGenBuffers(1, &name);
 	qalBufferData(name, format, data, size, s_info->rate);
 	active_buffers++;
+	free(mono);
 
 	if (qalGetError() != AL_NO_ERROR)
 	{
@@ -211,12 +302,13 @@ AL_UploadSfx(sfx_t *s, wavinfo_t *s_info, byte *data, short volume,
 
 	/* allocate placeholder sfxcache */
 	sc = s->cache = Z_TagMalloc(sizeof(*sc), 0);
-	sc->length = ((uint64_t)s_info->samples * 1000) / s_info->rate;
+	sc->length = ((uint64_t)frames * 1000) / s_info->rate;
 	sc->loopstart = s_info->loopstart;
+	sc->speed = 1000; /* cache length is in milliseconds */
 	sc->width = s_info->width;
 	sc->size = size;
 	sc->bufnum = name;
-	sc->stereo = s_info->channels - 1;
+	sc->stereo = 0;
 	sc->volume = volume;
 	sc->begin = begin_length * 1000 / s_info->rate;
 	sc->end = end_length * 1000 / s_info->rate;
@@ -594,10 +686,14 @@ AL_ApplyReverb(void)
 static void
 AL_Spatialize(channel_t *ch)
 {
+	float gain = ch->sfx->is_voice ? fminf(ch->oal_vol * S_VoiceVolume(), al_voice_gain_limit) :
+		Q_min(ch->oal_vol, 1.0f);
 	vec3_t origin;
 	vec3_t velocity;
 	vec3_t position;
 	const sound_listener_t *listener;
+
+	qalSourcef(ch->srcnum, AL_GAIN, gain);
 
 	if ((ch->entnum == -1) || S_IsLocalEntity(ch->entnum) || !ch->dist_mult)
 	{
@@ -640,8 +736,6 @@ AL_Spatialize(channel_t *ch)
 		{
 			return;
 		}
-		qalSourcef(ch->srcnum, AL_GAIN, Q_min(ch->oal_vol, 1.0f));
-
 		if (s_doppler->value && s_numlisteners == 1 && !ch->fixed_origin) {
 			S_GetEntitySoundVelocity(ch->entnum, velocity);
 			VectorScale(velocity, AL_METER_OF_Q2_UNIT, velocity);
@@ -671,7 +765,7 @@ AL_Spatialize(channel_t *ch)
 
 				final = 1.0 - ((dist / 1000) * (1.0 - s_occlusion_strength->value));
 
-				qalSourcef(ch->srcnum, AL_GAIN, Q_min(ch->oal_vol, 1.0f) * Q_min(Q_max(final, 0), 1));
+				qalSourcef(ch->srcnum, AL_GAIN, gain * Q_min(Q_max(final, 0), 1));
 
 				qalSourcei(ch->srcnum, AL_DIRECT_FILTER, underwaterFilter);
 
@@ -725,20 +819,11 @@ void
 AL_PlayChannel(channel_t *ch)
 {
 	sfxcache_t *sc;
-	float vol;
 
 	/* Debug */
 	if (s_show->value > 1)
 	{
 		Com_Printf("%s: %s\n", __func__, ch->sfx->name);
-	}
-
-	/* Clamp volume */
-	vol = ch->oal_vol;
-
-	if (vol > 1.0f)
-	{
-		vol = 1.0f;
 	}
 
 	sc = ch->sfx->cache;
@@ -748,7 +833,11 @@ AL_PlayChannel(channel_t *ch)
 	qalSourcef(ch->srcnum, AL_REFERENCE_DISTANCE, SOUND_FULLVOLUME);
 	qalSourcef(ch->srcnum, AL_MAX_DISTANCE, 8192);
 	qalSourcef(ch->srcnum, AL_ROLLOFF_FACTOR, ch->dist_mult * (8192 - SOUND_FULLVOLUME));
-	qalSourcef(ch->srcnum, AL_GAIN, vol);
+	if (al_voice_gain_limit > 1.0f)
+	{
+		/* A source can be reused by either volume control. */
+		qalSourcef(ch->srcnum, AL_MAX_GAIN, ch->sfx->is_voice ? al_voice_gain_limit : 1.0f);
+	}
  	qalSourcei(ch->srcnum, AL_BUFFER, sc->bufnum);
 	qalSourcei(ch->srcnum, AL_LOOPING, ch->autosound ? AL_TRUE : AL_FALSE);
 
@@ -935,10 +1024,8 @@ AL_AddLoopSounds(void)
 		ch->dist_mult = SOUND_LOOPATTENUATE;
 		ch->end = paintedtime + sc->length;
 
-		/* it seems like looped sounds are always played at full volume
-		 * see SDL_AddLoopSounds() which calls SDL_SpatializeOrigin() with volume 255.0f
-		 * so set it to full volume (1.0 * s_volume). */
-		ch->oal_vol = s_volume->value;
+		/* The mixer gives looped sounds full volume before applying their gain. */
+		ch->oal_vol = sfx->is_voice ? 1.0f : s_volume->value;
 
 		AL_PlayChannel(ch);
 	}
@@ -1015,6 +1102,19 @@ void
 AL_UnqueueRawSamples()
 {
 	AL_StreamDie();
+}
+
+float
+AL_RawPlaybackSeconds(void)
+{
+	ALfloat offset = 0.0f;
+
+	if (streamPlaying)
+	{
+		qalGetSourcef(streamSource, AL_SEC_OFFSET, &offset);
+	}
+
+	return stream_played_seconds + offset;
 }
 
 static void
@@ -1375,6 +1475,9 @@ AL_Init(void)
 		QAL_Shutdown();
 		return false;
 	}
+
+	al_voice_gain_limit = qalIsExtensionPresent("AL_SOFT_gain_clamp_ex") ?
+		fminf(qalGetFloat(AL_GAIN_LIMIT_SOFT), S_MAX_VOICE_VOLUME) : 1.0f;
 
 	/* generate source names */
 	qalGetError();

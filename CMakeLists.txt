@@ -382,6 +382,7 @@ set(Game-Source
 	${GAME_SRC_DIR}/monster/gladiator/gladiator.c
 	${GAME_SRC_DIR}/monster/gunner/gunner.c
 	${GAME_SRC_DIR}/monster/helicopter/helicopter.c
+	${GAME_SRC_DIR}/monster/jeep/jeep.c
 	${GAME_SRC_DIR}/monster/hover/hover.c
 	${GAME_SRC_DIR}/monster/infantry/infantry.c
 	${GAME_SRC_DIR}/monster/insane/insane.c
@@ -390,11 +391,15 @@ set(Game-Source
 	${GAME_SRC_DIR}/monster/mutant/mutant.c
 	${GAME_SRC_DIR}/monster/parasite/parasite.c
 	${GAME_SRC_DIR}/monster/soldier/soldier.c
+	${GAME_SRC_DIR}/monster/soldier/melted.c
 	${GAME_SRC_DIR}/monster/supertank/supertank.c
 	${GAME_SRC_DIR}/monster/tank/tank.c
 	${GAME_SRC_DIR}/player/client.c
+	${GAME_SRC_DIR}/player/coop_rescue.c
 	${GAME_SRC_DIR}/player/aim_assist.c
+	${GAME_SRC_DIR}/player/deathmatch.c
 	${GAME_SRC_DIR}/player/hud.c
+	${GAME_SRC_DIR}/player/quartermaster.c
 	${GAME_SRC_DIR}/player/trail.c
 	${GAME_SRC_DIR}/player/view.c
 	${GAME_SRC_DIR}/player/weapon.c
@@ -748,7 +753,7 @@ if(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
 			RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/release
 			)
 	target_link_libraries(yquake2 ${yquake2LinkerFlags} ${yquake2ClientLinkerFlags}
-			${yquake2SDLLinkerFlags} ${yquake2ZLibLinkerFlags} ws2_32 winmm)
+			${yquake2SDLLinkerFlags} ${yquake2ZLibLinkerFlags} ws2_32 winmm bcrypt)
 	if(SDL3_SUPPORT)
 		target_link_libraries(yquake2 SDL3::SDL3)
 	endif()
@@ -787,7 +792,7 @@ set_target_properties(q2ded PROPERTIES
 	RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/release
 	)
 if(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
-	target_link_libraries(q2ded ${yquake2LinkerFlags} ${yquake2ZLibLinkerFlags} ws2_32 winmm)
+	target_link_libraries(q2ded ${yquake2LinkerFlags} ${yquake2ZLibLinkerFlags} ws2_32 winmm bcrypt)
 else()
 	target_link_libraries(q2ded ${yquake2LinkerFlags} ${yquake2ServerLinkerFlags} ${yquake2ZLibLinkerFlags})
 endif()
@@ -819,6 +824,11 @@ if(isMultiConfig)
 	set(Project-Assets-Directory "${CMAKE_BINARY_DIR}/release/$<CONFIG>/baseq2")
 else()
 	set(Project-Assets-Directory "${CMAKE_BINARY_DIR}/release/baseq2")
+endif()
+if(WIN32)
+	set(Project-Launcher-Platform windows)
+else()
+	set(Project-Launcher-Platform unix)
 endif()
 add_custom_target(project_soldier_dimensions
 	COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/assets/build_soldier_height.py"
@@ -872,7 +882,7 @@ add_custom_target(project_assets ALL
 	COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/assets/build_dropship_overlays.py"
 	COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/assets/build_dropship_overlays.py" --verify
 	COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/assets/build_overlay.py"
-		--output "${Project-Assets-Directory}/plastic-platoon.pk3"
+		--output "${Project-Assets-Directory}/plastic-platoon.pk3" --platform "${Project-Launcher-Platform}"
 	COMMAND "${CMAKE_COMMAND}" -E copy_if_different
 		"${CMAKE_CURRENT_SOURCE_DIR}/baseq2/operation-heavy-test.pk3"
 		"${CMAKE_CURRENT_SOURCE_DIR}/baseq2/operation-rocket-test.pk3"

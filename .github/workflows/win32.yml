@@ -42,7 +42,7 @@ jobs:
           mingw-w64-${{matrix.env}}-gcc
           mingw-w64-${{matrix.env}}-pkgconf
     - name: Check out repository code
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
     - name: Build
       shell: msys2 {0}
       run: |
@@ -80,9 +80,18 @@ jobs:
         cp SDL3/i686-w64-mingw32/bin/SDL3.dll publish/quake2-win32-${{github.sha}}/
         # openal-soft
         cp openal-soft-1.24.3-bin/bin/Win32/soft_oal.dll publish/quake2-win32-${{github.sha}}/openal32.dll
+        # License texts of the bundled DLLs, taken from the archives they came from
+        tp=publish/quake2-win32-${{github.sha}}/misc/docs/third-party
+        mkdir -p $tp/SDL3 $tp/OpenAL-Soft
+        cp SDL3/LICENSE.txt $tp/SDL3/
+        cp openal-soft-1.24.3-bin/COPYING openal-soft-1.24.3-bin/LICENSE-pffft $tp/OpenAL-Soft/
+        echo "OpenAL-Soft 1.24.3 (LGPL-2.0-or-later), source: https://github.com/kcat/openal-soft/releases/tag/1.24.3" > $tp/OpenAL-Soft/SOURCE.txt
         # curl (releases use a custom build curl.dll)
         wget -c -O libcurl-4.dll "https://github.com/dhewm/dhewm3-libs/raw/refs/heads/master/i686-w64-mingw32/bin/libcurl-4.dll"
         cp libcurl-4.dll publish/quake2-win32-${{github.sha}}/curl.dll
+        mkdir -p publish/quake2-win32-${{github.sha}}/misc/docs/third-party
+        cp -r packaging/third-party/dhewm3-libs/curl publish/quake2-win32-${{github.sha}}/misc/docs/third-party/curl
+        cp packaging/third-party/dhewm3-libs/README.md publish/quake2-win32-${{github.sha}}/misc/docs/third-party/curl/README-dhewm3-libs.md
     - name: Upload testbuild package
       uses: actions/upload-artifact@v7
       with:

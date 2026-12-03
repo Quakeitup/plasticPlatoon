@@ -409,7 +409,7 @@ LDLIBS ?= -lm
 else ifeq ($(YQ2_OSTYPE),OpenBSD)
 LDLIBS ?= -lm
 else ifeq ($(YQ2_OSTYPE),Windows)
-LDLIBS ?= -lws2_32 -lwinmm -static-libgcc
+LDLIBS ?= -lws2_32 -lwinmm -lbcrypt -static-libgcc
 else ifeq ($(YQ2_OSTYPE), Darwin)
 LDLIBS ?= -arch $(YQ2_ARCH)
 else ifeq ($(YQ2_OSTYPE), Haiku)
@@ -526,8 +526,9 @@ assets:
 	python3 tools/assets/build_health_overlays.py --verify
 	python3 tools/assets/build_dropship_overlays.py
 	python3 tools/assets/build_dropship_overlays.py --verify
-	python3 tools/assets/build_overlay.py --output "$(BINDIR)/baseq2/plastic-platoon.pk3"
+	python3 tools/assets/build_overlay.py --output "$(BINDIR)/baseq2/plastic-platoon.pk3" $(if $(filter Windows,$(YQ2_OSTYPE)),--platform windows)
 	cp baseq2/operation-heavy-test.pk3 baseq2/operation-rocket-test.pk3 baseq2/operation-tank-test.pk3 baseq2/operation-helicopter-test.pk3 "$(BINDIR)/baseq2/"
+	cp baseq2/operation-quartermaster-test.pk3 "$(BINDIR)/baseq2/"
 
 # ----------
 
@@ -1021,6 +1022,7 @@ GAME_OBJS_ = \
 	src/game/monster/gladiator/gladiator.o \
 	src/game/monster/gunner/gunner.o \
 	src/game/monster/helicopter/helicopter.o \
+	src/game/monster/jeep/jeep.o \
 	src/game/monster/hover/hover.o \
 	src/game/monster/infantry/infantry.o \
 	src/game/monster/insane/insane.o \
@@ -1029,11 +1031,15 @@ GAME_OBJS_ = \
 	src/game/monster/mutant/mutant.o \
 	src/game/monster/parasite/parasite.o \
 	src/game/monster/soldier/soldier.o \
+	src/game/monster/soldier/melted.o \
 	src/game/monster/supertank/supertank.o \
 	src/game/monster/tank/tank.o \
 	src/game/player/client.o \
+	src/game/player/coop_rescue.o \
 	src/game/player/aim_assist.o \
+	src/game/player/deathmatch.o \
 	src/game/player/hud.o \
+	src/game/player/quartermaster.o \
 	src/game/player/trail.o \
 	src/game/player/view.o \
 	src/game/player/weapon.o \

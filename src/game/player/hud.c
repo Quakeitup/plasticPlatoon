@@ -24,6 +24,8 @@
  * =======================================================================
  */
 
+#include <stdint.h>
+
 #include "../header/local.h"
 
 void
@@ -33,6 +35,10 @@ MoveClientToIntermission(edict_t *ent)
 	{
 		return;
 	}
+
+	PP_Tank_ReleaseDriver(ent);
+	PP_Jeep_ReleaseDriver(ent);
+	PP_HelicopterExit(ent, true);
 
 	if (deathmatch->value || coop->value)
 	{
@@ -65,11 +71,26 @@ MoveClientToIntermission(edict_t *ent)
 	ent->s.effects = 0;
 	ent->s.sound = 0;
 	ent->solid = SOLID_NOT;
+	if (deathmatch->value)
+	{
+		ent->takedamage = DAMAGE_NO;
+		ent->client->showinventory = false;
+		ent->client->showscores = false;
+	}
 
 	gi.linkentity(ent);
 
 	/* add the layout */
-	if (deathmatch->value || coop->value)
+	if (DM_ShowAwards(ent))
+	{
+		DM_SendAwards(ent);
+		gi.unicast(ent, true);
+	}
+	else if (level.intermission_state == INTERMISSION_QUARTERMASTER)
+	{
+		QM_Enter(ent);
+	}
+	else if (deathmatch->value || coop->value)
 	{
 		DeathmatchScoreboardMessage(ent, NULL);
 		gi.unicast(ent, true);
@@ -81,6 +102,8 @@ BeginIntermission(edict_t *targ)
 {
 	int i;
 	edict_t *ent;
+	qboolean mission_complete;
+	qboolean new_unit;
 
 	if (!targ)
 	{
@@ -106,7 +129,11 @@ BeginIntermission(edict_t *targ)
 			continue;
 		}
 
-		if (client->health <= 0)
+		if (Coop_RescueActive())
+		{
+			Coop_PrepareTransition(client);
+		}
+		if (!deathmatch->value && client->health <= 0)
 		{
 			respawn(client);
 		}
@@ -114,8 +141,15 @@ BeginIntermission(edict_t *targ)
 
 	level.intermissiontime = level.time;
 	level.changemap = targ->map;
+	new_unit = strchr(level.changemap, '*') != NULL;
 
-	if (strstr(level.changemap, "*"))
+	/* Deployment and the Sandbreak debrief already have their own flow. */
+	mission_complete = QM_Campaign() &&
+		Q_stricmp(level.mapname, "pp_sandstorm_briefing") &&
+		Q_stricmp(level.mapname, "pp_sandbreak_end") &&
+		Q_stricmp(level.changemap, "pp_sandbreak_end");
+
+	if (new_unit)
 	{
 		if (coop->value)
 		{
@@ -144,16 +178,24 @@ BeginIntermission(edict_t *targ)
 			}
 		}
 	}
-	else
+	else if (!deathmatch->value && !mission_complete)
 	{
-		if (!deathmatch->value)
-		{
-			level.exitintermission = 1; /* go immediately to the next level */
-			return;
-		}
+		level.intermission_state = INTERMISSION_EXIT; /* go immediately to the next level */
+		return;
 	}
 
-	level.exitintermission = 0;
+	level.intermission_state = mission_complete ? INTERMISSION_QUARTERMASTER :
+		INTERMISSION_WAITING;
+	if (deathmatch->value)
+	{
+		level.intermission_state = INTERMISSION_DM_AWARDS;
+		DM_AwardMatchSprues();
+		gi.configstring(CS_CDTRACK, PP_DM_MUSIC_PREFIX PP_MISSION_COMPLETE_MUSIC);
+	}
+	else if (mission_complete)
+	{
+		gi.configstring(CS_CDTRACK, PP_MISSION_COMPLETE_MUSIC);
+	}
 
 	/* find an intermission spot */
 	ent = G_Find(NULL, FOFS(classname), "info_player_intermission");
@@ -413,12 +455,33 @@ void
 G_SetStats(edict_t *ent)
 {
 	gitem_t *item;
+	edict_t *helicopter;
 	int index, cells = 0;
 	int power_armor_type;
+	short *stats;
 
 	if (!ent)
 	{
 		return;
+	}
+
+	stats = ent->client->ps.stats;
+	stats[STAT_ADS_MOVE_SCALE] = PP_Weapon_ADSMoveScaleMilli(ent);
+	Coop_RescueStats(ent);
+	if ((QM_Campaign() || deathmatch->value) && !ent->client->resp.spectator)
+	{
+		uint32_t balance = ent->client->quartermaster.progress.sprues;
+
+		stats[STAT_SPRUES_ICON] = gi.imageindex(PP_SPRUES_ICON);
+		/* Each player-state stat travels as a 16-bit word. */
+		stats[STAT_SPRUES_LOW] = (short)(balance & 0xffffu);
+		stats[STAT_SPRUES_HIGH] = (short)(balance >> 16);
+	}
+	else
+	{
+		stats[STAT_SPRUES_ICON] = 0;
+		stats[STAT_SPRUES_LOW] = 0;
+		stats[STAT_SPRUES_HIGH] = 0;
 	}
 
 	/* health */
@@ -426,8 +489,7 @@ G_SetStats(edict_t *ent)
 	ent->client->ps.stats[STAT_HEALTH] = (ent->health < -99) ? -99 : ent->health;
 
 	/* ammo */
-	if (!ent->client->ammo_index || (ent->client->pers.weapon &&
-		!strcmp(ent->client->pers.weapon->classname, "weapon_blaster")))
+	if (!ent->client->ammo_index)
 	{
 		/* Negative ammo hides the field on stock, compact and split HUDs. */
 		ent->client->ps.stats[STAT_AMMO_ICON] = 0;
@@ -441,8 +503,7 @@ G_SetStats(edict_t *ent)
 			ent->client->pers.inventory[ent->client->ammo_index];
 	}
 
-	/* Quick throws use hand grenades regardless of the current weapon. */
-	item = FindItem("Grenades");
+	item = PP_SelectedThrowable(ent->client);
 	if (item && !ent->client->resp.spectator)
 	{
 		ent->client->ps.stats[STAT_GRENADE_ICON] = gi.imageindex(item->icon);
@@ -530,6 +591,10 @@ G_SetStats(edict_t *ent)
 		ent->client->ps.stats[STAT_TIMER_ICON] = 0;
 		ent->client->ps.stats[STAT_TIMER] = 0;
 	}
+	if (deathmatch->value && level.intermissiontime)
+	{
+		stats[STAT_DM_INTERMISSION] = (short)lroundf((level.time - level.intermissiontime) * 10);
+	}
 
 	/* selected item */
 	if (ent->client->pers.selected_item == -1)
@@ -547,7 +612,15 @@ G_SetStats(edict_t *ent)
 	/* layouts */
 	ent->client->ps.stats[STAT_LAYOUTS] = 0;
 
-	if (deathmatch->value)
+	if (QM_IsOpen() && ent->client->quartermaster.squad_size > 0)
+	{
+		ent->client->ps.stats[STAT_LAYOUTS] = LAYOUT_QUARTERMASTER;
+	}
+	else if (DM_ShowAwards(ent))
+	{
+		ent->client->ps.stats[STAT_LAYOUTS] = 1 | LAYOUT_DM_AWARDS;
+	}
+	else if (deathmatch->value)
 	{
 		if ((ent->client->pers.health <= 0) || level.intermissiontime ||
 			ent->client->showscores)
@@ -604,6 +677,52 @@ G_SetStats(edict_t *ent)
 	}
 
 	ent->client->ps.stats[STAT_SPECTATOR] = 0;
+	helicopter = PP_HelicopterForPilot(ent);
+
+	edict_t *ground_vehicle = ent->client->jeep ? ent->client->jeep : ent->client->tank;
+	if (helicopter || ground_vehicle)
+	{
+		edict_t *vehicle = helicopter ? helicopter : ground_vehicle;
+		stats[STAT_HEALTH_ICON] = gi.imageindex("i_bodyarmor");
+		stats[STAT_HEALTH] = vehicle->health;
+		stats[STAT_VEHICLE_ENTITY] = helicopter ? 0 : vehicle - g_edicts;
+		stats[STAT_AMMO] = -1;
+		stats[STAT_ARMOR_ICON] = stats[STAT_ARMOR] = 0;
+		stats[STAT_GRENADE_ICON] = stats[STAT_GRENADES] = 0;
+		stats[STAT_HELPICON] = 0;
+	}
+
+	if (ground_vehicle)
+	{
+		if (ent->client->jeep)
+		{
+			stats[STAT_LAYOUTS] |= LAYOUT_JEEP_DRIVER;
+			stats[STAT_TANK_MG_HEAT] = 0;
+		}
+		else
+		{
+			stats[STAT_TANK_MG_HEAT] = PP_Tank_MachineGunHeat(ground_vehicle);
+		}
+		stats[STAT_SELECTED_ICON] = 0;
+		stats[STAT_PICKUP_ICON] = stats[STAT_PICKUP_STRING] = 0;
+		stats[STAT_FLASHES] = 0;
+	}
+
+	if (helicopter)
+	{
+		stats[STAT_COOP_RESCUE] = COOP_RESCUE_NONE;
+		stats[STAT_COOP_BLEEDOUT] = stats[STAT_COOP_REVIVE] = stats[STAT_COOP_TEAMMATE] = 0;
+		stats[STAT_LAYOUTS] |= LAYOUT_HELICOPTER_PILOT;
+		if (PP_HelicopterLanded(helicopter))
+		{
+			stats[STAT_LAYOUTS] |= LAYOUT_HELICOPTER_LANDED;
+		}
+	}
+	else if (!level.intermissiontime && !ground_vehicle && stats[STAT_COOP_RESCUE] != COOP_RESCUE_IN_REACH)
+	{
+		stats[STAT_LAYOUTS] |= PP_HelicopterBoardingTarget(ent) ? LAYOUT_HELICOPTER_BOARD :
+			PP_GroundVehicleBoardingHint(ent);
+	}
 }
 
 void
@@ -646,8 +765,13 @@ G_SetSpectatorStats(edict_t *ent)
 	{
 		G_SetStats(ent);
 	}
+	else
+	{
+		Coop_RescueStats(ent);
+	}
 
 	cl->ps.stats[STAT_SPECTATOR] = 1;
+	cl->ps.stats[STAT_SPRUES_ICON] = 0;
 
 	/* layouts are independant in spectator */
 	cl->ps.stats[STAT_LAYOUTS] = 0;
@@ -655,6 +779,10 @@ G_SetSpectatorStats(edict_t *ent)
 	if ((cl->pers.health <= 0) || level.intermissiontime || cl->showscores)
 	{
 		cl->ps.stats[STAT_LAYOUTS] |= 1;
+	}
+	if (DM_ShowAwards(ent))
+	{
+		cl->ps.stats[STAT_LAYOUTS] |= LAYOUT_DM_AWARDS;
 	}
 
 	if (cl->showinventory && (cl->pers.health > 0))

@@ -4,8 +4,8 @@
   "dependencies_sha256": {
     "build_projectiles.py": "aa4f558d34392a34036b84e5c6583282c3e30b196585b8170b6bd937737bf555",
     "projectile_geometry.py": "a95e7735a4d34838e91af7ea46390e8aa254f39418c9460abb48dafc46e14f27",
-    "build_ammo.py": "9d306cf17ebcf533d451a8c186bbb341297ce06402d312f3e1f70e2ff9e1386e",
-    "ammo_geometry.py": "38b02b31c2fde871cef7f52ee7e6632894122eaa5686ab2d2a9eb0a0e4fd4dd4",
+    "build_ammo.py": "9d22573918eef819375f6be7925ebf405172242bdeb9244c6c67042cd81caea2",
+    "ammo_geometry.py": "0ab466fd3bc824be131d4166e5cb207b9cd61f1c13074e88db6d67b4b2ddf695",
     "build_m16.py": "3f90819146186a316a6eb11cdf387923158b34bea43cc41eae211d2ef4a69717",
     "m16_geometry.py": "730286d3b6e18f99727689d9b0f9107524d0930cba2b43a45483d051641d578d"
   },

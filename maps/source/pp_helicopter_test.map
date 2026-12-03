@@ -610,6 +610,11 @@
 "angle" "90"
 }
 {
+"classname" "vehicle_plastic_helicopter"
+"origin" "744 -1280 32"
+"angle" "90"
+}
+{
 "classname" "weapon_rocketlauncher"
 "origin" "-192 -1408 32"
 }
@@ -723,7 +728,7 @@
 "classname" "target_help"
 "targetname" "range_help"
 "spawnflags" "1"
-"message" "HELICOPTER TEST\nThree tan gunships patrol above the toy range.\nWatch the main and tail rotors turn.\nCollect the M60, rockets and armor in this bunker.\nUse roofed shelters against their guns and rockets."
+"message" "HELICOPTER TEST\nHelicopter outside right exit.\nUse to board or leave.\nJump climbs. Crouch descends.\nFire guns. Aim launches rockets.\nDestroy the three tan gunships."
 }
 {
 "classname" "trigger_always"

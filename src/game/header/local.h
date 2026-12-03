@@ -45,7 +45,9 @@
 #define svc_temp_entity 3
 #define svc_layout 4
 #define svc_inventory 5
+#define svc_sound 9
 #define svc_screen_image 21
+#define svc_player_tip 24
 #define svc_stufftext 11
 
 /* ================================================================== */
@@ -75,6 +77,7 @@
 #define FL_NO_KNOCKBACK 0x00000800
 #define FL_POWER_ARMOR 0x00001000 /* power armor (if any) is active */
 #define FL_COOP_TAKEN 0x00002000 /* Another client has already taken it */
+#define FL_FIRE_ONLY 0x00004000
 #define FL_RESPAWN 0x80000000 /* used for item respawning */
 
 #define FRAMETIME 0.1
@@ -109,8 +112,14 @@ typedef enum
 	AMMO_GRENADES,
 	AMMO_CELLS,
 	AMMO_SLUGS,
-	AMMO_GL_ROUNDS
+	AMMO_GL_ROUNDS,
+	AMMO_LIGHT_BULLETS,
+	AMMO_MORTAR,
+	AMMO_PROX_MINES
 } ammo_t;
+
+#define PP_PROX_MINE_PICKUP "models/items/ammo/prox_mines/tris.md2"
+#define PP_PROX_MINE_MODEL "models/objects/prox_mine/tris.md2"
 
 /* Plastic Platoon ammo types are defined in pp_weapon_tuning.h */
 /* pp_ammo_id_t provides the new ammo system */
@@ -151,6 +160,7 @@ typedef enum
 #define AI_COMBAT_POINT 0x00001000
 #define AI_MEDIC 0x00002000
 #define AI_RESURRECTING 0x00004000
+#define AI_PARACHUTING 0x00008000
 
 /* monster attack state */
 #define AS_STRAIGHT 1
@@ -236,6 +246,9 @@ typedef struct
 #define WEAP_HYPERBLASTER 9
 #define WEAP_RAILGUN 10
 #define WEAP_BFG 11
+#define WEAP_KNIFE 12
+#define WEAP_SMG 13
+#define WEAP_THUNDERHEAD 14
 
 typedef struct gitem_s
 {
@@ -296,6 +309,16 @@ typedef struct
 	qboolean autosaved;
 } game_locals_t;
 
+enum
+{
+	INTERMISSION_WAITING,
+	INTERMISSION_EXIT,
+	INTERMISSION_QUARTERMASTER,
+	INTERMISSION_DM_AWARDS
+};
+
+#define DM_SHOP_DURATION 45
+
 /* this structure is cleared as each map is entered
    it is read/written to the level.sav file for savegames */
 typedef struct
@@ -310,7 +333,7 @@ typedef struct
 	/* intermission state */
 	float intermissiontime; /* time the intermission was started */
 	char *changemap;
-	int exitintermission;
+	int intermission_state;
 	vec3_t intermission_origin;
 	vec3_t intermission_angle;
 
@@ -365,6 +388,8 @@ typedef struct
 	float maxyaw;
 	float minpitch;
 	float maxpitch;
+	vec3_t tip_mins;
+	vec3_t tip_maxs;
 } spawn_temp_t;
 
 typedef struct
@@ -496,6 +521,11 @@ extern int gibsthisframe;
 #define MOD_FLAME 34
 #define MOD_FLAME_SPLASH 35
 #define MOD_BURNING 36
+#define MOD_KNIFE 37
+#define MOD_THUNDERHEAD 38
+#define MOD_PROX_MINE 39
+#define MOD_TANK_DESTROYED 40
+#define MOD_JEEP_DESTROYED 41
 #define MOD_FRIENDLY_FIRE 0x8000000
 
 /* Easier handling of AI skill levels */
@@ -615,6 +645,31 @@ void ClientDisconnect(edict_t *ent);
 void ClientUserinfoChanged(edict_t *ent, char *userinfo);
 qboolean ClientConnect(edict_t *ent, char *userinfo);
 void ClientThink(edict_t *ent, usercmd_t *cmd);
+void ClientUpdateWeaponFov(gclient_t *client);
+void SP_pp_vehicle_tank(edict_t *tank);
+edict_t *PP_Tank_BoardingTarget(edict_t *player);
+qboolean PP_Tank_ClientThink(edict_t *player, usercmd_t *cmd);
+void PP_Tank_DriverView(edict_t *player);
+void PP_Tank_ReleaseDriver(edict_t *player);
+short PP_Tank_MachineGunHeat(const edict_t *tank);
+void SP_pp_vehicle_jeep(edict_t *jeep);
+edict_t *PP_Jeep_BoardingTarget(edict_t *player);
+qboolean PP_Jeep_ClientThink(edict_t *player, usercmd_t *cmd);
+void PP_Jeep_DriverView(edict_t *player);
+void PP_Jeep_ReleaseDriver(edict_t *player);
+void PP_Jeep_Think(edict_t *jeep);
+void PP_Jeep_Die(edict_t *jeep, edict_t *inflictor, edict_t *attacker, int damage, vec3_t point);
+int PP_GroundVehicleBoardingHint(edict_t *player);
+edict_t *PP_HelicopterForPilot(const edict_t *pilot);
+edict_t *PP_HelicopterBoardingTarget(edict_t *pilot);
+qboolean PP_HelicopterTryBoard(edict_t *pilot);
+qboolean PP_HelicopterExit(edict_t *pilot, qboolean forced);
+qboolean PP_HelicopterLanded(edict_t *helicopter);
+void PP_HelicopterPilotCommand(edict_t *helicopter, const usercmd_t *cmd,
+		const vec3_t viewangles);
+void PP_HelicopterEnterPlayer(edict_t *pilot, edict_t *helicopter);
+void PP_HelicopterRestorePlayer(edict_t *pilot, const vec3_t exitpoint);
+void PP_HelicopterCamera(edict_t *helicopter, const vec3_t viewangles, vec3_t camera);
 void PP_AimAssist_ResetClient(edict_t *ent);
 void PP_AimAssist_Update(edict_t *ent, const usercmd_t *cmd);
 qboolean PP_AimAssist_BeginShot(edict_t *ent, vec3_t saved_angles);
@@ -626,10 +681,14 @@ void Soldier_RefreshDimensions(edict_t *ent);
 /* g_cmds.c */
 void Cmd_Help_f(edict_t *ent);
 void ClientCommand(edict_t *ent);
-void Cmd_QuickGrenade_f(edict_t *ent);
+gitem_t *PP_SelectedThrowable(const gclient_t *client);
+void PP_ThrowQuickGrenade(edict_t *ent, const gitem_t *item);
+void PP_ShowTip(edict_t *player, pp_tip_t tip, qboolean once);
 
 /* g_items.c */
 void PrecacheItem(gitem_t *it);
+void PrecacheAddedWeapons(void);
+void PrecacheSprues(void);
 void InitItems(void);
 void SetItemNames(void);
 gitem_t *FindItem(const char *pickup_name);
@@ -638,6 +697,7 @@ gitem_t *FindItemByClassname(const char *classname);
 #define ITEM_INDEX(x) ((x) - itemlist)
 
 edict_t *Drop_Item(edict_t *ent, gitem_t *item);
+void DropMonsterSprues(edict_t *monster);
 void SetRespawn(edict_t *ent, float delay);
 void ChangeWeapon(edict_t *ent);
 void SpawnItem(edict_t *ent, gitem_t *item);
@@ -646,6 +706,7 @@ int ArmorIndex(edict_t *ent);
 int PowerArmorType(edict_t *ent);
 gitem_t *GetItemByIndex(int index);
 qboolean Add_Ammo(edict_t *ent, gitem_t *item, int count);
+qboolean Pickup_AddAmmo(edict_t *pickup, edict_t *player, gitem_t *ammo, int amount);
 void Touch_Item(edict_t *ent, edict_t *other, cplane_t *plane, csurface_t *surf);
 
 /* g_utils.c */
@@ -761,6 +822,8 @@ void ThrowDebris(edict_t *self, char *modelname, float speed, vec3_t origin);
 qboolean fire_hit(edict_t *self, vec3_t aim, int damage, int kick);
 void fire_bullet(edict_t *self, vec3_t start, vec3_t aimdir, int damage,
 		int kick, int hspread, int vspread, int mod);
+void fire_mounted_bullet(edict_t *mount, edict_t *attacker, vec3_t start, vec3_t aimdir,
+		int damage, int kick, int hspread, int vspread, int mod);
 void fire_bullet_precise(edict_t *self, vec3_t start, vec3_t forward, vec3_t right,
 		vec3_t up, int damage, int kick, int hspread, int vspread, int mod);
 void fire_shotgun(edict_t *self, vec3_t start, vec3_t aimdir, int damage,
@@ -771,10 +834,17 @@ void fire_grenade(edict_t *self, vec3_t start, vec3_t aimdir, int damage,
 		int speed, float timer, float damage_radius);
 void fire_grenade2(edict_t *self, vec3_t start, vec3_t aimdir, int damage,
 		int speed, float timer, float damage_radius, qboolean held);
-void fire_mortar(edict_t *self, vec3_t start, vec3_t aimdir, int damage,
-		int speed, float timer, float damage_radius);
+qboolean fire_proximity_mine(edict_t *self, vec3_t start, vec3_t aimdir,
+		const pp_throwable_params_t *params, int damage);
+void PP_RemoveOwnedMines(edict_t *owner);
+void fire_mortar(edict_t *self, vec3_t start, vec3_t eye, vec3_t aimdir,
+		int damage, float damage_radius);
+void Mortar_FindTarget(edict_t *self, vec3_t eye, vec3_t aimdir, vec3_t target);
 void fire_rocket(edict_t *self, vec3_t start, vec3_t dir, int damage,
 		int speed, float damage_radius, int radius_damage);
+void fire_mounted_rocket(edict_t *mount, edict_t *attacker, vec3_t start, vec3_t dir,
+		int damage, int speed, float damage_radius, int radius_damage);
+void PP_ClearMountedRocketCredit(edict_t *pilot);
 void fire_rail(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick);
 void fire_bfg(edict_t *self, vec3_t start, vec3_t dir, int damage,
 		int speed, float damage_radius);
@@ -823,6 +893,57 @@ void DeathmatchScoreboardMessage(edict_t *client, edict_t *killer);
 void HelpComputerMessage(edict_t *client);
 void InventoryMessage(edict_t *client);
 
+/* quartermaster.c */
+qboolean QM_Campaign(void);
+void Coop_RescueInit(void);
+qboolean Coop_RescueActive(void);
+qboolean Coop_IsStanding(const edict_t *ent);
+qboolean Coop_IsIncapacitated(const edict_t *ent);
+qboolean Coop_DownPlayer(edict_t *ent);
+void Coop_RescueInput(edict_t *ent, const usercmd_t *cmd);
+void Coop_InterruptRevive(edict_t *ent);
+void Coop_RescueFrame(void);
+void Coop_RescueStats(edict_t *ent);
+void Coop_PrepareTransition(edict_t *ent);
+void Coop_RedeployAt(edict_t *ent, edict_t *spot);
+void SP_target_platoon_checkpoint(edict_t *ent);
+qboolean QM_IsOpen(void);
+void QM_Precache(void);
+void QM_ClearMapWeapons(void);
+void QM_RecordMapWeapon(const gitem_t *item);
+void QM_Enter(edict_t *ent);
+void QM_Shortcut(edict_t *ent, const char *action);
+void QM_Input(edict_t *ent, const usercmd_t *cmd);
+qboolean QM_Frame(void);
+qboolean QM_CollectSprue(edict_t *player, qboolean discovery);
+void QM_AwardSprues(int amount, qboolean discovery);
+void QM_ApplyDeathmatchUpgrades(edict_t *ent);
+int QM_DeathmatchArmorBonus(const gclient_t *client);
+void QM_CreditSprues(edict_t *player, int amount, qboolean discovery);
+
+enum
+{
+	DM_FRAGS,
+	DM_DEATHS,
+	DM_AMMO,
+	DM_HEALTH,
+	DM_STREAK,
+	DM_SPRUES_FOUND,
+	DM_METRIC_COUNT
+};
+
+void DM_RecordDeath(edict_t *player);
+void DM_RewardFrag(edict_t *player);
+void DM_RecordPickup(edict_t *player, int metric, int amount);
+void DM_AwardMatchSprues(void);
+qboolean DM_ShowAwards(const edict_t *player);
+void DM_SendAwards(const edict_t *player);
+int QM_AmmoCap(const gclient_t *client, int ammo_tag);
+int QM_ArmorCap(const gclient_t *client);
+int QM_ArmorPoints(edict_t *ent);
+void QM_AddArmor(edict_t *ent, int amount);
+void QM_ClampStock(edict_t *ent);
+
 /* g_pweapon.c */
 void PlayerNoise(edict_t *who, vec3_t where, int type);
 
@@ -834,9 +955,12 @@ void M_ChangeYaw(edict_t *ent);
 
 /* g_phys.c */
 void G_RunEntity(edict_t *ent);
+int SV_FlyMove(edict_t *ent, float time, int mask);
 
 /* g_main.c */
 void SaveClientData(void);
+qboolean Coop_HasSavedBody(const edict_t *ent);
+void Coop_StashBody(edict_t *ent);
 
 /* g_chase.c */
 void UpdateChaseCam(edict_t *ent);
@@ -851,6 +975,7 @@ void WriteLevel(const char *filename);
 void ReadGame(const char *filename);
 void WriteGame(const char *filename, qboolean autosave);
 void SpawnEntities(const char *mapname, char *entities, const char *spawnpoint);
+void Soldier_ResetIdleChatter(void);
 
 /* g_spawn.c */
 void ED_CallSpawn(edict_t *ent);
@@ -920,6 +1045,56 @@ typedef struct
 
 	qboolean spectator; /* client is a spectator */
 } client_respawn_t;
+
+enum
+{
+	QM_HEALTH,
+	QM_ARMOR,
+	QM_BANDOLIER,
+	QM_DEMOLITION,
+	QM_ORDNANCE,
+	QM_UPGRADE_COUNT
+};
+
+typedef struct
+{
+	int sprues;
+	int kills_earned;
+	int discoveries_earned;
+	byte tier[QM_UPGRADE_COUNT];
+} quartermaster_progress_t;
+
+typedef struct
+{
+	quartermaster_progress_t progress;
+	int page;
+	int row;
+	unsigned int input;
+	int ready_count;
+	int squad_size;
+	qboolean ready;
+	qboolean redraw;
+	char feedback[40];
+} quartermaster_t;
+
+typedef struct
+{
+	int bleedout_frame;
+	qboolean awaiting_redeploy;
+	int revive_target; /* client edict number, or zero */
+	int revive_start;
+	int revive_frames;
+	int last_use_frame;
+	qboolean require_use_release;
+} coop_rescue_t;
+
+typedef struct
+{
+	int stats[DM_METRIC_COUNT];
+	int streak;
+	unsigned int awards;
+	int sprues_before_awards;
+} deathmatch_round_t;
 
 /* this structure is cleared on each PutClientInServer(),
    except for 'client->pers' */
@@ -1013,6 +1188,14 @@ struct gclient_s
 	float burn_damage_time;      /* next time to apply burn damage */
 	float burn_end_time;         /* when burning stops */
 	edict_t *burn_attacker;      /* who set us on fire */
+
+	/* Appended fields have versioned save readers. */
+	quartermaster_t quartermaster;
+	coop_rescue_t coop_rescue;
+	deathmatch_round_t deathmatch_round;
+	unsigned int tips_seen;
+	edict_t *tank; /* Rebuilt from the reciprocal edict links when loading. */
+	edict_t *jeep; /* Rebuilt from the reciprocal edict links when loading. */
 };
 
 struct edict_s

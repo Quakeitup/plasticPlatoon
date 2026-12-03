@@ -603,6 +603,19 @@ G_FreeEdict(edict_t *ed)
 		}
 	}
 
+	if (ed->activator && PP_HelicopterForPilot(ed->activator) == ed)
+	{
+		PP_HelicopterExit(ed->activator, true);
+	}
+	if (ed->activator && ed->activator->client && ed->activator->client->tank == ed)
+	{
+		PP_Tank_ReleaseDriver(ed->activator);
+	}
+	if (ed->activator && ed->activator->client && ed->activator->client->jeep == ed)
+	{
+		PP_Jeep_ReleaseDriver(ed->activator);
+	}
+
 	memset(ed, 0, sizeof(*ed));
 	ed->classname = "freed";
 	ed->freetime = level.time;
@@ -614,14 +627,15 @@ G_TouchTriggers(edict_t *ent)
 {
 	int i, num;
 	edict_t *touch[MAX_EDICTS], *hit;
+	qboolean downed;
 
 	if (!ent)
 	{
 		return;
 	}
 
-	/* dead things don't activate triggers! */
-	if ((ent->client || (ent->svflags & SVF_MONSTER)) && (ent->health <= 0))
+	downed = ent->client && ent->client->coop_rescue.bleedout_frame;
+	if (!downed && (ent->client || (ent->svflags & SVF_MONSTER)) && (ent->health <= 0))
 	{
 		return;
 	}
@@ -640,7 +654,8 @@ G_TouchTriggers(edict_t *ent)
 			continue;
 		}
 
-		if (!hit->touch)
+		if (!hit->touch || (ent->client && ent->client->coop_rescue.bleedout_frame &&
+			strcmp(hit->classname, "trigger_hurt")))
 		{
 			continue;
 		}

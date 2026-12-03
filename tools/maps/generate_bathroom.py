@@ -306,6 +306,14 @@ def generate():
     ):
         entities.append(entity('light', (x, y, z), light=strength, _color=color))
 
+    entities.append('\n// Deathmatch sprue pickups\n')
+    for kind, x, y, z in (
+        ('item_sprue_pack', 1055, 718, 24), ('item_sprue_pack', -430, 535, 77),
+        ('item_sprue', 885, 40, 24), ('item_sprue', -750, -666, 24),
+        ('item_sprue', 340, -731, 24), ('item_sprue', -1078, -74, 24),
+    ):
+        entities.append(entity(kind, (x, y, z), spawnflags=1792))
+
     return ('// Tile Tide - Plastic Platoon deathmatch\n'
             '{\n"classname" "worldspawn"\n"message" "Tile Tide"\n"sky" "unit1_"\n'
             + ''.join(brushes) + '}\n' + ''.join(entities))

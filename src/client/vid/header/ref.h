@@ -116,6 +116,12 @@ typedef struct {
 	particle_t	*particles;
 } refdef_t;
 
+static inline int
+R_ParticleViewportHeight(const refdef_t *view, int drawable_height)
+{
+	return (view->rdflags & RDF_SPLITSCREEN) ? drawable_height : view->height;
+}
+
 // Renderer restart type.
 typedef enum {
 	RESTART_UNDEF,
@@ -286,6 +292,7 @@ void Draw_CharScaled(int x, int y, int num, float scale);
 void Draw_TileClear(int x, int y, int w, int h, const char *name);
 void Draw_Fill(int x, int y, int w, int h, int c);
 void Draw_FadeScreen(void);
+void Draw_SetUIOpacity(float opacity);
 void Draw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *data, int bits);
 //int R_Init(void *hinstance, void *hWnd);
 //void R_Shutdown(void);

@@ -8,8 +8,12 @@
 #include "../server/header/server.h"
 #undef client_state_t
 #include <ctype.h>
+#include <fcntl.h>
 #include <inttypes.h>
-#ifdef __linux__
+#ifdef _WIN32
+#include <io.h>
+#include <sys/stat.h>
+#else
 #include <unistd.h>
 #endif
 
@@ -51,9 +55,12 @@ typedef struct {
 	int gpu_supported;
 } perf_view_t;
 
-static cvar_t *perf_frames, *perf_quit, *perf_screenshot;
+static cvar_t *perf_frames, *perf_quit, *perf_screenshot, *perf_hud;
 static FILE *perf_csv, *perf_views, *perf_meta;
 static perf_view_t perf_view[PERF_VIEWS];
+static cl_perf_hud_view_t perf_hud_views[SS_MAX_LOCAL_PLAYERS];
+static uint64_t perf_hud_begin_serial;
+static qboolean perf_hud_active, perf_hud_rendered;
 static int perf_count, perf_view_count, perf_depth, perf_display_active;
 static size_t perf_metric_count, perf_base_metric_count;
 static int perf_initialized;
@@ -107,7 +114,6 @@ CL_BenchLocal_f(void)
 			SS_GetSlot(i)->ready = true;
 		}
 		SS_EndLobby();
-		SS_ApplyPrimaryProfile();
 		SS_BeginSession();
 	}
 	M_ForceMenuOff();
@@ -179,6 +185,13 @@ CL_BenchApplyPoses(void)
 }
 
 int CL_PerfEnabled(void) { return perf_csv != NULL; }
+
+const cl_perf_hud_view_t *
+CL_PerfHUDViews(void)
+{
+	return perf_hud_active && perf_hud_rendered ? perf_hud_views : NULL;
+}
+
 void CL_PerfAddServer(long long usec) { if (perf_csv) perf_server += usec; }
 void CL_PerfAddSimulation(long long usec) { if (perf_csv) perf_simulation += usec; }
 void CL_PerfAddSnapshot(long long usec) { if (perf_csv) perf_snapshot += usec; }
@@ -193,6 +206,28 @@ CL_PerfStop_f(void)
 	if (perf_csv) Com_Printf("Performance capture stopped: %d complete frames.\n", perf_count);
 	perf_csv = perf_views = perf_meta = NULL;
 	perf_display_active = 0;
+}
+
+/* Create a file that must not exist yet. fopen(path, "wx") would do, but
+ * msvcrt.dll, which MinGW builds link, rejects C11's "x" mode with EINVAL,
+ * so on those builds no capture could ever start. If the stream cannot be
+ * attached, delete the file this call created so the label stays free. */
+static FILE *
+CL_PerfCreateNew(const char *path)
+{
+	FILE *file;
+#ifdef _WIN32
+	int fd = _open(path, _O_WRONLY | _O_CREAT | _O_EXCL | _O_TEXT, _S_IREAD | _S_IWRITE);
+
+	if (fd < 0) return NULL;
+	if (!(file = _fdopen(fd, "w"))) { _close(fd); remove(path); }
+#else
+	int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0666);
+
+	if (fd < 0) return NULL;
+	if (!(file = fdopen(fd, "w"))) { close(fd); remove(path); }
+#endif
+	return file;
 }
 
 static void
@@ -220,7 +255,7 @@ CL_PerfStart_f(void)
 		/* Exclusive creation preserves previous captures, including when a
 		 * second process races the same label. Keep an active capture intact
 		 * until all three new files have been reserved successfully. */
-		files[i] = fopen(paths[i], "wx");
+		files[i] = CL_PerfCreateNew(paths[i]);
 		if (!files[i]) {
 			while (i > 0) { --i; fclose(files[i]); remove(paths[i]); }
 			Com_Printf("Could not create capture files; use a new label and a writable game directory.\n");
@@ -267,6 +302,7 @@ CL_PerfInit(void)
 	perf_frames = Cvar_Get("cl_perf_frames", "0", 0);
 	perf_quit = Cvar_Get("cl_perf_quit", "0", 0);
 	perf_screenshot = Cvar_Get("cl_perf_screenshot", "0", 0);
+	perf_hud = Cvar_Get("cl_statshud", "0", 0);
 	Cmd_AddCommand("cl_perf_start", CL_PerfStart_f);
 	Cmd_AddCommand("cl_perf_stop", CL_PerfStop_f);
 	Cmd_AddCommand("cl_bench_local", CL_BenchLocal_f);
@@ -277,6 +313,7 @@ CL_PerfShutdown(void)
 {
 	if (!perf_initialized) return;
 	perf_initialized = 0;
+	perf_hud_active = false;
 	CL_PerfStop_f();
 	Cmd_RemoveCommand("cl_perf_start");
 	Cmd_RemoveCommand("cl_perf_stop");
@@ -288,7 +325,12 @@ void
 CL_PerfBeginDisplay(void)
 {
 	CL_BenchApplyPoses();
-	perf_display_active = perf_csv && cls.state == ca_active && cl.refresh_prepped;
+	qboolean can_render = cls.state == ca_active && cl.refresh_prepped;
+	perf_hud_active = perf_hud && perf_hud->value && can_render && cls.key_dest == key_game;
+	perf_hud_rendered = false;
+	if (perf_hud_active)
+		memset(perf_hud_views, 0, sizeof(perf_hud_views));
+	perf_display_active = perf_csv && can_render;
 	if (!perf_display_active) return;
 	perf_begin = Sys_Microseconds();
 	perf_view_count = perf_depth = 0;
@@ -307,8 +349,12 @@ void CL_PerfEndPrepare(void)
 }
 void CL_PerfBeginView(int slot)
 {
-	if (!perf_display_active || slot < 0 || slot >= 4 || perf_view_count >= PERF_VIEWS) return;
-	perf_view[perf_view_count].serial = strtoull(Cvar_VariableString("r_perf_serial"), NULL, 10);
+	if ((!perf_display_active && !perf_hud_active) || slot < 0 || slot >= SS_MAX_LOCAL_PLAYERS) return;
+	uint64_t serial = strtoull(Cvar_VariableString("r_perf_serial"), NULL, 10);
+	if (perf_hud_active)
+		perf_hud_begin_serial = serial;
+	if (!perf_display_active || perf_view_count >= PERF_VIEWS) return;
+	perf_view[perf_view_count].serial = serial;
 	perf_view[perf_view_count].begin = Sys_Microseconds();
 }
 
@@ -319,16 +365,30 @@ CL_PerfEndView(int slot, const void *refdef)
 	perf_view_t *v;
 	size_t i;
 	char name[64];
-	if (!perf_display_active || !rd || slot < 0 || slot >= 4 || perf_view_count >= PERF_VIEWS) return;
+	if ((!perf_display_active && !perf_hud_active) || !rd || slot < 0 || slot >= SS_MAX_LOCAL_PLAYERS) return;
+	long long end = perf_display_active ? Sys_Microseconds() : 0;
+	uint64_t serial = strtoull(Cvar_VariableString("r_perf_serial"), NULL, 10);
+	if (perf_hud_active) {
+		cl_perf_hud_view_t *view = &perf_hud_views[slot];
+		perf_hud_rendered = true;
+		++view->views;
+		if (serial != perf_hud_begin_serial) {
+			++view->supported_views;
+			view->world_triangles += strtoull(Cvar_VariableString("r_perf_world_triangles"), NULL, 10);
+			view->model_triangles += strtoull(Cvar_VariableString("r_perf_model_triangles"), NULL, 10);
+			view->draws += strtoull(Cvar_VariableString("r_perf_draws"), NULL, 10);
+		}
+	}
+	if (!perf_display_active || perf_view_count >= PERF_VIEWS) return;
 	v = &perf_view[perf_view_count];
-	v->usec = Sys_Microseconds() - v->begin;
+	v->usec = end - v->begin;
 	v->slot = slot;
 	v->width = rd->width; v->height = rd->height;
 	VectorCopy(rd->vieworg, v->origin);
 	VectorCopy(rd->viewangles, v->angles);
 	v->entities = rd->num_entities; v->particles = rd->num_particles; v->lights = rd->num_dlights;
-	v->completed_serial = strtoull(Cvar_VariableString("r_perf_serial"), NULL, 10);
-	v->supported = v->completed_serial != v->serial;
+	v->completed_serial = serial;
+	v->supported = serial != v->serial && Cvar_VariableValue("r_perf") != 0;
 	v->gpu_supported = v->supported && Cvar_VariableValue("r_perf_gpu_supported");
 	v->gpu_serial = v->gpu_supported ? strtoull(Cvar_VariableString("r_perf_gpu_serial"), NULL, 10) : 0;
 	v->gpu_ms = v->gpu_supported ? Cvar_VariableValue("r_perf_gpu_ms") : -1;

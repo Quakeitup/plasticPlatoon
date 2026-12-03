@@ -416,12 +416,19 @@ ExitLevel(void)
 {
 	int i;
 	edict_t *ent;
+	const char *nextmap = level.changemap;
 	char command[256];
 
-	Com_sprintf(command, sizeof(command), "gamemap \"%s\"\n", level.changemap);
+	/* Older Swing Extraction saves still point their final exit at Garden. */
+	if (!Q_stricmp(level.mapname, "pp_swing_extraction") &&
+	    !Q_stricmp(nextmap, "*pp_garden_infiltration"))
+	{
+		nextmap = "*" PP_DEMO_END_CARD;
+	}
+	Com_sprintf(command, sizeof(command), "gamemap \"%s\"\n", nextmap);
 	gi.AddCommandString(command);
 	level.changemap = NULL;
-	level.exitintermission = 0;
+	level.intermission_state = INTERMISSION_WAITING;
 	level.intermissiontime = 0;
 	ClientEndServerFrames();
 
@@ -464,7 +471,40 @@ G_RunFrame(void)
 	AI_SetSightClient();
 
 	/* exit intermissions */
-	if (level.exitintermission)
+	if (level.intermission_state == INTERMISSION_DM_AWARDS)
+	{
+		if (level.time >= level.intermissiontime + DM_AWARDS_DURATION)
+		{
+			level.intermission_state = INTERMISSION_QUARTERMASTER;
+			for (i = 1; i <= game.maxclients; i++)
+			{
+				ent = &g_edicts[i];
+				if (ent->inuse && !ent->client->resp.spectator)
+				{
+					QM_Enter(ent);
+				}
+			}
+		}
+		else
+		{
+			ClientEndServerFrames();
+			return;
+		}
+	}
+	if (QM_IsOpen())
+	{
+		if (QM_Frame())
+		{
+			ExitLevel();
+		}
+		else
+		{
+			ClientEndServerFrames();
+		}
+		return;
+	}
+
+	if (level.intermission_state == INTERMISSION_EXIT)
 	{
 		ExitLevel();
 		return;
@@ -526,6 +566,8 @@ G_RunFrame(void)
 
 	/* see if it is time to end a deathmatch */
 	CheckDMRules();
+
+	Coop_RescueFrame();
 
 	/* see if needpass needs updated */
 	CheckNeedPass();

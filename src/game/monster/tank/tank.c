@@ -1166,6 +1166,13 @@ mmove_t plastic_tank_move_walk = {0, 0, plastic_tank_frames_walk, NULL};
 mmove_t plastic_tank_move_run = {0, 0, plastic_tank_frames_run, NULL};
 mmove_t plastic_tank_move_attack = {0, 0, plastic_tank_frames_attack, NULL};
 
+static qboolean
+PP_Tank_IsVehicle(const edict_t *tank)
+{
+	return tank && tank->inuse && tank->classname &&
+		!strcmp(tank->classname, "pp_vehicle_tank");
+}
+
 static float
 plastic_tank_angle_delta(float target, float current)
 {
@@ -1193,6 +1200,18 @@ plastic_tank_turret(edict_t *self)
 	return NULL;
 }
 
+static void
+plastic_tank_sync_turret(edict_t *hull, edict_t *turret)
+{
+	const int color_flags = RF_PP_FRIENDLY_COLOR | RF_PP_ENEMY_COLOR | RF_PP_PLAYER_COLOR;
+	VectorCopy(hull->s.origin, turret->s.origin);
+	turret->s.origin[2] += PP_TANK_TURRET_HEIGHT;
+	turret->svflags = hull->svflags & SVF_NOCLIENT;
+	turret->s.renderfx = (turret->s.renderfx & ~color_flags) | (hull->s.renderfx & color_flags);
+	turret->s.skinnum = hull->s.skinnum;
+	gi.linkentity(turret);
+}
+
 void
 plastic_tank_turret_think(edict_t *turret)
 {
@@ -1207,24 +1226,27 @@ plastic_tank_turret_think(edict_t *turret)
 	hull = turret->owner;
 	/* Also handles a map killtarget, and an owner edict reused for another tank. */
 	if (!hull || !hull->inuse || hull->chain != turret || hull->health <= 0 ||
-		!hull->classname || strcmp(hull->classname, "monster_plastic_tank"))
+		!hull->classname || (strcmp(hull->classname, "monster_plastic_tank") &&
+		!PP_Tank_IsVehicle(hull)))
 	{
 		G_FreeEdict(turret);
 		return;
 	}
 
-	VectorCopy(hull->s.origin, turret->s.origin);
-	turret->s.origin[2] += 24;
-	turret->svflags = hull->svflags & SVF_NOCLIENT;
-	turret->s.renderfx = (turret->s.renderfx & ~(RF_PP_FRIENDLY_COLOR | RF_PP_ENEMY_COLOR)) |
-		(hull->s.renderfx & (RF_PP_FRIENDLY_COLOR | RF_PP_ENEMY_COLOR));
+	turret->nextthink = level.time + FRAMETIME;
+	plastic_tank_sync_turret(hull, turret);
+	if (PP_Tank_IsVehicle(hull))
+	{
+		return;
+	}
+
 	if (!(hull->svflags & SVF_NOCLIENT) && plastic_tank_live_enemy(hull) &&
 		visible(hull, hull->enemy))
 	{
 		VectorCopy(hull->enemy->s.origin, target);
 		target[2] += hull->enemy->viewheight;
 		VectorSubtract(target, turret->s.origin, direction);
-		direction[2] -= 8; /* barrel center above the turret pivot */
+		direction[2] -= PP_TANK_CANNON_HEIGHT;
 		vectoangles(direction, angles);
 		angles[PITCH] = plastic_tank_angle_delta(angles[PITCH], 0);
 		angles[PITCH] = Q_clamp(angles[PITCH], -10, 10);
@@ -1240,8 +1262,6 @@ plastic_tank_turret_think(edict_t *turret)
 	delta = plastic_tank_angle_delta(angles[PITCH], turret->s.angles[PITCH]);
 	turret->s.angles[PITCH] += Q_clamp(delta, -2, 2);
 	turret->s.angles[ROLL] = 0;
-	turret->nextthink = level.time + FRAMETIME;
-	gi.linkentity(turret);
 }
 
 void
@@ -1294,8 +1314,8 @@ plastic_tank_shot(edict_t *self, vec3_t start, vec3_t forward)
 		return false;
 	}
 	AngleVectors(turret->s.angles, forward, NULL, up);
-	VectorMA(turret->s.origin, 8, up, breech);
-	VectorMA(breech, 80, forward, start);
+	VectorMA(turret->s.origin, PP_TANK_CANNON_HEIGHT, up, breech);
+	VectorMA(breech, PP_TANK_CANNON_LENGTH, forward, start);
 	VectorCopy(self->enemy->s.origin, target);
 	target[2] += self->enemy->viewheight;
 	VectorSubtract(target, start, direction);
@@ -1310,7 +1330,9 @@ plastic_tank_shot(edict_t *self, vec3_t start, vec3_t forward)
 		return false;
 	}
 	tr = gi.trace(start, NULL, NULL, target, self, MASK_SHOT);
-	return !tr.startsolid && !tr.allsolid && (tr.fraction == 1 || tr.ent == self->enemy);
+	return !tr.startsolid && !tr.allsolid && (tr.fraction == 1 || tr.ent == self->enemy ||
+		(self->enemy->client && (tr.ent == self->enemy->client->tank ||
+		tr.ent == self->enemy->client->jeep)));
 }
 
 void
@@ -1430,6 +1452,27 @@ plastic_tank_die(edict_t *self, edict_t *inflictor, edict_t *attacker,
 	BecomeExplosion1(self);
 }
 
+static void
+plastic_tank_spawn_turret(edict_t *hull)
+{
+	edict_t *turret = G_Spawn();
+	turret->classname = "plastic_tank_turret";
+	turret->owner = hull;
+	hull->chain = turret;
+	turret->movetype = MOVETYPE_NONE;
+	turret->solid = SOLID_NOT;
+	turret->s.modelindex = gi.modelindex("models/monsters/plastic_tank/turret.md2");
+	turret->s.angles[YAW] = hull->s.angles[YAW];
+	turret->think = plastic_tank_turret_think;
+	turret->nextthink = level.time + FRAMETIME;
+	plastic_tank_sync_turret(hull, turret);
+	VectorCopy(turret->s.origin, turret->s.old_origin);
+	if (hull->spawnflags & 2)
+	{
+		turret->svflags |= SVF_NOCLIENT;
+	}
+}
+
 /* QUAKED monster_plastic_tank (0.76 0.62 0.39) (-56 -42 -24) (56 42 48) Ambush Trigger_Spawn Sight
  * Tan tracked toy tank. Independent 360-degree turret; two green rockets per
  * salvo, slow pursuit, 650 health. Use wide routes and substantial cover.
@@ -1437,7 +1480,6 @@ plastic_tank_die(edict_t *self, edict_t *inflictor, edict_t *attacker,
 void
 SP_monster_plastic_tank(edict_t *self)
 {
-	edict_t *turret;
 	if (deathmatch->value)
 	{
 		G_FreeEdict(self);
@@ -1469,23 +1511,474 @@ SP_monster_plastic_tank(edict_t *self)
 	gi.soundindex("weapons/rocklr1b.wav");
 	gi.linkentity(self);
 	walkmonster_start(self);
+	plastic_tank_spawn_turret(self);
+}
 
-	turret = G_Spawn();
-	turret->classname = "plastic_tank_turret";
-	turret->owner = self;
-	self->chain = turret;
-	turret->movetype = MOVETYPE_NONE;
-	turret->solid = SOLID_NOT;
-	turret->s.modelindex = gi.modelindex("models/monsters/plastic_tank/turret.md2");
-	VectorCopy(self->s.origin, turret->s.origin);
-	turret->s.origin[2] += 24;
-	VectorCopy(turret->s.origin, turret->s.old_origin);
-	turret->s.angles[YAW] = self->s.angles[YAW];
-	if (self->spawnflags & 2)
+#define PP_TANK_USE_RANGE 120.0f
+#define PP_TANK_FORWARD_SPEED 176.0f
+#define PP_TANK_REVERSE_SPEED 96.0f
+#define PP_TANK_MACHINE_GUN "weapons/machgf1b.wav"
+#define PP_TANK_MG_HEAT_PER_SHOT 8
+#define PP_TANK_MG_COOL_DELAY_FRAMES 4
+#define PP_TANK_MG_COOL_PER_FRAME 4
+#define PP_TANK_MG_RESTART_HEAT 25
+
+/* The tank uses the saved edict's style for signed heat and count for the
+ * next machine-gun firing frame. Negative heat marks the lockout. */
+short
+PP_Tank_MachineGunHeat(const edict_t *tank)
+{
+	return tank->style;
+}
+
+static void
+PP_Tank_SetOwnerColor(edict_t *tank, const edict_t *player)
+{
+	edict_t *turret = plastic_tank_turret(tank);
+	if (player)
 	{
-		turret->svflags |= SVF_NOCLIENT;
+		tank->s.renderfx |= RF_PP_PLAYER_COLOR;
+		tank->s.skinnum = player - g_edicts - 1;
 	}
-	turret->think = plastic_tank_turret_think;
-	turret->nextthink = level.time + FRAMETIME;
-	gi.linkentity(turret);
+	else
+	{
+		tank->s.renderfx &= ~RF_PP_PLAYER_COLOR;
+		tank->s.skinnum = 0;
+	}
+	if (turret)
+	{
+		plastic_tank_sync_turret(tank, turret);
+	}
+}
+
+edict_t *
+PP_Tank_BoardingTarget(edict_t *player)
+{
+	gclient_t *client = player->client;
+	edict_t *candidate = NULL;
+	edict_t *nearest = NULL;
+	float nearest_distance = PP_TANK_USE_RANGE;
+	vec3_t eye;
+
+	if (client->tank || player->movetype != MOVETYPE_WALK || player->health <= 0 ||
+		player->deadflag || client->resp.spectator || Coop_IsIncapacitated(player) ||
+		client->grenade_time || client->ps.stats[STAT_COOP_RESCUE] == COOP_RESCUE_IN_REACH)
+	{
+		return NULL;
+	}
+	VectorCopy(player->s.origin, eye);
+	eye[2] += player->viewheight;
+	while ((candidate = G_Find(candidate, FOFS(classname), "pp_vehicle_tank")))
+	{
+		vec3_t delta, hatch;
+		float distance;
+		trace_t tr;
+
+		if (candidate->activator || candidate->health <= 0 || candidate->solid != SOLID_BBOX)
+		{
+			continue;
+		}
+		VectorSubtract(candidate->s.origin, player->s.origin, delta);
+		distance = VectorLength(delta);
+		if (distance >= nearest_distance)
+		{
+			continue;
+		}
+		VectorCopy(candidate->s.origin, hatch);
+		hatch[2] += PP_TANK_TURRET_HEIGHT;
+		tr = gi.trace(eye, NULL, NULL, hatch, player, MASK_SHOT);
+		if (!tr.startsolid && (tr.fraction == 1 || tr.ent == candidate))
+		{
+			nearest = candidate;
+			nearest_distance = distance;
+		}
+	}
+	return nearest;
+}
+
+static qboolean
+PP_Tank_FindExit(edict_t *player, edict_t *tank, vec3_t exit)
+{
+	static const float exits[] = {90, -90, 180, 0, 135, -135, 45, -45};
+	vec3_t mins = {-16, -16, -24};
+	vec3_t maxs = {16, 16, 32};
+	vec3_t start;
+
+	if (player->client->ps.pmove.pm_flags & PMF_DUCKED)
+	{
+		maxs[2] = 4;
+	}
+	VectorCopy(tank->s.origin, start);
+	start[2] += 8;
+	for (size_t i = 0; i < sizeof(exits) / sizeof(exits[0]); i++)
+	{
+		vec3_t angles = {0, tank->s.angles[YAW] + exits[i], 0};
+		vec3_t direction, spot, below;
+		float side;
+		trace_t tr;
+
+		AngleVectors(angles, direction, NULL, NULL);
+		side = Q_max(fabsf(direction[0]), fabsf(direction[1]));
+		VectorMA(start, (tank->maxs[0] + maxs[0] + 4) / side, direction, spot);
+		/* A seated player owns the hull for collision queries. The exit
+		 * trace can start inside it and still reject walls and other actors. */
+		tr = gi.trace(start, mins, maxs, spot, player, MASK_PLAYERSOLID);
+		if (tr.startsolid || tr.fraction < 1)
+		{
+			continue;
+		}
+		VectorCopy(spot, below);
+		below[2] -= 64;
+		tr = gi.trace(spot, mins, maxs, below, player, MASK_PLAYERSOLID);
+		if (!tr.startsolid && tr.fraction < 1 && tr.plane.normal[2] >= 0.7f)
+		{
+			VectorCopy(tr.endpos, exit);
+			return true;
+		}
+	}
+	return false;
+}
+
+void
+PP_Tank_DriverView(edict_t *player)
+{
+	gclient_t *client = player->client;
+	edict_t *tank = client->tank;
+	edict_t *turret;
+
+	if (!PP_Tank_IsVehicle(tank) || tank->activator != player)
+	{
+		PP_Tank_ReleaseDriver(player);
+		return;
+	}
+
+	VectorCopy(tank->s.origin, player->s.origin);
+	VectorClear(player->velocity);
+	for (int i = 0; i < 3; i++)
+	{
+		client->ps.pmove.origin[i] = player->s.origin[i] * 8;
+		client->ps.pmove.velocity[i] = 0;
+	}
+	client->ps.pmove.pm_type = PM_VEHICLE;
+	client->ps.pmove.pm_flags |= PMF_NO_PREDICTION;
+	client->ps.gunindex = 0;
+	VectorClear(client->ps.viewoffset);
+	VectorClear(client->ps.kick_angles);
+	VectorClear(client->ps.gunangles);
+	VectorClear(client->ps.gunoffset);
+	turret = plastic_tank_turret(tank);
+	if (turret)
+	{
+		VectorCopy(turret->s.angles, client->ps.viewangles);
+		VectorCopy(turret->s.angles, client->v_angle);
+	}
+	gi.linkentity(player);
+}
+
+static void
+PP_Tank_Mount(edict_t *player, edict_t *tank)
+{
+	gclient_t *client = player->client;
+	int buttons = client->buttons;
+
+	client->tank = tank;
+	tank->activator = player;
+	player->owner = tank;
+	player->movetype = MOVETYPE_NONE;
+	player->solid = SOLID_NOT;
+	player->takedamage = DAMAGE_NO;
+	player->svflags |= SVF_NOCLIENT;
+	player->groundentity = NULL;
+	player->viewheight = PP_TANK_TURRET_HEIGHT + PP_TANK_CANNON_HEIGHT;
+	player->waterlevel = 0;
+	player->watertype = 0;
+	player->s.sound = 0;
+	client->weapon_sound = 0;
+	client->ps.blend[3] = 0;
+	client->ps.pmove.pm_time = 0;
+	client->ps.pmove.pm_flags &= PMF_DUCKED;
+	client->buttons &= ~BUTTON_ADS;
+	ClientUpdateWeaponFov(client);
+	client->buttons = buttons;
+	Coop_InterruptRevive(player);
+	client->coop_rescue.last_use_frame = 0;
+	PP_AimAssist_ResetClient(player);
+	PP_Tank_SetOwnerColor(tank, player);
+}
+
+static void
+PP_Tank_Unmount(edict_t *player)
+{
+	gclient_t *client = player->client;
+	edict_t *tank = client->tank;
+
+	if (PP_Tank_IsVehicle(tank) && tank->activator == player)
+	{
+		tank->activator = NULL;
+		tank->moveinfo.current_speed = 0;
+		PP_Tank_SetOwnerColor(tank, NULL);
+	}
+	client->tank = NULL;
+	player->owner = NULL;
+	player->movetype = MOVETYPE_WALK;
+	player->solid = SOLID_BBOX;
+	player->takedamage = DAMAGE_AIM;
+	player->svflags &= ~SVF_NOCLIENT;
+	player->viewheight = (client->ps.pmove.pm_flags & PMF_DUCKED) ? -2 : 22;
+	player->air_finished = level.time + 12;
+	VectorClear(client->oldvelocity);
+	client->ps.pmove.pm_type = PM_NORMAL;
+	client->ps.pmove.pm_flags &= ~PMF_NO_PREDICTION;
+	client->ps.stats[STAT_TANK_MG_HEAT] = 0;
+	client->ps.pmove.delta_angles[PITCH] = ANGLE2SHORT(client->v_angle[PITCH] - client->resp.cmd_angles[PITCH]);
+	client->ps.viewoffset[2] = player->viewheight;
+	client->ps.gunindex = client->pers.weapon && client->pers.weapon->view_model ?
+		gi.modelindex(client->pers.weapon->view_model) : 0;
+	client->latched_buttons = 0;
+	VectorCopy(player->s.origin, player->s.old_origin);
+	gi.linkentity(player);
+}
+
+void
+PP_Tank_ReleaseDriver(edict_t *player)
+{
+	edict_t *tank = player->client->tank;
+	vec3_t exit;
+
+	if (!tank)
+	{
+		return;
+	}
+	if (PP_Tank_IsVehicle(tank) && tank->activator == player &&
+		tank->health > 0 && PP_Tank_FindExit(player, tank, exit))
+	{
+		VectorCopy(exit, player->s.origin);
+	}
+	PP_Tank_Unmount(player);
+}
+
+static void
+PP_Tank_Drive(edict_t *tank, const usercmd_t *cmd)
+{
+	float seconds = Q_min(cmd->msec, 100) * 0.001f;
+	float throttle = Q_clamp(cmd->forwardmove / 200.0f, -1, 1);
+	float steer = Q_clamp(cmd->sidemove / 200.0f, -1, 1);
+	float speed = tank->moveinfo.current_speed;
+	float target_speed = throttle * (throttle < 0 ? PP_TANK_REVERSE_SPEED : PP_TANK_FORWARD_SPEED);
+	float accel = (throttle == 0 || throttle * speed < 0) ? 420.0f : 280.0f;
+	float yaw_rate = 76 - 24 * fabsf(speed) / PP_TANK_FORWARD_SPEED;
+
+	tank->s.angles[YAW] = anglemod(tank->s.angles[YAW] - steer * yaw_rate * seconds);
+	speed += Q_clamp(target_speed - speed, -accel * seconds, accel * seconds);
+	tank->moveinfo.current_speed = speed;
+	if (speed && seconds && !M_walkmove(tank, tank->s.angles[YAW], speed * seconds))
+	{
+		tank->moveinfo.current_speed = 0;
+	}
+}
+
+static void
+PP_Tank_Fire(edict_t *player, edict_t *tank, edict_t *turret, qboolean cannon)
+{
+	vec3_t forward, right, up, breech, muzzle;
+	trace_t tr;
+
+	AngleVectors(turret->s.angles, forward, right, up);
+	VectorMA(turret->s.origin, PP_TANK_CANNON_HEIGHT, up, breech);
+	if (cannon)
+	{
+		VectorMA(breech, PP_TANK_CANNON_LENGTH, forward, muzzle);
+	}
+	else
+	{
+		VectorMA(breech, 13, right, breech);
+		VectorMA(breech, 50, forward, muzzle);
+	}
+	tr = gi.trace(breech, NULL, NULL, muzzle, tank, MASK_SHOT);
+	if (tr.startsolid || tr.fraction < 1)
+	{
+		return;
+	}
+	if (cannon)
+	{
+		fire_mounted_rocket(tank, player, muzzle, forward, 180, 900, 120, 105);
+		gi.sound(turret, CHAN_WEAPON, gi.soundindex("weapons/rocklf1a.wav"), 1, ATTN_NORM, 0);
+		tank->timestamp = level.time + 1.1f;
+	}
+	else
+	{
+		fire_mounted_bullet(tank, player, muzzle, forward, 13, 0, 90, 90, MOD_MACHINEGUN);
+		gi.sound(turret, CHAN_AUTO, gi.soundindex(PP_TANK_MACHINE_GUN), 0.75, ATTN_NORM, 0);
+		tank->count = level.framenum + 1;
+		tank->style += PP_TANK_MG_HEAT_PER_SHOT;
+		if (tank->style >= 100)
+		{
+			tank->style = -100;
+		}
+	}
+	PlayerNoise(player, muzzle, PNOISE_WEAPON);
+}
+
+qboolean
+PP_Tank_ClientThink(edict_t *player, usercmd_t *cmd)
+{
+	gclient_t *client = player->client;
+	edict_t *tank = client->tank;
+	edict_t *turret;
+	qboolean use_pressed = (cmd->buttons & BUTTON_USE) && !(client->buttons & BUTTON_USE);
+	float pitch;
+
+	if (tank && (!PP_Tank_IsVehicle(tank) || tank->activator != player))
+	{
+		PP_Tank_ReleaseDriver(player);
+		return false;
+	}
+	if (!tank)
+	{
+		if (!use_pressed)
+		{
+			return false;
+		}
+		tank = PP_Tank_BoardingTarget(player);
+		if (!tank)
+		{
+			return false;
+		}
+		PP_Tank_Mount(player, tank);
+		use_pressed = false;
+	}
+
+	client->oldbuttons = client->buttons;
+	client->buttons = cmd->buttons;
+	client->latched_buttons = 0;
+	for (int i = 0; i < 3; i++)
+	{
+		client->resp.cmd_angles[i] = SHORT2ANGLE(cmd->angles[i]);
+	}
+	player->light_level = cmd->lightlevel;
+	if (use_pressed)
+	{
+		vec3_t exit;
+		if (PP_Tank_FindExit(player, tank, exit))
+		{
+			VectorCopy(exit, player->s.origin);
+			PP_Tank_Unmount(player);
+			return true;
+		}
+		gi.cprintf(player, PRINT_HIGH, "No room to exit the tank.\n");
+	}
+
+	PP_Tank_Drive(tank, cmd);
+	if (!client->tank)
+	{
+		return true;
+	}
+	turret = plastic_tank_turret(tank);
+	if (!turret)
+	{
+		PP_Tank_ReleaseDriver(player);
+		return true;
+	}
+	turret->s.angles[YAW] = SHORT2ANGLE((short)(cmd->angles[YAW] + client->ps.pmove.delta_angles[YAW]));
+	pitch = SHORT2ANGLE((short)(cmd->angles[PITCH] + client->ps.pmove.delta_angles[PITCH]));
+	turret->s.angles[PITCH] = Q_clamp(plastic_tank_angle_delta(pitch, 0), PP_TANK_PITCH_MIN, PP_TANK_PITCH_MAX);
+	plastic_tank_sync_turret(tank, turret);
+	PP_Tank_DriverView(player);
+	if ((client->buttons & BUTTON_ATTACK) && level.time >= tank->timestamp)
+	{
+		PP_Tank_Fire(player, tank, turret, true);
+	}
+	if (client->tank && (client->buttons & BUTTON_ADS) && tank->style >= 0 &&
+		level.framenum >= tank->count)
+	{
+		PP_Tank_Fire(player, tank, turret, false);
+	}
+	return true;
+}
+
+void
+PP_Tank_Think(edict_t *tank)
+{
+	edict_t *player = tank->activator;
+	tank->nextthink = level.time + FRAMETIME;
+	if (tank->style && level.framenum - tank->count + 1 >= PP_TANK_MG_COOL_DELAY_FRAMES)
+	{
+		int heat = Q_max(0, abs(tank->style) - PP_TANK_MG_COOL_PER_FRAME);
+		tank->style = (tank->style < 0 && heat > PP_TANK_MG_RESTART_HEAT) ? -heat : heat;
+	}
+
+	if (!player)
+	{
+		return;
+	}
+	if (player->client && player->client->tank == tank && player->owner == tank)
+	{
+		if (Coop_HasSavedBody(player))
+		{
+			return;
+		}
+		if (player->inuse && player->health > 0 && !player->deadflag)
+		{
+			return;
+		}
+		PP_Tank_ReleaseDriver(player);
+		return;
+	}
+	tank->activator = NULL;
+	tank->moveinfo.current_speed = 0;
+	PP_Tank_SetOwnerColor(tank, NULL);
+}
+
+void
+PP_Tank_Die(edict_t *tank, edict_t *inflictor, edict_t *attacker, int damage, vec3_t point)
+{
+	edict_t *player = tank->activator;
+
+	tank->solid = SOLID_NOT;
+	tank->takedamage = DAMAGE_NO;
+	gi.linkentity(tank);
+	if (player && player->client && player->client->tank == tank)
+	{
+		VectorCopy(tank->s.origin, player->s.origin);
+		PP_Tank_Unmount(player);
+		if (player->health > 0)
+		{
+			/* Easy skill halves damage to players. Keep a lethal hit after scaling. */
+			T_Damage(player, tank, attacker, vec3_origin, player->s.origin, vec3_origin,
+				2 * (player->health + 1), 0, DAMAGE_NO_PROTECTION | DAMAGE_NO_ARMOR,
+				MOD_TANK_DESTROYED);
+		}
+	}
+	plastic_tank_die(tank, inflictor, attacker, damage, point);
+}
+
+/* QUAKED pp_vehicle_tank (0.46 0.58 0.33) (-56 -56 -24) (56 56 48)
+ * Player-operated toy tank. "health" overrides the default hull health.
+ */
+void
+SP_pp_vehicle_tank(edict_t *tank)
+{
+	tank->movetype = MOVETYPE_STEP;
+	tank->solid = SOLID_BBOX;
+	tank->s.modelindex = gi.modelindex("models/monsters/plastic_tank/hull.md2");
+	tank->s.renderfx |= RF_PP_FRIENDLY_COLOR;
+	VectorSet(tank->mins, -56, -56, -24);
+	VectorSet(tank->maxs, 56, 56, 48);
+	tank->max_health = tank->health = tank->health > 0 ? tank->health : 800;
+	tank->mass = 900;
+	tank->style = 0;
+	tank->flags |= FL_NO_KNOCKBACK;
+	tank->takedamage = DAMAGE_YES;
+	tank->think = PP_Tank_Think;
+	tank->nextthink = level.time + FRAMETIME;
+	tank->die = PP_Tank_Die;
+	gi.modelindex("models/objects/rocket/tris.md2");
+	gi.soundindex("weapons/rocklf1a.wav");
+	gi.soundindex("weapons/rockfly.wav");
+	gi.soundindex(PP_TANK_MACHINE_GUN);
+	/* A map origin may rest exactly on the floor plane. Start the drop
+	 * above it so the hull is grounded before accepting track movement. */
+	M_droptofloor(tank);
+	gi.linkentity(tank);
+	plastic_tank_spawn_turret(tank);
 }

@@ -232,6 +232,146 @@ V_TestLights(void)
 	}
 }
 
+static struct
+{
+	char name[MAX_QPATH];
+	struct
+	{
+		vec3_t mins, maxs;
+	} boxes[2];
+	int num_boxes;
+	qboolean selected;
+} sky_region;
+
+static float map_sky_rotate;
+static vec3_t map_sky_axis;
+
+/* Worldspawn _sky_region names a sky and one or two boxes (mins then maxs).
+ * Two overlapping boxes can follow a bend without covering the outside of it.
+ */
+void
+CL_LoadSkyRegion(void)
+{
+	char *entities = CM_EntityString();
+
+	memset(&sky_region, 0, sizeof(sky_region));
+	if (strcmp(COM_Parse(&entities), "{"))
+	{
+		return;
+	}
+
+	while (entities)
+	{
+		const char *key = COM_Parse(&entities);
+		if (!*key || !strcmp(key, "}"))
+		{
+			return;
+		}
+
+		qboolean is_region = !strcmp(key, "_sky_region");
+		const char *value = COM_Parse(&entities);
+		if (!is_region)
+		{
+			continue;
+		}
+
+		size_t length = strcspn(value, " \t\r\n");
+		if (!length || length > MAX_QPATH - sizeof("env/ft.png") ||
+			strspn(value, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != length)
+		{
+			return;
+		}
+
+		const char *bounds = value + length;
+		int num_boxes = 0;
+		while (*bounds)
+		{
+			if (num_boxes == sizeof(sky_region.boxes) / sizeof(sky_region.boxes[0]))
+			{
+				return;
+			}
+
+			float *mins = sky_region.boxes[num_boxes].mins;
+			float *maxs = sky_region.boxes[num_boxes].maxs;
+			int consumed = 0;
+			if (sscanf(bounds, "%f %f %f %f %f %f %n",
+				&mins[0], &mins[1], &mins[2], &maxs[0], &maxs[1], &maxs[2], &consumed) != 6 ||
+				!consumed)
+			{
+				return;
+			}
+
+			for (int i = 0; i < 3; ++i)
+			{
+				if (!isfinite(mins[i]) || !isfinite(maxs[i]) || mins[i] >= maxs[i])
+				{
+					return;
+				}
+			}
+
+			bounds += consumed;
+			++num_boxes;
+		}
+
+		if (num_boxes)
+		{
+			sky_region.num_boxes = num_boxes;
+			memcpy(sky_region.name, value, length);
+		}
+		return;
+	}
+}
+
+const char *
+CL_SkyRegionName(void)
+{
+	return sky_region.name;
+}
+
+void
+CL_UpdateSkyForView(const vec3_t origin)
+{
+	if (!sky_region.name[0])
+	{
+		return;
+	}
+
+	qboolean inside = false;
+	for (int box = 0; box < sky_region.num_boxes && !inside; ++box)
+	{
+		inside = true;
+		for (int i = 0; i < 3; ++i)
+		{
+			if (origin[i] < sky_region.boxes[box].mins[i] ||
+				origin[i] >= sky_region.boxes[box].maxs[i])
+			{
+				inside = false;
+				break;
+			}
+		}
+	}
+
+	if (inside != sky_region.selected)
+	{
+		sky_region.selected = inside;
+		if (inside)
+		{
+			R_SetSky(sky_region.name, 0, map_sky_axis);
+		}
+		else
+		{
+			R_SetSky(cl.configstrings[CS_SKY], map_sky_rotate, map_sky_axis);
+		}
+	}
+}
+
+void
+CL_SetSkyOverride(const char *name, float rotate, vec3_t axis)
+{
+	sky_region.name[0] = '\0';
+	R_SetSky(name, rotate, axis);
+}
+
 /*
  * Call before entering a new level, or after changing dlls
  */
@@ -241,8 +381,6 @@ CL_PrepRefresh(void)
 	char mapname[MAX_QPATH];
 	int i;
 	char *name;
-	float rotate;
-	vec3_t axis;
 
 	if (!cl.configstrings[CS_MODELS + 1][0])
 	{
@@ -325,9 +463,16 @@ CL_PrepRefresh(void)
 	/* set sky textures and speed */
 	Com_Printf("sky\r");
 	SCR_UpdateScreen();
-	rotate = (float)strtod(cl.configstrings[CS_SKYROTATE], (char **)NULL);
-	sscanf(cl.configstrings[CS_SKYAXIS], "%f %f %f", &axis[0], &axis[1], &axis[2]);
-	R_SetSky(cl.configstrings[CS_SKY], rotate, axis);
+	map_sky_rotate = strtof(cl.configstrings[CS_SKYROTATE], NULL);
+	VectorSet(map_sky_axis, 0, 0, 1);
+	sscanf(cl.configstrings[CS_SKYAXIS], "%f %f %f",
+		&map_sky_axis[0], &map_sky_axis[1], &map_sky_axis[2]);
+	CL_LoadSkyRegion();
+	if (sky_region.name[0])
+	{
+		R_SetSky(sky_region.name, 0, map_sky_axis);
+	}
+	R_SetSky(cl.configstrings[CS_SKY], map_sky_rotate, map_sky_axis);
 
 	Com_Printf("                                     \r");
 
@@ -341,8 +486,7 @@ CL_PrepRefresh(void)
 	cl.refresh_prepped = true;
 	cl.force_refdef = true; /* make sure we have a valid refdef */
 
-	/* start the cd track */
-	OGG_PlayTrack(cl.configstrings[CS_CDTRACK], true, true);
+	OGG_PlayMapMusic();
 }
 
 float
@@ -615,6 +759,13 @@ V_RenderView(float stereo_separation)
 	CL_PerfBeginView(0);
 	R_RenderFrame(&cl.refdef);
 	CL_PerfEndView(0, &cl.refdef);
+
+	int rescue_target = cl.frame.playerstate.stats[STAT_COOP_TEAMMATE];
+	if (rescue_target > 0 && rescue_target < cl_numentities)
+	{
+		SCR_DrawRescueMarker(&cl.refdef, &cl_entities[rescue_target],
+			cl.frame.serverframe, cl.lerpfrac, SCR_GetHUDScale());
+	}
 
 	if (cl_stats->value)
 	{

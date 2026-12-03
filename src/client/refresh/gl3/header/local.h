@@ -538,6 +538,7 @@ extern cvar_t *r_fullbright;
 extern cvar_t *r_norefresh;
 extern cvar_t *gl_lefthand;
 extern cvar_t *r_gunfov;
+hmm_mat4 GL3_WeaponProjection(void);
 extern cvar_t *r_farsee;
 extern cvar_t *r_drawworld;
 

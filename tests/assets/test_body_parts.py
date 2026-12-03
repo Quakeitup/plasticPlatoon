@@ -48,8 +48,7 @@ class BodyParts(unittest.TestCase):
         for species in ('ant','spider'):
             path=f'models/objects/gibs/{species}/skin.png'
             image=Image.open(io.BytesIO(self.assets[path]));mask,_=material_mask(image,path,'enemy')
-            self.assertEqual(mask.getpixel((20,20)),255)
-            self.assertEqual(mask.getpixel((210,20)),0)
+            self.assertIsNone(mask.getbbox())
         for kind in b.KINDS:
             path=f'models/objects/gibs/{kind}/player.png'
             image=Image.open(io.BytesIO(self.assets[path]));r,g,blue=image.getpixel((20,20))

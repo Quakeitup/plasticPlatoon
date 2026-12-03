@@ -87,6 +87,9 @@ typedef struct
 	int			fly_stoptime;
 } centity_t;
 
+void SCR_DrawRescueMarker(const refdef_t *view, const centity_t *teammate,
+	int serverframe, float lerp, float scale);
+
 typedef struct
 {
 	char	name[MAX_QPATH];
@@ -108,8 +111,10 @@ typedef struct
 void CL_ClearColorSkins(void);
 void CL_SetClientWeaponColor(clientinfo_t *ci, const char *skin_name);
 const clientinfo_t *CL_ColorClientinfo(int playernum);
+struct image_s *CL_PlayerOwnedModelSkin(const clientinfo_t *ci, const char *model_path);
 struct image_s *CL_PlayerWeaponSkin(const clientinfo_t *ci, const char *model_path);
 struct image_s *CL_PlayerBodySkin(const char *model_name, const clientinfo_t *ci);
+struct image_s *CL_HelicopterPilotSkin(int playernum);
 struct image_s *CL_PlayerLinkedWeaponSkin(const clientinfo_t *owner,
 	const clientinfo_t *source, int weapon);
 struct image_s *CL_EnemyModelSkin(const char *model_path, int skinnum, int renderfx);
@@ -123,9 +128,45 @@ typedef struct
 	unsigned int endtime;
 } cl_screen_image_t;
 
+typedef struct
+{
+	pp_tip_t queue[PP_TIP_COUNT - 1];
+	int count;
+	qboolean visible;
+	unsigned int started_at;
+} cl_player_tips_t;
+
+typedef struct
+{
+	int upgrade, tier;
+	int from_balance, to_balance;
+	unsigned int start_time;
+} cl_qm_purchase_t;
+
 void CL_ParseScreenImage(cl_screen_image_t *image, sizebuf_t *msg);
 void SCR_DrawScreenImageOverlay(const cl_screen_image_t *image,
 	int x, int y, int width, int height);
+void CL_ParsePlayerTip(cl_player_tips_t *tips, sizebuf_t *msg);
+void SCR_DrawPlayerTip(cl_player_tips_t *tips, int slot_index,
+	int left, int top, int width, int height, int hud_inset);
+void SCR_DrawDeathmatchAwards(char *layout, const frame_t *frame, int left, int top, int width, int height);
+void SCR_QuartermasterPurchase(const char *layout, cl_qm_purchase_t *purchase);
+void SCR_DrawQuartermaster(char *layout, const frame_t *frame, const cl_qm_purchase_t *purchase,
+	int left, int top, int width, int height, qboolean gamepad);
+void SCR_QuartermasterInput(int slot, const player_state_t *ps, usercmd_t *cmd);
+qboolean SCR_QuartermasterConfirm(void);
+
+#define MAX_BRIEFING_SUBTITLE_CUES 24
+#define MAX_BRIEFING_SUBTITLE_TEXT 128
+
+typedef struct
+{
+	unsigned int start_ms;
+	unsigned int end_ms;
+	char text[MAX_BRIEFING_SUBTITLE_TEXT];
+} cl_subtitle_cue_t;
+
+void CL_StartBriefingSubtitles(int sound_num);
 
 extern char cl_weaponmodels[MAX_CLIENTWEAPONMODELS][MAX_QPATH];
 extern int num_cl_weaponmodels;
@@ -178,6 +219,8 @@ typedef struct
 	/* transient data from server */
 	char		layout[1024]; /* general 2D overlay */
 	cl_screen_image_t screen_image;
+	cl_player_tips_t player_tips;
+	cl_qm_purchase_t qm_purchase;
 	int			inventory[MAX_ITEMS];
 
 	/* non-gameserver infornamtion */
@@ -207,6 +250,15 @@ typedef struct
 
 	clientinfo_t	clientinfo[MAX_CLIENTS];
 	clientinfo_t	baseclientinfo;
+
+	/* One briefing overlay per display, including local split-screen. */
+	struct
+	{
+		unsigned int started_at;
+		unsigned int portrait_duration_ms;
+		int count;
+		cl_subtitle_cue_t cues[MAX_BRIEFING_SUBTITLE_CUES];
+	} briefing_subtitles;
 } client_state_t;
 
 extern	client_state_t	cl;
@@ -415,6 +467,7 @@ void CL_ParticleSteamEffect2(cl_sustain_t *self);
 
 void CL_TeleporterParticles (entity_state_t *ent);
 void CL_ParticleEffect (vec3_t org, vec3_t dir, int color, int count);
+void CL_ParticleEffectShades (vec3_t org, vec3_t dir, const byte shades[4], int count);
 void CL_ParticleEffect2 (vec3_t org, vec3_t dir, int color, int count);
 
 void CL_ParticleEffect3 (vec3_t org, vec3_t dir, int color, int count);
@@ -515,12 +568,18 @@ void CL_RunDLights (void);
 void CL_RunLightStyles (void);
 
 void CL_CalcViewValues(void);
+float CL_AdaptFov(float fov, float width, float height);
+const player_state_t *CL_PreviousPlayerState(const frame_t *frame, const frame_t *frames);
+qboolean CL_WalkHeld(void);
+int CL_UserCommandMsec(void);
 void CL_AddEntities (void);
 void CL_AddPacketEntities(frame_t *frame);
 extern qboolean cl_skip_view_weapon;
 void CL_AddDLights (void);
 void CL_AddTEnts (void);
+void CL_AddViewTEnts(const entity_t *view_weapon);
 void CL_AddLightStyles (void);
+qboolean CL_IsKnifeEquipped(const player_state_t *ps);
 qboolean CL_IsADSActive(void);
 qboolean CL_UsesModelADS(const player_state_t *ps);
 pp_model_ads_config_t CL_GetModelADSConfig(const player_state_t *ps);
@@ -531,6 +590,10 @@ struct sfx_s *CL_RandomFootstepSfx (void);
 struct model_s *CL_PowerScreenModel (void);
 
 void CL_PrepRefresh (void);
+void CL_LoadSkyRegion(void);
+const char *CL_SkyRegionName(void);
+void CL_UpdateSkyForView(const vec3_t origin);
+void CL_SetSkyOverride(const char *name, float rotate, vec3_t axis);
 void CL_RegisterSounds (void);
 
 void CL_Quit_f (void);
@@ -667,5 +730,11 @@ void CL_DrawInventory (void);
 
 void CL_PredictMovement (void);
 trace_t CL_PMTrace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end);
+trace_t CL_TraceSnapshot(const frame_t *frame, const entity_state_t *entities,
+	int ignored_entity, int mask, vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end);
+void CL_ApplyGroundVehicleView(refdef_t *view, const frame_t *frame, const player_state_t *previous,
+	const entity_state_t *entities, float lerp);
+void CL_TankReticleOffset(const refdef_t *view, const frame_t *frame, const player_state_t *previous,
+	const entity_state_t *entities, float lerp, float *x, float *y);
 
 #endif

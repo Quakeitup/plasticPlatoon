@@ -14,6 +14,11 @@
       "untouched_sha256": "a3d2153924027c27fa3f932bfb24eefc4ce79b289a53b60026df49d8923d0cc5"
     },
     {
+      "path": "baseq2/operation-garden-infiltration.pk3",
+      "untouched_members": 56,
+      "untouched_sha256": "5c810de5b833d891af4672139c6f7a2838d4fc1f53f34f13794021d6eec54480"
+    },
+    {
       "path": "baseq2/operation-sandstorm-preview.pk3",
       "peer_owners": {
         "health": [

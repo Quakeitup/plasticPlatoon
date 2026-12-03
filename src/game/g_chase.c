@@ -26,43 +26,26 @@
 
 #include "header/local.h"
 
-void
-UpdateChaseCam(edict_t *ent)
+static qboolean
+CanChase(const edict_t *viewer, const edict_t *target)
 {
-	vec3_t o, ownerv, goal;
-	edict_t *targ;
+	if (viewer->client->coop_rescue.awaiting_redeploy)
+	{
+		return Coop_IsStanding(target);
+	}
+	return target->inuse && !target->client->resp.spectator;
+}
+
+static void
+ChaseViewPosition(edict_t *target, vec3_t goal)
+{
+	vec3_t o, ownerv, angles;
 	vec3_t forward, right;
 	trace_t trace;
-	int i;
-	vec3_t angles;
 
-	if (!ent)
-	{
-		return;
-	}
-
-	/* is our chase target gone? */
-	if (!ent->client->chase_target->inuse ||
-		ent->client->chase_target->client->resp.spectator)
-	{
-		edict_t *old = ent->client->chase_target;
-		ChaseNext(ent);
-
-		if (ent->client->chase_target == old)
-		{
-			ent->client->chase_target = NULL;
-			ent->client->ps.pmove.pm_flags &= ~PMF_NO_PREDICTION;
-			return;
-		}
-	}
-
-	targ = ent->client->chase_target;
-
-	VectorCopy(targ->s.origin, ownerv);
-
-	ownerv[2] += targ->viewheight;
-
-	VectorCopy(targ->client->v_angle, angles);
+	VectorCopy(target->s.origin, ownerv);
+	ownerv[2] += target->viewheight;
+	VectorCopy(target->client->v_angle, angles);
 
 	if (angles[PITCH] > 56)
 	{
@@ -73,18 +56,18 @@ UpdateChaseCam(edict_t *ent)
 	VectorNormalize(forward);
 	VectorMA(ownerv, -30, forward, o);
 
-	if (o[2] < targ->s.origin[2] + 20)
+	if (o[2] < target->s.origin[2] + 20)
 	{
-		o[2] = targ->s.origin[2] + 20;
+		o[2] = target->s.origin[2] + 20;
 	}
 
 	/* jump animation lifts */
-	if (!targ->groundentity)
+	if (!target->groundentity)
 	{
 		o[2] += 16;
 	}
 
-	trace = gi.trace(ownerv, vec3_origin, vec3_origin, o, targ, MASK_SOLID);
+	trace = gi.trace(ownerv, vec3_origin, vec3_origin, o, target, MASK_SOLID);
 
 	VectorCopy(trace.endpos, goal);
 
@@ -93,7 +76,7 @@ UpdateChaseCam(edict_t *ent)
 	/* pad for floors and ceilings */
 	VectorCopy(goal, o);
 	o[2] += 6;
-	trace = gi.trace(goal, vec3_origin, vec3_origin, o, targ, MASK_SOLID);
+	trace = gi.trace(goal, vec3_origin, vec3_origin, o, target, MASK_SOLID);
 
 	if (trace.fraction < 1)
 	{
@@ -103,12 +86,53 @@ UpdateChaseCam(edict_t *ent)
 
 	VectorCopy(goal, o);
 	o[2] -= 6;
-	trace = gi.trace(goal, vec3_origin, vec3_origin, o, targ, MASK_SOLID);
+	trace = gi.trace(goal, vec3_origin, vec3_origin, o, target, MASK_SOLID);
 
 	if (trace.fraction < 1)
 	{
 		VectorCopy(trace.endpos, goal);
 		goal[2] += 6;
+	}
+}
+
+void
+UpdateChaseCam(edict_t *ent)
+{
+	vec3_t goal;
+	edict_t *targ, *helicopter;
+	int i;
+
+	if (!ent)
+	{
+		return;
+	}
+
+	/* is our chase target gone? */
+	if (!CanChase(ent, ent->client->chase_target))
+	{
+		edict_t *old = ent->client->chase_target;
+		ChaseNext(ent);
+
+		if (ent->client->chase_target == old)
+		{
+			ent->client->chase_target = NULL;
+			if (!ent->client->coop_rescue.awaiting_redeploy)
+			{
+				ent->client->ps.pmove.pm_flags &= ~PMF_NO_PREDICTION;
+			}
+			return;
+		}
+	}
+
+	targ = ent->client->chase_target;
+	helicopter = PP_HelicopterForPilot(targ);
+	if (helicopter)
+	{
+		PP_HelicopterCamera(helicopter, targ->client->v_angle, goal);
+	}
+	else
+	{
+		ChaseViewPosition(targ, goal);
 	}
 
 	if (targ->deadflag)
@@ -136,7 +160,8 @@ UpdateChaseCam(edict_t *ent)
 	}
 	else
 	{
-		VectorCopy(targ->client->v_angle, ent->client->ps.viewangles);
+		const float *viewangles = helicopter ? targ->client->ps.viewangles : targ->client->v_angle;
+		VectorCopy(viewangles, ent->client->ps.viewangles);
 		VectorCopy(targ->client->v_angle, ent->client->v_angle);
 	}
 
@@ -174,12 +199,7 @@ ChaseNext(edict_t *ent)
 
 		e = g_edicts + i;
 
-		if (!e->inuse)
-		{
-			continue;
-		}
-
-		if (!e->client->resp.spectator)
+		if (CanChase(ent, e))
 		{
 			break;
 		}
@@ -219,12 +239,7 @@ ChasePrev(edict_t *ent)
 
 		e = g_edicts + i;
 
-		if (!e->inuse)
-		{
-			continue;
-		}
-
-		if (!e->client->resp.spectator)
+		if (CanChase(ent, e))
 		{
 			break;
 		}
@@ -250,7 +265,7 @@ GetChaseTarget(edict_t *ent)
 	{
 		other = g_edicts + i;
 
-		if (other->inuse && !other->client->resp.spectator)
+		if (CanChase(ent, other))
 		{
 			ent->client->chase_target = other;
 			ent->client->update_chase = true;
@@ -259,5 +274,8 @@ GetChaseTarget(edict_t *ent)
 		}
 	}
 
-	gi.centerprintf(ent, "No other players to chase.");
+	if (!ent->client->coop_rescue.awaiting_redeploy)
+	{
+		gi.centerprintf(ent, "No other players to chase.");
+	}
 }

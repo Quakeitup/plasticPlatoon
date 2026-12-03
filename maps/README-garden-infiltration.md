@@ -1,12 +1,18 @@
 # Operation Garden Ghost
 
-`pp_garden_infiltration` is Level 1 and the New Game starting map.
+`pp_garden_infiltration` is Level 1. New Game starts in the Operation Sandstorm
+briefing room, and the Deploy door leads here after the General finishes.
 It is a mission version of `pp_garden`.
 The original Garden source and BSP are retained as a separate map. The mission
-source includes later manual terrain, cover and encounter edits; its original
-four player starts remain intact. The generator's initial additive version
+source includes later manual terrain, cover and encounter edits; it retains
+the original player starts. The generator's initial additive version
 preserved all original brushes and entities, but regenerating would discard the
 later manual edits.
+
+See the [Garden Infiltration level design](garden-infiltration-level-design.md)
+for the current authored route, enemy roles, breach into Sandbox Assault, and
+guidance for future levels. The mission summary below describes the earlier
+exterior-rally version.
 
 The friendly helicopter has just dropped off the squad and departs after five
 seconds. Follow the winding gardens, use the earth banks and bunkers to break
@@ -20,11 +26,21 @@ soldiers, with shotgun soldiers guarding the narrow passes and final bunker.
 Supplies are limited to hand grenades, the shotgun, shells, small/regular health,
 armor shards and 25-point jacket armor. Ammunition and health are shared.
 
+Five small Sprue pickups are scattered along the main route. Three larger
+stashes reward checking behind cover and following side passages. Pickups
+award Sprues to the whole squad in co-op.
+
 The current local build uses the `pp_backyard` skybox. The
 `operation-garden-infiltration.pk3` archive includes the editable and runtime
 MAPs, design metadata, translation receipt and BSP/VIS/RAD build receipt.
 Exact source, BSP and package hashes are recorded in
 `maps/garden-infiltration-status.json`.
+
+The build from commit `77f8218` includes the authored secret pickups and trigger
+volumes. The translated compile copy uses `sandkeep/trim` on two invisible
+triggers whose editor faces use `__TB_empty` and explicit Valve 220 texture
+axes to preserve alignment on diagonal faces. That build used the
+GitHub source. The legacy mission audit targets the exterior-rally layout.
 
 The preceding map revision averaged 33.78 FPS on normal and 32.50 FPS on hard
 in native four-player Pi combat tests with players in separate regions.
@@ -59,9 +75,8 @@ texture shifts compensated. This rigid translation changes no shape, distance
 or route. The editable authoring source and original Garden remain unchanged;
 the archive also contains the translated runtime MAP for direct inspection.
 
-Rebuild the manually edited mission with
-`python3 tools/maps/build_garden_infiltration.py --edited-source`, then package
-with `python3 tools/maps/package_garden_infiltration.py`. The build performs
+The exterior-rally build used `tools/maps/build_garden_infiltration.py
+--edited-source` and `tools/maps/package_garden_infiltration.py`. The build performs
 full BSP, full VIS, baked lighting, and independent mission/route/collision
 verification. The edited-source audit reports original-preservation drift;
 the default audit still requires the generator's strict additive contract.
@@ -72,3 +87,14 @@ audits at the user's request; its build receipt records that distinction.
 Detached extra `worldspawn` brush containers are treated as compiler-only
 `func_group` geometry in the private compile copy, without changing their
 brushes or the editable source.
+
+## Player tips
+
+The first narrow corridor uses a `trigger_player_tip` point entity. Set
+`message` to the tip name and use `tip_mins` and `tip_maxs` to define the
+trigger bounds relative to `origin`. Each player can activate it once.
+`target_player_tip` sends a tip when fired. It reaches every player by
+default, or only the activator with spawnflag 1.
+
+The current tip names are `deploy`, `aim`, `quick_grenade`, and
+`cycle_grenade`. The game fills in each player's current bindings.

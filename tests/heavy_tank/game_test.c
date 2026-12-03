@@ -9,8 +9,11 @@ extern void M_MoveFrame(edict_t *self);
 
 #include "../vehicle_objectives/targets.h"
 
-static cvar_t zero, one, max_clients;
+static cvar_t zero, one, max_clients, gravity;
 static int blocked_sight, blocked_shots, shot_traces, links;
+static qboolean vehicle_floor;
+static edict_t *bullet_target;
+static int driver_deaths;
 static char models[64][MAX_QPATH];
 static int model_count;
 
@@ -28,6 +31,8 @@ static int model_index(char *name)
     snprintf(models[++model_count], MAX_QPATH, "%s", name);
     return model_count;
 }
+
+static void config_string(int index, char *value) { (void)index; (void)value; }
 
 static int sound_index(char *name) { (void)name; return 1; }
 static void sound_effect(edict_t *ent, int channel, int index,
@@ -69,10 +74,23 @@ static trace_t trace_world(vec3_t start, vec3_t mins, vec3_t maxs,
         trace.fraction = 0.5f;
         trace.ent = &g_edicts[0];
     }
+    else if (vehicle_floor && mins && start[2] + mins[2] >= 0 && end[2] + mins[2] < 0)
+    {
+        vec3_t distance;
+        VectorSubtract(end, start, distance);
+        trace.fraction = (start[2] + mins[2]) / (start[2] - end[2]);
+        VectorMA(start, trace.fraction, distance, trace.endpos);
+        trace.ent = &g_edicts[0];
+    }
+    else if (bullet_target && (mask & MASK_SHOT) == MASK_SHOT && fabsf(end[0] - start[0]) > 4000)
+    {
+        trace.fraction = 0.1f;
+        trace.ent = bullet_target;
+    }
     return trace;
 }
 
-static int point_contents(vec3_t point) { (void)point; return 0; }
+static int point_contents(vec3_t point) { return vehicle_floor && point[2] < 0 ? CONTENTS_SOLID : 0; }
 static void write_byte(int value) { (void)value; }
 static void write_short(int value) { (void)value; }
 static void write_vector(vec3_t value) { (void)value; }
@@ -491,9 +509,267 @@ static void test_death_objective_after_attack(const char *filename)
     unlink(filename);
 }
 
+static void record_driver_death(edict_t *player, edict_t *inflictor, edict_t *attacker,
+        int damage, vec3_t point)
+{
+    (void)attacker; (void)damage; (void)point;
+    assert(!player->client->tank && !player->owner && !inflictor->activator);
+    assert((meansOfDeath & ~MOD_FRIENDLY_FIRE) == MOD_TANK_DESTROYED);
+    driver_deaths++;
+}
+
+static edict_t *spawn_drivable_tank(edict_t *player)
+{
+    edict_t *tank = G_Spawn();
+    vehicle_floor = true;
+    tank->classname = "pp_vehicle_tank";
+    VectorSet(tank->s.origin, 0, 0, 24);
+    SP_pp_vehicle_tank(tank);
+    assert(tank->groundentity == &g_edicts[0]);
+    player->movetype = MOVETYPE_WALK;
+    player->solid = SOLID_BBOX;
+    VectorSet(player->s.origin, -100, 0, 24);
+    return tank;
+}
+
+static void test_drivable_tank(const char *filename)
+{
+    edict_t *enemy = new_tank(), *player = enemy->enemy, *tank = spawn_drivable_tank(player);
+    int tank_number = tank - g_edicts;
+    edict_t *turret = turret_of(tank);
+    usercmd_t input = {.buttons = BUTTON_USE, .msec = 100};
+
+    assert(PP_Tank_ClientThink(player, &input));
+    assert(tank->activator == player && player->client->tank == tank && player->owner == tank);
+    assert(player->client->ps.pmove.pm_type == PM_VEHICLE);
+    assert(tank->s.renderfx & RF_PP_PLAYER_COLOR);
+    assert(turret && (turret->s.renderfx & RF_PP_PLAYER_COLOR));
+
+    input.buttons = 0;
+    input.forwardmove = 200;
+    input.angles[YAW] = ANGLE2SHORT(30);
+    assert(PP_Tank_ClientThink(player, &input));
+    assert(tank->s.origin[0] > 0 && fabsf(tank->s.origin[1]) < 0.01f);
+    assert(fabsf(angle_difference(tank->s.angles[YAW], 0)) < 0.01f);
+    assert(fabsf(angle_difference(turret->s.angles[YAW], 30)) < 0.01f);
+    input.forwardmove = 0;
+    input.sidemove = 200;
+    assert(PP_Tank_ClientThink(player, &input));
+    assert(fabsf(angle_difference(tank->s.angles[YAW], 0)) > 3);
+    assert(fabsf(angle_difference(turret->s.angles[YAW], 30)) < 0.01f);
+
+    input.sidemove = 0;
+    input.buttons = BUTTON_ATTACK;
+    assert(PP_Tank_ClientThink(player, &input));
+    assert(rockets() == 1 && last_rocket()->owner == tank && last_rocket()->activator == player);
+    assert(PP_Tank_ClientThink(player, &input) && rockets() == 1);
+    bullet_target = enemy;
+    int enemy_health = enemy->health;
+    input.buttons = BUTTON_ADS;
+    assert(PP_Tank_ClientThink(player, &input));
+    assert(enemy->health < enemy_health);
+    bullet_target = NULL;
+
+    WriteLevel(filename);
+    ReadLevel(filename);
+    tank = &g_edicts[tank_number];
+    assert(player->client->tank == tank && tank->activator == player);
+    assert(tank->think && tank->die && turret_of(tank));
+    assert(turret_of(tank)->s.renderfx & RF_PP_PLAYER_COLOR);
+
+    input.buttons = BUTTON_USE;
+    assert(PP_Tank_ClientThink(player, &input));
+    assert(!player->client->tank && player->solid == SOLID_BBOX);
+    assert(!(tank->s.renderfx & RF_PP_PLAYER_COLOR));
+    assert(fabsf(player->s.origin[0] - tank->s.origin[0]) >= 72 ||
+           fabsf(player->s.origin[1] - tank->s.origin[1]) >= 72);
+
+    input.buttons = 0;
+    assert(!PP_Tank_ClientThink(player, &input));
+    player->client->buttons = 0;
+    input.buttons = BUTTON_USE;
+    assert(PP_Tank_ClientThink(player, &input));
+    player->die = record_driver_death;
+    int tank_health = tank->health;
+    T_Damage(tank, enemy, enemy, vec3_origin, tank->s.origin, vec3_origin,
+            1, 0, DAMAGE_NO_ARMOR, MOD_ROCKET);
+    assert(tank->health == tank_health - 1 && player->health == 100 && !driver_deaths);
+    T_Damage(tank, enemy, enemy, vec3_origin, tank->s.origin, vec3_origin,
+            tank_health, 0, DAMAGE_NO_ARMOR, MOD_ROCKET);
+    assert(driver_deaths == 1 && player->health <= 0 && !tank->inuse);
+
+    vehicle_floor = false;
+    unlink(filename);
+}
+
+static void record_jeep_driver_death(edict_t *player, edict_t *inflictor,
+        edict_t *attacker, int damage, vec3_t point)
+{
+    (void)attacker; (void)damage; (void)point;
+    assert(!player->client->jeep && !player->owner && !inflictor->activator);
+    assert(meansOfDeath == MOD_JEEP_DESTROYED);
+    driver_deaths++;
+}
+
+static void test_drivable_jeep(const char *filename)
+{
+    edict_t *enemy = new_tank(), *driver = enemy->enemy;
+    edict_t *tank = spawn_drivable_tank(driver);
+    edict_t *jeep = G_Spawn();
+    int jeep_number = jeep - g_edicts;
+    usercmd_t cmd = {.buttons = BUTTON_USE, .msec = 100};
+
+    jeep->classname = "pp_vehicle_jeep";
+    jeep->health = 175;
+    g_edicts[0].solid = SOLID_BSP;
+    VectorSet(driver->mins, -16, -16, -24);
+    VectorSet(driver->maxs, 16, 16, 32);
+    VectorSet(jeep->s.origin, -165, 0, 16);
+    ED_CallSpawn(jeep);
+    assert(jeep->health == 175 && jeep->max_health == 175);
+    assert(jeep->s.modelindex == model_index("models/vehicles/plastic_jeep/tris.md2"));
+    assert(PP_Tank_BoardingTarget(driver) == tank);
+    assert(PP_GroundVehicleBoardingHint(driver) == LAYOUT_JEEP_BOARD);
+
+    ClientThink(driver, &cmd);
+    assert(driver->client->jeep == jeep && driver->owner == jeep && jeep->activator == driver);
+    assert(!tank->activator && driver->solid == SOLID_NOT && driver->takedamage == DAMAGE_NO);
+    assert(driver->client->ps.pmove.pm_type == PM_VEHICLE);
+    assert((jeep->s.renderfx & RF_PP_PLAYER_COLOR) && jeep->s.skinnum == driver - g_edicts - 1);
+
+    cmd.buttons = 0;
+    cmd.forwardmove = 200;
+    float start = jeep->s.origin[0];
+    for (int i = 0; i < 5; i++)
+    {
+        ClientThink(driver, &cmd);
+    }
+    assert(jeep->s.origin[0] > start + 60);
+    float yaw = jeep->s.angles[YAW];
+    cmd.sidemove = 200;
+    cmd.upmove = 200;
+    for (int i = 0; i < 3; i++)
+    {
+        ClientThink(driver, &cmd);
+    }
+    assert(fabsf(angle_difference(jeep->s.angles[YAW], yaw)) > 20);
+
+    WriteLevel(filename);
+    ReadLevel(filename);
+    jeep = &g_edicts[jeep_number];
+    assert(driver->client->jeep == jeep && driver->owner == jeep && jeep->activator == driver);
+    assert(jeep->think == PP_Jeep_Think && jeep->die == PP_Jeep_Die);
+    assert(jeep->s.renderfx & RF_PP_PLAYER_COLOR);
+
+    cmd.forwardmove = cmd.sidemove = cmd.upmove = 0;
+    cmd.buttons = BUTTON_USE;
+    ClientThink(driver, &cmd);
+    assert(!driver->client->jeep && driver->solid == SOLID_BBOX && !jeep->activator);
+    assert(!(jeep->s.renderfx & RF_PP_PLAYER_COLOR));
+
+    driver->client->buttons = 0;
+    assert(PP_Jeep_ClientThink(driver, &cmd));
+    driver->die = record_jeep_driver_death;
+    driver->flags |= FL_GODMODE;
+    driver->client->invincible_framenum = level.framenum + 100;
+    driver_deaths = 0;
+    T_Damage(jeep, enemy, enemy, vec3_origin, jeep->s.origin, vec3_origin,
+            30, 0, DAMAGE_NO_ARMOR, MOD_ROCKET);
+    assert(jeep->health == 145 && driver->health == 100 && !driver_deaths);
+    T_Damage(jeep, enemy, enemy, vec3_origin, jeep->s.origin, vec3_origin,
+            145, 0, DAMAGE_NO_ARMOR, MOD_ROCKET);
+    assert(!jeep->inuse && driver->health <= 0 && driver_deaths == 1);
+
+    vehicle_floor = false;
+    unlink(filename);
+}
+
+static void tick_drivable_tank(edict_t *tank)
+{
+    level.framenum++;
+    level.time = 10 + level.framenum * FRAMETIME;
+    tank->think(tank);
+}
+
+static void test_machine_gun_heat(const char *filename)
+{
+    edict_t *enemy = new_tank(), *player = enemy->enemy, *tank = spawn_drivable_tank(player);
+    int tank_number = tank - g_edicts;
+    int enemy_health = enemy->health;
+    int heat;
+    usercmd_t input = {.buttons = BUTTON_USE, .msec = 100};
+
+    assert(PP_Tank_ClientThink(player, &input));
+    assert(PP_Tank_MachineGunHeat(tank) == 0);
+    input.buttons = BUTTON_ADS;
+    bullet_target = enemy;
+    blocked_shots = 1;
+    assert(PP_Tank_ClientThink(player, &input));
+    assert(enemy->health == enemy_health && PP_Tank_MachineGunHeat(tank) == 0);
+    blocked_shots = 0;
+
+    assert(PP_Tank_ClientThink(player, &input));
+    assert(enemy->health < enemy_health && PP_Tank_MachineGunHeat(tank) == 8);
+    enemy_health = enemy->health;
+    assert(PP_Tank_ClientThink(player, &input));
+    assert(enemy->health == enemy_health && PP_Tank_MachineGunHeat(tank) == 8);
+    for (int shot = 2; shot <= 13; shot++)
+    {
+        tick_drivable_tank(tank);
+        assert(PP_Tank_ClientThink(player, &input));
+        assert(enemy->health < enemy_health);
+        enemy_health = enemy->health;
+        assert(PP_Tank_MachineGunHeat(tank) == (shot == 13 ? -100 : 8 * shot));
+    }
+
+    WriteLevel(filename);
+    ReadLevel(filename);
+    tank = &g_edicts[tank_number];
+    assert(player->client->tank == tank && PP_Tank_MachineGunHeat(tank) == -100);
+
+    tick_drivable_tank(tank);
+    input.buttons = BUTTON_ATTACK | BUTTON_ADS;
+    assert(PP_Tank_ClientThink(player, &input));
+    assert(rockets() == 1 && last_rocket()->activator == player);
+    assert(enemy->health == enemy_health && PP_Tank_MachineGunHeat(tank) == -100);
+
+    input.buttons = BUTTON_ADS;
+    heat = -100;
+    for (int frame = 0; frame < 30 && heat < 0; frame++)
+    {
+        int previous_heat = heat;
+        tick_drivable_tank(tank);
+        heat = PP_Tank_MachineGunHeat(tank);
+        assert(heat >= previous_heat);
+        assert(PP_Tank_ClientThink(player, &input));
+        if (heat < 0)
+        {
+            assert(enemy->health == enemy_health);
+        }
+    }
+    assert(heat > 0 && heat <= 25);
+    assert(enemy->health < enemy_health && PP_Tank_MachineGunHeat(tank) == heat + 8);
+
+    heat = PP_Tank_MachineGunHeat(tank);
+    input.buttons = BUTTON_USE;
+    assert(PP_Tank_ClientThink(player, &input));
+    assert(!player->client->tank && PP_Tank_MachineGunHeat(tank) == heat);
+    for (int frame = 0; frame < 30; frame++)
+    {
+        tick_drivable_tank(tank);
+    }
+    assert(PP_Tank_MachineGunHeat(tank) == 0);
+
+    bullet_target = NULL;
+    vehicle_floor = false;
+    unlink(filename);
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2);
+    gi.configstring = config_string;
+    gi.imageindex = model_index;
     gi.modelindex = model_index;
     gi.soundindex = sound_index;
     gi.sound = sound_effect;
@@ -513,12 +789,16 @@ int main(int argc, char **argv)
     gi.error = error;
     one.value = 1;
     deathmatch = coop = dmflags = skill = g_fix_triggered = g_monsterfootsteps = &zero;
+    gravity.value = 800;
+    sv_gravity = &gravity;
     max_clients.value = 1;
     maxclients = &max_clients;
     game.maxclients = 1;
     game.maxentities = 64;
     game.clients = calloc(game.maxclients, sizeof(*game.clients));
     g_edicts = calloc(game.maxentities, sizeof(*g_edicts));
+    InitItems();
+    SetItemNames();
     test_spawn_and_slow_motion();
     test_independent_turret();
     test_rocket_and_recovery();
@@ -528,6 +808,9 @@ int main(int argc, char **argv)
     test_damage_and_cleanup();
     test_savegame(argv[1]);
     test_death_objective_after_attack(argv[1]);
-    puts("heavy tank spawn, independent turret, rockets, death objectives, authored delays and save/load passed");
+    test_drivable_tank(argv[1]);
+    test_machine_gun_heat(argv[1]);
+    test_drivable_jeep(argv[1]);
+    puts("Tanks and jeep, boarding, driving, weapons, objectives, vehicle health and save/load passed");
     return 0;
 }

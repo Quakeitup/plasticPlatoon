@@ -58,7 +58,7 @@ typedef enum {
 	WEAP_PP_PISTOL = 0,          /* Replaces Blaster */
 	WEAP_PP_SHOTGUN,             /* Replaces Shotgun */
 	WEAP_PP_DOUBLE_BARREL,       /* Replaces Super Shotgun */
-	WEAP_PP_SMG,                 /* Replaces Machinegun */
+	WEAP_PP_SMG,                 /* Compact automatic */
 	WEAP_PP_M16,                 /* M16 profile */
 	WEAP_PP_M60,                 /* Replaces Chaingun */
 	WEAP_PP_FLAMETHROWER,        /* Replaces Hyperblaster */
@@ -67,6 +67,7 @@ typedef enum {
 	WEAP_PP_SNIPER_RIFLE,        /* Replaces Railgun */
 	WEAP_PP_MORTAR_CANNON,       /* Replaces BFG */
 	WEAP_PP_AIRSTRIKE_MARKER,    /* New ultimate */
+	WEAP_PP_THUNDERHEAD,
 	WEAP_PP_MAX
 } pp_weapon_id_t;
 
@@ -108,6 +109,7 @@ typedef struct {
 	float spread_base;           /* Base spread multiplier (1.0 = default) */
 	float bloom_per_shot;        /* Spread increase per shot */
 	float bloom_recover_rate;    /* Bloom recovery rate per second */
+	float bloom_max;             /* Maximum increase over base spread */
 	int pellet_count;            /* For shotguns: number of pellets */
 	int hspread;                 /* Horizontal spread (for shotgun) */
 	int vspread;                 /* Vertical spread (for shotgun) */
@@ -318,15 +320,13 @@ int PP_Weapon_GetAmmoCap(pp_ammo_id_t ammo_id);
 /* Apply ADS effects */
 float PP_Weapon_GetSpreadMultiplier(edict_t *ent, pp_weapon_id_t weapon_id);
 float PP_Weapon_GetMoveSpeedScale(edict_t *ent, pp_weapon_id_t weapon_id);
+int PP_Weapon_ADSMoveScaleMilli(const edict_t *ent);
 
 /* Bloom management */
 void PP_Weapon_AddBloom(edict_t *ent, pp_weapon_id_t weapon_id);
 void PP_Weapon_UpdateBloom(edict_t *ent, pp_weapon_id_t weapon_id, float frametime);
 
-/* Throwable management */
-void PP_Throwable_Select(edict_t *ent, pp_ammo_id_t throwable_type);
-void PP_Throwable_Throw(edict_t *ent);
-qboolean PP_Throwable_CanThrow(edict_t *ent);
+const pp_throwable_params_t *PP_Throwable_GetParams(pp_ammo_id_t throwable_type);
 
 /* Utility */
 pp_weapon_id_t PP_Weapon_FromQ2Weapon(int q2_weapmodel);

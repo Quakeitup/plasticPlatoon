@@ -37,13 +37,14 @@ jobs:
         install-linux-dependencies: true
         version: 3-latest
     - name: Check out repository code
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
       with:
         fetch-depth: 0
     - name: Check public source and history
       run: |
         python3 tests/assets/test_public_source_audit.py
         python3 tests/assets/test_source_archives.py
+        python3 tests/assets/test_checkout_line_endings.py
         python3 tools/assets/audit_public_source.py --history --strict
     - name: Build
       run: |
@@ -53,10 +54,12 @@ jobs:
     - name: Run production regressions
       run: |
         python3 -m unittest discover -s tests/performance -p 'test_*.py' -v
+        python3 tests/savegame/test_function_tables.py
         python3 tests/assets/test_insect_sounds.py
         python3 -m unittest tests/assets/test_color_variants.py tests/assets/test_soldier_height.py
         sh tests/input/run_gamebird_tests.sh
         sh tests/input/run_ads_flick_tests.sh
+        sh tests/input/run_ads_move_scale_tests.sh
         sh tests/input/run_aim_assist_client_tests.sh
         sh tests/input/run_aim_assist_server_tests.sh
         sh tests/input/run_color_skins_tests.sh
@@ -69,9 +72,11 @@ jobs:
         sh tests/hud/run_tests.sh
         sh tests/ant/run_tests.sh
         sh tests/spider/run_tests.sh
+        TEST_CFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" sh tests/projectiles/run_tests.sh
         TEST_CFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" sh tests/insect_sounds/run_wave_tests.sh
         python3 tests/run_renderer_tests.py --sanitize
         TEST_CFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" sh tests/performance/run_effects_tests.sh
+        TEST_CFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" sh tests/performance/run_frame_pacing_tests.sh
         TEST_CFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" sh tests/screen_image/run_tests.sh
     - name: Create testbuild package
       run: |

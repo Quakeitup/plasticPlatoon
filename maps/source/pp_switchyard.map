@@ -2701,3 +2701,35 @@
 "classname" "ammo_rockets"
 "origin" "-96 192 -104"
 }
+
+// Deathmatch sprue pickups
+{
+"classname" "item_sprue_pack"
+"origin" "90 315 -104"
+"spawnflags" "1792"
+}
+{
+"classname" "item_sprue_pack"
+"origin" "-360 650 184"
+"spawnflags" "1792"
+}
+{
+"classname" "item_sprue"
+"origin" "683 -486 24"
+"spawnflags" "1792"
+}
+{
+"classname" "item_sprue"
+"origin" "-665 476 24"
+"spawnflags" "1792"
+}
+{
+"classname" "item_sprue"
+"origin" "640 840 24"
+"spawnflags" "1792"
+}
+{
+"classname" "item_sprue"
+"origin" "-640 -840 24"
+"spawnflags" "1792"
+}

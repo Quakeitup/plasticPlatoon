@@ -33,7 +33,9 @@
 
 static cvar_t *cl_nodelta;
 static cvar_t *cl_centertime;
-static cvar_t *cl_ads_sensitivity;
+extern cvar_t *fov;
+static cvar_t *cl_zoom_sensitivity;
+static cvar_t *cl_scope_sensitivity;
 static cvar_t *cl_gamebird_autolevel;
 static cvar_t *cl_gamebird_autolevel_time;
 static pp_ads_level_t gb_autolevel;
@@ -67,11 +69,13 @@ static kbutton_t in_left, in_right, in_forward, in_back;
 static kbutton_t in_lookup, in_lookdown, in_moveleft, in_moveright;
 static kbutton_t in_up, in_down;
 static kbutton_t in_klook, in_speed, in_use, in_attack, in_ads;
+static kbutton_t in_walk;
 kbutton_t in_strafe;
 
 /* Separate buttons let a held D-pad change modes without rebinding keys or
  * losing the release that belongs to its original press. */
 static kbutton_t in_gb_up, in_gb_down, in_gb_left, in_gb_right, in_gb_modifier;
+static kbutton_t in_gb_grenade;
 static qboolean gb_crouched;
 
 static int in_impulse;
@@ -341,6 +345,24 @@ IN_SpeedUp(void)
 }
 
 static void
+IN_WalkDown(void)
+{
+	KeyDown(&in_walk);
+}
+
+static void
+IN_WalkUp(void)
+{
+	KeyUp(&in_walk);
+}
+
+qboolean
+CL_WalkHeld(void)
+{
+	return (in_walk.state & 1) != 0;
+}
+
+static void
 IN_StrafeDown(void)
 {
 	KeyDown(&in_strafe);
@@ -379,14 +401,17 @@ IN_ADSUp(void)
 qboolean
 CL_IsADSHeld(void)
 {
-	return (in_ads.state & 1) != 0;
+	return (in_ads.state & 1) && !CL_IsKnifeEquipped(&cl.frame.playerstate) &&
+		cl.frame.playerstate.pmove.pm_type != PM_VEHICLE &&
+		!(cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_PILOT);
 }
 
 float
 CL_ADSLookScale(void)
 {
-	return PP_ADSLookScale(CL_IsADSHeld(),
-		cl_ads_sensitivity ? cl_ads_sensitivity->value : 0.5f);
+	return PP_ZoomLookScale(cl.frame.playerstate.fov, fov ? fov->value : 90.0f,
+		cl_zoom_sensitivity ? cl_zoom_sensitivity->value : 1.0f,
+		cl_scope_sensitivity ? cl_scope_sensitivity->value : 1.0f);
 }
 
 void
@@ -398,6 +423,7 @@ CL_ReleaseGameBirdKeys(void)
 	memset(&in_gb_left, 0, sizeof(in_gb_left));
 	memset(&in_gb_right, 0, sizeof(in_gb_right));
 	memset(&in_gb_modifier, 0, sizeof(in_gb_modifier));
+	memset(&in_gb_grenade, 0, sizeof(in_gb_grenade));
 }
 
 void
@@ -407,19 +433,48 @@ CL_ClearGameBirdInput(void)
 	gb_crouched = false;
 }
 
+static void
+CL_ReleasePrimaryMenuInput(void)
+{
+	kbutton_t *buttons[] = {
+		&in_left, &in_right, &in_forward, &in_back, &in_lookup, &in_lookdown,
+		&in_moveleft, &in_moveright, &in_up, &in_down, &in_klook, &in_speed,
+		&in_use, &in_attack, &in_ads, &in_walk, &in_strafe
+	};
+
+	for (size_t i = 0; i < ARRLEN(buttons); ++i)
+	{
+		memset(buttons[i], 0, sizeof(*buttons[i]));
+	}
+	CL_ReleaseGameBirdKeys();
+	in_impulse = 0;
+}
+
 static void IN_GameBirdUpUp(void) { KeyUp(&in_gb_up); }
 static void IN_GameBirdDownUp(void) { KeyUp(&in_gb_down); }
 static void IN_GameBirdLeftUp(void) { KeyUp(&in_gb_left); }
 static void IN_GameBirdRightUp(void) { KeyUp(&in_gb_right); }
 static void IN_GameBirdModifierDown(void) { KeyDown(&in_gb_modifier); }
 static void IN_GameBirdModifierUp(void) { KeyUp(&in_gb_modifier); }
+static void IN_GameBirdGrenadeUp(void) { KeyUp(&in_gb_grenade); }
+
+static void
+IN_GameBirdGrenadeDown(void)
+{
+	qboolean held = (in_gb_grenade.state & 1) != 0;
+	KeyDown(&in_gb_grenade);
+	if (!held)
+	{
+		Cbuf_AddText((in_gb_modifier.state & 1) ? "cyclegrenade\n" : "quickgrenade\n");
+	}
+}
 
 static void
 IN_GameBirdUpDown(void)
 {
 	qboolean held = (in_gb_up.state & 1) != 0;
 	KeyDown(&in_gb_up);
-	if (!held && (in_gb_modifier.state & 1))
+	if (!held && (in_gb_modifier.state & 1) && cl.frame.playerstate.pmove.pm_type != PM_VEHICLE)
 	{
 		Cbuf_AddText("help\n");
 	}
@@ -430,7 +485,9 @@ IN_GameBirdDownDown(void)
 {
 	qboolean held = (in_gb_down.state & 1) != 0;
 	KeyDown(&in_gb_down);
-	if (!held && (in_gb_modifier.state & 1))
+	if (!held && (in_gb_modifier.state & 1) &&
+		cl.frame.playerstate.pmove.pm_type != PM_VEHICLE &&
+		!(cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_PILOT))
 	{
 		gb_crouched = !gb_crouched;
 	}
@@ -441,7 +498,7 @@ IN_GameBirdLeftDown(void)
 {
 	qboolean held = (in_gb_left.state & 1) != 0;
 	KeyDown(&in_gb_left);
-	if (!held && (in_gb_modifier.state & 1))
+	if (!held && (in_gb_modifier.state & 1) && cl.frame.playerstate.pmove.pm_type != PM_VEHICLE)
 	{
 		Cbuf_AddText("weapprev\n");
 	}
@@ -452,7 +509,7 @@ IN_GameBirdRightDown(void)
 {
 	qboolean held = (in_gb_right.state & 1) != 0;
 	KeyDown(&in_gb_right);
-	if (!held && (in_gb_modifier.state & 1))
+	if (!held && (in_gb_modifier.state & 1) && cl.frame.playerstate.pmove.pm_type != PM_VEHICLE)
 	{
 		Cbuf_AddText("weapnext\n");
 	}
@@ -532,11 +589,11 @@ CL_AdjustAngles(void)
 
 	if (in_speed.state & 1)
 	{
-		speed = cls.nframetime * cl_anglespeedkey->value;
+		speed = (frame_msec * 0.001f) * cl_anglespeedkey->value;
 	}
 	else
 	{
-		speed = cls.nframetime;
+		speed = frame_msec * 0.001f;
 	}
 	speed *= CL_ADSLookScale();
 
@@ -584,11 +641,16 @@ CL_AdjustAngles(void)
 static void
 CL_GameBirdMove(usercmd_t *cmd)
 {
-	float look_scale = CL_ADSLookScale();
+	const ss_local_player_t *slot = SS_IsSessionActive() ? SS_GetSlot(0) : NULL;
+	float look_scale = CL_ADSLookScale() * SS_ProfileLookScale(slot);
 	float up = CL_KeyState(&in_gb_up);
 	float down = CL_KeyState(&in_gb_down);
 	float left = CL_KeyState(&in_gb_left);
 	float right = CL_KeyState(&in_gb_right);
+	qboolean driving_jeep = (cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_JEEP_DRIVER) != 0;
+	qboolean in_tank = cl.frame.playerstate.pmove.pm_type == PM_VEHICLE && !driving_jeep;
+	qboolean modifier = (in_gb_modifier.state & 1) != 0;
+	qboolean pitch_held = in_tank ? modifier : (in_ads.state & 1) != 0;
 	CL_KeyState(&in_gb_modifier);
 
 	if (cl.frame.playerstate.pmove.pm_type >= PM_DEAD)
@@ -596,19 +658,28 @@ CL_GameBirdMove(usercmd_t *cmd)
 		gb_crouched = false;
 	}
 
-	if (!(in_gb_modifier.state & 1))
+	if (driving_jeep)
 	{
-		cl.viewangles[YAW] += look_scale * cls.nframetime * cl_yawspeed->value * (left - right);
-		if (in_ads.state & 1)
+		cmd->forwardmove += cl_forwardspeed->value * (up - down);
+		cmd->sidemove += cl_sidespeed->value * (right - left);
+	}
+	else if (!modifier || in_tank)
+	{
+		cl.viewangles[YAW] += look_scale * (frame_msec * 0.001f) * cl_yawspeed->value * (left - right);
+		if (pitch_held)
 		{
-			/* The gamepad menu encodes pitch inversion in this cvar's sign. */
-			cl.viewangles[PITCH] += look_scale * cls.nframetime *
-				Cvar_VariableValue("joy_pitchspeed") * (down - up);
+			float pitch_speed = Cvar_VariableValue("joy_pitchspeed");
+			cl.viewangles[PITCH] += look_scale * (frame_msec * 0.001f) *
+				pitch_speed * SS_ProfilePitchFactor(slot, pitch_speed) * (down - up);
 		}
 		else
 		{
 			cmd->forwardmove += cl_forwardspeed->value * (up - down);
 		}
+	}
+	else if (cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_PILOT)
+	{
+		cmd->upmove -= cl_upspeed->value * down;
 	}
 
 	if (gb_crouched)
@@ -620,7 +691,8 @@ CL_GameBirdMove(usercmd_t *cmd)
 static void
 CL_UpdateGameBirdLevel(const vec3_t before)
 {
-	PP_UpdateADSLevel(&gb_autolevel, cl.viewangles, CL_IsADSHeld(),
+	/* The button still enables manual pitch on the GameBird D-pad. */
+	PP_UpdateADSLevel(&gb_autolevel, cl.viewangles, (in_ads.state & 1) != 0,
 		cl_gamebird_autolevel && cl_gamebird_autolevel->value > 0 &&
 		cls.state == ca_active && cls.key_dest == key_game &&
 		cl.frame.playerstate.pmove.pm_type < PM_DEAD,
@@ -663,7 +735,7 @@ CL_BaseMove(usercmd_t *cmd)
 	CL_GameBirdMove(cmd);
 
 	/* adjust for speed key / running */
-	if ((in_speed.state & 1) ^ (int)(cl_run->value))
+	if (!CL_WalkHeld() && ((in_speed.state & 1) ^ (cl_run->value != 0)))
 	{
 		cmd->forwardmove *= 2;
 		cmd->sidemove *= 2;
@@ -691,6 +763,14 @@ CL_ClampPitch(void)
 	if (cl.viewangles[PITCH] + pitch > 360)
 	{
 		cl.viewangles[PITCH] -= 360; /* wrapped */
+	}
+
+	if (cl.frame.playerstate.pmove.pm_type == PM_VEHICLE &&
+		!(cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_JEEP_DRIVER))
+	{
+		cl.viewangles[PITCH] = Q_clamp(cl.viewangles[PITCH] + pitch,
+			PP_TANK_PITCH_MIN, PP_TANK_PITCH_MAX) - pitch;
+		return;
 	}
 
 	if (cl.viewangles[PITCH] + pitch > 89)
@@ -758,6 +838,8 @@ CL_InitInput(void)
 	Cmd_AddCommand("-moveright", IN_MoverightUp);
 	Cmd_AddCommand("+speed", IN_SpeedDown);
 	Cmd_AddCommand("-speed", IN_SpeedUp);
+	Cmd_AddCommand("+walk", IN_WalkDown);
+	Cmd_AddCommand("-walk", IN_WalkUp);
 	Cmd_AddCommand("+attack", IN_AttackDown);
 	Cmd_AddCommand("-attack", IN_AttackUp);
 	Cmd_AddCommand("+ads", IN_ADSDown);
@@ -777,6 +859,8 @@ CL_InitInput(void)
 	Cmd_AddCommand("-gb_right", IN_GameBirdRightUp);
 	Cmd_AddCommand("+gb_modifier", IN_GameBirdModifierDown);
 	Cmd_AddCommand("-gb_modifier", IN_GameBirdModifierUp);
+	Cmd_AddCommand("+gb_grenade", IN_GameBirdGrenadeDown);
+	Cmd_AddCommand("-gb_grenade", IN_GameBirdGrenadeUp);
 	CL_MFlashTune_RegisterCommands();
 
 	cl_nodelta = Cvar_Get("cl_nodelta", "0", 0);
@@ -784,7 +868,8 @@ CL_InitInput(void)
 	Cvar_Get("cl_aimassist", "1", CVAR_ARCHIVE);
 	Cvar_Get("cl_aimassist_strength", "8", CVAR_ARCHIVE);
 	Cvar_Get("cl_aimassist_speed", "30", CVAR_ARCHIVE);
-	cl_ads_sensitivity = Cvar_Get("cl_ads_sensitivity", "0.5", CVAR_ARCHIVE);
+	cl_zoom_sensitivity = Cvar_Get("cl_zoom_sensitivity", "1", CVAR_ARCHIVE);
+	cl_scope_sensitivity = Cvar_Get("cl_scope_sensitivity", "1", CVAR_ARCHIVE);
 	cl_gamebird_autolevel = Cvar_Get("cl_gamebird_autolevel", "0", CVAR_ARCHIVE);
 	cl_gamebird_autolevel_time = Cvar_Get("cl_gamebird_autolevel_time", "0.25", CVAR_ARCHIVE);
 
@@ -796,6 +881,11 @@ CL_InitInput(void)
 	if (!keybindings[(int)'g'] || !keybindings[(int)'g'][0])
 	{
 		Key_SetBinding((int)'g', (char *)"quickgrenade");
+	}
+
+	if (!keybindings[(int)'e'] || !keybindings[(int)'e'][0])
+	{
+		Key_SetBinding((int)'e', (char *)"+use");
 	}
 
 	/* Saved configs unbind everything before restoring their old bindings.
@@ -833,7 +923,7 @@ CL_InitInput(void)
 			{K_BTN_WEST, "+use"},
 			{K_BTN_NORTH, "quickgrenade"},
 			{K_SHOULDER_LEFT, "weapprev"},
-			{K_STICK_LEFT, "+speed"},
+			{K_STICK_LEFT, "+walk"},
 			{K_DPAD_UP, "invuse"},
 			{K_DPAD_DOWN, "inven"},
 			{K_DPAD_LEFT, "weapprev"},
@@ -852,14 +942,43 @@ CL_InitInput(void)
 		}
 		Cvar_Set("pp_controller_bindings", "2");
 	}
+
+	if (Cvar_Get("pp_controller_bindings", "0", CVAR_ARCHIVE)->value < 3)
+	{
+		if (!keybindings[K_STICK_RIGHT] || !keybindings[K_STICK_RIGHT][0])
+		{
+			Key_SetBinding(K_STICK_RIGHT, (char *)"cyclegrenade");
+		}
+		if (!keybindings[(int)'h'] || !keybindings[(int)'h'][0])
+		{
+			Key_SetBinding((int)'h', (char *)"cyclegrenade");
+		}
+		Cvar_Set("pp_controller_bindings", "3");
+	}
+	if (Cvar_Get("pp_controller_bindings", "0", CVAR_ARCHIVE)->value < 4)
+	{
+		if (keybindings[K_STICK_LEFT] && !strcmp(keybindings[K_STICK_LEFT], "+speed"))
+		{
+			Key_SetBinding(K_STICK_LEFT, (char *)"+walk");
+		}
+		Cvar_Set("pp_controller_bindings", "4");
+	}
+}
+
+int
+CL_UserCommandMsec(void)
+{
+	int ms = (int)(cls.nframetime * 1000.0f);
+	return ms > 250 ? 100 : ms;
 }
 
 void
 CL_RefreshCmd(void)
 {
-	int ms;
 	usercmd_t *cmd;
 	vec3_t before_look;
+	const ss_local_player_t *primary = SS_IsSessionActive() ? SS_GetSlot(0) : NULL;
+	qboolean menu_open = primary && primary->menu_open;
 
 	// CMD to fill
 	cmd = &cl.cmds[cls.netchan.outgoing_sequence & (CMD_BACKUP - 1)];
@@ -879,13 +998,24 @@ CL_RefreshCmd(void)
 
 	// Add movement
 	VectorCopy(cl.viewangles, before_look);
-	CL_BaseMove(cmd);
+	if (menu_open)
+	{
+		CL_ReleasePrimaryMenuInput();
+		memset(cmd, 0, sizeof(*cmd));
+	}
+	else
+	{
+		CL_BaseMove(cmd);
+	}
 	IN_Move(cmd);
-	CL_UpdateGameBirdLevel(before_look);
-	PP_AimAssistADS(cl.viewangles, &cl.frame.playerstate, frame_msec * 0.001f,
-		Cvar_VariableValue("cl_aimassist_strength"), Cvar_VariableValue("cl_aimassist_speed"),
-		cls.state == ca_active && cls.key_dest == key_game && CL_IsADSHeld() &&
-		Key_UsingGamepad() && Cvar_VariableValue("cl_aimassist") > 0);
+	if (!menu_open)
+	{
+		CL_UpdateGameBirdLevel(before_look);
+		PP_AimAssistADS(cl.viewangles, &cl.frame.playerstate, frame_msec * 0.001f,
+			Cvar_VariableValue("cl_aimassist_strength"), Cvar_VariableValue("cl_aimassist_speed"),
+			cls.state == ca_active && cls.key_dest == key_game && CL_IsADSHeld() &&
+			Key_UsingGamepad() && Cvar_VariableValue("cl_aimassist") > 0);
+	}
 
 	// Clamp angels for prediction
 	CL_ClampPitch();
@@ -895,14 +1025,7 @@ CL_RefreshCmd(void)
 	cmd->angles[2] = ANGLE2SHORT(cl.viewangles[2]);
 
 	// Update time for prediction
-	ms = (int)(cls.nframetime * 1000.0f);
-
-	if (ms > 250)
-	{
-		ms = 100;
-	}
-
-	cmd->msec = ms;
+	cmd->msec = CL_UserCommandMsec();
 
 	// Update frame time for the next call
 	old_sys_frame_time = sys_frame_time;
@@ -953,9 +1076,21 @@ static void
 CL_FinalizeCmd(void)
 {
 	usercmd_t *cmd;
+	const player_state_t *ps = &cl.frame.playerstate;
+	int layouts = ps->stats[STAT_LAYOUTS];
+	qboolean gamebird_flight = (layouts & LAYOUT_HELICOPTER_PILOT) &&
+		Cvar_VariableValue("scr_gamebird_hud") > 0;
+	qboolean gamebird_rockets = gamebird_flight && (in_gb_modifier.state & 1) &&
+		(in_attack.state & 3);
 
 	// CMD to fill
 	cmd = &cl.cmds[cls.netchan.outgoing_sequence & (CMD_BACKUP - 1)];
+	if (SS_IsSessionActive() && SS_GetSlot(0)->menu_open)
+	{
+		cmd->forwardmove = cmd->sidemove = cmd->upmove = 0;
+		cmd->buttons = cmd->impulse = 0;
+		return;
+	}
 
 	// Mouse button events
 	cmd->buttons &= ~BUTTON_GAMEPAD;
@@ -964,7 +1099,7 @@ CL_FinalizeCmd(void)
 	{
 		cmd->buttons |= BUTTON_GAMEPAD;
 	}
-	if (in_attack.state & 3)
+	if ((in_attack.state & 3) && !gamebird_rockets)
 	{
 		cmd->buttons |= BUTTON_ATTACK;
 	}
@@ -978,7 +1113,16 @@ CL_FinalizeCmd(void)
 
 	in_use.state &= ~2;
 
-	if (in_ads.state & 3)
+	/* Game Bird's modifier plus Jump maps to Use for revives and boarding. */
+	if ((in_gb_modifier.state & 1) && (in_up.state & 1) &&
+		(ps->pmove.pm_type == PM_VEHICLE || ps->stats[STAT_COOP_RESCUE] == COOP_RESCUE_IN_REACH ||
+		(layouts & (LAYOUT_HELICOPTER_BOARD | LAYOUT_HELICOPTER_PILOT | LAYOUT_TANK_BOARD | LAYOUT_JEEP_BOARD))))
+	{
+		cmd->upmove = Q_min(0, cmd->upmove);
+		cmd->buttons |= BUTTON_USE;
+	}
+
+	if (gamebird_rockets || (!gamebird_flight && (in_ads.state & 3)))
 	{
 		cmd->buttons |= BUTTON_ADS;
 	}
@@ -996,6 +1140,7 @@ CL_FinalizeCmd(void)
 
 	// Set light level for muzzle flash
 	cmd->lightlevel = (byte)cl_lightlevel->value;
+	SCR_QuartermasterInput(0, &cl.frame.playerstate, cmd);
 }
 
 void
@@ -1040,7 +1185,7 @@ CL_SendCmd(void)
 		CL_FixUpGender();
 		userinfo_modified = false;
 		MSG_WriteByte(&cls.netchan.message, clc_userinfo);
-		MSG_WriteString(&cls.netchan.message, Cvar_Userinfo());
+		MSG_WriteString(&cls.netchan.message, SS_PrimaryUserinfo());
 	}
 
 	SZ_Init(&buf, data, sizeof(data));
@@ -1101,5 +1246,5 @@ CL_SendCmd(void)
 	cmd = &cl.cmds[cls.netchan.outgoing_sequence & (CMD_BACKUP - 1)];
 	memset(cmd, 0, sizeof(*cmd));
 
-	SS_RunLocalClients();
+	SS_RunLocalClients(true);
 }

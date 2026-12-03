@@ -34,6 +34,7 @@
 #include <stdio.h>
 #include <wchar.h>
 #include <windows.h>
+#include <bcrypt.h>
 
 #include "../../common/header/common.h"
 #include "header/resource.h"
@@ -560,6 +561,12 @@ Sys_Remove(const char *path)
 	_wremove(wpath);
 }
 
+qboolean
+Sys_RandomBytes(void *buffer, size_t size)
+{
+	return BCryptGenRandom(NULL, buffer, (ULONG)size, BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0;
+}
+
 int
 Sys_Rename(const char *from, const char *to)
 {
@@ -580,12 +587,9 @@ Sys_RemoveDir(const char *path)
 	WCHAR wpathwithfilename[MAX_OSPATH] = {0};
 	WIN32_FIND_DATAW fd;
 
-	if (MultiByteToWideChar(CP_UTF8, 0, path, -1, wpath, MAX_OSPATH) >= MAX_QPATH)
+	int path_length = MultiByteToWideChar(CP_UTF8, 0, path, -1, wpath, MAX_OSPATH);
+	if (!path_length || path_length + 4 >= MAX_OSPATH)
 	{
-		/* This is hopefully never reached, because in a good
-		   world path has a maximum length of MAX_QPATH. Since
-		   we can't use wcscat_s() below because it would break
-		   compat with Win XP, nevertheless do this check. */
 		return;
 	}
 
@@ -597,14 +601,15 @@ Sys_RemoveDir(const char *path)
 	{
 		do
 		{
-			if (wcslen(wpath) + wcslen(fd.cFileName) >= MAX_QPATH)
+			if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ||
+				path_length + wcslen(fd.cFileName) + 1 >= MAX_OSPATH)
 			{
-				// Same as above.
 				continue;
 			}
 
 			wmemset(wpathwithfilename, 0, MAX_OSPATH);
 			wcscat(wpathwithfilename, wpath);
+			wcscat(wpathwithfilename, L"\\");
 			wcscat(wpathwithfilename, fd.cFileName);
 
 			DeleteFileW(wpathwithfilename);

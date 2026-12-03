@@ -309,9 +309,9 @@ def generate():
     entities.append(entity('info_player_intermission',(-272,320,208),angles='12 15 0'))
 
     pickups=[]
-    def pickup(kind,x,y,z=0):
+    def pickup(kind,x,y,z=0,**values):
         pos=[x,y,z+24]
-        entities.append(entity(kind,pos))
+        entities.append(entity(kind,pos,**values))
         pickups.append(dict(classname=kind,origin=pos))
     for kind,x,y,z in [
         ('weapon_shotgun',-848,-448,0),('weapon_shotgun',848,448,0),
@@ -328,6 +328,12 @@ def generate():
         ('ammo_gl_rounds',272,448,160),('ammo_gl_rounds',272,512,160),
         ('ammo_rockets',96,-96,-128),('ammo_rockets',-96,192,-128)]:
         pickup(kind,x,y,z)
+    entities.append('\n// Deathmatch sprue pickups\n')
+    for kind,x,y,z in [
+        ('item_sprue_pack',90,315,-128),('item_sprue_pack',-360,650,160),
+        ('item_sprue',683,-486,0),('item_sprue',-665,476,0),
+        ('item_sprue',640,840,0),('item_sprue',-640,-840,0)]:
+        pickup(kind,x,y,z,spawnflags=1792)
 
     header=('// Operation Switchyard. Original Plastic Platoon deathmatch architecture.\n'
             '// Editable source; regeneration overwrites manual changes.\n'

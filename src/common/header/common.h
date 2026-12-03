@@ -33,6 +33,8 @@
 #include "crc.h"
 
 #define YQ2VERSION "8.61pre"
+/* Player-facing name, e.g. in window titles; YQ2VERSION stays the engine version */
+#define PP_PRODUCT_NAME "Plastic Platoon"
 #define BASEDIRNAME "baseq2"
 
 #ifndef YQ2OSTYPE
@@ -180,7 +182,10 @@ void Info_Print(char *s);
 
 /* PROTOCOL */
 
-#define PROTOCOL_VERSION 34
+/* Plastic Platoon's own protocol: Yamagi Quake II's 34 with 64 stats and
+ * 16 bit pm_flags. Other Quake II engines use 34 (vanilla, Yamagi), 35
+ * (R1Q2), 36 (Q2PRO) and 2022/2023 (the 2023 re-release). */
+#define PROTOCOL_VERSION 3401
 
 /* ========================================= */
 
@@ -229,7 +234,8 @@ enum svc_ops_e
 	/* Local split-screen observers receive separate visual muzzle events,
 	 * with only one audible occurrence across their shared sound output. */
 	svc_muzzleflash_silent,
-	svc_muzzleflash2_silent
+	svc_muzzleflash2_silent,
+	svc_player_tip              /* [byte] pp_tip_t */
 };
 
 /* ============================================== */
@@ -277,18 +283,6 @@ enum clc_ops_e
 #define CM_UP (1 << 5)
 #define CM_BUTTONS (1 << 6)
 #define CM_IMPULSE (1 << 7)
-
-/*============================================== */
-
-/* a sound without an ent or pos will be a local only sound */
-#define SND_VOLUME (1 << 0)         /* a byte */
-#define SND_ATTENUATION (1 << 1)      /* a byte */
-#define SND_POS (1 << 2)            /* three coordinates */
-#define SND_ENT (1 << 3)            /* a short 0-2: channel, 3-12: entity */
-#define SND_OFFSET (1 << 4)         /* a byte, msec offset from frame start */
-
-#define DEFAULT_SOUND_PACKET_VOLUME 1.0
-#define DEFAULT_SOUND_PACKET_ATTENUATION 1.0
 
 /*============================================== */
 
@@ -532,6 +526,8 @@ extern qboolean userinfo_modified;
 #define MAX_MSGLEN 4096             /* max length of a message */
 #define PACKET_HEADER 10            /* two ints and a short */
 #define MAX_LOOPBACK_CLIENTS 4
+#define COOP_MAX_PLAYERS 4
+#define COOP_PLAYER_ID_LENGTH 32
 
 typedef enum
 {
@@ -850,6 +846,7 @@ void SCR_BeginLoadingPlaque(void);
 
 void SV_Init(void);
 void SV_Shutdown(char *finalmsg, qboolean reconnect);
+qboolean SV_CoopSaveInfo(const char *slot, char *title, size_t title_size, int local_players);
 void SV_Frame(int usec);
 
 /* ======================================================================= */
@@ -865,6 +862,7 @@ void Sys_Init(void);
 char *Sys_GetHomeDir(void);
 void Sys_Remove(const char *path);
 int Sys_Rename(const char *from, const char *to);
+qboolean Sys_RandomBytes(void *buffer, size_t size);
 void Sys_RemoveDir(const char *path);
 long long Sys_Microseconds(void);
 void Sys_Nanosleep(int);

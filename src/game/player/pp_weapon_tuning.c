@@ -33,8 +33,8 @@ pp_weapon_profile_t g_weapon_profile;
  * ============================================================================ */
 
 static const char *ammo_names[AMMO_PP_MAX] = {
-	"Light Rounds",
-	"Heavy Rounds",
+	"Light Bullets",
+	"Heavy Bullets",
 	"Sniper Rounds",
 	"Shells",
 	"40mm Rounds",
@@ -173,20 +173,21 @@ static const pp_weapon_params_t default_weapons[WEAP_PP_MAX] = {
 		.frame_deactivate_last = 61
 	},
 
-	/* WEAP_PP_SMG - Replaces Machinegun */
+	/* WEAP_PP_SMG - Compact automatic */
 	{
 		.id = WEAP_PP_SMG,
-		.classname = "weapon_machinegun",
+		.classname = "weapon_smg",
 		.ui_name = "SMG",
 		.ammo_type = AMMO_LIGHT_ROUNDS,
 		.ammo_per_shot = 1,
 		.fire_mode_type = FIRE_MODE_HITSCAN,
 		.hitscan = {
-			.rate_rps = 12.0f,
-			.damage = 6,
-			.spread_base = 1.25f,
-			.bloom_per_shot = 0.18f,
-			.bloom_recover_rate = 1.0f,
+			.rate_rps = 15.0f,
+			.damage = 4,
+			.spread_base = 1.0f,
+			.bloom_per_shot = 0.70f,
+			.bloom_recover_rate = 3.5f,
+			.bloom_max = 5.0f,
 			.pellet_count = 1,
 			.hspread = DEFAULT_BULLET_HSPREAD,
 			.vspread = DEFAULT_BULLET_VSPREAD
@@ -202,25 +203,25 @@ static const pp_weapon_params_t default_weapons[WEAP_PP_MAX] = {
 		.bracing = { .enabled = false },
 		.pickup_ammo_amount = 80,
 		.frame_activate_last = 3,
-		.frame_fire_last = 5,
-		.frame_idle_last = 45,
-		.frame_deactivate_last = 49
+		.frame_fire_last = 6,
+		.frame_idle_last = 14,
+		.frame_deactivate_last = 18
 	},
 
 	/* WEAP_PP_M16 - M16 profile */
 	{
 		.id = WEAP_PP_M16,
-		.classname = "weapon_chaingun",
+		.classname = "weapon_machinegun",
 		.ui_name = "M16",
 		.ammo_type = AMMO_HEAVY_ROUNDS,
 		.ammo_per_shot = 1,
 		.fire_mode_type = FIRE_MODE_HITSCAN,
 		.hitscan = {
-			.rate_rps = 9.0f,
-			.damage = 8,
-			.spread_base = 0.9f,
-			.bloom_per_shot = 0.08f,
-			.bloom_recover_rate = 1.4f,
+			.rate_rps = 10.0f,
+			.damage = 6,
+			.spread_base = 0.85f,
+			.bloom_per_shot = 0.18f,
+			.bloom_recover_rate = 1.0f,
 			.pellet_count = 1,
 			.hspread = DEFAULT_BULLET_HSPREAD,
 			.vspread = DEFAULT_BULLET_VSPREAD
@@ -228,17 +229,17 @@ static const pp_weapon_params_t default_weapons[WEAP_PP_MAX] = {
 		.ads = {
 			.enabled = true,
 			.accuracy_multiplier = 0.5f,
-			.move_speed_scale = 0.5f,
+			.move_speed_scale = 0.55f,
 			.zoom_enabled = false,
 			.zoom_fov = 90.0f,
 			.scope_overlay = false
 		},
 		.bracing = { .enabled = false },
 		.pickup_ammo_amount = 60,
-		.frame_activate_last = 4,
-		.frame_fire_last = 31,
-		.frame_idle_last = 61,
-		.frame_deactivate_last = 64
+		.frame_activate_last = 3,
+		.frame_fire_last = 5,
+		.frame_idle_last = 45,
+		.frame_deactivate_last = 49
 	},
 
 	/* WEAP_PP_M60 - Replaces Chaingun */
@@ -484,6 +485,34 @@ static const pp_weapon_params_t default_weapons[WEAP_PP_MAX] = {
 		.frame_fire_last = 8,
 		.frame_idle_last = 20,
 		.frame_deactivate_last = 24
+	},
+	{
+		.id = WEAP_PP_THUNDERHEAD,
+		.classname = "weapon_thunderhead",
+		.ui_name = "Thunderhead",
+		.ammo_type = AMMO_PP_SHELLS,
+		.ammo_per_shot = 1,
+		.fire_mode_type = FIRE_MODE_SHOTGUN,
+		.hitscan = {
+			.rate_rps = 5.0f,
+			.damage = 3,
+			.spread_base = 1.6f,
+			.bloom_per_shot = 1.0f,
+			.bloom_recover_rate = 0.6f,
+			.pellet_count = 8,
+			.hspread = 500,
+			.vspread = 440
+		},
+		.ads = {
+			.enabled = true,
+			.accuracy_multiplier = 0.43f,
+			.move_speed_scale = 0.45f
+		},
+		.pickup_ammo_amount = 10,
+		.frame_activate_last = 3,
+		.frame_fire_last = 6,
+		.frame_idle_last = 14,
+		.frame_deactivate_last = 18
 	}
 };
 
@@ -492,20 +521,20 @@ static const pp_weapon_params_t default_weapons[WEAP_PP_MAX] = {
  * ============================================================================ */
 
 static const pp_throwable_params_t default_throwable_grenade = {
-	.speed = 650.0f,
+	.speed = 600.0f,
 	.fuse_time_sec = 2.5f,
 	.arm_delay_sec = 0.0f,
-	.damage = 120,
-	.radius = 160,
+	.damage = 125,
+	.radius = 165,
 	.bounce = true
 };
 
 static const pp_throwable_params_t default_throwable_mine = {
-	.speed = 550.0f,
+	.speed = 650.0f,
 	.fuse_time_sec = 0.0f,
-	.arm_delay_sec = 0.6f,
-	.damage = 160,
-	.radius = 200,
+	.arm_delay_sec = 0.5f,
+	.damage = 150,
+	.radius = 160,
 	.bounce = false
 };
 
@@ -545,6 +574,10 @@ PP_Weapon_LoadDefaults(void)
 	for (i = 0; i < WEAP_PP_MAX; i++)
 	{
 		memcpy(&g_weapon_profile.weapons[i], &default_weapons[i], sizeof(pp_weapon_params_t));
+		if (g_weapon_profile.weapons[i].hitscan.bloom_max == 0.0f)
+		{
+			g_weapon_profile.weapons[i].hitscan.bloom_max = 2.0f;
+		}
 	}
 
 	/* Throwables */
@@ -649,7 +682,9 @@ PP_Weapon_FromQ2Weapon(int q2_weapmodel)
 		case WEAP_BLASTER:        return WEAP_PP_PISTOL;
 		case WEAP_SHOTGUN:        return WEAP_PP_SHOTGUN;
 		case WEAP_SUPERSHOTGUN:   return WEAP_PP_DOUBLE_BARREL;
-		case WEAP_MACHINEGUN:     return WEAP_PP_SMG;
+		case WEAP_THUNDERHEAD:   return WEAP_PP_THUNDERHEAD;
+		case WEAP_MACHINEGUN:     return WEAP_PP_M16;
+		case WEAP_SMG:            return WEAP_PP_SMG;
 		case WEAP_CHAINGUN:       return WEAP_PP_M60;
 		case WEAP_HYPERBLASTER:   return WEAP_PP_FLAMETHROWER;
 		case WEAP_GRENADELAUNCHER: return WEAP_PP_GRENADE_LAUNCHER;
@@ -685,6 +720,13 @@ PP_Ammo_GetName(pp_ammo_id_t ammo_id)
 /* ============================================================================
  * ADS AND SPREAD CALCULATIONS
  * ============================================================================ */
+
+static qboolean
+PP_ThunderheadBraced(const edict_t *ent)
+{
+	return (ent->client->ps.pmove.pm_flags & PMF_DUCKED) &&
+		ent->client->weapon_state.ads_active;
+}
 
 float
 PP_Weapon_GetSpreadMultiplier(edict_t *ent, pp_weapon_id_t weapon_id)
@@ -728,7 +770,12 @@ PP_Weapon_GetSpreadMultiplier(edict_t *ent, pp_weapon_id_t weapon_id)
 		}
 	}
 
-	/* M60 bracing special case */
+	if (weapon_id == WEAP_PP_THUNDERHEAD && PP_ThunderheadBraced(ent))
+	{
+		/* Crouched ADS keeps the tight pattern throughout the burst. */
+		return spread * params->ads.accuracy_multiplier;
+	}
+
 	if (params->bracing.enabled)
 	{
 		if (is_ads)
@@ -783,6 +830,38 @@ PP_Weapon_GetMoveSpeedScale(edict_t *ent, pp_weapon_id_t weapon_id)
 	return 1.0f;
 }
 
+/* Walk speed while aiming down sights with the current weapon, in thousandths.
+ * It depends only on the weapon, never on whether ADS was already active, so
+ * the first command of an aim is scaled like the rest and the client can
+ * predict it from STAT_ADS_MOVE_SCALE. */
+int
+PP_Weapon_ADSMoveScaleMilli(const edict_t *ent)
+{
+	const gitem_t *weapon;
+	const pp_weapon_params_t *params = NULL;
+	pp_weapon_id_t weapon_id;
+	float scale = ADS_MOVE_SPEED_DEFAULT;
+
+	if (!ent || !ent->client || !(weapon = ent->client->pers.weapon) ||
+		weapon->weapmodel == WEAP_KNIFE)
+	{
+		return 1000;
+	}
+
+	weapon_id = PP_Weapon_FromQ2Weapon(weapon->weapmodel);
+	if (weapon_id != WEAP_PP_NONE)
+	{
+		params = PP_Weapon_GetParams(weapon_id);
+	}
+
+	if (params && params->ads.enabled && params->ads.move_speed_scale < 1.0f)
+	{
+		scale = params->ads.move_speed_scale;
+	}
+
+	return Q_clamp((int)(scale * 1000.0f + 0.5f), 1, 1000);
+}
+
 /* ============================================================================
  * BLOOM MANAGEMENT
  * ============================================================================ */
@@ -792,7 +871,7 @@ PP_Weapon_AddBloom(edict_t *ent, pp_weapon_id_t weapon_id)
 {
 	const pp_weapon_params_t *params;
 	pp_client_weapon_state_t *ws;
-	float max_bloom = 2.0f;  /* Cap bloom at 200% increase */
+	float bloom;
 
 	if (!ent || !ent->client)
 	{
@@ -806,11 +885,17 @@ PP_Weapon_AddBloom(edict_t *ent, pp_weapon_id_t weapon_id)
 	}
 
 	ws = &ent->client->weapon_state;
-	ws->current_bloom += params->hitscan.bloom_per_shot;
-
-	if (ws->current_bloom > max_bloom)
+	bloom = params->hitscan.bloom_per_shot;
+	if (weapon_id == WEAP_PP_THUNDERHEAD && ws->ads_active)
 	{
-		ws->current_bloom = max_bloom;
+		/* Standing ADS opens tight and spreads gradually across a burst. */
+		bloom = PP_ThunderheadBraced(ent) ? 0.0f : bloom * 0.36f;
+	}
+	ws->current_bloom += bloom;
+
+	if (ws->current_bloom > params->hitscan.bloom_max)
+	{
+		ws->current_bloom = params->hitscan.bloom_max;
 	}
 
 	ws->last_fire_time = level.time;
@@ -850,88 +935,20 @@ PP_Weapon_UpdateBloom(edict_t *ent, pp_weapon_id_t weapon_id, float frametime)
  * THROWABLE MANAGEMENT
  * ============================================================================ */
 
-void
-PP_Throwable_Select(edict_t *ent, pp_ammo_id_t throwable_type)
+const pp_throwable_params_t *
+PP_Throwable_GetParams(pp_ammo_id_t throwable_type)
 {
-	if (!ent || !ent->client)
-	{
-		return;
-	}
-
-	/* Validate throwable type */
-	if (throwable_type != AMMO_THROWABLE_GRENADE &&
-		throwable_type != AMMO_THROWABLE_MINE &&
-		throwable_type != AMMO_THROWABLE_SATCHEL)
-	{
-		return;
-	}
-
-	ent->client->weapon_state.selected_throwable = throwable_type;
-}
-
-qboolean
-PP_Throwable_CanThrow(edict_t *ent)
-{
-	pp_client_weapon_state_t *ws;
-
-	if (!ent || !ent->client)
-	{
-		return false;
-	}
-
-	ws = &ent->client->weapon_state;
-
-	/* Check cooldown */
-	if (level.time < ws->throw_cooldown_end)
-	{
-		return false;
-	}
-
-	/* Check ammo - would need inventory access */
-	/* This will be implemented when we integrate with the inventory system */
-
-	return true;
-}
-
-void
-PP_Throwable_Throw(edict_t *ent)
-{
-	pp_client_weapon_state_t *ws;
-	const pp_throwable_params_t *params;
-
-	if (!ent || !ent->client)
-	{
-		return;
-	}
-
-	if (!PP_Throwable_CanThrow(ent))
-	{
-		return;
-	}
-
-	ws = &ent->client->weapon_state;
-
-	/* Get throwable params based on selected type */
-	switch (ws->selected_throwable)
+	switch (throwable_type)
 	{
 		case AMMO_THROWABLE_GRENADE:
-			params = &g_weapon_profile.throwable_grenade;
-			break;
+			return &g_weapon_profile.throwable_grenade;
 		case AMMO_THROWABLE_MINE:
-			params = &g_weapon_profile.throwable_mine;
-			break;
+			return &g_weapon_profile.throwable_mine;
 		case AMMO_THROWABLE_SATCHEL:
-			params = &g_weapon_profile.throwable_satchel;
-			break;
+			return &g_weapon_profile.throwable_satchel;
 		default:
-			return;
+			return NULL;
 	}
-
-	/* Set cooldown */
-	ws->throw_cooldown_end = level.time + g_weapon_profile.throw_cooldown_sec;
-
-	/* Actual throwing logic will be implemented in weapon.c */
-	/* This function sets up the state, the actual projectile spawn is elsewhere */
 }
 
 /* ============================================================================
@@ -1085,6 +1102,7 @@ PP_WeaponNameToId(const char *name)
 	if (strcmp(name, "PISTOL") == 0) return WEAP_PP_PISTOL;
 	if (strcmp(name, "SHOTGUN") == 0) return WEAP_PP_SHOTGUN;
 	if (strcmp(name, "DOUBLE_BARREL_SHOTGUN") == 0) return WEAP_PP_DOUBLE_BARREL;
+	if (strcmp(name, "THUNDERHEAD") == 0) return WEAP_PP_THUNDERHEAD;
 	if (strcmp(name, "SMG") == 0) return WEAP_PP_SMG;
 	if (strcmp(name, "M16") == 0) return WEAP_PP_M16;
 	if (strcmp(name, "M60") == 0) return WEAP_PP_M60;
@@ -1160,6 +1178,9 @@ PP_ApplyFireModeOverrides(pp_hitscan_params_t *hitscan, json_value_t *fire_mode)
 
 	val = JSON_GetMember(fire_mode, "bloom_recover_rate");
 	if (val) hitscan->bloom_recover_rate = PP_ClampFloat(JSON_GetFloat(val, hitscan->bloom_recover_rate), 0.1f, 10.0f);
+
+	val = JSON_GetMember(fire_mode, "bloom_max");
+	if (val) hitscan->bloom_max = PP_ClampFloat(JSON_GetFloat(val, hitscan->bloom_max), 0.0f, 10.0f);
 
 	/* M60 special spread values */
 	val = JSON_GetMember(fire_mode, "spread_standing_hip");

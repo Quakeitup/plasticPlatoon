@@ -2,9 +2,10 @@
 
 These files adapt Plastic Platoon to the current Game Bird native-package
 format used alongside Drop Grid. `game.json` launches `launch.sh`; copy
-`gamebird.cfg` into the package's `baseq2/` directory. The default launch starts
-`pp_garden_infiltration`, the official first level. No global SDL, input, boot,
-or root-filesystem changes are needed.
+`gamebird.cfg` into the package's `baseq2/` directory. The launcher opens the
+main menu. New Game starts in the Operation Sandstorm briefing room. The Deploy
+door opens after the General finishes and leads to `pp_garden_infiltration`.
+No global SDL, input, boot, or root-filesystem changes are needed.
 
 ## Installed Pi
 
@@ -98,11 +99,13 @@ shell's exclusive controller grab before executing the game.
 | SDL A | Fire |
 | SDL B | Jump |
 | Physical north (SDL X / west) | Hold to aim down sights |
-| Physical east (SDL Y / north) | Hold for weapon/crouch/help controls |
+| Physical east (SDL Y / north) | Modifier |
 | Modifier + D-pad left/right | Previous/next weapon |
 | Modifier + D-pad down | Toggle crouch |
 | Modifier + D-pad up | Toggle help/objectives (F1) |
-| Select | Quick grenade |
+| Hold Modifier + B | Revive a teammate when the co-op prompt appears |
+| Modifier + Select | Cycle through carried throwables |
+| Select | Throw the selected item |
 | Start | Game menu; use Quit to return to Game Bird |
 
 Jump also ends crouching. **Options → gamepad → invert pitch** reverses
@@ -111,13 +114,17 @@ suppresses D-pad movement/looking while selecting weapons or toggling crouch.
 The native game uses SDL button names, which differ from physical positions
 on this handheld. The profile swaps ADS/modifier to match those positions.
 
-`scr_gamebird_hud 1` selects the compact handheld HUD: grenades in the upper
-right and health, armor, and ammo in three evenly spaced bottom columns.
+`scr_gamebird_hud 1` selects the compact handheld HUD. The selected throwable
+and its count appear in the upper right, with health, armor, and ammo along
+the bottom. On a full-size controller, click the right stick to cycle
+throwables. On a keyboard, use **H** to cycle and **G** to throw.
 
 ## Aiming and weapon update
 
-ADS look speed defaults to half normal speed for mouse, sticks, gyro and
-digital controls (`cl_ads_sensitivity 0.5`). The handheld profile enables
+While zoomed, look speed for mouse, sticks, gyro and digital controls follows
+the zoom, so the same input moves the crosshair the same distance on screen as
+at the hip. `cl_zoom_sensitivity` (sights) and `cl_scope_sensitivity` (sniper
+scope) multiply it, 1 by default; Options has both as sliders. The handheld profile enables
 `cl_gamebird_autolevel 1`: releasing ADS linearly returns pitch to level over
 `cl_gamebird_autolevel_time 0.25` seconds. New pitch input, re-aiming, a menu,
 death or a level transition cancels that return.
@@ -279,9 +286,9 @@ restart the shell afterward, including on failure. Merely pausing the shell
 leaves its exclusive input grab in place. Do not run the engine as root.
 
 For direct diagnostics, set `GAMEBIRD_GAME_DIR` and `GAMEBIRD_SAVE_DIR`, then
-run `launch.sh` with extra engine arguments. Explicit arguments replace the
-default map command. `PLASTIC_PLATOON_RENDERER=gles1` selects the alternate
-built renderer; `PLASTIC_PLATOON_MAP` changes the default map.
+run `launch.sh` with extra engine arguments. `PLASTIC_PLATOON_RENDERER=gles1`
+selects the alternate built renderer. `PLASTIC_PLATOON_MAP` launches a map
+directly when no engine arguments are supplied.
 
 ## Pickup distance LOD update (2026-11-12)
 

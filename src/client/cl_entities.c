@@ -38,7 +38,9 @@ typedef enum {
 	PP_WEAPON_M9_PISTOL,      /* Blaster */
 	PP_WEAPON_SHOTGUN,        /* Shotgun */
 	PP_WEAPON_SUPER_SHOTGUN,  /* Super Shotgun */
+	PP_WEAPON_THUNDERHEAD,
 	PP_WEAPON_M16,            /* Machinegun */
+	PP_WEAPON_SMG,
 	PP_WEAPON_M60,            /* Chaingun */
 	PP_WEAPON_HAND_GRENADE,   /* Hand Grenades */
 	PP_WEAPON_GRENADE_LAUNCHER,
@@ -62,7 +64,9 @@ static const pp_recoil_config_t pp_recoil_configs[] = {
 	/* PP_WEAPON_M9_PISTOL */      { 0.85f, 10.0f, 0.18f, 5.0f, 5.0f },
 	/* PP_WEAPON_SHOTGUN */        { 1.0f, 6.0f, 0.45f, 6.0f, 7.0f },
 	/* PP_WEAPON_SUPER_SHOTGUN */  { 1.0f, 5.0f, 0.55f, 8.0f, 9.0f },
+	/* PP_WEAPON_THUNDERHEAD */    { 0.88f, 12.0f, 0.12f, 5.2f, 5.8f },
 	/* PP_WEAPON_M16 */            { 0.75f, 28.0f, 0.06f, 2.8f, 3.2f },
+	/* PP_WEAPON_SMG */            { 0.58f, 26.0f, 0.05f, 2.0f, 2.6f },
 	/* PP_WEAPON_M60 */            { 0.65f, 26.0f, 0.06f, 2.4f, 3.0f },
 	/* PP_WEAPON_HAND_GRENADE */   { 0.2f, 6.0f, 0.50f, 1.0f, 2.0f },
 	/* PP_WEAPON_GRENADE_LAUNCHER */ { 1.0f, 5.0f, 0.55f, 7.0f, 8.0f },
@@ -165,6 +169,22 @@ PP_AliasRollSign(void)
 	return Q_stricmp(vid_renderer->string, "soft") ? -1.0f : 1.0f;
 }
 
+static qboolean
+PP_IsPlasticHelicopterBody(const char *path)
+{
+	return !Q_stricmp(path, "models/monsters/plastic_helicopter/body.md2");
+}
+
+static void
+PP_ApplyHelicopterPilotSkin(const entity_state_t *body, entity_t *ent)
+{
+	if (body->renderfx & RF_PP_PLAYER_COLOR)
+	{
+		ent->skin = CL_HelicopterPilotSkin(body->skinnum);
+		ent->skinnum = 0;
+	}
+}
+
 /* Rotor snapshots carry their owner's entity number in skinnum and their
  * local spin phase in frame. Keep the one-frame mesh and its skin fixed, and
  * attach it to the same interpolated body pose the renderer displays. */
@@ -197,10 +217,10 @@ PP_ApplyPlasticHelicopterRotor(const entity_state_t *state, const centity_t *rot
 	body = &cl_entities[state->skinnum];
 	if (body->serverframe != frame->serverframe || body->current.modelindex <= 0 ||
 		body->current.modelindex >= MAX_MODELS ||
-		Q_stricmp(cl.configstrings[CS_MODELS + body->current.modelindex],
-			"models/monsters/plastic_helicopter/body.md2"))
+		!PP_IsPlasticHelicopterBody(cl.configstrings[CS_MODELS + body->current.modelindex]))
 		return;
 
+	PP_ApplyHelicopterPilotSkin(&body->current, ent);
 	lerp = Q_clamp(cl.lerpfrac, 0.0f, 1.0f);
 	for (i = 0; i < 3; i++)
 	{
@@ -212,7 +232,10 @@ PP_ApplyPlasticHelicopterRotor(const entity_state_t *state, const centity_t *rot
 		rotor->prev.skinnum == state->skinnum) ? rotor->prev.frame : state->frame;
 	phase = LerpAngle(previous_phase, state->frame, lerp);
 	roll_sign = PP_AliasRollSign();
-	body_angles[ROLL] *= roll_sign;
+	if (!(body->current.renderfx & RF_PP_FRIENDLY_COLOR))
+	{
+		body_angles[ROLL] *= roll_sign;
+	}
 	PP_HelicopterRotorTransform(body_origin, body_angles, phase, tail, ent->origin, ent->angles);
 	ent->angles[ROLL] *= roll_sign;
 	VectorCopy(ent->origin, ent->oldorigin);
@@ -278,6 +301,13 @@ PP_ApplyBoss2HelicopterTransform(const entity_state_t *state,
 	ent->oldorigin[2] += bob;
 }
 
+qboolean
+CL_IsKnifeEquipped(const player_state_t *ps)
+{
+	return ps && ps->gunindex > 0 && ps->gunindex < MAX_MODELS &&
+		!Q_stricmp(cl.configstrings[CS_MODELS + ps->gunindex], "models/weapons/v_knife/tris.md2");
+}
+
 static pp_weapon_type_t
 PP_DetectWeaponType(const player_state_t *ps)
 {
@@ -297,7 +327,9 @@ PP_DetectWeaponType(const player_state_t *ps)
 	if (strstr(model, "v_blast")) return PP_WEAPON_M9_PISTOL;
 	if (strstr(model, "v_shotg2")) return PP_WEAPON_SUPER_SHOTGUN;
 	if (strstr(model, "v_shotg")) return PP_WEAPON_SHOTGUN;
+	if (strstr(model, "v_thunderhead")) return PP_WEAPON_THUNDERHEAD;
 	if (strstr(model, "v_machn")) return PP_WEAPON_M16;
+	if (strstr(model, "v_smg")) return PP_WEAPON_SMG;
 	if (strstr(model, "v_chain")) return PP_WEAPON_M60;
 	if (strstr(model, "v_handgr")) return PP_WEAPON_HAND_GRENADE;
 	if (strstr(model, "v_launch")) return PP_WEAPON_GRENADE_LAUNCHER;
@@ -342,8 +374,9 @@ qboolean
 CL_UsesModelADS(const player_state_t *ps)
 {
 	pp_weapon_type_t weapon = PP_DetectWeaponType(ps);
-	return weapon == PP_WEAPON_M16 || weapon == PP_WEAPON_M9_PISTOL ||
-		weapon == PP_WEAPON_SHOTGUN || weapon == PP_WEAPON_SUPER_SHOTGUN || weapon == PP_WEAPON_M60 ||
+	return weapon == PP_WEAPON_M16 || weapon == PP_WEAPON_SMG || weapon == PP_WEAPON_M9_PISTOL ||
+		weapon == PP_WEAPON_SHOTGUN || weapon == PP_WEAPON_SUPER_SHOTGUN ||
+		weapon == PP_WEAPON_THUNDERHEAD || weapon == PP_WEAPON_M60 ||
 		weapon == PP_WEAPON_GRENADE_LAUNCHER || weapon == PP_WEAPON_ROCKET_LAUNCHER ||
 		weapon == PP_WEAPON_SNIPER || weapon == PP_WEAPON_FLAMETHROWER || weapon == PP_WEAPON_MORTAR;
 }
@@ -353,6 +386,8 @@ CL_GetModelADSConfig(const player_state_t *ps)
 {
 	pp_weapon_type_t weapon = PP_DetectWeaponType(ps);
 	return PP_ModelADSConfig(weapon == PP_WEAPON_MORTAR ? PP_MODEL_ADS_MORTAR :
+		weapon == PP_WEAPON_SMG ? PP_MODEL_ADS_SMG :
+		weapon == PP_WEAPON_THUNDERHEAD ? PP_MODEL_ADS_THUNDERHEAD :
 		weapon == PP_WEAPON_FLAMETHROWER ? PP_MODEL_ADS_FLAMETHROWER :
 		weapon == PP_WEAPON_SNIPER ? PP_MODEL_ADS_SNIPER :
 		weapon == PP_WEAPON_ROCKET_LAUNCHER ? PP_MODEL_ADS_RLAUNCHER :
@@ -435,7 +470,9 @@ CL_MFlashTuneWeaponFileForGun(void)
 	if (strstr(gun_model, "v_blast")) return "w_blaster.md2";
 	if (strstr(gun_model, "v_shotg2")) return "w_sshotgun.md2";
 	if (strstr(gun_model, "v_shotg")) return "w_shotgun.md2";
+	if (strstr(gun_model, "v_thunderhead")) return "w_thunderhead.md2";
 	if (strstr(gun_model, "v_machn")) return "w_machinegun.md2";
+	if (strstr(gun_model, "v_smg")) return "w_smg.md2";
 	if (strstr(gun_model, "v_chain")) return "w_chaingun.md2";
 	if (strstr(gun_model, "v_handgr")) return "w_glauncher.md2";
 	if (strstr(gun_model, "v_launch")) return "w_glauncher.md2";
@@ -444,6 +481,7 @@ CL_MFlashTuneWeaponFileForGun(void)
 	if (strstr(gun_model, "v_rail")) return "w_railgun.md2";
 	if (strstr(gun_model, "v_bfg")) return "w_bfg.md2";
 	if (strstr(gun_model, "v_etf")) return "w_machinegun.md2";
+	if (CL_IsKnifeEquipped(ps)) return "w_knife.md2";
 
 	return "weapon.md2";
 }
@@ -572,7 +610,9 @@ CL_GetThirdPersonMuzzle(int entnum, int weapon, vec3_t origin,
 		case MZ_BLASTER: expected = "w_blaster.md2"; break;
 		case MZ_SHOTGUN: case MZ_SHOTGUN2: expected = "w_shotgun.md2"; break;
 		case MZ_SSHOTGUN: expected = "w_sshotgun.md2"; break;
+		case MZ_THUNDERHEAD: expected = "w_thunderhead.md2"; break;
 		case MZ_MACHINEGUN: case MZ_ETF_RIFLE: expected = "w_machinegun.md2"; break;
+		case MZ_SMG: expected = "w_smg.md2"; break;
 		case MZ_CHAINGUN1: case MZ_CHAINGUN2: case MZ_CHAINGUN3: expected = "w_chaingun.md2"; break;
 		case MZ_GRENADE: expected = "w_glauncher.md2"; break;
 		case MZ_ROCKET: expected = "w_rlauncher.md2"; break;
@@ -1226,20 +1266,33 @@ CL_AddPacketEntities(frame_t *frame)
 			}
 			else
 			{
-				const char *model_path;
+				const char *model_path = cl.configstrings[CS_MODELS + s1->modelindex];
 				char player_gib_skin[MAX_QPATH];
 
 				ent.skinnum = s1->skinnum;
 				ent.skin = NULL;
 				ent.model = cl.model_draw[s1->modelindex];
-				ent.skin = CL_EnemyModelSkin(cl.configstrings[CS_MODELS + s1->modelindex],
-					s1->skinnum, s1->renderfx);
-				if (ent.skin) ent.skinnum = 0;
+				if (s1->renderfx & RF_PP_PLAYER_COLOR)
+				{
+					if (PP_IsPlasticHelicopterBody(model_path))
+					{
+						PP_ApplyHelicopterPilotSkin(s1, &ent);
+					}
+					else
+					{
+						ent.skin = CL_PlayerOwnedModelSkin(CL_ColorClientinfo(s1->skinnum), model_path);
+						ent.skinnum = 0;
+					}
+				}
+				else
+				{
+					ent.skin = CL_EnemyModelSkin(model_path, s1->skinnum, s1->renderfx);
+					if (ent.skin) ent.skinnum = 0;
+				}
 
 				if ((s1->skinnum & PP_GIB_PLAYER_SKIN_OVERRIDE) &&
 					(s1->modelindex > 0) && (s1->modelindex < MAX_MODELS))
 				{
-					model_path = cl.configstrings[CS_MODELS + s1->modelindex];
 					if (CL_BuildPlayerGibSkinPath(model_path, player_gib_skin,
 						sizeof(player_gib_skin)))
 					{
@@ -1304,6 +1357,12 @@ CL_AddPacketEntities(frame_t *frame)
 			}
 		}
 
+		/* Match a flyable hull's bank to its flight basis and weapon mounts. */
+		if ((s1->renderfx & RF_PP_FRIENDLY_COLOR) && s1->modelindex < MAX_MODELS &&
+			PP_IsPlasticHelicopterBody(cl.configstrings[CS_MODELS + s1->modelindex]))
+		{
+			ent.angles[ROLL] *= PP_AliasRollSign();
+		}
 		PP_ApplyPlasticHelicopterRotor(s1, cent, frame, &ent);
 
 		if (boss2)
@@ -1550,12 +1609,13 @@ CL_AddPacketEntities(frame_t *frame)
 }
 
 void
-CL_AddViewWeapon(player_state_t *ps, player_state_t *ops)
+CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops)
 {
 	entity_t gun = {0}; /* view model */
 	vec3_t base_origin;
 	vec3_t base_angles;
 	float ads_blend;
+	qboolean knife = CL_IsKnifeEquipped(ps);
 	qboolean model_ads = CL_UsesModelADS(ps);
 	pp_model_ads_config_t ads_config = CL_GetModelADSConfig(ps);
 	int i;
@@ -1628,10 +1688,14 @@ CL_AddViewWeapon(player_state_t *ps, player_state_t *ops)
 	VectorCopy(gun.origin, base_origin);
 	VectorCopy(gun.angles, base_angles);
 
-	/* Play authored local parts in both hip and aimed views. */
-	gun.frame = PP_ModelADSFrame(ads_config, ps->gunframe);
-	gun.oldframe = ps->gunindex == ops->gunindex ?
-		PP_ModelADSPreviousFrame(ads_config, ops->gunframe, gun.frame) : gun.frame;
+	/* Use server frames for weapons with authored poses. */
+	gun.frame = knife ? ps->gunframe : PP_ModelADSFrame(ads_config, ps->gunframe);
+	gun.oldframe = gun.frame;
+	if (ps->gunindex == ops->gunindex)
+	{
+		gun.oldframe = knife ? ops->gunframe :
+			PP_ModelADSPreviousFrame(ads_config, ops->gunframe, gun.frame);
+	}
 
 	/* Procedural viewmodel animation for all weapons */
 	{
@@ -1679,7 +1743,11 @@ CL_AddViewWeapon(player_state_t *ps, player_state_t *ops)
 
 		/* Detect firing via local-player muzzleflash events */
 		muzzle_seq = pp_viewmodel_muzzle_seq;
-		if ((muzzle_seq != pp_viewmodel_last_muzzle_seq) &&
+		if (knife)
+		{
+			pp_viewmodel_recoil = 0.0f;
+		}
+		else if ((muzzle_seq != pp_viewmodel_last_muzzle_seq) &&
 			((current_time - pp_viewmodel_last_fire_time) >= recoil_cfg->interval))
 		{
 			pp_viewmodel_recoil = recoil_cfg->strength;
@@ -1829,12 +1897,12 @@ CL_AddViewWeapon(player_state_t *ps, player_state_t *ops)
 /*
  * Adapts a 4:3 aspect FOV to the current aspect (Hor+)
  */
-static inline float
-AdaptFov(float fov, float w, float h)
+float
+CL_AdaptFov(float fov, float w, float h)
 {
 	static const float pi = M_PI; /* float instead of double */
 
-	if (w <= 0 || h <= 0)
+	if (!horplus->value || w <= 0 || h <= 0)
 		return fov;
 
 	/*
@@ -1848,6 +1916,97 @@ AdaptFov(float fov, float w, float h)
 	return (atanf(tanf(fov / 360.0f * pi) * (w / h * 0.75f)) / pi * 360.0f);
 }
 
+const player_state_t *
+CL_PreviousPlayerState(const frame_t *frame, const frame_t *frames)
+{
+	const frame_t *previous = &frames[(frame->serverframe - 1) & UPDATE_MASK];
+	const player_state_t *ps = &frame->playerstate;
+	const player_state_t *ops = &previous->playerstate;
+
+	if (!previous->valid || previous->serverframe != frame->serverframe - 1)
+	{
+		return ps;
+	}
+
+	for (int i = 0; i < 3; ++i)
+	{
+		if (abs(ops->pmove.origin[i] - ps->pmove.origin[i]) > 256 * 8)
+		{
+			return ps; /* Teleport. */
+		}
+	}
+	return ops;
+}
+
+static void
+CL_GroundVehicleViewPose(const player_state_t *ps, const player_state_t *previous,
+	float lerp, vec3_t origin, vec3_t angles)
+{
+	if (previous->pmove.pm_type != PM_VEHICLE ||
+		previous->stats[STAT_VEHICLE_ENTITY] != ps->stats[STAT_VEHICLE_ENTITY])
+	{
+		previous = ps;
+	}
+
+	for (int i = 0; i < 3; i++)
+	{
+		origin[i] = (previous->pmove.origin[i] + lerp *
+			(ps->pmove.origin[i] - previous->pmove.origin[i])) * 0.125f;
+		angles[i] = LerpAngle(previous->viewangles[i], ps->viewangles[i], lerp);
+	}
+}
+
+void
+CL_ApplyGroundVehicleView(refdef_t *view, const frame_t *frame, const player_state_t *previous,
+	const entity_state_t *entities, float lerp)
+{
+	const player_state_t *ps = &frame->playerstate;
+	vec3_t origin, angles, start, end, forward, direction;
+	vec3_t mins = {-PP_VEHICLE_CAMERA_RADIUS, -PP_VEHICLE_CAMERA_RADIUS, -PP_VEHICLE_CAMERA_RADIUS};
+	vec3_t maxs = {PP_VEHICLE_CAMERA_RADIUS, PP_VEHICLE_CAMERA_RADIUS, PP_VEHICLE_CAMERA_RADIUS};
+
+	CL_GroundVehicleViewPose(ps, previous, lerp, origin, angles);
+	PP_GroundVehicleCameraPoints(origin, angles[YAW], ps->stats[STAT_LAYOUTS] & LAYOUT_JEEP_DRIVER,
+		start, end);
+	trace_t trace = CL_TraceSnapshot(frame, entities, ps->stats[STAT_VEHICLE_ENTITY],
+		MASK_SOLID, start, mins, maxs, end);
+	VectorCopy(trace.endpos, view->vieworg);
+
+	/* Look ahead of the vehicle so the route stays visible while turning. */
+	AngleVectors(angles, forward, NULL, NULL);
+	VectorMA(start, 230.0f, forward, end);
+	VectorSubtract(end, view->vieworg, direction);
+	AngleVectors2(direction, view->viewangles);
+}
+
+void
+CL_TankReticleOffset(const refdef_t *view, const frame_t *frame, const player_state_t *previous,
+	const entity_state_t *entities, float lerp, float *x, float *y)
+{
+	const player_state_t *ps = &frame->playerstate;
+	vec3_t origin, angles, forward, right, up, breech, end, delta;
+
+	CL_GroundVehicleViewPose(ps, previous, lerp, origin, angles);
+	AngleVectors(angles, forward, NULL, up);
+	origin[2] += PP_TANK_TURRET_HEIGHT;
+	VectorMA(origin, PP_TANK_CANNON_HEIGHT, up, breech);
+	VectorMA(breech, 8192.0f, forward, end);
+	trace_t trace = CL_TraceSnapshot(frame, entities, ps->stats[STAT_VEHICLE_ENTITY],
+		MASK_SHOT, breech, vec3_origin, vec3_origin, end);
+
+	VectorSubtract(trace.endpos, view->vieworg, delta);
+	AngleVectors(view->viewangles, forward, right, up);
+	float depth = DotProduct(delta, forward);
+	*x = *y = 0.0f;
+	if (depth > 1.0f)
+	{
+		float horizontal = DotProduct(delta, right) / (depth * tanf(view->fov_x * (M_PI / 360)));
+		float vertical = DotProduct(delta, up) / (depth * tanf(view->fov_y * (M_PI / 360)));
+		*x = Q_clamp(horizontal, -0.92f, 0.92f) * view->width * 0.5f;
+		*y = -Q_clamp(vertical, -0.92f, 0.92f) * view->height * 0.5f;
+	}
+}
+
 /*
  * Sets cl.refdef view values
  */
@@ -1856,30 +2015,10 @@ CL_CalcViewValues(void)
 {
 	int i;
 	float lerp, backlerp, ifov;
-	frame_t *oldframe;
-	player_state_t *ps, *ops;
+	player_state_t *ps = &cl.frame.playerstate;
+	const player_state_t *ops = CL_PreviousPlayerState(&cl.frame, cl.frames);
 	vec3_t player_origin;
 	vec3_t base_viewangles;
-
-	/* find the previous frame to interpolate from */
-	ps = &cl.frame.playerstate;
-	i = (cl.frame.serverframe - 1) & UPDATE_MASK;
-	oldframe = &cl.frames[i];
-
-	if ((oldframe->serverframe != cl.frame.serverframe - 1) || !oldframe->valid)
-	{
-		oldframe = &cl.frame; /* previous frame was dropped or invalid */
-	}
-
-	ops = &oldframe->playerstate;
-
-	/* see if the player entity was teleported this frame */
-	if ((abs(ops->pmove.origin[0] - ps->pmove.origin[0]) > 256 * 8) ||
-		(abs(ops->pmove.origin[1] - ps->pmove.origin[1]) > 256 * 8) ||
-		(abs(ops->pmove.origin[2] - ps->pmove.origin[2]) > 256 * 8))
-	{
-		ops = ps; /* don't interpolate */
-	}
 
 	if(cl_paused->value){
 		lerp = 1.0f;
@@ -1957,7 +2096,11 @@ CL_CalcViewValues(void)
 		}
 	}
 
-	if (CL_MFlashTuneCameraActive())
+	if (ps->pmove.pm_type == PM_VEHICLE)
+	{
+		CL_ApplyGroundVehicleView(&cl.refdef, &cl.frame, ops, cl_parse_entities, lerp);
+	}
+	else if (CL_MFlashTuneCameraActive())
 	{
 		vec3_t cam_angles, cam_forward, cam_right, cam_up;
 		vec3_t target, desired, to_target;
@@ -2012,14 +2155,7 @@ CL_CalcViewValues(void)
 
 	/* interpolate field of view */
 	ifov = ops->fov + lerp * (ps->fov - ops->fov);
-	if (horplus->value)
-	{
-		cl.refdef.fov_x = AdaptFov(ifov, cl.refdef.width, cl.refdef.height);
-	}
-	else
-	{
-		cl.refdef.fov_x = ifov;
-	}
+	cl.refdef.fov_x = CL_AdaptFov(ifov, cl.refdef.width, cl.refdef.height);
 
 	/* don't interpolate blend color */
 	for (i = 0; i < 4; i++)

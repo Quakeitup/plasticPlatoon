@@ -175,6 +175,34 @@ R_RotateForEntity(entity_t *e)
 }
 
 void
+R_PushWeaponProjection(void)
+{
+	extern void R_SetPerspective(GLdouble fovy, qboolean weapon_model);
+	glMatrixMode(GL_PROJECTION);
+	glPushMatrix();
+	glLoadIdentity();
+	if (gl_lefthand->value == 1.0f)
+	{
+		glScalef(-1, 1, 1);
+		glCullFace(GL_BACK);
+	}
+	R_SetPerspective(r_gunfov->value < 0 ? r_newrefdef.fov_y : r_gunfov->value, true);
+	glMatrixMode(GL_MODELVIEW);
+}
+
+void
+R_PopWeaponProjection(void)
+{
+	glMatrixMode(GL_PROJECTION);
+	glPopMatrix();
+	glMatrixMode(GL_MODELVIEW);
+	if (gl_lefthand->value == 1.0f)
+	{
+		glCullFace(GL_FRONT);
+	}
+}
+
+void
 R_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 {
 	float alpha = 1.0F;
@@ -288,7 +316,12 @@ R_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 
 	glVertexPointer( 3, GL_FLOAT, 0, point );
 	glTexCoordPointer( 2, GL_FLOAT, 0, tex );
-	if (currententity->flags & RF_ORIENTED_SPRITE)
+	if (currententity->flags & RF_WEAPONMODEL)
+	{
+		R_PushWeaponProjection();
+		glDepthRange(gldepthmin, gldepthmin + 0.3 * (gldepthmax - gldepthmin));
+	}
+	if (currententity->flags & (RF_ORIENTED_SPRITE | RF_WEAPONMODEL))
 	{
 		cull_enabled = glIsEnabled(GL_CULL_FACE);
 		glDisable(GL_CULL_FACE);
@@ -297,6 +330,11 @@ R_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 	if (cull_enabled)
 	{
 		glEnable(GL_CULL_FACE);
+	}
+	if (currententity->flags & RF_WEAPONMODEL)
+	{
+		glDepthRange(gldepthmin, gldepthmax);
+		R_PopWeaponProjection();
 	}
 
 	glDisableClientState( GL_VERTEX_ARRAY );
@@ -516,8 +554,16 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 	glEnable(GL_BLEND);
 	R_TexEnv(GL_MODULATE);
 
-	VectorScale( vup, 1.5, up );
-	VectorScale( vright, 1.5, right );
+	float particle_scale = 1.5f;
+	if (r_newrefdef.rdflags & RDF_SPLITSCREEN)
+	{
+		/* The horizontal-FOV mode keeps pixel scale proportional to width.
+		 * Hor+ instead keeps the vertical FOV fixed as the aspect changes. */
+		particle_scale *= ri.Cvar_Get("horplus", "1", 0)->value ?
+			(float)vid.height / r_newrefdef.height : (float)vid.width / r_newrefdef.width;
+	}
+	VectorScale(vup, particle_scale, up);
+	VectorScale(vright, particle_scale, right);
 
 	for ( p = particles, i = 0; i < num_particles; i++, p++ )
 	{
@@ -622,7 +668,7 @@ R_DrawParticles(void)
 		glDisable(GL_TEXTURE_2D);
 
 		// assume the particle size looks good with window height 480px and scale according to real resolution
-		glPointSize(gl1_particle_size->value * (float)r_newrefdef.height/480.0f);
+		glPointSize(gl1_particle_size->value * R_ParticleViewportHeight(&r_newrefdef, vid.height) / 480.0f);
 
 		for ( i = 0, p = r_newrefdef.particles; i < r_newrefdef.num_particles; i++, p++ )
 		{

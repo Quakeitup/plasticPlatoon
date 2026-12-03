@@ -148,6 +148,7 @@ static playsound_t s_freeplays;
 playsound_t s_pendingplays;
 
 cvar_t *s_volume;
+cvar_t *s_voice_volume;
 cvar_t *s_testsound;
 cvar_t *s_loadas8bit;
 cvar_t *s_khz;
@@ -177,6 +178,13 @@ static qboolean s_registering;
 qboolean s_active;
 
 qboolean snd_is_underwater;
+
+float
+S_VoiceVolume(void)
+{
+	return fminf(fmaxf(s_voice_volume->value, 0.0f), S_MAX_VOICE_VOLUME);
+}
+
 /* ----------------------------------------------------------------- */
 
 static qboolean
@@ -569,6 +577,9 @@ S_LoadSound(sfx_t *s)
 		Com_sprintf(namebuffer, sizeof(namebuffer), "sound/%s", name);
 	}
 
+	s->is_voice = !Q_strncasecmp(namebuffer, "sound/briefing/", sizeof("sound/briefing/") - 1) ||
+		!Q_strncasecmp(namebuffer, "sound/soldier/callouts/", sizeof("sound/soldier/callouts/") - 1);
+
 	S_LoadVorbis(namebuffer, &info, (void **)&data);
 
 	// can't load ogg file
@@ -601,6 +612,13 @@ S_LoadSound(sfx_t *s)
 		return NULL;
 	}
 
+	if (info.rate <= 0 || info.samples <= 0)
+	{
+		Com_Printf("%s has an invalid sample rate or length\n", s->name);
+		FS_FreeFile(data);
+		return NULL;
+	}
+
 	if (S_IsSilencedMuzzleFlash(&info, data, namebuffer))
 	{
 		s->is_silenced_muzzle_flash = true;
@@ -616,9 +634,8 @@ S_LoadSound(sfx_t *s)
 #if USE_OPENAL
 	if (sound_started == SS_OAL)
 	{
-		sc = AL_UploadSfx(s, &info, data + info.dataofs, sound_volume,
-						  begin_length, end_length,
-						  attack_length, fade_length);
+		AL_UploadSfx(s, &info, data + info.dataofs, sound_volume,
+					 begin_length, end_length, attack_length, fade_length);
 	}
 	else
 #endif
@@ -637,7 +654,7 @@ S_LoadSound(sfx_t *s)
 	}
 
 	FS_FreeFile(data);
-	return sc;
+	return s->cache;
 }
 
 /*
@@ -1088,6 +1105,15 @@ S_FreePlaysound(playsound_t *ps)
 	s_freeplays.next = ps;
 }
 
+static void
+S_InsertPlaysound(playsound_t *ps, playsound_t *before)
+{
+	ps->next = before;
+	ps->prev = before->prev;
+	ps->next->prev = ps;
+	ps->prev->next = ps;
+}
+
 /*
  * Take the next playsound and begin it on the channel
  * This is never called directly by S_Play*, but only
@@ -1113,6 +1139,33 @@ S_IssuePlaysound(playsound_t *ps)
 	{
 		S_FreePlaysound(ps);
 		return;
+	}
+
+	/* A late mixer update can make several scheduled reports due at once.
+	 * Keep their actual starts apart so their attacks can play at full gain. */
+	if (ps->spacing)
+	{
+		unsigned int next_start = paintedtime;
+		for (int i = 0; i < s_numchannels; ++i)
+		{
+			if (channels[i].sfx && channels[i].entnum == ps->entnum)
+			{
+				next_start = Q_max(next_start, channels[i].next_spaced_start);
+			}
+		}
+		if (next_start > (unsigned int)paintedtime)
+		{
+			playsound_t *sort = ps->next;
+			ps->prev->next = ps->next;
+			ps->next->prev = ps->prev;
+			ps->begin = next_start;
+			while (sort != &s_pendingplays && sort->begin <= next_start)
+			{
+				sort = sort->next;
+			}
+			S_InsertPlaysound(ps, sort);
+			return;
+		}
 	}
 
 	/* pick a channel to play on */
@@ -1153,8 +1206,7 @@ S_IssuePlaysound(playsound_t *ps)
 #if USE_OPENAL
 	if (sound_started == SS_OAL)
 	{
-		/* This is clamped to 1.0 in AL_PlayChannel() */
-		ch->oal_vol = ps->volume * (s_volume->value);
+		ch->oal_vol = ps->volume * (ch->sfx->is_voice ? 1.0f : s_volume->value);
 		AL_PlayChannel(ch);
 	}
 	else
@@ -1169,6 +1221,7 @@ S_IssuePlaysound(playsound_t *ps)
 
 	ch->pos = 0;
 	ch->end = paintedtime + sc->length;
+	ch->next_spaced_start = ps->spacing ? paintedtime + ps->spacing : 0;
 
 	/* free the playsound */
 	S_FreePlaysound(ps);
@@ -1181,8 +1234,8 @@ S_IssuePlaysound(playsound_t *ps)
  * override a playing sound.
  */
 void
-S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
-		float fvol, float attenuation, float timeofs)
+S_StartSoundSpaced(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
+		float fvol, float attenuation, float timeofs, unsigned int spacing_ms)
 {
 	sfxcache_t *sc;
 	playsound_t *ps, *sort;
@@ -1354,6 +1407,7 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
 	{
 		ps->begin = paintedtime + timeofs * 1000;
 		ps->volume = fvol;
+		ps->spacing = spacing_ms;
 	}
 	else
 #endif
@@ -1362,6 +1416,19 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
 		{
 			ps->begin = SDL_DriftBeginofs(timeofs);
 			ps->volume = fvol * 255;
+			ps->spacing = spacing_ms * sound.speed / 1000;
+		}
+	}
+
+	if (ps->spacing)
+	{
+		for (sort = s_pendingplays.prev; sort != &s_pendingplays; sort = sort->prev)
+		{
+			if (sort->spacing && sort->entnum == entnum)
+			{
+				ps->begin = Q_max(ps->begin, sort->begin + ps->spacing);
+				break;
+			}
 		}
 	}
 
@@ -1396,11 +1463,14 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
 		sort = s_pendingplays.prev;
 	}
 
-	ps->next = sort;
-	ps->prev = sort->prev;
+	S_InsertPlaysound(ps, sort);
+}
 
-	ps->next->prev = ps;
-	ps->prev->next = ps;
+void
+S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
+		float fvol, float attenuation, float timeofs)
+{
+	S_StartSoundSpaced(origin, entnum, entchannel, sfx, fvol, attenuation, timeofs, 0);
 }
 
 /*
@@ -1695,14 +1765,20 @@ S_SoundList(void)
 
 		if (sc)
 		{
-			size = sc->length * sc->width * (sc->stereo + 1);
+			size = sc->length * sc->width;
+#if USE_OPENAL
+			if (sound_started == SS_OAL)
+			{
+				size = sc->size;
+			}
+#endif
 			total += size;
 			Com_Printf("%s(%2db) %8i(%d ch) %s %2.1f dB %.1fs:%.1f..%.1f..%.1f..%.1f\n",
 					sc->loopstart != -1 ? "L" : " ",
 					sc->width * 8, size,
 					(sc->stereo + 1), sfx->name,
 					10 * log10((float)sc->volume / (2 << 15)),
-					(float)sc->length / 1000 / (sc->stereo + 1),
+					(float)sc->length / sc->speed,
 					(float)sc->begin / 1000,
 					(float)sc->attack / 1000,
 					(float)sc->fade / 1000,
@@ -1780,6 +1856,7 @@ S_Init(void)
 
 	Com_Printf("\n------- sound initialization -------\n");
 
+	s_voice_volume = Cvar_Get("s_voice_volume", "1.5", CVAR_ARCHIVE);
 	cv = Cvar_Get("s_initsound", "1", 0);
 
 	if (!cv->value)
@@ -1789,7 +1866,7 @@ S_Init(void)
 		return;
 	}
 
-	s_volume = Cvar_Get("s_volume", "0.7", CVAR_ARCHIVE);
+	s_volume = Cvar_Get("s_volume", "1.0", CVAR_ARCHIVE);
 	s_khz = Cvar_Get("s_khz", "44", CVAR_ARCHIVE);
 	s_loadas8bit = Cvar_Get("s_loadas8bit", "0", CVAR_ARCHIVE);
 	s_mixahead = Cvar_Get("s_mixahead", "0.14", CVAR_ARCHIVE);

@@ -139,8 +139,39 @@ SVC_GetChallenge(void)
 	}
 
 	/* send it back */
-	Netchan_OutOfBandPrint(NS_SERVER, net_from, "challenge %i p=34",
-			svs.challenges[i].challenge);
+	Netchan_OutOfBandPrint(NS_SERVER, net_from, "challenge %i p=34%s",
+			svs.challenges[i].challenge,
+			svs.gamemode == GAMEMODE_COOP ? " coop-profile" : "");
+}
+
+static int
+SV_CoopClientSlot(netadr_t address, const char *id)
+{
+	int first = dedicated->value ? 0 : 1;
+	int preferred = address.type == NA_LOOPBACK ? BigShort(address.port) - 1 : -1;
+	int i;
+
+	for (i = 0; i < maxclients->value; ++i)
+	{
+		if (!strcmp(svs.coop_players[i], id))
+		{
+			return svs.clients[i].state == cs_free ? i : -1;
+		}
+	}
+
+	if (preferred >= 0 && preferred < maxclients->value &&
+		!svs.coop_players[preferred][0] && svs.clients[preferred].state == cs_free)
+	{
+		return preferred;
+	}
+	for (i = first; i < maxclients->value; ++i)
+	{
+		if (!svs.coop_players[i][0] && svs.clients[i].state == cs_free)
+		{
+			return i;
+		}
+	}
+	return -1;
 }
 
 /*
@@ -150,6 +181,8 @@ static void
 SVC_DirectConnect(void)
 {
 	char userinfo[MAX_INFO_STRING];
+	char local_id[COOP_PLAYER_ID_LENGTH + 1];
+	const char *coop_id = NULL;
 	netadr_t adr;
 	int i;
 	client_t *cl, *newcl;
@@ -160,6 +193,10 @@ SVC_DirectConnect(void)
 	int challenge;
 
 	adr = net_from;
+	if (Cvar_VariableValue("ss_active") && adr.type != NA_LOOPBACK)
+	{
+		return;
+	}
 
 	Com_DPrintf("SVC_DirectConnect ()\n");
 
@@ -167,7 +204,8 @@ SVC_DirectConnect(void)
 
 	if (version != PROTOCOL_VERSION)
 	{
-		Netchan_OutOfBandPrint(NS_SERVER, adr, "print\nServer is protocol version 34.\n");
+		Netchan_OutOfBandPrint(NS_SERVER, adr, "print\nServer is protocol version %i.\n",
+				PROTOCOL_VERSION);
 		Com_DPrintf("    rejected connect from version %i\n", version);
 		return;
 	}
@@ -218,6 +256,25 @@ SVC_DirectConnect(void)
 			return;
 		}
 	}
+	if (svs.gamemode == GAMEMODE_COOP)
+	{
+		if (adr.type == NA_LOOPBACK)
+		{
+			Com_sprintf(local_id, sizeof(local_id), "local%d", BigShort(adr.port));
+			coop_id = local_id;
+		}
+		else
+		{
+			coop_id = Cmd_Argv(5);
+			if (strlen(coop_id) != COOP_PLAYER_ID_LENGTH ||
+				strspn(coop_id, "0123456789abcdef") != COOP_PLAYER_ID_LENGTH)
+			{
+				Netchan_OutOfBandPrint(NS_SERVER, adr,
+					"print\nCo-op requires a current Plastic Platoon client.\n");
+				return;
+			}
+		}
+	}
 
 	newcl = &temp;
 	memset(newcl, 0, sizeof(client_t));
@@ -240,6 +297,10 @@ SVC_DirectConnect(void)
 						NET_AdrToString(adr));
 				return;
 			}
+			if (coop_id && strcmp(svs.coop_players[i], coop_id))
+			{
+				return;
+			}
 
 			Com_Printf("%s:reconnect\n", NET_AdrToString(adr));
 			newcl = cl;
@@ -250,18 +311,31 @@ SVC_DirectConnect(void)
 	/* find a client slot */
 	newcl = NULL;
 
-	for (i = 0, cl = svs.clients; i < maxclients->value; i++, cl++)
+	if (coop_id)
 	{
-		if (cl->state == cs_free)
+		i = SV_CoopClientSlot(adr, coop_id);
+		if (i >= 0)
 		{
-			newcl = cl;
-			break;
+			newcl = &svs.clients[i];
+		}
+	}
+	else
+	{
+		for (i = 0, cl = svs.clients; i < maxclients->value; i++, cl++)
+		{
+			if (cl->state == cs_free)
+			{
+				newcl = cl;
+				break;
+			}
 		}
 	}
 
 	if (!newcl)
 	{
-		Netchan_OutOfBandPrint(NS_SERVER, adr, "print\nServer is full.\n");
+		Netchan_OutOfBandPrint(NS_SERVER, adr, coop_id ?
+			"print\nThis co-op squad is full or your player is still connected.\n" :
+			"print\nServer is full.\n");
 		Com_DPrintf("Rejected a connection.\n");
 		return;
 	}
@@ -270,10 +344,8 @@ gotnewcl:
 
 	/* build a new connection  accept the new client this
 	   is the only place a client_t is ever initialized */
-	*newcl = temp;
 	sv_client = newcl;
 	ent = CL_EDICT(newcl);
-	newcl->challenge = challenge; /* save challenge for checksumming */
 
 	/* get the game a chance to reject this connection or modify the userinfo */
 	if (!(ge->ClientConnect(ent, userinfo)))
@@ -293,6 +365,13 @@ gotnewcl:
 		Com_DPrintf("Game rejected a connection.\n");
 		return;
 	}
+
+	if (coop_id)
+	{
+		Q_strlcpy(svs.coop_players[newcl - svs.clients], coop_id, sizeof(svs.coop_players[0]));
+	}
+	*newcl = temp;
+	newcl->challenge = challenge; /* save challenge for checksumming */
 
 	/* parse some info from the info strings */
 	Q_strlcpy(newcl->userinfo, userinfo, sizeof(newcl->userinfo));

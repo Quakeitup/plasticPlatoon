@@ -26,7 +26,7 @@
  */
 
 #include "header/client.h"
-#include "cl_splitscreen.h"
+#include "header/compact_weapon_effects.h"
 #include "../common/header/pp_json.h"
 #include "../game/monster/misc/player.h"
 
@@ -35,6 +35,9 @@ void CL_ItemRespawnParticles(vec3_t org);
 void CL_ClearLightStyles(void);
 void CL_ClearDlights(void);
 void CL_ClearParticles(void);
+
+/* Eight dark gray shades in the Plastic Platoon palette. */
+#define PP_SMOKE_GRAY 224
 
 int pp_viewmodel_muzzle_seq = 0;
 int cl_effect_render_slot = -1;
@@ -115,7 +118,7 @@ extern struct model_s *cl_mod_flash;
 
 extern cparticle_t *active_particles, *free_particles;
 
-#define MFLASH_CONFIG_COUNT (MZ_NUKE8 + 1)
+#define MFLASH_CONFIG_COUNT (MZ_THUNDERHEAD + 1)
 static muzzle_flash_config_t weapon_mflash_configs_firstperson[MFLASH_CONFIG_COUNT];
 static muzzle_flash_config_t weapon_mflash_configs_thirdperson[MFLASH_CONFIG_COUNT];
 static char mflash_config_source[MAX_OSPATH];
@@ -183,7 +186,9 @@ CL_MFlashTune_GetCurrentWeapon(void)
 	if (strstr(gun_model, "v_blast")) return MZ_BLASTER;
 	if (strstr(gun_model, "v_shotg2")) return MZ_SSHOTGUN;
 	if (strstr(gun_model, "v_shotg")) return MZ_SHOTGUN;
+	if (strstr(gun_model, "v_thunderhead")) return MZ_THUNDERHEAD;
 	if (strstr(gun_model, "v_machn")) return MZ_MACHINEGUN;
+	if (strstr(gun_model, "v_smg")) return MZ_SMG;
 	if (strstr(gun_model, "v_chain")) return MZ_CHAINGUN1;
 	if (strstr(gun_model, "v_handgr")) return MZ_GRENADE;
 	if (strstr(gun_model, "v_launch")) return MZ_GRENADE;
@@ -438,12 +443,14 @@ CL_GetWeaponNameFromID(int weapon)
 	switch (weapon)
 	{
 		case MZ_MACHINEGUN: return "M16";
+		case MZ_SMG: return "SMG";
 		case MZ_CHAINGUN1:
 		case MZ_CHAINGUN2:
 		case MZ_CHAINGUN3: return "M60";
 		case MZ_SHOTGUN:
 		case MZ_SHOTGUN2: return "SHOTGUN";
 		case MZ_SSHOTGUN: return "DOUBLE_BARREL_SHOTGUN";
+		case MZ_THUNDERHEAD: return "THUNDERHEAD";
 		case MZ_ROCKET: return "BAZOOKA";
 		case MZ_GRENADE: return "GRENADE_LAUNCHER";
 		case MZ_BLASTER: return "PISTOL";
@@ -804,6 +811,12 @@ CL_InitMuzzleFlashCvars(void)
 }
 
 static qboolean cl_muzzle_sound_suppressed;
+static byte cl_smg_last_sound[MAX_CL_ENTNUM + 1];
+static const char *const cl_smg_sounds[] = {
+	"weapons/smg_fire_down2.wav", "weapons/smg_fire_down1.wav",
+	"weapons/smg_fire.wav",
+	"weapons/smg_fire_up1.wav", "weapons/smg_fire_up2.wav"
+};
 
 static void
 CL_StartMuzzleSound(vec3_t origin, int entnum, int entchannel,
@@ -813,6 +826,28 @@ CL_StartMuzzleSound(vec3_t origin, int entnum, int entchannel,
 	{
 		S_StartSound(origin, entnum, entchannel, sfx, volume, attenuation, timeofs);
 	}
+}
+
+static void
+CL_StartSMGSound(int entnum, float volume, float timeofs)
+{
+	unsigned int previous, sound;
+
+	if (cl_muzzle_sound_suppressed)
+	{
+		return;
+	}
+
+	/* Stored indexes start at one so zero represents a first shot. */
+	previous = cl_smg_last_sound[entnum];
+	sound = CL_EffectNoise(entnum, previous) % (ARRLEN(cl_smg_sounds) - (previous != 0));
+	if (previous && sound >= previous - 1)
+	{
+		++sound;
+	}
+	cl_smg_last_sound[entnum] = sound + 1;
+	S_StartSoundSpaced(NULL, entnum, CHAN_AUTO, S_RegisterSound(cl_smg_sounds[sound]),
+		volume, ATTN_NORM, timeofs, 50);
 }
 
 void
@@ -842,6 +877,7 @@ CL_AddMuzzleFlash(void)
 	float volume;
 	char soundname[64];
 	qboolean local_player;
+	qboolean smg_double;
 	qboolean tune_local_as_thirdperson;
 	qboolean split_primary_scope;
 	int saved_effect_only_slot;
@@ -849,11 +885,6 @@ CL_AddMuzzleFlash(void)
 	qboolean saved_force_unique_dlight_keys;
 
 	i = MSG_ReadShort(&net_message);
-
-	if (i == cl.playernum + 1)
-	{
-		pp_viewmodel_muzzle_seq++;
-	}
 
 	if ((i < 1) || (i > MAX_CL_ENTNUM))
 	{
@@ -864,14 +895,25 @@ CL_AddMuzzleFlash(void)
 	weapon = MSG_ReadByte(&net_message);
 	silenced = weapon & MZ_SILENCED;
 	weapon &= ~MZ_SILENCED;
+	smg_double = weapon == MZ_SMG2;
+	if (smg_double)
+	{
+		weapon = MZ_SMG;
+	}
 	local_player = (i == cl.playernum + 1);
+	/* These player effects share the muzzle flash message with shots. */
+	if (local_player && weapon != MZ_LOGIN && weapon != MZ_LOGOUT &&
+		weapon != MZ_RESPAWN && weapon != MZ_ITEMRESPAWN)
+	{
+		pp_viewmodel_muzzle_seq++;
+	}
 	tune_local_as_thirdperson = local_player && cl_mflash_tune_mode &&
 		(cl_mflash_tune_mode->value > 0.0f);
 	/* Each split-screen connection supplies this observer's muzzle events.
 	 * A primary-stream third-person flash must not leak into the shooter's
 	 * own viewport alongside its separate first-person flash. */
 	split_primary_scope = (cl_effect_only_slot == 0) && (cl_effect_exclude_slot == 0) &&
-		SS_IsSplitScreenSelected() && (SS_GetPlayerCount() > 1);
+		SS_IsSessionActive();
 	saved_effect_only_slot = cl_effect_only_slot;
 	saved_effect_exclude_slot = cl_effect_exclude_slot;
 	saved_force_unique_dlight_keys = cl_effect_force_unique_dlight_keys;
@@ -967,16 +1009,29 @@ CL_AddMuzzleFlash(void)
 			CL_StartMuzzleSound(NULL, i, CHAN_WEAPON, S_RegisterSound(
 						soundname), volume, ATTN_NORM, 0);
 			break;
+		case MZ_SMG:
+			dl->color[0] = 1;
+			dl->color[1] = 1;
+			dl->color[2] = 0;
+			CL_StartSMGSound(i, volume, 0);
+			if (smg_double)
+			{
+				CL_StartSMGSound(i, volume, 0.05f);
+			}
+			break;
 		case MZ_SHOTGUN:
+		case MZ_THUNDERHEAD:
 			dl->color[0] = 1;
 			dl->color[1] = 1;
 			dl->color[2] = 0;
 			CL_StartMuzzleSound(NULL, i, CHAN_WEAPON,
 				S_RegisterSound("weapons/shotgf1b.wav"), volume, ATTN_NORM, 0);
-			/* Start both samples together. The pump WAV includes one
-			 * tick of silence before the motion starts at frame 10. */
-			CL_StartMuzzleSound(NULL, i, CHAN_AUTO,
-				S_RegisterSound("weapons/pp_shotgun_pump.wav"), volume, ATTN_NORM, 0);
+			if (weapon == MZ_SHOTGUN)
+			{
+				/* The pump WAV includes one tick of silence before frame 10. */
+				CL_StartMuzzleSound(NULL, i, CHAN_AUTO,
+					S_RegisterSound("weapons/pp_shotgun_pump.wav"), volume, ATTN_NORM, 0);
+			}
 			break;
 		case MZ_SSHOTGUN:
 			dl->color[0] = 1;
@@ -1164,10 +1219,31 @@ CL_AddMuzzleFlash(void)
 			break;
 	}
 
+	/* Keep automatic-fire lights local to the muzzle in handheld four-player mode. */
+	if ((weapon == MZ_MACHINEGUN || weapon == MZ_SMG ||
+		weapon == MZ_CHAINGUN1 || weapon == MZ_CHAINGUN2 || weapon == MZ_CHAINGUN3) &&
+		CL_UseCompactWeaponEffects())
+	{
+		dl->radius *= 0.5f;
+		if (!local_player && cl.frame.valid && cl_effect_only_slot > 0)
+		{
+			/* This muzzle event is scoped to the observer whose frame is active.
+			 * Fade the world light at range; the shooter still has a visible sprite. */
+			vec3_t offset;
+			for (int axis = 0; axis < 3; ++axis)
+			{
+				offset[axis] = dl->origin[axis] -
+					(cl.frame.playerstate.pmove.origin[axis] * 0.125f + cl.frame.playerstate.viewoffset[axis]);
+			}
+			float strength = (512.0f - VectorLength(offset)) / 256.0f;
+			dl->radius *= Q_clamp(strength, 0.0f, 1.0f);
+		}
+	}
+
 	/* Spawn muzzle flash sprite for applicable weapons */
-	if (weapon == MZ_MACHINEGUN || weapon == MZ_CHAINGUN1 ||
+	if (weapon == MZ_MACHINEGUN || weapon == MZ_SMG || weapon == MZ_CHAINGUN1 ||
 		weapon == MZ_CHAINGUN2 || weapon == MZ_CHAINGUN3 ||
-		weapon == MZ_SHOTGUN || weapon == MZ_SSHOTGUN ||
+		weapon == MZ_SHOTGUN || weapon == MZ_SSHOTGUN || weapon == MZ_THUNDERHEAD ||
 		weapon == MZ_BLASTER || weapon == MZ_HYPERBLASTER || weapon == MZ_RAILGUN ||
 		weapon == MZ_ETF_RIFLE || weapon == MZ_SHOTGUN2 ||
 		weapon == MZ_ROCKET || weapon == MZ_GRENADE || weapon == MZ_BFG)
@@ -1324,8 +1400,7 @@ CL_AddMuzzleFlash2(void)
 	saved_effect_only_slot = cl_effect_only_slot;
 	saved_effect_exclude_slot = cl_effect_exclude_slot;
 	saved_force_unique_dlight_keys = cl_effect_force_unique_dlight_keys;
-	if (!cl_effect_only_slot && !cl_effect_exclude_slot &&
-		SS_IsSplitScreenSelected() && SS_GetPlayerCount() > 1)
+	if (!cl_effect_only_slot && !cl_effect_exclude_slot && SS_IsSessionActive())
 	{
 		CL_SetEffectScope(0, -1, true);
 	}
@@ -1375,7 +1450,7 @@ CL_AddMuzzleFlash2(void)
 			dl->color[0] = 1;
 			dl->color[1] = 1;
 			dl->color[2] = 0;
-			CL_ParticleEffect(origin, vec3_origin, 0, 40);
+			CL_ParticleEffect(origin, vec3_origin, PP_SMOKE_GRAY, 40);
 			CL_SmokeAndFlash(origin);
 			CL_StartMuzzleSound(NULL, entnum, CHAN_WEAPON,
 				S_RegisterSound("infantry/infatck1.wav"), 1, ATTN_NORM, 0);
@@ -1421,7 +1496,7 @@ CL_AddMuzzleFlash2(void)
 			dl->color[0] = 1;
 			dl->color[1] = 1;
 			dl->color[2] = 0;
-			CL_ParticleEffect(origin, vec3_origin, 0, 40);
+			CL_ParticleEffect(origin, vec3_origin, PP_SMOKE_GRAY, 40);
 			CL_SmokeAndFlash(origin);
 			Com_sprintf(soundname, sizeof(soundname), "soldier/player/machgf%ib.wav", 1 + randk() % 5);
 			CL_StartMuzzleSound(NULL, entnum, CHAN_WEAPON,
@@ -1439,7 +1514,7 @@ CL_AddMuzzleFlash2(void)
 			dl->color[0] = 1;
 			dl->color[1] = 1;
 			dl->color[2] = 0;
-			CL_ParticleEffect(origin, vec3_origin, 0, 40);
+			CL_ParticleEffect(origin, vec3_origin, PP_SMOKE_GRAY, 40);
 			CL_SmokeAndFlash(origin);
 			CL_StartMuzzleSound(NULL, entnum, CHAN_WEAPON,
 				S_RegisterSound("gunner/gunatck2.wav"), 1, ATTN_NORM, 0);
@@ -1459,10 +1534,11 @@ CL_AddMuzzleFlash2(void)
 			dl->color[1] = 1;
 			dl->color[2] = 0;
 
-			CL_ParticleEffect(origin, vec3_origin, 0, 40);
+			CL_ParticleEffect(origin, vec3_origin, PP_SMOKE_GRAY, 40);
 			CL_SmokeAndFlash(origin);
 			CL_StartMuzzleSound(NULL, entnum, CHAN_WEAPON,
-				S_RegisterSound("infantry/infatck1.wav"), 1, ATTN_NORM, 0);
+				S_RegisterSound(flash_number >= MZ2_HELICOPTER_MACHINEGUN_L ?
+					"weapons/machgf1b.wav" : "infantry/infatck1.wav"), 1, ATTN_NORM, 0);
 			break;
 
 		case MZ2_BOSS2_MACHINEGUN_L1:
@@ -1476,7 +1552,7 @@ CL_AddMuzzleFlash2(void)
 			dl->color[1] = 1;
 			dl->color[2] = 0;
 
-			CL_ParticleEffect(origin, vec3_origin, 0, 40);
+			CL_ParticleEffect(origin, vec3_origin, PP_SMOKE_GRAY, 40);
 			CL_SmokeAndFlash(origin);
 			CL_StartMuzzleSound(NULL, entnum, CHAN_WEAPON,
 				S_RegisterSound("infantry/infatck1.wav"), 1, ATTN_NONE, 0);
@@ -1589,7 +1665,7 @@ CL_AddMuzzleFlash2(void)
 			dl->color[0] = 1;
 			dl->color[1] = 1;
 			dl->color[2] = 0;
-			CL_ParticleEffect(origin, vec3_origin, 0, 40);
+			CL_ParticleEffect(origin, vec3_origin, PP_SMOKE_GRAY, 40);
 			CL_SmokeAndFlash(origin);
 			Com_sprintf(soundname, sizeof(soundname), "tank/tnkatk2%c.wav",
 				'a' + (char)(randk() % 5));
@@ -1689,7 +1765,7 @@ CL_AddMuzzleFlash2(void)
 			dl->color[0] = 1;
 			dl->color[1] = 1;
 			dl->color[2] = 0;
-			CL_ParticleEffect(origin, vec3_origin, 0, 40);
+			CL_ParticleEffect(origin, vec3_origin, PP_SMOKE_GRAY, 40);
 			CL_SmokeAndFlash(origin);
 			CL_StartMuzzleSound(NULL, entnum, CHAN_WEAPON,
 				S_RegisterSound("boss3/xfire.wav"), 1, ATTN_NORM, 0);
@@ -1704,7 +1780,7 @@ CL_AddMuzzleFlash2(void)
 			dl->color[0] = 1;
 			dl->color[1] = 1;
 			dl->color[2] = 0;
-			CL_ParticleEffect(origin, vec3_origin, 0, 40);
+			CL_ParticleEffect(origin, vec3_origin, PP_SMOKE_GRAY, 40);
 			CL_SmokeAndFlash(origin);
 			break;
 
@@ -1726,7 +1802,7 @@ CL_AddMuzzleFlash2(void)
 			dl->color[1] = 1;
 			dl->color[2] = 0;
 
-			CL_ParticleEffect(origin, vec3_origin, 0, 40);
+			CL_ParticleEffect(origin, vec3_origin, PP_SMOKE_GRAY, 40);
 			CL_SmokeAndFlash(origin);
 			break;
 
@@ -1998,8 +2074,7 @@ CL_SmokeParticles(vec3_t org, int count)
 		p = CL_AllocParticle();
 
 		p->time = time;
-		/* Grey smoke colors (palette indices for grey tones) */
-		p->color = 0x0 + (randk() & 7);  /* dark grey range */
+		p->color = PP_SMOKE_GRAY + (randk() & 7);
 
 		for (j = 0; j < 3; j++)
 		{
@@ -3046,6 +3121,7 @@ CL_EntityEvent(entity_state_t *ent)
 void
 CL_ClearEffects(void)
 {
+	memset(cl_smg_last_sound, 0, sizeof(cl_smg_last_sound));
 	CL_ClearParticles();
 	CL_ClearDlights();
 	CL_ClearLightStyles();

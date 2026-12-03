@@ -11,6 +11,8 @@ int abort_cinematic;
 extern qboolean menubound[K_LAST];
 
 static qboolean lobby, session, secondary_attack;
+static qboolean shop_visible;
+static qboolean profile_override;
 static ss_local_player_t primary;
 static int menu_events[SS_MAX_LOCAL_PLAYERS + 1], last_menu_key;
 static int starts[SS_MAX_LOCAL_PLAYERS], commands;
@@ -31,7 +33,11 @@ void M_Keydown(int key)
 qboolean SS_IsLobbyActive(void) { return lobby; }
 qboolean SS_IsSessionActive(void) { return session; }
 ss_local_player_t *SS_GetSlot(int index) { return index == 0 ? &primary : NULL; }
-qboolean SS_HandleSessionKey(int key, qboolean down)
+const char *SS_PadBindingOverride(const ss_local_player_t *slot, int key)
+{
+    return profile_override && slot == &primary && key == K_BTN_WEST ? "+attack" : NULL;
+}
+qboolean SS_HandleSessionKey(int key, qboolean down, qboolean text)
 {
     if (!session) return false;
     if (key == K_BTN_START || key == K_ESCAPE)
@@ -59,6 +65,7 @@ const char *Cmd_CompleteMapCommand(const char *partial) { return NULL; }
 qboolean Cmd_IsComplete(const char *partial) { return false; }
 void Key_ClearTyping(void) {}
 void SCR_UpdateScreen(void) {}
+qboolean SCR_QuartermasterConfirm(void) { return shop_visible; }
 cvar_t *Cvar_Get(const char *name, const char *value, int flags)
 {
     static cvar_t var;
@@ -218,6 +225,52 @@ static void test_input_source(void)
     assert(!Key_UsingGamepad());
 }
 
+static void test_quartermaster_controls(void)
+{
+    session = true;
+    primary.device_index = 2;
+    cls.state = ca_active;
+    cls.key_dest = key_game;
+    cl.frame.playerstate.stats[STAT_LAYOUTS] = LAYOUT_QUARTERMASTER;
+    Key_MarkAllUp();
+    command_text[0] = '\0';
+
+    event(0, K_BTN_SOUTH, true);
+    assert(command_text[0] == '\0');
+    event(0, K_BTN_SOUTH, false);
+    shop_visible = true;
+    command_text[0] = '\0';
+    event(0, K_TRIG_LEFT, true);
+    event(0, K_SHOULDER_LEFT, true);
+    event(0, K_SHOULDER_RIGHT, true);
+    event(0, K_BTN_SOUTH, true);
+    event(0, K_BTN_SOUTH, true);
+    event(0, K_TRIG_RIGHT, true);
+    assert(!strcmp(command_text, "cmd qm_nav prev\ncmd qm_nav prev\ncmd qm_nav next\n"
+        "cmd qm_nav select\ncmd qm_nav select\n"));
+}
+
+static void test_primary_profile_binding(void)
+{
+    session = true;
+    primary.device_index = 2;
+    profile_override = true;
+    cls.key_dest = key_game;
+    cl.frame.playerstate.stats[STAT_LAYOUTS] = 0;
+    keybindings[K_BTN_WEST] = "+use";
+    Key_MarkAllUp();
+    command_text[0] = '\0';
+    event(1, K_BTN_WEST, true);
+    event(1, K_BTN_WEST, false);
+    assert(!command_text[0]);
+    event(0, K_BTN_WEST, true);
+    cls.key_dest = key_console;
+    event(0, K_BTN_WEST, false);
+    assert(strstr(command_text, "+attack ") && strstr(command_text, "-attack "));
+    assert(!strstr(command_text, "use"));
+    profile_override = false;
+}
+
 int main(void)
 {
     test_lobby();
@@ -225,6 +278,8 @@ int main(void)
     test_session();
     test_registry();
     test_input_source();
+    test_quartermaster_controls();
+    test_primary_profile_binding();
     puts("gamepad event isolation, launch shortcut, releases, ownership and hotplug slots passed");
     return 0;
 }

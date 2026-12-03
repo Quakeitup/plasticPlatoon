@@ -2,6 +2,8 @@
 #ifndef PP_WEAPON_MODEL_ADS_H
 #define PP_WEAPON_MODEL_ADS_H
 #include "m16_model_ads.h"
+#include "smg_model_ads.h"
+#include "thunderhead_model_ads.h"
 #include "pistol_model_ads.h"
 #include "shotgun_model_ads.h"
 #include "sshotgun_model_ads.h"
@@ -18,14 +20,14 @@ typedef pp_m16_ads_state_t pp_model_ads_state_t;
 #define PP_ModelADSSlotForEffectScope PP_M16ADSSlotForEffectScope
 
 enum {
-    PP_MODEL_ANIM_PUMP = 1,
-    PP_MODEL_ANIM_DRUM
+    PP_MODEL_ANIM_DRUM = -1,
+    PP_MODEL_ANIM_PUMP = 40
 };
 
 typedef struct {
     float forward, right, up;
     float muzzle_forward, muzzle_right, muzzle_up;
-    int animated;
+    int animated; /* Authored frame count, zero for a rigid model, or PP_MODEL_ANIM_DRUM. */
     float recoil_back; /* ADS travel limit; zero preserves the M16's motion. */
 } pp_model_ads_config_t;
 
@@ -39,7 +41,9 @@ enum {
     PP_MODEL_ADS_RLAUNCHER,
     PP_MODEL_ADS_SNIPER,
     PP_MODEL_ADS_FLAMETHROWER,
-    PP_MODEL_ADS_MORTAR
+    PP_MODEL_ADS_MORTAR,
+    PP_MODEL_ADS_SMG,
+    PP_MODEL_ADS_THUNDERHEAD
 };
 
 static inline pp_model_ads_config_t PP_ModelADSConfig(int weapon)
@@ -71,6 +75,12 @@ static inline pp_model_ads_config_t PP_ModelADSConfig(int weapon)
     const pp_model_ads_config_t mortar = {PP_MORTAR_ADS_FORWARD, PP_MORTAR_ADS_RIGHT,
         PP_MORTAR_ADS_UP, PP_MORTAR_MUZZLE_FORWARD, PP_MORTAR_MUZZLE_RIGHT,
         PP_MORTAR_MUZZLE_UP, 0, .65f};
+    const pp_model_ads_config_t smg = {PP_SMG_ADS_FORWARD, PP_SMG_ADS_RIGHT,
+        PP_SMG_ADS_UP, PP_SMG_MUZZLE_FORWARD, PP_SMG_MUZZLE_RIGHT,
+        PP_SMG_MUZZLE_UP, PP_SMG_VIEW_FRAMES, .40f};
+    const pp_model_ads_config_t thunderhead = {PP_THUNDERHEAD_ADS_FORWARD, PP_THUNDERHEAD_ADS_RIGHT,
+        PP_THUNDERHEAD_ADS_UP, PP_THUNDERHEAD_MUZZLE_FORWARD, PP_THUNDERHEAD_MUZZLE_RIGHT,
+        PP_THUNDERHEAD_MUZZLE_UP, PP_THUNDERHEAD_VIEW_FRAMES, .60f};
     if (weapon == PP_MODEL_ADS_SHOTGUN) return shotgun;
     if (weapon == PP_MODEL_ADS_SSHOTGUN) return double_barrel;
     if (weapon == PP_MODEL_ADS_M60) return m60;
@@ -79,6 +89,8 @@ static inline pp_model_ads_config_t PP_ModelADSConfig(int weapon)
     if (weapon == PP_MODEL_ADS_SNIPER) return sniper;
     if (weapon == PP_MODEL_ADS_FLAMETHROWER) return flamethrower;
     if (weapon == PP_MODEL_ADS_MORTAR) return mortar;
+    if (weapon == PP_MODEL_ADS_SMG) return smg;
+    if (weapon == PP_MODEL_ADS_THUNDERHEAD) return thunderhead;
     return weapon == PP_MODEL_ADS_PISTOL ? sidearm : rifle;
 }
 
@@ -131,7 +143,7 @@ static inline int PP_ModelADSFrame(pp_model_ads_config_t config, int gunframe)
             return gunframe - PP_GLAUNCHER_DRUM_FIRST_FRAME + 1;
         return 0;
     }
-    return config.animated == PP_MODEL_ANIM_PUMP && gunframe >= 0 && gunframe < 40 ? gunframe : 0;
+    return gunframe >= 0 && gunframe < config.animated ? gunframe : 0;
 }
 
 static inline int PP_ModelADSPreviousFrame(pp_model_ads_config_t config, int oldgunframe, int frame)

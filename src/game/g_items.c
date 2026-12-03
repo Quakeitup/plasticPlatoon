@@ -44,6 +44,9 @@ void Weapon_Grenade(edict_t *ent);
 void Weapon_GrenadeLauncher(edict_t *ent);
 void Weapon_Railgun(edict_t *ent);
 void Weapon_BFG(edict_t *ent);
+void Weapon_Knife(edict_t *ent);
+void Weapon_SMG(edict_t *ent);
+void Weapon_Thunderhead(edict_t *ent);
 
 static gitem_armor_t jacketarmor_info = {25, 50, .30, .00, ARMOR_JACKET};
 static gitem_armor_t combatarmor_info = {50, 100, .60, .30, ARMOR_COMBAT};
@@ -80,6 +83,12 @@ FindItemByClassname(const char *classname)
 	if (!classname)
 	{
 		return NULL;
+	}
+
+	/* Existing campaign maps use this classname for packs. */
+	if (!Q_stricmp(classname, "item_sprues"))
+	{
+		classname = "item_sprue_pack";
 	}
 
 	it = itemlist;
@@ -130,6 +139,10 @@ FindItem(const char *pickup_name)
 	else if (!Q_stricmp(name, "Chaingun") || !Q_stricmp(name, "chaingun"))
 	{
 		name = "Heavy Machinegun";
+	}
+	else if (!Q_stricmp(name, "Bullets"))
+	{
+		name = "Heavy Bullets";
 	}
 	else if (!Q_stricmp(name, "Railgun") || !Q_stricmp(name, "railgun"))
 	{
@@ -292,6 +305,7 @@ Pickup_Adrenaline(edict_t *ent, edict_t *other)
 
 	if (other->health < other->max_health)
 	{
+		DM_RecordPickup(other, DM_HEALTH, other->max_health - other->health);
 		other->health = other->max_health;
 	}
 
@@ -321,6 +335,192 @@ Pickup_AncientHead(edict_t *ent, edict_t *other)
 	return true;
 }
 
+static qboolean
+Pickup_StockAmmoPack(edict_t *ent, edict_t *player, qboolean backpack)
+{
+	static const char *const supplies[] = {
+		"Heavy Bullets", "Shells", "Napalm", "Grenades", "Rockets", "Sniper Rounds"
+	};
+	int i, count = backpack ? ARRLEN(supplies) : 2;
+	qboolean added = false;
+
+	for (i = 0; i < count; ++i)
+	{
+		gitem_t *item = FindItem(supplies[i]);
+		if (item && Pickup_AddAmmo(ent, player, item, item->quantity))
+		{
+			added = true;
+		}
+	}
+	return added;
+}
+
+static qboolean
+Pickup_DeathmatchSprues(edict_t *ent, edict_t *player, int amount, int delay)
+{
+	if (level.intermissiontime || !Coop_IsStanding(player))
+	{
+		return false;
+	}
+
+	QM_CreditSprues(player, amount, true);
+	DM_RecordPickup(player, DM_SPRUES_FOUND, amount);
+	gi.cprintf(player, PRINT_MEDIUM, "+%d Sprues\n", amount);
+	if (!(ent->spawnflags & (DROPPED_ITEM | DROPPED_PLAYER_ITEM)))
+	{
+		SetRespawn(ent, delay);
+	}
+	return true;
+}
+
+static qboolean
+Pickup_Sprue(edict_t *ent, edict_t *other)
+{
+	if (deathmatch->value)
+	{
+		return Pickup_DeathmatchSprues(ent, other, 1, 30);
+	}
+	return QM_CollectSprue(other, !(ent->spawnflags & DROPPED_ITEM));
+}
+
+static qboolean
+Pickup_SpruePack(edict_t *ent, edict_t *other)
+{
+	int amount = ent->count > 0 ? ent->count : 20;
+
+	if (deathmatch->value)
+	{
+		return Pickup_DeathmatchSprues(ent, other, amount, 60);
+	}
+	if (!QM_Campaign() || level.intermissiontime)
+	{
+		return false;
+	}
+
+	QM_AwardSprues(amount, true);
+	return true;
+}
+
+void
+Sprue_Attract(edict_t *ent)
+{
+	edict_t *nearest = NULL;
+	vec3_t direction;
+	float distance = 80;
+	int i;
+
+	if (ent->timestamp && level.time >= ent->timestamp)
+	{
+		G_FreeEdict(ent);
+		return;
+	}
+
+	ent->nextthink = level.time + FRAMETIME;
+	if (ent->solid != SOLID_TRIGGER || ent->touch != Touch_Item || level.intermissiontime)
+	{
+		return;
+	}
+
+	for (i = 1; i <= game.maxclients; ++i)
+	{
+		edict_t *player = &g_edicts[i];
+		vec3_t center, delta;
+		float range;
+
+		if (!Coop_IsStanding(player))
+		{
+			continue;
+		}
+
+		VectorAdd(player->mins, player->maxs, center);
+		VectorMA(player->s.origin, 0.5f, center, center);
+		VectorSubtract(center, ent->s.origin, delta);
+		range = VectorLength(delta);
+		if (range >= distance || gi.trace(ent->s.origin, ent->mins, ent->maxs,
+				center, ent, MASK_SOLID).fraction < 1)
+		{
+			continue;
+		}
+
+		nearest = player;
+		distance = range;
+		VectorCopy(delta, direction);
+	}
+
+	if (!nearest)
+	{
+		if (ent->movetype == MOVETYPE_FLY)
+		{
+			ent->movetype = MOVETYPE_TOSS;
+			VectorClear(ent->velocity);
+		}
+		return;
+	}
+
+	if (distance <= 12)
+	{
+		Touch_Item(ent, nearest, NULL, NULL);
+		return;
+	}
+
+	ent->movetype = MOVETYPE_FLY;
+	ent->groundentity = NULL;
+	VectorScale(direction, Q_min(260 / distance, 1 / FRAMETIME), ent->velocity);
+}
+
+void
+DropMonsterSprues(edict_t *monster)
+{
+	gitem_t *item;
+	vec3_t origin, mins = {-6, -6, -6}, maxs = {6, 6, 6};
+	trace_t trace;
+	int i, count;
+
+	if (!QM_Campaign() || level.intermissiontime)
+	{
+		return;
+	}
+
+	item = FindItemByClassname("item_sprue");
+	VectorCopy(monster->s.origin, origin);
+	origin[2] += Q_min(monster->mins[2] + 12, 0);
+	trace = gi.trace(monster->s.origin, mins, maxs, origin, monster, MASK_SOLID);
+
+	count = monster->max_health >= 400 ? 15 : monster->max_health >= 100 ? 5 : 2;
+	for (i = 0; i < count; ++i)
+	{
+		edict_t *drop = G_SpawnOptional();
+		float angle, speed;
+
+		if (!drop)
+		{
+			return;
+		}
+
+		drop->classname = item->classname;
+		drop->item = item;
+		drop->spawnflags = DROPPED_ITEM;
+		drop->s.effects = item->world_model_flags;
+		drop->s.renderfx = RF_GLOW;
+		drop->s.modelindex = gi.modelindex(item->world_model);
+		VectorCopy(mins, drop->mins);
+		VectorCopy(maxs, drop->maxs);
+		VectorCopy(trace.endpos, drop->s.origin);
+
+		angle = (i + frandk()) * (2 * M_PI / count);
+		speed = 60 + frandk() * 55;
+		VectorSet(drop->velocity, cosf(angle) * speed, sinf(angle) * speed,
+				175 + frandk() * 55);
+		drop->solid = SOLID_TRIGGER;
+		drop->movetype = MOVETYPE_TOSS;
+		drop->touch = Touch_Item;
+		drop->think = Sprue_Attract;
+		drop->nextthink = level.time + 0.4f;
+		drop->timestamp = level.time + 45;
+		gi.linkentity(drop);
+	}
+}
+
 qboolean
 Pickup_Bandolier(edict_t *ent, edict_t *other)
 {
@@ -330,6 +530,16 @@ Pickup_Bandolier(edict_t *ent, edict_t *other)
 	if (!ent || !other)
 	{
 		return false;
+	}
+
+	if (QM_Campaign() || deathmatch->value)
+	{
+		qboolean added = Pickup_StockAmmoPack(ent, other, false);
+		if (added && deathmatch->value && !(ent->spawnflags & DROPPED_ITEM))
+		{
+			SetRespawn(ent, ent->item->quantity);
+		}
+		return added;
 	}
 
 	if (other->client->pers.max_bullets < 999)
@@ -352,7 +562,7 @@ Pickup_Bandolier(edict_t *ent, edict_t *other)
 		other->client->pers.max_slugs = 999;
 	}
 
-	item = FindItem("Bullets");
+	item = FindItem("Heavy Bullets");
 
 	if (item)
 	{
@@ -401,6 +611,16 @@ Pickup_Pack(edict_t *ent, edict_t *other)
 		return false;
 	}
 
+	if (QM_Campaign() || deathmatch->value)
+	{
+		qboolean added = Pickup_StockAmmoPack(ent, other, true);
+		if (added && deathmatch->value && !(ent->spawnflags & DROPPED_ITEM))
+		{
+			SetRespawn(ent, ent->item->quantity);
+		}
+		return added;
+	}
+
 	if (other->client->pers.max_bullets < 999)
 	{
 		other->client->pers.max_bullets = 999;
@@ -431,7 +651,7 @@ Pickup_Pack(edict_t *ent, edict_t *other)
 		other->client->pers.max_slugs = 999;
 	}
 
-	item = FindItem("Bullets");
+	item = FindItem("Heavy Bullets");
 
 	if (item)
 	{
@@ -695,6 +915,35 @@ Pickup_Key(edict_t *ent, edict_t *other)
 
 /* ====================================================================== */
 
+static int
+LegacyAmmoCap(const gclient_t *client, int tag)
+{
+	switch (tag)
+	{
+		case AMMO_BULLETS:
+		case AMMO_MORTAR:
+			return client->pers.max_bullets;
+		case AMMO_LIGHT_BULLETS:
+			return AMMO_CAP_LIGHT_ROUNDS;
+		case AMMO_SHELLS:
+			return client->pers.max_shells;
+		case AMMO_ROCKETS:
+			return client->pers.max_rockets;
+		case AMMO_GRENADES:
+			return client->pers.max_grenades;
+		case AMMO_PROX_MINES:
+			return PP_Weapon_GetAmmoCap(AMMO_THROWABLE_MINE);
+		case AMMO_CELLS:
+			return client->pers.max_cells;
+		case AMMO_SLUGS:
+			return client->pers.max_slugs;
+		case AMMO_GL_ROUNDS:
+			return client->pers.max_gl_rounds;
+		default:
+			return 0;
+	}
+}
+
 qboolean
 Add_Ammo(edict_t *ent, gitem_t *item, int count)
 {
@@ -706,53 +955,38 @@ Add_Ammo(edict_t *ent, gitem_t *item, int count)
 		return false;
 	}
 
-	if (item->tag == AMMO_BULLETS)
+	max = QM_AmmoCap(ent->client, item->tag);
+	if (!max)
 	{
-		max = ent->client->pers.max_bullets;
+		max = LegacyAmmoCap(ent->client, item->tag);
 	}
-	else if (item->tag == AMMO_SHELLS)
-	{
-		max = ent->client->pers.max_shells;
-	}
-	else if (item->tag == AMMO_ROCKETS)
-	{
-		max = ent->client->pers.max_rockets;
-	}
-	else if (item->tag == AMMO_GRENADES)
-	{
-		max = ent->client->pers.max_grenades;
-	}
-	else if (item->tag == AMMO_CELLS)
-	{
-		max = ent->client->pers.max_cells;
-	}
-	else if (item->tag == AMMO_SLUGS)
-	{
-		max = ent->client->pers.max_slugs;
-	}
-	else if (item->tag == AMMO_GL_ROUNDS)
-	{
-		max = ent->client->pers.max_gl_rounds;
-	}
-	else
-	{
-		return false;
-	}
-
 	index = ITEM_INDEX(item);
 
-	if (ent->client->pers.inventory[index] == max)
+	if (ent->client->pers.inventory[index] >= max)
 	{
 		return false;
 	}
 
-	ent->client->pers.inventory[index] += count;
+	ent->client->pers.inventory[index] = Q_min(max,
+		ent->client->pers.inventory[index] + count);
+	return true;
+}
 
-	if (ent->client->pers.inventory[index] > max)
+qboolean
+Pickup_AddAmmo(edict_t *pickup, edict_t *player, gitem_t *ammo, int amount)
+{
+	int *stock = &player->client->pers.inventory[ITEM_INDEX(ammo)];
+	int before = *stock;
+
+	if (!Add_Ammo(player, ammo, amount))
 	{
-		ent->client->pers.inventory[index] = max;
+		return false;
 	}
-
+	if (deathmatch->value && !((int)dmflags->value & DF_INFINITE_AMMO) &&
+		!(pickup->spawnflags & (DROPPED_ITEM | DROPPED_PLAYER_ITEM)))
+	{
+		DM_RecordPickup(player, DM_AMMO, *stock - before);
+	}
 	return true;
 }
 
@@ -785,9 +1019,18 @@ Pickup_Ammo(edict_t *ent, edict_t *other)
 
 	oldcount = other->client->pers.inventory[ITEM_INDEX(ent->item)];
 
-	if (!Add_Ammo(other, ent->item, count))
+	if (!Pickup_AddAmmo(ent, other, ent->item, count))
 	{
 		return false;
+	}
+
+	if (ent->item->tag == AMMO_GRENADES)
+	{
+		PP_ShowTip(other, PP_TIP_QUICK_GRENADE, false);
+	}
+	else if (coop->value && ent->item->tag == AMMO_PROX_MINES)
+	{
+		PP_ShowTip(other, PP_TIP_CYCLE_GRENADE, true);
 	}
 
 	if (weapon && ent->item->use && !oldcount)
@@ -876,28 +1119,31 @@ MegaHealth_think(edict_t *self)
 qboolean
 Pickup_Health(edict_t *ent, edict_t *other)
 {
+	int cap, before;
+
 	if (!ent || !other)
 	{
 		return false;
 	}
 
-	if (!(ent->style & HEALTH_IGNORE_MAX))
+	cap = other->max_health;
+	if (ent->style & HEALTH_IGNORE_MAX)
 	{
-		if (other->health >= other->max_health)
-		{
-			return false;
-		}
+		cap = QM_Campaign() ? cap + 100 : 0;
 	}
 
+	if (cap && other->health >= cap)
+	{
+		return false;
+	}
+
+	before = other->health;
 	other->health += ent->count;
-
-	if (!(ent->style & HEALTH_IGNORE_MAX))
+	if (cap)
 	{
-		if (other->health > other->max_health)
-		{
-			other->health = other->max_health;
-		}
+		other->health = Q_min(other->health, cap);
 	}
+	DM_RecordPickup(other, DM_HEALTH, other->health - before);
 
 	if (ent->style & HEALTH_TIMED)
 	{
@@ -947,6 +1193,28 @@ ArmorIndex(edict_t *ent)
 	return 0;
 }
 
+int
+QM_ArmorPoints(edict_t *ent)
+{
+	int index = ArmorIndex(ent);
+
+	return index ? ent->client->pers.inventory[index] : 0;
+}
+
+void
+QM_AddArmor(edict_t *ent, int amount)
+{
+	int index = ArmorIndex(ent);
+	int cap = QM_ArmorCap(ent->client);
+	int *inventory = ent->client->pers.inventory;
+
+	if (!index)
+	{
+		index = jacket_armor_index;
+	}
+	inventory[index] = Q_min(cap, inventory[index] + amount);
+}
+
 qboolean
 Pickup_Armor(edict_t *ent, edict_t *other)
 {
@@ -956,6 +1224,8 @@ Pickup_Armor(edict_t *ent, edict_t *other)
 	int newcount;
 	float salvage;
 	int salvagecount;
+	int campaign_cap;
+	int dm_armor_bonus;
 
 	if (!ent || !other)
 	{
@@ -966,11 +1236,21 @@ Pickup_Armor(edict_t *ent, edict_t *other)
 	newinfo = (gitem_armor_t *)ent->item->info;
 
 	old_armor_index = ArmorIndex(other);
+	campaign_cap = QM_ArmorCap(other->client);
+	dm_armor_bonus = QM_DeathmatchArmorBonus(other->client);
 
 	/* handle armor shards specially */
 	if (ent->item->tag == ARMOR_SHARD)
 	{
-		if (!old_armor_index)
+		if (campaign_cap)
+		{
+			if (QM_ArmorPoints(other) >= campaign_cap)
+			{
+				return false;
+			}
+			QM_AddArmor(other, 2);
+		}
+		else if (!old_armor_index)
 		{
 			other->client->pers.inventory[jacket_armor_index] = 2;
 		}
@@ -1008,10 +1288,7 @@ Pickup_Armor(edict_t *ent, edict_t *other)
 						   other->client->pers.inventory[old_armor_index];
 			newcount = newinfo->base_count + salvagecount;
 
-			if (newcount > newinfo->max_count)
-			{
-				newcount = newinfo->max_count;
-			}
+			newcount = Q_min(newcount, campaign_cap ? campaign_cap : newinfo->max_count + dm_armor_bonus);
 
 			/* zero count of old armor so it goes away */
 			other->client->pers.inventory[old_armor_index] = 0;
@@ -1027,10 +1304,7 @@ Pickup_Armor(edict_t *ent, edict_t *other)
 			newcount = other->client->pers.inventory[old_armor_index] +
 					   salvagecount;
 
-			if (newcount > oldinfo->max_count)
-			{
-				newcount = oldinfo->max_count;
-			}
+			newcount = Q_min(newcount, campaign_cap ? campaign_cap : oldinfo->max_count + dm_armor_bonus);
 
 			/* if we're already maxed out then we don't need the new armor */
 			if (other->client->pers.inventory[old_armor_index] >= newcount)
@@ -1436,10 +1710,21 @@ droptofloor(edict_t *ent)
 		return;
 	}
 
-	v = tv(-15, -15, -15);
-	VectorCopy(v, ent->mins);
-	v = tv(15, 15, 15);
-	VectorCopy(v, ent->maxs);
+	if (ent->item->pickup == Pickup_Sprue)
+	{
+		VectorSet(ent->mins, -6, -6, -6);
+		VectorSet(ent->maxs, 6, 6, 6);
+		if (!deathmatch->value)
+		{
+			ent->think = Sprue_Attract;
+			ent->nextthink = level.time + FRAMETIME;
+		}
+	}
+	else
+	{
+		VectorSet(ent->mins, -15, -15, -15);
+		VectorSet(ent->maxs, 15, 15, 15);
+	}
 
 	if (ent->model)
 	{
@@ -1606,6 +1891,48 @@ PrecacheItem(gitem_t *it)
 	}
 }
 
+void
+PrecacheAddedWeapons(void)
+{
+	gitem_t *knife = FindItem("Knife");
+	gitem_t *smg = FindItem("SMG");
+	gitem_t *thunderhead = FindItem("Thunderhead");
+	gitem_t *light_bullets = FindItem("Light Bullets");
+	gitem_t *mines = FindItemByClassname("ammo_prox_mines");
+
+	gi.configstring(CS_ITEMS + ITEM_INDEX(knife), knife->pickup_name);
+	PrecacheItem(knife);
+	gi.configstring(CS_ITEMS + ITEM_INDEX(smg), smg->pickup_name);
+	PrecacheItem(smg);
+	gi.configstring(CS_ITEMS + ITEM_INDEX(thunderhead), thunderhead->pickup_name);
+	PrecacheItem(thunderhead);
+	gi.configstring(CS_ITEMS + ITEM_INDEX(light_bullets), light_bullets->pickup_name);
+	gi.configstring(CS_ITEMS + ITEM_INDEX(mines), mines->pickup_name);
+	PrecacheItem(mines);
+
+	if (coop->value || deathmatch->value)
+	{
+		gi.modelindex("#w_knife.md2");
+		gi.modelindex("#w_smg.md2");
+		gi.modelindex("#w_thunderhead.md2");
+	}
+}
+
+void
+PrecacheSprues(void)
+{
+	if (QM_Campaign() || deathmatch->value)
+	{
+		gitem_t *pack = FindItemByClassname("item_sprue_pack");
+		gitem_t *sprue = FindItemByClassname("item_sprue");
+
+		gi.configstring(CS_ITEMS + ITEM_INDEX(pack), pack->pickup_name);
+		gi.configstring(CS_ITEMS + ITEM_INDEX(sprue), sprue->pickup_name);
+		PrecacheItem(pack);
+		PrecacheItem(sprue);
+	}
+}
+
 /*
  * ============
  * Sets the clipping size and
@@ -1621,6 +1948,13 @@ SpawnItem(edict_t *ent, gitem_t *item)
 {
 	if (!ent || !item)
 	{
+		return;
+	}
+
+	if ((item->pickup == Pickup_Sprue || item->pickup == Pickup_SpruePack) &&
+		!deathmatch->value && !QM_Campaign())
+	{
+		G_FreeEdict(ent);
 		return;
 	}
 
@@ -1858,7 +2192,7 @@ static const gitem_t gameitemlist[] = {
 		"Pistol",
 		0,
 		1,
-		NULL,
+		"Light Bullets",
 		IT_WEAPON | IT_STAY_COOP,
 		WEAP_BLASTER,
 		NULL,
@@ -1924,7 +2258,7 @@ static const gitem_t gameitemlist[] = {
 		"Rifle",
 		0,
 		1,
-		"Bullets",
+		"Heavy Bullets",
 		IT_WEAPON | IT_STAY_COOP,
 		WEAP_MACHINEGUN,
 		NULL,
@@ -1946,7 +2280,7 @@ static const gitem_t gameitemlist[] = {
 		"Heavy Machinegun",
 		0,
 		1,
-		"Bullets",
+		"Heavy Bullets",
 		IT_WEAPON | IT_STAY_COOP,
 		WEAP_CHAINGUN,
 		NULL,
@@ -2107,7 +2441,7 @@ static const gitem_t gameitemlist[] = {
 		WEAP_BFG,
 		NULL,
 		0,
-		"sprites/s_bfg1.sp2 sprites/s_bfg2.sp2 sprites/s_bfg3.sp2 weapons/bfg__f1y.wav weapons/bfg__l1a.wav weapons/bfg__x1b.wav weapons/bfg_hum.wav"
+		"sprites/s_bfg1.sp2 sprites/s_bfg2.sp2 sprites/s_bfg3.sp2 weapons/bfg__f1y.wav weapons/bfg__l1a.wav weapons/bfg__x1b.wav weapons/bfg_hum.wav weapons/mortar_whistle.wav"
 	},
 
 	/* QUAKED ammo_shells (.3 .3 1) (-16 -16 -16) (16 16 16) */
@@ -2143,7 +2477,7 @@ static const gitem_t gameitemlist[] = {
 		"models/items/ammo/bullets/medium/tris.md2", 0,
 		NULL,
 		"a_bullets",
-		"Bullets",
+		"Heavy Bullets",
 		3,
 		50,
 		NULL,
@@ -2238,7 +2572,7 @@ static const gitem_t gameitemlist[] = {
 		IT_AMMO,
 		0,
 		NULL,
-		0,
+		AMMO_MORTAR,
 		""
 	},
 
@@ -2667,6 +3001,166 @@ static const gitem_t gameitemlist[] = {
 		NULL,
 		0,
 		"items/s_health.wav items/n_health.wav items/l_health.wav items/m_health.wav"
+	},
+
+	/* Append new items here to preserve the inventory indices in savegames. */
+	/* QUAKED weapon_knife (.3 .3 1) (-16 -16 -16) (16 16 16) */
+	{
+		"weapon_knife",
+		Pickup_Weapon,
+		Use_Weapon,
+		Drop_Weapon,
+		Weapon_Knife,
+		"misc/w_pkup.wav",
+		"models/weapons/g_knife/tris.md2", EF_ROTATE,
+		"models/weapons/v_knife/tris.md2",
+		"w_knife",
+		"Knife",
+		0,
+		0,
+		NULL,
+		IT_WEAPON | IT_STAY_COOP,
+		WEAP_KNIFE,
+		NULL,
+		0,
+		"weapons/knife_swing.wav weapons/knife_hit.wav"
+	},
+
+	/* QUAKED weapon_smg (.3 .3 1) (-16 -16 -16) (16 16 16) */
+	{
+		"weapon_smg",
+		Pickup_Weapon,
+		Use_Weapon,
+		Drop_Weapon,
+		Weapon_SMG,
+		"misc/w_pkup.wav",
+		"models/weapons/g_smg/tris.md2", EF_ROTATE,
+		"models/weapons/v_smg/tris.md2",
+		"w_smg",
+		"SMG",
+		0,
+		1,
+		"Light Bullets",
+		IT_WEAPON | IT_STAY_COOP,
+		WEAP_SMG,
+		NULL,
+		0,
+		"weapons/smg_fire.wav weapons/smg_fire_down1.wav weapons/smg_fire_down2.wav "
+		"weapons/smg_fire_up1.wav weapons/smg_fire_up2.wav"
+	},
+
+	/* QUAKED ammo_light_bullets (.3 .3 1) (-16 -16 -16) (16 16 16) */
+	{
+		"ammo_light_bullets",
+		Pickup_Ammo,
+		NULL,
+		Drop_Ammo,
+		NULL,
+		"misc/am_pkup.wav",
+		"models/items/ammo/light_bullets/tris.md2", EF_ROTATE,
+		NULL,
+		"a_light_bullets",
+		"Light Bullets",
+		3,
+		50,
+		NULL,
+		IT_AMMO,
+		0,
+		NULL,
+		AMMO_LIGHT_BULLETS,
+		""
+	},
+
+	/* QUAKED weapon_thunderhead (.3 .3 1) (-16 -16 -16) (16 16 16) */
+	{
+		"weapon_thunderhead",
+		Pickup_Weapon,
+		Use_Weapon,
+		Drop_Weapon,
+		Weapon_Thunderhead,
+		"misc/w_pkup.wav",
+		"models/weapons/g_thunderhead/tris.md2", EF_ROTATE,
+		"models/weapons/v_thunderhead/tris.md2",
+		"w_thunderhead",
+		"Thunderhead",
+		0,
+		1,
+		"Shells",
+		IT_WEAPON | IT_STAY_COOP,
+		WEAP_THUNDERHEAD,
+		NULL,
+		0,
+		"weapons/shotgf1b.wav"
+	},
+
+	/* QUAKED item_sprue_pack (.3 .3 1) (-15 -15 -15) (15 15 15)
+	   Awards "count" Sprues (default 20) to the campaign squad or the deathmatch collector.
+	   Legacy classname: item_sprues. */
+	{
+		"item_sprue_pack",
+		Pickup_SpruePack,
+		NULL,
+		NULL,
+		NULL,
+		"items/sprue_pack.wav",
+		"models/items/sprues/tris.md2", EF_ROTATE,
+		NULL,
+		PP_SPRUES_ICON,
+		"Sprue Pack",
+		3,
+		0,
+		NULL,
+		0,
+		0,
+		NULL,
+		0,
+		""
+	},
+
+	/* QUAKED ammo_prox_mines (.3 .3 1) (-16 -16 -16) (16 16 16)
+	   Proximity mines for the quick-throw slot. "count" overrides the default of 2. */
+	{
+		"ammo_prox_mines",
+		Pickup_Ammo,
+		NULL,
+		Drop_Ammo,
+		NULL,
+		"misc/am_pkup.wav",
+		PP_PROX_MINE_PICKUP, EF_ROTATE,
+		NULL,
+		"a_throwable_mine",
+		"Proximity Mines",
+		2,
+		2,
+		NULL,
+		IT_AMMO,
+		0,
+		NULL,
+		AMMO_PROX_MINES,
+		PP_PROX_MINE_MODEL " weapons/hgrent1a.wav weapons/hgrenb1a.wav"
+	},
+
+	/* QUAKED item_sprue (.3 .3 1) (-6 -6 -6) (6 6 6)
+	   Awards one Sprue to the player who collects it. */
+	{
+		"item_sprue",
+		Pickup_Sprue,
+		NULL,
+		NULL,
+		NULL,
+		"items/sprue_pickup.wav",
+		"models/items/sprues/single.md2", EF_ROTATE,
+		NULL,
+		"i_sprue",
+		"Sprues",
+		3,
+		0,
+		NULL,
+		0,
+		0,
+		NULL,
+		0,
+		""
 	},
 
 	/* end of list marker */

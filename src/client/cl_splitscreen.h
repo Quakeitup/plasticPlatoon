@@ -3,16 +3,54 @@
 
 #include "header/client.h"
 #include "input/header/ads.h"
+#include "input/header/input.h"
 #include "header/weapon_model_ads.h"
 
 #define SS_MAX_LOCAL_PLAYERS 4
 #define SS_MAX_INPUT_DEVICES (SS_MAX_LOCAL_PLAYERS + 2)
+#define SS_PAD_BUTTON_COUNT (K_JOY_FIRST_BTN_ALT - K_JOY_FIRST_BTN)
 
 typedef enum
 {
-	SS_TRANSPORT_INTERNET = 0,
+	SS_PAD_INHERIT,
+	SS_PAD_UNBOUND,
+	SS_PAD_FIRE,
+	SS_PAD_AIM,
+	SS_PAD_USE,
+	SS_PAD_JUMP,
+	SS_PAD_CROUCH,
+	SS_PAD_GRENADE,
+	SS_PAD_NEXT_WEAPON,
+	SS_PAD_PREV_WEAPON,
+	SS_PAD_INVENTORY,
+	SS_PAD_WALK,
+	SS_PAD_ACTIONS
+} ss_pad_action_t;
+
+typedef struct
+{
+	char name[16];
+	int invert_y;
+	int look_speed;
+	byte buttons[SS_PAD_BUTTON_COUNT];
+} ss_player_profile_t;
+
+typedef struct
+{
+	qboolean open;
+	qboolean capture;
+	qboolean overwrite;
+	int page, row, mapping, preset, character, device;
+	int notice_until;
+	char name[sizeof(((ss_player_profile_t *)0)->name)];
+	char notice[48];
+} ss_profile_menu_t;
+
+typedef enum
+{
+	SS_TRANSPORT_SPLITSCREEN = 0,
 	SS_TRANSPORT_LOCAL,
-	SS_TRANSPORT_SPLITSCREEN
+	SS_TRANSPORT_INTERNET
 } ss_transport_t;
 
 typedef enum
@@ -45,11 +83,23 @@ typedef struct
 
 typedef struct
 {
+	qboolean valid;
+	vec3_t origin;
+	vec3_t error;
+	float step;
+	unsigned int step_time;
+	short origins[CMD_BACKUP][3];
+	int sequences[CMD_BACKUP];
+} ss_prediction_t;
+
+typedef struct
+{
 	int local_index;
 	ss_slot_state_t state;
 	qboolean active;
 	qboolean ready;
 	qboolean menu_open;
+	qboolean profile_userinfo_modified;
 	qboolean exit_hold_active;
 	int loopback_slot;
 	connstate_t connection_state;
@@ -73,18 +123,23 @@ typedef struct
 	int inventory[MAX_ITEMS];
 	char layout[1024];
 	cl_screen_image_t screen_image;
+	cl_player_tips_t player_tips;
+	cl_qm_purchase_t qm_purchase;
 	qboolean snapshot_valid;
+	ss_prediction_t prediction;
 	vec3_t viewangles;
 	int axis_left_x;
 	int axis_left_y;
 	int axis_right_x;
 	int axis_right_y;
+	gamepad_motion_t gamepad_motion;
 	qboolean attack_down;
-	qboolean previous_attack_down;
 	qboolean scoreboard_down;
 	qboolean use_down;
 	qboolean ads_down;
 	qboolean speed_down;
+	qboolean walk_down;
+	int pressed_buttons;
 	qboolean jump_down;
 	qboolean crouch_down;
 	qboolean forward_down;
@@ -100,6 +155,7 @@ typedef struct
 	qboolean gb_left_down;
 	qboolean gb_right_down;
 	qboolean gb_modifier_down;
+	qboolean gb_grenade_down;
 	qboolean gb_crouched;
 	pp_ads_level_t gb_autolevel;
 	qboolean ads_active;
@@ -117,11 +173,16 @@ typedef struct
 	char userinfo[MAX_INFO_STRING];
 	char model[MAX_QPATH];
 	char skin[MAX_QPATH];
+	ss_player_profile_t profile;
+	ss_profile_menu_t profile_menu;
 } ss_local_player_t;
 
 typedef struct
 {
 	char startmap[MAX_QPATH];
+	char map_title[MAX_QPATH];
+	char save_slot[MAX_QPATH];
+	char save_title[48];
 	char spot[MAX_QPATH];
 	char hostname[80];
 	float maxclients;
@@ -130,6 +191,7 @@ typedef struct
 	float capturelimit;
 	int deathmatch;
 	int coop;
+	int difficulty;
 	qboolean use_spot;
 	qboolean has_capturelimit;
 	qboolean pending;
@@ -149,7 +211,6 @@ typedef struct
 	ss_viewport_t viewports[SS_MAX_LOCAL_PLAYERS];
 	ss_local_player_t slots[SS_MAX_LOCAL_PLAYERS];
 	ss_match_config_t match;
-	int last_local_client_frame;
 } ss_state_t;
 
 void SS_ResetState(void);
@@ -168,6 +229,7 @@ void SS_RefreshDevices(void);
 qboolean SS_IsDeviceConnected(int device_index);
 
 void SS_BeginLobby(void);
+void SS_BeginJoinLobby(int host_device);
 void SS_EndLobby(void);
 qboolean SS_AreAllSlotsReady(void);
 qboolean SS_IsDeviceSelectable(int slot_index, int device_index);
@@ -187,23 +249,36 @@ void SS_SetPendingMatch(const ss_match_config_t *config);
 const ss_match_config_t *SS_GetPendingMatch(void);
 qboolean SS_HasPendingMatch(void);
 void SS_ClearPendingMatch(void);
-void SS_ApplyPrimaryProfile(void);
+const char *SS_PrimaryUserinfo(void);
+void SS_ApplyProfileUserinfo(ss_local_player_t *slot);
+float SS_ProfilePitchFactor(const ss_local_player_t *slot, float default_pitch);
+float SS_ProfileLookScale(const ss_local_player_t *slot);
+const char *SS_PadBindingOverride(const ss_local_player_t *slot, int key);
+const char *SS_PadActionName(ss_pad_action_t action);
+int SS_PadActionKey(const ss_local_player_t *slot, ss_pad_action_t action);
+qboolean SS_ValidPadBindingKey(int key);
+void SS_BindPadAction(ss_local_player_t *slot, ss_pad_action_t action, int key);
 void SS_BeginSession(void);
 void SS_EndSession(void);
 qboolean SS_IsSessionActive(void);
 qboolean SS_LocalEventRecipient(netadr_t address);
 qboolean SS_IsMenuInputActiveForDevice(int device_index);
-qboolean SS_ShouldAcceptSessionKey(int device_index, int key);
-qboolean SS_HandleSessionKey(int key, qboolean down);
+qboolean SS_HandleSessionKey(int key, qboolean down, qboolean text);
 qboolean SS_ShouldCaptureGameplayDevice(int device_index);
 qboolean SS_HandleGameplayKey(int key, qboolean down);
 void SS_SetDeviceAxis(int device_index, ss_axis_t axis, int value);
 qboolean SS_AddDeviceMouseMotion(int device_index, float yaw, float pitch);
 qboolean SS_RenderViews(float stereo_separation);
 void SS_DrawGameplayHUD(void);
-void SS_DrawSessionOverlay(void);
-void SS_RunLocalClients(void);
+void SS_DrawSessionOverlay(qboolean showing_winner);
+void SS_UpdateLocalCommands(void);
+void SS_PredictLocalViews(void);
+void SS_RunLocalClients(qboolean send);
 void SS_FireEntityEvents(int observer, frame_t *frame, entity_state_t *stream);
 qboolean SS_GetSoundView(int slot_index, refdef_t *refdef, int *entnum);
+
+void M_SplitProfile_Open(ss_local_player_t *slot, int device);
+void M_SplitProfile_Draw(const ss_local_player_t *slot, int x, int y, int w, int h);
+const char *M_SplitProfile_Key(ss_local_player_t *slot, int device, int key, int menu_key);
 
 #endif

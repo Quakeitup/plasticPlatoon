@@ -11,6 +11,7 @@
 #include "../../src/client/cl_tempentities.c"
 #include "../../src/client/header/player_muzzle_points.h"
 
+viddef_t viddef;
 client_state_t cl;
 client_static_t cls;
 char cl_weaponmodels[MAX_CLIENTWEAPONMODELS][MAX_QPATH];
@@ -28,17 +29,21 @@ static game_export_t test_game;
 static client_t test_clients[3];
 static edict_t test_edicts[4];
 static cvar_t zero = {.string = "0", .value = 0};
+cvar_t *horplus = &zero;
 static cvar_t one = {.string = "1", .value = 1};
 static cvar_t three = {.string = "3", .value = 3};
 static cvar_t renderer = {.string = "gl1"};
 cvar_t *vid_renderer = &renderer;
 cvar_t *cl_paused = &zero, *cl_r1q2_lightstyle = &zero, *cl_timedemo = &zero, *cl_footsteps = &one;
+struct model_s *gun_model;
+cvar_t *cl_gun = &one;
 cvar_t *cl_limitsparksounds = &zero, *cl_laseralpha = &one;
 cvar_t *maxclients = &three, *hand = &zero, *cl_vwep = &one;
 static unsigned int random_state = 1, random_calls;
 static unsigned int sound_calls, submitted_particles, submitted_entities, submitted_lights;
 static vec3_t last_light_color;
 static float last_light_intensity;
+static char first_sound_name[MAX_QPATH];
 static char last_sound_name[MAX_QPATH];
 static float last_sound_offset;
 static int last_sound_channel;
@@ -71,20 +76,43 @@ float CalcFov(float fov, float width, float height) { return atan(height / (widt
 /* Material selection is covered by color_skins_test; this fixture stubs
  * graphics resources while exercising the real effect submission paths. */
 struct image_s *CL_EnemyModelSkin(const char *path, int skin, int flags) { (void)path; (void)skin; (void)flags; return NULL; }
+struct image_s *CL_PlayerOwnedModelSkin(const clientinfo_t *ci, const char *path) { (void)ci; (void)path; return NULL; }
+struct image_s *CL_HelicopterPilotSkin(int playernum) { (void)playernum; return NULL; }
 struct image_s *CL_PlayerWeaponSkin(const clientinfo_t *ci, const char *path) { (void)ci; (void)path; return NULL; }
+const clientinfo_t *CL_ColorClientinfo(int playernum) { return &cl.clientinfo[playernum]; }
+const char *CL_PlayerADSPic(const clientinfo_t *ci, const char *pic) { (void)ci; return pic; }
 struct image_s *CL_PlayerLinkedWeaponSkin(const clientinfo_t *owner, const clientinfo_t *source, int weapon) { (void)owner; (void)source; (void)weapon; return NULL; }
 struct sfx_s *S_RegisterSound(const char *name) { snprintf(last_sound_name,sizeof(last_sound_name),"%s",name); return (struct sfx_s *)(uintptr_t)1; }
+void CL_StartBriefingSubtitles(int sound_num) { (void)sound_num; }
 void S_StartSound(vec3_t org, int entnum, int channel, struct sfx_s *sfx, float volume, float attenuation, float offset)
 {
     (void)org; (void)entnum; (void)sfx; (void)volume; (void)attenuation;
+    if (!sound_calls) {
+        Q_strlcpy(first_sound_name, last_sound_name, sizeof(first_sound_name));
+    }
     last_sound_offset = offset;
     last_sound_channel = channel;
     ++sound_calls;
+}
+void S_StartSoundSpaced(vec3_t org, int entnum, int channel, struct sfx_s *sfx, float volume,
+    float attenuation, float offset, unsigned int spacing_ms)
+{
+    assert(spacing_ms == 50);
+    S_StartSound(org, entnum, channel, sfx, volume, attenuation, offset);
 }
 int CM_PointLeafnum(vec3_t p) { return (int)p[0]; }
 int CM_LeafCluster(int leaf) { return leaf; }
 int CM_LeafArea(int leaf) { return leaf; }
 int CM_PointContents(vec3_t p, int headnode) { (void)p; (void)headnode; return 0; }
+trace_t CL_TraceSnapshot(const frame_t *frame, const entity_state_t *entities,
+    int ignored_entity, int mask, vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end)
+{
+    trace_t trace = {.fraction = 1.0f};
+    (void)frame; (void)entities; (void)ignored_entity; (void)mask;
+    (void)start; (void)mins; (void)maxs;
+    VectorCopy(end, trace.endpos);
+    return trace;
+}
 byte *CM_ClusterPVS(int cluster) { (void)cluster; return &test_pvs; }
 byte *CM_ClusterPHS(int cluster) { (void)cluster; return &test_pvs; }
 qboolean CM_AreasConnected(int a, int b) { (void)a; return connected_areas[b]; }
@@ -282,10 +310,11 @@ static centity_t test_entities[4][16];
 
 static void TestAuthoredWeaponADS(void)
 {
-    const char *models[] = {"v_machn", "v_blast", "v_shotg", "v_shotg2", "v_chain", "v_launch", "v_rocket", "v_rail", "v_hyperb", "v_bfg"};
+    const char *models[] = {"v_machn", "v_blast", "v_shotg", "v_shotg2", "v_chain", "v_launch", "v_rocket", "v_rail", "v_hyperb", "v_bfg", "v_smg", "v_thunderhead"};
     const int configs[] = {PP_MODEL_ADS_RIFLE, PP_MODEL_ADS_PISTOL,
         PP_MODEL_ADS_SHOTGUN, PP_MODEL_ADS_SSHOTGUN, PP_MODEL_ADS_M60, PP_MODEL_ADS_GLAUNCHER,
-        PP_MODEL_ADS_RLAUNCHER, PP_MODEL_ADS_SNIPER, PP_MODEL_ADS_FLAMETHROWER, PP_MODEL_ADS_MORTAR};
+        PP_MODEL_ADS_RLAUNCHER, PP_MODEL_ADS_SNIPER, PP_MODEL_ADS_FLAMETHROWER, PP_MODEL_ADS_MORTAR,
+        PP_MODEL_ADS_SMG, PP_MODEL_ADS_THUNDERHEAD};
     ResetEffects();
     cl.frame.playerstate.gunindex=1;
     for (unsigned weapon=0; weapon<sizeof(models)/sizeof(*models); ++weapon) {
@@ -309,14 +338,15 @@ static void TestAuthoredWeaponADS(void)
     assert(!CL_UsesModelADS(&cl.frame.playerstate));
     assert(!strcmp(CL_GetADSOverlayPicName(),"ads_handgrenade.png"));
     assert(!strcmp(SS_GetADSOverlayPicName(&cl.frame.playerstate),"ads_handgrenade.png"));
-    puts("PASS authored weapon ADS: all ten guns select model sights/offsets in single/split views; sniper zoom and hand-grenade overlay remain");
+    puts("PASS authored weapon ADS: all twelve guns select model sights/offsets in single/split views; sniper zoom and hand-grenade overlay remain");
 }
 
 static void TestPlayerMuzzleFlashes(void)
 {
     const int weapons[] = {MZ_BLASTER, MZ_HYPERBLASTER, MZ_MACHINEGUN,
         MZ_CHAINGUN1, MZ_CHAINGUN2, MZ_CHAINGUN3, MZ_SHOTGUN, MZ_SHOTGUN2,
-        MZ_SSHOTGUN, MZ_RAILGUN, MZ_ETF_RIFLE, MZ_ROCKET, MZ_GRENADE, MZ_BFG};
+        MZ_SSHOTGUN, MZ_RAILGUN, MZ_ETF_RIFLE, MZ_ROCKET, MZ_GRENADE, MZ_BFG, MZ_SMG, MZ_SMG2,
+        MZ_THUNDERHEAD};
     byte data[8];
     size_t i;
     int thirdperson;
@@ -337,10 +367,11 @@ static void TestPlayerMuzzleFlashes(void)
     for (i = 0; i < sizeof(weapons)/sizeof(weapons[0]); ++i) {
         for (thirdperson = 0; thirdperson < 2; ++thirdperson) {
             muzzle_flash_config_t *cfg;
+            int effect = weapons[i] == MZ_SMG2 ? MZ_SMG : weapons[i];
             ResetEffects();
             cl_entities = test_entities[0]; cl_numentities = 16;
             memset(test_entities[0], 0, sizeof(test_entities[0]));
-            cfg = CL_GetMuzzleFlashConfig(weapons[i], thirdperson);
+            cfg = CL_GetMuzzleFlashConfig(effect, thirdperson);
             memset(cfg, 0, sizeof(*cfg));
             cfg->enabled = true; cfg->forward = thirdperson ? 20 : 10;
             cfg->scale = 2; cfg->duration_ms = 50;
@@ -355,14 +386,33 @@ static void TestPlayerMuzzleFlashes(void)
                 assert(!strcmp(last_sound_name, "weapons/pp_shotgun_pump.wav"));
                 assert(last_sound_offset == 0.f);
             }
+            if (weapons[i] == MZ_SMG) {
+                assert(sound_calls == 1 && last_sound_channel == CHAN_AUTO);
+                assert(strstr(last_sound_name, "weapons/smg_fire") == last_sound_name);
+                assert(last_sound_offset == 0.f);
+            }
+            if (weapons[i] == MZ_SMG2) {
+                assert(sound_calls == 2 && last_sound_channel == CHAN_AUTO);
+                assert(strstr(first_sound_name, "weapons/smg_fire") == first_sound_name);
+                assert(strstr(last_sound_name, "weapons/smg_fire") == last_sound_name);
+                assert(strcmp(first_sound_name, last_sound_name));
+                assert(last_sound_offset == .05f);
+            }
+            if (weapons[i] == MZ_THUNDERHEAD) {
+                assert(sound_calls == 1 && last_sound_channel == CHAN_WEAPON);
+                assert(!strcmp(last_sound_name, "weapons/shotgf1b.wav"));
+            }
             assert(cl_explosions[0].type == (thirdperson ? ex_mflash_billboard : ex_mflash_cone_h));
             if (!thirdperson && (weapons[i]==MZ_BLASTER || weapons[i]==MZ_MACHINEGUN ||
+                effect==MZ_SMG || effect==MZ_THUNDERHEAD ||
                 weapons[i]==MZ_SHOTGUN || weapons[i]==MZ_SSHOTGUN || weapons[i]==MZ_ROCKET || weapons[i]==MZ_RAILGUN ||
                 weapons[i]==MZ_HYPERBLASTER || weapons[i]==MZ_BFG ||
                 weapons[i]==MZ_CHAINGUN1 || weapons[i]==MZ_CHAINGUN2 || weapons[i]==MZ_CHAINGUN3)) {
                 /* Authored weapons share their actual model muzzle with the
                  * renderer, overriding the legacy tuning-only eye offset. */
                 pp_model_ads_config_t pose=PP_ModelADSConfig(weapons[i]==MZ_BFG ? PP_MODEL_ADS_MORTAR :
+                    effect==MZ_SMG ? PP_MODEL_ADS_SMG :
+                    effect==MZ_THUNDERHEAD ? PP_MODEL_ADS_THUNDERHEAD :
                     weapons[i]==MZ_HYPERBLASTER ? PP_MODEL_ADS_FLAMETHROWER :
                     weapons[i]==MZ_RAILGUN ? PP_MODEL_ADS_SNIPER : weapons[i]==MZ_ROCKET ?
                     PP_MODEL_ADS_RLAUNCHER : (weapons[i]==MZ_CHAINGUN1 ||
@@ -381,6 +431,10 @@ static void TestPlayerMuzzleFlashes(void)
                 assert(fabsf(cl_explosions[0].ent.origin[0] - (thirdperson ? 20 : 10)) < 0.001f);
             }
             if (!thirdperson) assert(cl_explosions[1].type == ex_mflash_cone_v);
+            if (weapons[i] == MZ_SMG) {
+                MSG_BeginReading(&net_message); CL_AddMuzzleFlash();
+                assert(sound_calls == 2 && strcmp(first_sound_name, last_sound_name));
+            }
         }
     }
     puts("PASS player muzzle flashes: every weapon event spawns first- and third-person sprites");
@@ -391,6 +445,7 @@ static void SetupSplitMuzzleObservers(int players, int entnum)
     int view, history;
     ResetEffects(); ResetRecipients();
     ss_state.transport=SS_TRANSPORT_SPLITSCREEN;
+    ss_state.session_active=true;
     ss_state.requested_players=players;
     memset(test_entities,0,sizeof(test_entities));
     for (history=0; history<2; ++history) {
@@ -408,6 +463,34 @@ static void SetupSplitMuzzleObservers(int players, int entnum)
         slot->entities=test_entities[view?1:0]; slot->entity_count=16;
     }
     cl_entities=test_entities[0]; cl_numentities=16; cl.playernum=0;
+}
+
+static void TestCompactMuzzleLight(void)
+{
+    const int observer_x[] = {100, 500, 900};
+    float intensity[3];
+    for (int i=0; i<3; ++i) {
+        byte data[8];
+        sizebuf_t msg;
+        SetupSplitMuzzleObservers(4,1);
+        viddef.width=viddef.height=240;
+        ss_local_player_t *observer=&ss_state.slots[1];
+        observer->frame.playerstate.pmove.origin[0]=observer_x[i]*8;
+        muzzle_flash_config_t *cfg=CL_GetMuzzleFlashConfig(MZ_MACHINEGUN,true);
+        cfg->enabled=true; cfg->scale=20; cfg->duration_ms=50;
+        strcpy(cfg->image,"sprites/muzzleFlashSmall.png");
+        SZ_Init(&msg,data,sizeof(data));
+        MSG_WriteShort(&msg,1); MSG_WriteByte(&msg,MZ_MACHINEGUN);
+        MSG_BeginReading(&msg); SS_ParseSharedMuzzleFlash(observer,&msg,false,false);
+        cl_effect_render_slot=1; cl_entities=test_entities[1];
+        CL_PrepareTEnts(); CL_AddTEnts(); CL_AddDLights();
+        assert(submitted_entities==1 && sound_calls==1);
+        intensity[i]=submitted_lights ? last_light_intensity : 0;
+    }
+    assert(intensity[0]>=100 && intensity[0]<116);
+    assert(intensity[1]>0 && intensity[1]<intensity[0]);
+    assert(intensity[2]==0);
+    viddef.width=viddef.height=0;
 }
 
 static void TestScopedModelMuzzleFlashes(void)
@@ -443,6 +526,95 @@ static void TestScopedModelMuzzleFlashes(void)
         }
     }
     puts("PASS M60/rocket/sniper/flame/mortar muzzle ADS: all seven fire events follow four independent scoped aim blends with sniper zoom intact");
+}
+
+static void TestMovingSplitViewMuzzle(void)
+{
+    SetupSplitMuzzleObservers(2,2);
+    strcpy(cl.configstrings[CS_MODELS+1],"models/weapons/v_smg/tris.md2");
+    ss_state.slots[1].frame.playerstate.gunindex=1;
+    muzzle_flash_config_t *cfg=CL_GetMuzzleFlashConfig(MZ_SMG,false);
+    cfg->enabled=true; cfg->duration_ms=100; cfg->scale=30; cfg->flash2_enabled=false;
+    strcpy(cfg->image,"sprites/muzzleFlashSmall.png");
+    SS_ParseLocalSlotMuzzleFlash(&ss_state.slots[1],2,MZ_SMG,true);
+    assert(cl_explosions[0].muzzle_view_gun==1);
+    CL_PrepareTEnts();
+
+    const pp_model_ads_config_t pose=PP_ModelADSConfig(PP_MODEL_ADS_SMG);
+    entity_t gun={.origin={15,24,9}, .angles={0,90,0}};
+    cl.frame.playerstate.gunindex=1;
+    cl_effect_render_slot=0;
+    CL_AddViewTEnts(&gun);
+    assert(submitted_entities==0);
+    cl_effect_render_slot=1;
+    CL_AddViewTEnts(&gun);
+    assert(submitted_entities==2);
+    for (int i=0;i<2;++i) {
+        const entity_t *flash=&entity_submissions[i];
+        assert(fabsf(flash->origin[0]-(15+pose.muzzle_right))<.001f);
+        assert(fabsf(flash->origin[1]-(24+pose.muzzle_forward))<.001f);
+        assert(fabsf(flash->origin[2]-(9+pose.muzzle_up))<.001f);
+        assert((flash->flags & (RF_WEAPONMODEL|RF_DEPTHHACK))==(RF_WEAPONMODEL|RF_DEPTHHACK));
+    }
+    ResetOutput();
+    gun.origin[0]+=10;
+    gun.angles[YAW]=0;
+    CL_AddViewTEnts(&gun);
+    assert(submitted_entities==2);
+    assert(fabsf(entity_submissions[0].origin[0]-(25+pose.muzzle_forward))<.001f);
+    assert(fabsf(entity_submissions[0].origin[1]-(24-pose.muzzle_right))<.001f);
+    ResetOutput();
+    cl.frame.playerstate.gunindex=3;
+    CL_AddViewTEnts(&gun);
+    assert(submitted_entities==0);
+    puts("PASS split muzzle placement: follows the owner's rendered weapon pose and FOV");
+}
+
+static void TestPrimaryViewHistory(void)
+{
+    SetupSplitMuzzleObservers(2,1);
+    ss_local_player_t *host=&ss_state.slots[0];
+    host->snapshot_valid=false; /* P1 receives frames in cl, just like solo. */
+    cl.frame.valid=true;
+    cl.frame.serverframe=12;
+    cl.frame.playerstate.gunframe=6;
+    cl.frames[11]=cl.frame;
+    cl.frames[11].serverframe=11;
+    cl.frames[11].playerstate.gunframe=5;
+    cl.lerpfrac=0.25f;
+    assert(SS_GetViewFrame(host)==&cl.frame);
+    assert(SS_GetPreviousPlayerState(host)->gunframe==5);
+    assert(SS_GetSlotViewLerp(host)==0.25f);
+    strcpy(cl.configstrings[CS_MODELS+1],"models/weapons/v_knife/tris.md2");
+    cl.model_draw[1]=(struct model_s *)(uintptr_t)1;
+    cl.frame.playerstate.gunindex=cl.frames[11].playerstate.gunindex=1;
+    refdef_t camera={0};
+    entity_t gun;
+    assert(SS_AddSlotViewWeapon(0,&camera,&cl.frame.playerstate,&gun));
+    assert(gun.frame==6 && gun.oldframe==5 && gun.backlerp==0.75f);
+    cl.frame.playerstate.pmove.origin[0]=300*8;
+    assert(SS_GetPreviousPlayerState(host)==&cl.frame.playerstate);
+
+    refdef_t view={.height=360};
+    assert(R_ParticleViewportHeight(&view,720)==360);
+    view.rdflags=RDF_SPLITSCREEN;
+    assert(R_ParticleViewportHeight(&view,720)==720);
+
+    ss_local_player_t *guest=&ss_state.slots[1];
+    player_state_t *ps=&guest->frame.playerstate;
+    ss_viewport_t viewport={.w=640,.h=180};
+    guest->frame.servertime=1200;
+    cl.time=1150;
+    ps->pmove.origin[YAW]=80;
+    guest->prediction.valid=true;
+    guest->prediction.origin[YAW]=20.0f;
+    guest->prediction.error[YAW]=4.0f;
+    SS_ApplyPlayerView(&view,guest,ps,NULL,&viewport);
+    assert(fabsf(view.vieworg[YAW]-18.0f)<0.001f);
+    ps->pmove.pm_flags=PMF_NO_PREDICTION;
+    SS_ApplyPlayerView(&view,guest,ps,NULL,&viewport);
+    assert(fabsf(view.vieworg[YAW]-10.0f)<0.001f);
+    puts("PASS split presentation: primary interpolation, guest prediction and full-window particle scale");
 }
 
 static void TestFlamethrowerAndMortarPresentation(void)
@@ -541,10 +713,10 @@ static void TestGrenadeLauncherAndHandGrenadeFlashes(void)
                 SS_ParseLocalSlotMuzzleFlash(&ss_state.slots[slot],slot+1,MZ_GRENADE,true);
                 assert(cl_explosions[0].type==ex_mflash_cone_h);
                 if (hand) {
-                    /* Legacy split-screen offsets and image-ADS centering. */
-                    assert(fabsf(cl_explosions[0].ent.origin[0]-20.f)<.001f);
-                    assert(fabsf(cl_explosions[0].ent.origin[1]-(aimed ? 1.6f : -2.4f))<.001f);
-                    assert(fabsf(cl_explosions[0].ent.origin[2]-(aimed ? 1.08f : -.76f))<.001f);
+                    /* Shared legacy offsets and image-ADS centering. */
+                    assert(fabsf(cl_explosions[0].ent.origin[0]-10.f)<.001f);
+                    assert(fabsf(cl_explosions[0].ent.origin[1]-(aimed ? 0.f : -4.f))<.001f);
+                    assert(fabsf(cl_explosions[0].ent.origin[2]-(aimed ? -1.f : -3.f))<.001f);
                 } else {
                     assert(fabsf(cl_explosions[0].ent.origin[0]-(pose.muzzle_forward+blend*pose.forward))<.001f);
                     assert(fabsf(cl_explosions[0].ent.origin[1]+(pose.muzzle_right+blend*pose.right))<.001f);
@@ -618,6 +790,8 @@ static void TestSplitMuzzleScopes(void)
             ResetOutput(); cl_effect_render_slot=view;
             CL_AddTEnts(); CL_AddDLights(); CL_AddParticles();
             assert(submitted_entities==2 && submitted_lights==1 && submitted_particles==40);
+            for (unsigned int i=0; i<submitted_particles; ++i)
+                assert(submissions[i].color>=216 && submissions[i].color<255);
         }
     }
     memset(&ss_state,0,sizeof(ss_state));
@@ -641,7 +815,8 @@ static void TestMuzzleModelMatrix(void)
         {"w_sshotgun.md2",MZ_SSHOTGUN},{"w_machinegun.md2",MZ_MACHINEGUN},
         {"w_chaingun.md2",MZ_CHAINGUN1},{"w_glauncher.md2",MZ_GRENADE},
         {"w_rlauncher.md2",MZ_ROCKET},{"w_hyperblaster.md2",MZ_HYPERBLASTER},
-        {"w_railgun.md2",MZ_RAILGUN},{"w_bfg.md2",MZ_BFG},{"weapon.md2",MZ_MACHINEGUN}
+        {"w_railgun.md2",MZ_RAILGUN},{"w_bfg.md2",MZ_BFG},{"w_smg.md2",MZ_SMG},
+        {"w_thunderhead.md2",MZ_THUNDERHEAD},{"weapon.md2",MZ_MACHINEGUN}
     };
     unsigned checks=0;
     ResetEffects();ss_state.session_active=false;
@@ -697,7 +872,8 @@ static void TestAttachedPlayerMuzzleFlashes(void)
         {MZ_CHAINGUN1,"w_chaingun.md2"}, {MZ_CHAINGUN2,"w_chaingun.md2"},
         {MZ_CHAINGUN3,"w_chaingun.md2"}, {MZ_GRENADE,"w_glauncher.md2"},
         {MZ_ROCKET,"w_rlauncher.md2"}, {MZ_HYPERBLASTER,"w_hyperblaster.md2"},
-        {MZ_RAILGUN,"w_railgun.md2"}, {MZ_BFG,"w_bfg.md2"}
+        {MZ_RAILGUN,"w_railgun.md2"}, {MZ_BFG,"w_bfg.md2"}, {MZ_SMG,"w_smg.md2"},
+        {MZ_THUNDERHEAD,"w_thunderhead.md2"}
     };
     byte data[8];
     vec3_t expected, forward, right, up;
@@ -906,7 +1082,7 @@ static void TestHelicopterMuzzleFlash(void)
         VectorMA(expected,local[i][2],up,expected);
         for(axis=0;axis<3;++axis)
             assert(fabsf(cl_dlights[0].origin[axis]-expected[axis])<0.001f);
-        assert(!strcmp(last_sound_name,i<2?"infantry/infatck1.wav":"weapons/rocklf1a.wav"));
+        assert(!strcmp(last_sound_name,i<2?"weapons/machgf1b.wav":"weapons/rocklf1a.wav"));
         assert(cl_dlights[0].color[1]==(i<2?1.0f:0.5f));
     }
     puts("PASS helicopter muzzle flashes: both guns and rocket pods match rotated model endpoints and play reports");
@@ -1053,21 +1229,36 @@ static void TestSpritePreparation(void)
 
 static void TestBulletImpacts(void)
 {
-    const int types[] = {TE_GUNSHOT, TE_SHOTGUN, TE_BULLET_SPARKS, TE_BLOOD};
-    const unsigned int particle_counts[] = {40, 20, 6, 60};
+    const int types[] = {TE_GUNSHOT, TE_SHOTGUN, TE_BULLET_SPARKS, TE_SPARKS, TE_BLOOD, TE_GREENBLOOD};
+    const unsigned int particle_counts[] = {40, 20, 6, 6, 60, 60};
     vec3_t pos = {5, 6, 7}, normal = {0, 0, 1};
     byte buffer[64]; size_t i;
     struct model_s *smoke=(struct model_s *)(uintptr_t)2;
     struct model_s *flash=(struct model_s *)(uintptr_t)3;
+    struct model_s *legacy_smoke=(struct model_s *)(uintptr_t)4;
+    struct model_s *legacy_flash=(struct model_s *)(uintptr_t)5;
 
     for (i=0; i<sizeof(types)/sizeof(types[0]); ++i) {
         ResetEffects();
         cl_mod_smoke_sprite=smoke; cl_mod_explosion_sprite=flash;
+        cl_mod_smoke=legacy_smoke; cl_mod_flash=legacy_flash;
         SZ_Init(&net_message,buffer,sizeof(buffer));
         MSG_WriteByte(&net_message,types[i]); MSG_WritePos(&net_message,pos); MSG_WriteDir(&net_message,normal);
         MSG_BeginReading(&net_message); CL_ParseTEnt();
         assert(cl_effect_stats.particles_created==particle_counts[i]);
-        if (types[i]==TE_BLOOD) {
+        CL_PrepareParticles(); CL_AddParticles();
+        assert(submitted_particles==particle_counts[i]);
+        for (unsigned int j=0; j<submitted_particles; ++j) {
+            unsigned int color=submissions[j].color;
+            unsigned int red=color/36, green=color/6%6, blue=color%6;
+            if (types[i]==TE_BLOOD)
+                assert(color<216 && red>green && red>blue);
+            else if (types[i]==TE_GREENBLOOD)
+                assert(color<216 && green>red && green>blue);
+            else
+                assert(color>=216 && color<255);
+        }
+        if (types[i]==TE_BLOOD || types[i]==TE_GREENBLOOD || types[i]==TE_SPARKS) {
             assert(cl_explosions[0].type==ex_free);
             continue;
         }
@@ -1079,7 +1270,37 @@ static void TestBulletImpacts(void)
         assert(submitted_entities==1 && entity_submissions[0].model==smoke);
         cl.time+=201; ResetOutput(); CL_PrepareTEnts(); CL_AddTEnts(); assert(submitted_entities==0);
     }
-    /* Existing stock impact models still take precedence when installed. */
+    for (int skin=SPLASH_PLASTIC_GREEN; skin<=SPLASH_PLASTIC_WHITE; ++skin) {
+        ResetEffects();
+        SZ_Init(&net_message,buffer,sizeof(buffer));
+        MSG_WriteByte(&net_message,TE_SPLASH); MSG_WriteByte(&net_message,60);
+        MSG_WritePos(&net_message,pos); MSG_WriteDir(&net_message,normal);
+        MSG_WriteByte(&net_message,skin);
+        MSG_BeginReading(&net_message); CL_ParseTEnt();
+        assert(net_message.readcount==net_message.cursize);
+        assert(cl_effect_stats.particles_created==60 && !sound_calls);
+        assert(cl_explosions[0].type==ex_free);
+        const byte *shades=plastic_impact_shades[skin-SPLASH_PLASTIC_GREEN];
+        CL_PrepareParticles(); CL_AddParticles();
+        assert(submitted_particles==60);
+        for (unsigned int j=0; j<submitted_particles; ++j)
+            assert(memchr(shades,submissions[j].color,4));
+    }
+    /* Handheld four-player impacts retain a dust burst and both hit sprites. */
+    ResetEffects(); ResetRecipients(); ss_state.requested_players=4;
+    viddef.width=viddef.height=240;
+    cl_mod_smoke_sprite=smoke; cl_mod_explosion_sprite=flash;
+    SZ_Init(&net_message,buffer,sizeof(buffer));
+    MSG_WriteByte(&net_message,TE_GUNSHOT); MSG_WritePos(&net_message,pos); MSG_WriteDir(&net_message,normal);
+    MSG_BeginReading(&net_message); CL_ParseTEnt();
+    assert(cl_effect_stats.particles_created==8);
+    assert(cl_explosions[0].ent.model==smoke && cl_explosions[1].ent.model==flash);
+    viddef.width=640;
+    assert(!CL_UseCompactWeaponEffects());
+    viddef.width=240; ss_state.requested_players=2;
+    assert(!CL_UseCompactWeaponEffects());
+    viddef.width=viddef.height=0;
+    /* Legacy muzzle effects can still use the installed models. */
     ResetEffects(); cl_mod_smoke=smoke; cl_mod_flash=flash;
     cl_mod_smoke_sprite=flash; cl_mod_explosion_sprite=smoke;
     CL_SmokeAndFlash(pos);
@@ -1087,7 +1308,10 @@ static void TestBulletImpacts(void)
     assert(cl_explosions[1].type==ex_flash && cl_explosions[1].ent.model==flash);
     ResetEffects(); CL_SmokeAndFlash(pos);
     assert(cl_explosions[0].type==ex_free); /* no missing-model submissions */
-    puts("PASS bullet impacts: wall, shotgun, sparks and blood particles; standalone sprite fallback and stock model preference");
+    cl_mod_smoke=legacy_smoke; cl_mod_flash=legacy_flash;
+    CL_BulletImpactSprites(pos);
+    assert(cl_explosions[0].type==ex_free); /* no legacy color bleed without shipped sprites */
+    puts("PASS bullet impacts: gray dust, sparks and bundled sprites with legacy models installed");
 }
 
 static void TestBeamViews(void)
@@ -1124,7 +1348,8 @@ static void WriteEmptyFrame(sizebuf_t *msg,int frame,int delta)
     MSG_WriteLong(msg,frame); MSG_WriteLong(msg,delta); MSG_WriteByte(msg,0);
     MSG_WriteByte(msg,1); MSG_WriteByte(msg,0xaa);
     MSG_WriteByte(msg,svc_playerinfo); MSG_WriteShort(msg,PS_FOV); MSG_WriteByte(msg,90);
-    MSG_WriteLong(msg,0); MSG_WriteByte(msg,svc_packetentities); MSG_WriteShort(msg,0);
+    MSG_WriteLong(msg,0); MSG_WriteLong(msg,0); /* stat bits 0-31, 32-63 */
+    MSG_WriteByte(msg,svc_packetentities); MSG_WriteShort(msg,0);
     MSG_BeginReading(msg);
 }
 
@@ -1132,7 +1357,6 @@ static void TestMapTransition(void)
 {
     static centity_t entities[32];
     ss_local_player_t *slot;
-    const player_state_t *ps=NULL;
     byte bytes[256]; sizebuf_t msg;
     ResetEffects(); ResetRecipients(); slot=&ss_state.slots[1];
     SZ_Init(&slot->netchan.message,slot->netchan.message_buf,sizeof(slot->netchan.message_buf));
@@ -1140,12 +1364,12 @@ static void TestMapTransition(void)
     slot->entities=entities; slot->entity_count=32;
     cl.servercount=slot->servercount=100;
     slot->snapshot_valid=true; slot->frame.valid=true;
-    assert(SS_GetSlotPlayerState(1,NULL,&ps) && ps==&slot->frame.playerstate);
+    assert(SS_GetViewFrame(slot)==&slot->frame);
     ++cl.servercount;
-    assert(!SS_GetSlotPlayerState(1,NULL,&ps)); /* stale model indices cannot render */
+    assert(!SS_GetViewFrame(slot)); /* stale model indices cannot render */
     --cl.servercount;
     slot->snapshot_valid=false;
-    assert(!SS_GetSlotPlayerState(1,NULL,&ps)); /* no server-playerstate/old-entity mix */
+    assert(!SS_GetViewFrame(slot)); /* no server-playerstate/old-entity mix */
     slot->snapshot_valid=true;
     slot->frames[8].valid=true; slot->frames[8].serverframe=8;
     slot->parse_entities[37].modelindex=5; slot->parse_entities_num=38;
@@ -1181,23 +1405,44 @@ static void TestMapTransition(void)
     assert(!slot->snapshot_valid && slot->connection_state==ca_connected);
     SS_HandleStuffText(slot,"precache 101\n");
     assert(transmit_calls==2 && !strcmp((char *)transmitted_command+1,"begin 101"));
-    assert(slot->connection_state==ca_active && !SS_GetSlotPlayerState(1,NULL,&ps));
+    assert(slot->connection_state==ca_active && !SS_GetViewFrame(slot));
     WriteEmptyFrame(&msg,9,8); SS_ParseFrame(slot,&msg);
-    assert(!slot->snapshot_valid && !SS_GetSlotPlayerState(1,NULL,&ps));
+    assert(!slot->snapshot_valid && !SS_GetViewFrame(slot));
     WriteEmptyFrame(&msg,1,-1); SS_ParseFrame(slot,&msg);
     assert(slot->snapshot_valid && slot->frame.valid && slot->frame.areabits[0]==0xaa);
-    assert(!SS_GetSlotPlayerState(1,NULL,&ps)); /* primary has not registered new map */
+    assert(!SS_GetViewFrame(slot)); /* primary has not registered new map */
     cl.servercount=101;
-    assert(SS_GetSlotPlayerState(1,NULL,&ps) && ps->fov==90);
+    assert(SS_GetViewFrame(slot) && SS_GetViewFrame(slot)->playerstate.fov==90);
     slot->connection_state=ca_connected;
-    assert(!SS_GetSlotPlayerState(1,NULL,&ps));
+    assert(!SS_GetViewFrame(slot));
     puts("PASS map changes: secondary changing/reconnect handshake, full history reset, held input preserved, generation/connection/snapshot presentation gates");
+}
+
+/* Protocol 3401: stats 32-63 travel in a second bit mask and pm_flags is a
+ * short, so both survive a split-screen slot's frame parse. */
+static void TestWidePlayerState(void)
+{
+    ss_local_player_t *slot=&ss_state.slots[1];
+    byte bytes[256]; sizebuf_t msg;
+    SZ_Init(&msg,bytes,sizeof(bytes));
+    MSG_WriteLong(&msg,2); MSG_WriteLong(&msg,-1); MSG_WriteByte(&msg,0);
+    MSG_WriteByte(&msg,1); MSG_WriteByte(&msg,0xaa);
+    MSG_WriteByte(&msg,svc_playerinfo); MSG_WriteShort(&msg,PS_M_FLAGS);
+    MSG_WriteShort(&msg,PMF_COOP_DOWNED|0x100);
+    MSG_WriteLong(&msg,1<<3); MSG_WriteLong(&msg,1<<(40-32));
+    MSG_WriteShort(&msg,-7); MSG_WriteShort(&msg,1234);
+    MSG_WriteByte(&msg,svc_packetentities); MSG_WriteShort(&msg,0);
+    MSG_BeginReading(&msg); SS_ParseFrame(slot,&msg);
+    assert(MAX_STATS==64 && slot->frame.valid);
+    assert(slot->frame.playerstate.pmove.pm_flags==(PMF_COOP_DOWNED|0x100));
+    assert(slot->frame.playerstate.stats[3]==-7 && slot->frame.playerstate.stats[40]==1234);
+    assert(msg.readcount==msg.cursize);
 }
 
 int main(void)
 {
     Swap_Init();
-    TestOccurrences(); TestParticleFrame(); TestAuthoredWeaponADS(); TestPlayerMuzzleFlashes(); TestScopedModelMuzzleFlashes(); TestFlamethrowerAndMortarPresentation(); TestSniperSplitZoom(); TestGrenadeLauncherAndHandGrenadeFlashes(); TestSplitMuzzleScopes(); TestMuzzleModelMatrix(); TestAttachedPlayerMuzzleFlashes(); TestSoldierPlayerReports(); TestHeavyMuzzleFlash(); TestHelicopterMuzzleFlash(); TestFriendlyDropshipPresentation(); TestProjectilePresentation(); TestTrailInputs(); TestSpritePreparation(); TestBulletImpacts(); TestBeamViews(); TestMapTransition();
+    TestOccurrences(); TestParticleFrame(); TestAuthoredWeaponADS(); TestPlayerMuzzleFlashes(); TestCompactMuzzleLight(); TestScopedModelMuzzleFlashes(); TestMovingSplitViewMuzzle(); TestPrimaryViewHistory(); TestFlamethrowerAndMortarPresentation(); TestSniperSplitZoom(); TestGrenadeLauncherAndHandGrenadeFlashes(); TestSplitMuzzleScopes(); TestMuzzleModelMatrix(); TestAttachedPlayerMuzzleFlashes(); TestSoldierPlayerReports(); TestHeavyMuzzleFlash(); TestHelicopterMuzzleFlash(); TestFriendlyDropshipPresentation(); TestProjectilePresentation(); TestTrailInputs(); TestSpritePreparation(); TestBulletImpacts(); TestBeamViews(); TestMapTransition(); TestWidePlayerState();
     puts("All shared-effect production regressions passed.");
     return 0;
 }

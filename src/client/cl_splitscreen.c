@@ -11,10 +11,16 @@ extern cvar_t *crosshair_scale;
 typedef enum
 {
 	SS_SESSION_ACTION_RESUME = 0,
-	SS_SESSION_ACTION_DROPOUT,
+	SS_SESSION_ACTION_OPTIONS,
 	SS_SESSION_ACTION_EXIT,
+	SS_SESSION_ACTION_SAVE,
 	SS_SESSION_ACTION_COUNT
 } ss_session_action_t;
+
+static const char *ss_session_actions[SS_SESSION_ACTION_COUNT] =
+{
+	"Resume", "Options", "Exit Match", "Save Campaign"
+};
 
 typedef struct
 {
@@ -26,7 +32,7 @@ typedef struct
 
 static ss_state_t ss_state =
 {
-	.transport = SS_TRANSPORT_INTERNET,
+	.transport = SS_TRANSPORT_SPLITSCREEN,
 	.requested_players = 2
 };
 
@@ -47,8 +53,7 @@ static void SS_ParseSharedTempEntity(ss_local_player_t *slot, sizebuf_t *msg);
 static void SS_ParseLocalSlotMuzzleFlash(ss_local_player_t *slot, int entnum, int weapon,
 	qboolean silent);
 static float SS_GetSlotViewLerp(const ss_local_player_t *slot);
-static const player_state_t *SS_GetPreviousPlayerState(const ss_local_player_t *slot,
-	const player_state_t *ps);
+static const player_state_t *SS_GetPreviousPlayerState(const ss_local_player_t *slot);
 static void SS_ApplyPlayerView(refdef_t *refdef, const ss_local_player_t *slot,
 	const player_state_t *ps, const byte *areabits, const ss_viewport_t *viewport);
 static centity_t *SS_AllocSlotEntity(ss_local_player_t *slot, int entnum);
@@ -56,6 +61,28 @@ static void SS_FreeSlotEntities(ss_local_player_t *slot);
 static void SS_TriggerSlotViewmodelKick(ss_local_player_t *slot,
 	const ss_viewmodel_recoil_t *recoil_cfg, qboolean ads_active, float current_time);
 static void SS_ClearSlotDeviceInput(ss_local_player_t *slot);
+
+static qboolean
+SS_SlotADSHeld(const ss_local_player_t *slot)
+{
+	return slot->ads_down &&
+		(!slot->snapshot_valid || (!CL_IsKnifeEquipped(&slot->frame.playerstate) &&
+		 slot->frame.playerstate.pmove.pm_type != PM_VEHICLE &&
+		 !(slot->frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_PILOT)));
+}
+
+/* The slot's look scale for the zoom on its screen (see PP_ZoomLookScale). */
+static float
+SS_SlotZoomLookScale(const ss_local_player_t *slot)
+{
+	if (!slot->snapshot_valid)
+	{
+		return 1.0f;
+	}
+
+	return PP_ZoomLookScale(slot->frame.playerstate.fov, Cvar_VariableValue("fov"),
+		Cvar_VariableValue("cl_zoom_sensitivity"), Cvar_VariableValue("cl_scope_sensitivity"));
+}
 
 static float
 SS_GetDeltaAngle(const player_state_t *ps, int axis)
@@ -97,6 +124,13 @@ SS_ClampSlotPitch(ss_local_player_t *slot, const player_state_t *ps)
 	if (slot->viewangles[PITCH] + pitch_delta > 360.0f)
 	{
 		slot->viewangles[PITCH] -= 360.0f;
+	}
+
+	if (ps && ps->pmove.pm_type == PM_VEHICLE && !(ps->stats[STAT_LAYOUTS] & LAYOUT_JEEP_DRIVER))
+	{
+		slot->viewangles[PITCH] = Q_clamp(slot->viewangles[PITCH] + pitch_delta,
+			PP_TANK_PITCH_MIN, PP_TANK_PITCH_MAX) - pitch_delta;
+		return;
 	}
 
 	if (slot->viewangles[PITCH] + pitch_delta > 89.0f)
@@ -156,37 +190,22 @@ SS_SetSessionCvar(const char *name, int value)
 	Cvar_SetValue(name, (float)value);
 }
 
-static qboolean
-SS_IsConfirmKey(int key)
+static const char *
+SS_SlotDisplayName(const ss_local_player_t *slot)
 {
-	return key == K_ENTER || key == K_KP_ENTER || key == K_BTN_SOUTH;
-}
+	static const char *const fallback[] = {"Player 1", "Player 2", "Player 3", "Player 4"};
 
-static qboolean
-SS_IsCloseKey(int key)
-{
-	return key == K_ESCAPE || key == K_BTN_START || key == K_BTN_EAST ||
-		key == K_BTN_BACK;
-}
-
-static qboolean
-SS_IsUpKey(int key)
-{
-	return key == K_UPARROW || key == K_DPAD_UP;
-}
-
-static qboolean
-SS_IsDownKey(int key)
-{
-	return key == K_DOWNARROW || key == K_DPAD_DOWN;
-}
-
-static qboolean
-SS_IsScoreboardKey(int key)
-{
-	const char *binding = (key >= 0 && key < K_LAST) ? keybindings[key] : NULL;
-
-	return binding && (!strcmp(binding, "score") || !strcmp(binding, "cmd score"));
+	if (slot->profile.name[0])
+	{
+		return slot->profile.name;
+	}
+	int playernum = slot->local_index == 0 ? cl.playernum : slot->playernum;
+	if ((slot->local_index == 0 || (slot->snapshot_valid && slot->servercount == cl.servercount)) &&
+		playernum >= 0 && playernum < MAX_CLIENTS && cl.clientinfo[playernum].name[0])
+	{
+		return cl.clientinfo[playernum].name;
+	}
+	return fallback[slot->local_index];
 }
 
 static void
@@ -249,32 +268,18 @@ SS_GetSlotCount(void)
 }
 
 static ss_local_player_t *
-SS_FindSlotByDeviceIndex(int device_index, qboolean allow_keyboard_fallback)
+SS_FindSlotByDeviceIndex(int device_index)
 {
-	int i;
-	ss_local_player_t *fallback = NULL;
-
-	for (i = 0; i < SS_GetSlotCount(); ++i)
+	for (int i = 0; i < SS_GetSlotCount(); ++i)
 	{
 		ss_local_player_t *slot = &ss_state.slots[i];
 
-		if (!slot->active)
-		{
-			continue;
-		}
-
-		if (slot->device_index == device_index)
+		if (slot->active && slot->device_index == device_index)
 		{
 			return slot;
 		}
-
-		if (allow_keyboard_fallback && device_index == 1 && i == 0)
-		{
-			fallback = slot;
-		}
 	}
-
-	return fallback;
+	return NULL;
 }
 
 static qboolean
@@ -294,18 +299,6 @@ SS_HasOpenSessionMenu(void)
 }
 
 static void
-SS_UpdatePauseState(void)
-{
-	if (!ss_state.session_active)
-	{
-		Cvar_Set("paused", "0");
-		return;
-	}
-
-	Cvar_Set("paused", SS_HasOpenSessionMenu() ? "1" : "0");
-}
-
-static void
 SS_CloseSlotMenu(ss_local_player_t *slot)
 {
 	if (!slot)
@@ -314,9 +307,9 @@ SS_CloseSlotMenu(ss_local_player_t *slot)
 	}
 
 	slot->menu_open = false;
+	slot->profile_menu.open = false;
 	slot->exit_hold_active = false;
 	slot->exit_hold_start = 0;
-	SS_UpdatePauseState();
 }
 
 static void
@@ -330,25 +323,6 @@ SS_OpenSlotMenu(ss_local_player_t *slot)
 	slot->menu_open = true;
 	slot->menu_cursor = SS_SESSION_ACTION_RESUME;
 	SS_ClearSlotDeviceInput(slot);
-	SS_UpdatePauseState();
-}
-
-static qboolean
-SS_AreAllSlotsDropped(void)
-{
-	int i;
-
-	for (i = 0; i < SS_GetSlotCount(); ++i)
-	{
-		ss_local_player_t *slot = &ss_state.slots[i];
-
-		if (slot->active && slot->state != SS_SLOT_DROPPED)
-		{
-			return false;
-		}
-	}
-
-	return true;
 }
 
 static void
@@ -363,40 +337,14 @@ SS_ExitToMultiplayerMenu(void)
 	Cbuf_AddText("disconnect\nmenu_multiplayer\n");
 }
 
-static void
-SS_DropSlot(ss_local_player_t *slot)
+static int
+SS_SessionActionCount(const ss_local_player_t *slot)
 {
-	if (!slot || slot->state == SS_SLOT_DROPPED)
+	if (slot->local_index > 0)
 	{
-		return;
+		return SS_SESSION_ACTION_EXIT;
 	}
-
-	slot->state = SS_SLOT_DROPPED;
-	slot->ready = false;
-	slot->menu_open = false;
-	slot->exit_hold_active = false;
-	slot->exit_hold_start = 0;
-	slot->scoreboard_down = false;
-
-	if (slot->loopback_slot > 0 && slot->connection_state >= ca_connected)
-	{
-		int previous_slot = NET_GetLoopbackSlot(NS_CLIENT);
-
-		NET_SetLoopbackSlot(NS_CLIENT, slot->loopback_slot);
-		MSG_WriteByte(&slot->netchan.message, clc_stringcmd);
-		MSG_WriteString(&slot->netchan.message, "disconnect");
-		Netchan_Transmit(&slot->netchan, 0, NULL);
-		NET_SetLoopbackSlot(NS_CLIENT, previous_slot);
-		slot->connection_state = ca_disconnected;
-	}
-
-	if (SS_AreAllSlotsDropped())
-	{
-		SS_ExitToMultiplayerMenu();
-		return;
-	}
-
-	SS_UpdatePauseState();
+	return Cvar_VariableValue("coop") ? SS_SESSION_ACTION_COUNT : SS_SESSION_ACTION_SAVE;
 }
 
 static void
@@ -413,9 +361,9 @@ SS_AdvanceMenuCursor(ss_local_player_t *slot, int step)
 
 	if (cursor < 0)
 	{
-		cursor = SS_SESSION_ACTION_COUNT - 1;
+		cursor = SS_SessionActionCount(slot) - 1;
 	}
-	else if (cursor >= SS_SESSION_ACTION_COUNT)
+	else if (cursor >= SS_SessionActionCount(slot))
 	{
 		cursor = 0;
 	}
@@ -428,7 +376,7 @@ SS_AdvanceMenuCursor(ss_local_player_t *slot, int step)
 static void
 SS_ActivateMenuSelection(ss_local_player_t *slot)
 {
-	if (!slot)
+	if (!slot || slot->menu_cursor >= SS_SessionActionCount(slot))
 	{
 		return;
 	}
@@ -439,8 +387,8 @@ SS_ActivateMenuSelection(ss_local_player_t *slot)
 			SS_CloseSlotMenu(slot);
 			break;
 
-		case SS_SESSION_ACTION_DROPOUT:
-			SS_DropSlot(slot);
+		case SS_SESSION_ACTION_OPTIONS:
+			M_SplitProfile_Open(slot, slot->device_index);
 			break;
 
 		case SS_SESSION_ACTION_EXIT:
@@ -449,6 +397,11 @@ SS_ActivateMenuSelection(ss_local_player_t *slot)
 				slot->exit_hold_active = true;
 				slot->exit_hold_start = Sys_Milliseconds();
 			}
+			break;
+
+		case SS_SESSION_ACTION_SAVE:
+			SS_CloseSlotMenu(slot);
+			Cbuf_AddText("save coopquick\n");
 			break;
 	}
 }
@@ -469,7 +422,7 @@ SS_GetExitPrompt(const ss_local_player_t *slot)
 		return "Hold Enter for 3 seconds";
 	}
 
-	return "Hold A for 3 seconds";
+	return Key_GetMenuKey(K_BTN_EAST) == K_ENTER ? "Hold B for 3 seconds" : "Hold A for 3 seconds";
 }
 
 static void
@@ -785,7 +738,7 @@ SS_ParsePlayerstate(ss_local_player_t *slot, frame_t *oldframe,
 {
 	player_state_t *state = &newframe->playerstate;
 	int flags;
-	int statbits;
+	uint64_t statbits;
 	int i;
 
 	(void)slot;
@@ -816,7 +769,7 @@ SS_ParsePlayerstate(ss_local_player_t *slot, frame_t *oldframe,
 		state->pmove.velocity[2] = MSG_ReadShort(msg);
 	}
 	if (flags & PS_M_TIME) state->pmove.pm_time = MSG_ReadByte(msg);
-	if (flags & PS_M_FLAGS) state->pmove.pm_flags = MSG_ReadByte(msg);
+	if (flags & PS_M_FLAGS) state->pmove.pm_flags = (unsigned short)MSG_ReadShort(msg);
 	if (flags & PS_M_GRAVITY) state->pmove.gravity = MSG_ReadShort(msg);
 	if (flags & PS_M_DELTA_ANGLES)
 	{
@@ -869,11 +822,12 @@ SS_ParsePlayerstate(ss_local_player_t *slot, frame_t *oldframe,
 	if (flags & PS_FOV) state->fov = (float)MSG_ReadByte(msg);
 	if (flags & PS_RDFLAGS) state->rdflags = MSG_ReadByte(msg);
 
-	statbits = MSG_ReadLong(msg);
+	statbits = (uint32_t)MSG_ReadLong(msg);
+	statbits |= (uint64_t)(uint32_t)MSG_ReadLong(msg) << 32;
 
 	for (i = 0; i < MAX_STATS; ++i)
 	{
-		if (statbits & (1u << i))
+		if (statbits & (UINT64_C(1) << i))
 		{
 			state->stats[i] = MSG_ReadShort(msg);
 		}
@@ -959,8 +913,14 @@ SS_ParseSoundPacket(ss_local_player_t *slot, sizebuf_t *msg)
 		MSG_ReadPos(msg, origin);
 		position = origin;
 	}
-	if (msg->readcount > msg->cursize || sound_num < 0 || sound_num >= MAX_SOUNDS ||
-		!cl.sound_precache[sound_num])
+	if (msg->readcount > msg->cursize || sound_num < 0 || sound_num >= MAX_SOUNDS)
+	{
+		return;
+	}
+
+	CL_StartBriefingSubtitles(sound_num);
+
+	if (!cl.sound_precache[sound_num])
 	{
 		return;
 	}
@@ -1168,7 +1128,6 @@ SS_ParseLocalSlotMuzzleFlash(ss_local_player_t *slot, int entnum, int weapon,
 	cl.playernum = entnum - 1;
 	cl.frame = slot->frame;
 	cl.lerpfrac = SS_GetSlotViewLerp(slot);
-	slot->muzzle_flash_seq++;
 	CL_SetEffectScope(slot->local_index, -1, true);
 	cl.cmd.buttons &= ~BUTTON_ADS;
 
@@ -1207,6 +1166,10 @@ SS_ParseLocalSlotMuzzleFlash(ss_local_player_t *slot, int entnum, int weapon,
 
 	CL_ParseMuzzleFlash(false, silent);
 
+	if (pp_viewmodel_muzzle_seq != saved_muzzle_seq)
+	{
+		slot->muzzle_flash_seq++;
+	}
 	pp_viewmodel_muzzle_seq = saved_muzzle_seq;
 	cl_effect_only_slot = saved_effect_only_slot;
 	cl_effect_exclude_slot = saved_effect_exclude_slot;
@@ -1243,7 +1206,7 @@ SS_GetSlotViewLerp(const ss_local_player_t *slot)
 		return 1.0f;
 	}
 
-	if (!slot->snapshot_valid)
+	if (slot->local_index == 0 || !slot->snapshot_valid)
 	{
 		return Q_clamp(cl.lerpfrac, 0.0f, 1.0f);
 	}
@@ -1269,35 +1232,10 @@ SS_GetSlotViewLerp(const ss_local_player_t *slot)
 }
 
 static const player_state_t *
-SS_GetPreviousPlayerState(const ss_local_player_t *slot, const player_state_t *ps)
+SS_GetPreviousPlayerState(const ss_local_player_t *slot)
 {
-	const frame_t *oldframe;
-	const player_state_t *ops;
-	int i;
-
-	if (!slot || !slot->snapshot_valid || !ps)
-	{
-		return ps;
-	}
-
-	oldframe = &slot->frames[(slot->frame.serverframe - 1) & UPDATE_MASK];
-
-	if ((oldframe->serverframe != slot->frame.serverframe - 1) || !oldframe->valid)
-	{
-		return ps;
-	}
-
-	ops = &oldframe->playerstate;
-
-	for (i = 0; i < 3; ++i)
-	{
-		if (abs(ops->pmove.origin[i] - ps->pmove.origin[i]) > 256 * 8)
-		{
-			return ps;
-		}
-	}
-
-	return ops;
+	return slot->local_index == 0 ? CL_PreviousPlayerState(&cl.frame, cl.frames) :
+		CL_PreviousPlayerState(&slot->frame, slot->frames);
 }
 
 /* Shared multicast events are routed once at SV_Multicast, where an
@@ -1343,9 +1281,8 @@ SS_TrimStuffText(char *text)
 	}
 }
 
-/* Model/configstring indices and delta-frame numbers belong to one server
- * generation. Never carry them across changing/reconnect/serverdata. Keep the
- * local player's profile, input bindings and held controls intact. */
+/* Clear the previous level's snapshots and camera angles. The local player's
+ * profile, input bindings and held controls still apply. */
 static void
 SS_ClearSlotSnapshot(ss_local_player_t *slot)
 {
@@ -1360,14 +1297,18 @@ SS_ClearSlotSnapshot(ss_local_player_t *slot)
 	slot->servercount = 0;
 	slot->playernum = -1;
 	slot->parse_entities_num = 0;
+	VectorClear(slot->viewangles);
 	memset(&slot->frame, 0, sizeof(slot->frame));
 	memset(slot->frames, 0, sizeof(slot->frames));
 	memset(slot->parse_entities, 0, sizeof(slot->parse_entities));
 	memset(&slot->cmd, 0, sizeof(slot->cmd));
 	memset(slot->cmds, 0, sizeof(slot->cmds));
+	memset(&slot->prediction, 0, sizeof(slot->prediction));
 	memset(slot->inventory, 0, sizeof(slot->inventory));
 	slot->layout[0] = '\0';
 	memset(&slot->screen_image, 0, sizeof(slot->screen_image));
+	memset(&slot->player_tips, 0, sizeof(slot->player_tips));
+	memset(&slot->qm_purchase, 0, sizeof(slot->qm_purchase));
 	slot->muzzle_flash_seq = slot->last_muzzle_flash_seq = 0;
 	slot->ads_active = false;
 	memset(&slot->model_ads, 0, sizeof(slot->model_ads));
@@ -1545,6 +1486,42 @@ SS_FireEntityEvents(int observer, frame_t *frame, entity_state_t *stream)
 }
 
 static void
+SS_CheckPredictionError(ss_local_player_t *slot)
+{
+	ss_prediction_t *prediction = &slot->prediction;
+	const pmove_state_t *movement = &slot->frame.playerstate.pmove;
+	int ack = slot->netchan.incoming_acknowledged;
+	int index = ack & (CMD_BACKUP - 1);
+	int delta[3];
+
+	if (!slot->frame.valid || (movement->pm_flags & PMF_NO_PREDICTION))
+	{
+		prediction->valid = false;
+		prediction->step = 0;
+	}
+	if (!prediction->valid || ack <= 0 || prediction->sequences[index] != ack)
+	{
+		VectorClear(prediction->error);
+		return;
+	}
+
+	VectorSubtract(movement->origin, prediction->origins[index], delta);
+	VectorCopy(movement->origin, prediction->origins[index]);
+
+	/* Snap on teleports instead of interpolating across the map. */
+	if (abs(delta[0]) + abs(delta[1]) + abs(delta[2]) > 640)
+	{
+		VectorClear(prediction->error);
+		prediction->step = 0;
+		return;
+	}
+	for (int i = 0; i < 3; ++i)
+	{
+		prediction->error[i] = delta[i] * 0.125f;
+	}
+}
+
+static void
 SS_ParseFrame(ss_local_player_t *slot, sizebuf_t *msg)
 {
 	frame_t newframe;
@@ -1629,6 +1606,7 @@ SS_ParseFrame(ss_local_player_t *slot, sizebuf_t *msg)
 	SS_ParsePacketEntities(slot, old, &newframe, msg);
 	slot->frame = newframe;
 	slot->frames[newframe.serverframe & UPDATE_MASK] = newframe;
+	SS_CheckPredictionError(slot);
 
 	if (newframe.valid && !slot->snapshot_valid)
 	{
@@ -1767,6 +1745,11 @@ SS_ParseServerMessage(ss_local_player_t *slot, sizebuf_t *msg)
 				return;
 
 			case svc_frame:
+				/* A changing message can share a packet with the old level's last frame. */
+				if (slot->connection_state < ca_active)
+				{
+					return;
+				}
 				SS_ParseFrame(slot, msg);
 				break;
 
@@ -1776,10 +1759,15 @@ SS_ParseServerMessage(ss_local_player_t *slot, sizebuf_t *msg)
 
 			case svc_layout:
 				Q_strlcpy(slot->layout, MSG_ReadString(msg), sizeof(slot->layout));
+				SCR_QuartermasterPurchase(slot->layout, &slot->qm_purchase);
 				break;
 
 			case svc_screen_image:
 				CL_ParseScreenImage(&slot->screen_image, msg);
+				break;
+
+			case svc_player_tip:
+				CL_ParsePlayerTip(&slot->player_tips, msg);
 				break;
 
 			case svc_playerinfo:
@@ -1797,6 +1785,11 @@ static qboolean
 SS_ShouldShowSharedScoreboard(void)
 {
 	int i;
+
+	if (cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER)
+	{
+		return false;
+	}
 
 	for (i = 0; i < SS_GetSlotCount(); ++i)
 	{
@@ -1967,99 +1960,21 @@ SS_DrawSharedScoreboard(void)
 	}
 }
 
-static qboolean
-SS_GetSlotPlayerState(int slot_index, client_t **client_out,
-	const player_state_t **ps_out)
+static const frame_t *
+SS_GetViewFrame(const ss_local_player_t *slot)
 {
-	ss_local_player_t *slot = SS_GetSlot(slot_index);
-	client_t *server_client;
-
 	if (!slot || !slot->active || slot->state == SS_SLOT_DROPPED)
 	{
-		return false;
+		return NULL;
 	}
-
-	/* A secondary snapshot can lag the primary's map registration. Its
-	 * model indices are unsafe against a different generation's model table.
-	 * Wait for its own complete snapshot instead of mixing server playerstate
-	 * with old or empty client entity history. */
-	if (slot_index > 0 && (slot->connection_state != ca_active ||
-		!slot->snapshot_valid || !slot->frame.valid ||
-		slot->servercount != cl.servercount))
+	if (slot->local_index == 0)
 	{
-		return false;
+		return cl.frame.valid ? &cl.frame : NULL;
 	}
 
-	if (slot->snapshot_valid)
-	{
-		if (client_out)
-		{
-			if (SS_FindServerClientForSlot(slot, &server_client, NULL))
-			{
-				*client_out = server_client;
-			}
-			else
-			{
-				*client_out = NULL;
-			}
-		}
-
-		if (ps_out)
-		{
-			*ps_out = &slot->frame.playerstate;
-		}
-
-		return true;
-	}
-
-	if (!SS_FindServerClientForSlot(slot, &server_client, NULL))
-	{
-		return false;
-	}
-
-	if (client_out)
-	{
-		*client_out = server_client;
-	}
-
-	if (ps_out)
-	{
-		*ps_out = &server_client->frames[sv.framenum & UPDATE_MASK].ps;
-	}
-
-	return true;
-}
-
-static const byte *
-SS_GetSlotAreaBits(const ss_local_player_t *slot, const client_t *server_client)
-{
-	if (slot && slot->snapshot_valid)
-	{
-		return slot->frame.areabits;
-	}
-
-	if (server_client)
-	{
-		return server_client->frames[sv.framenum & UPDATE_MASK].areabits;
-	}
-
-	return NULL;
-}
-
-static int
-SS_GetSlotRenderPlayernum(const ss_local_player_t *slot, const client_t *server_client)
-{
-	if (slot && slot->snapshot_valid && slot->playernum >= 0)
-	{
-		return slot->playernum;
-	}
-
-	if (server_client)
-	{
-		return (int)(server_client - svs.clients);
-	}
-
-	return cl.playernum;
+	/* A secondary's model indices belong to its own map registration. */
+	return slot->connection_state == ca_active && slot->snapshot_valid &&
+		slot->frame.valid && slot->servercount == cl.servercount ? &slot->frame : NULL;
 }
 
 static qboolean
@@ -2106,15 +2021,17 @@ SS_GetViewportScale(const ss_viewport_t *viewport, float base_scale)
 }
 
 static void
-SS_DrawViewportCrosshair(const ss_viewport_t *viewport, const player_state_t *ps, float scale)
+SS_DrawViewportCrosshair(const ss_viewport_t *viewport, const ss_local_player_t *slot,
+	const player_state_t *ps, float scale)
 {
 	char crosshair_pic[MAX_QPATH];
 	int crosshair_width;
 	int crosshair_height;
 	float assist_x, assist_y;
-	float fov_x;
+	refdef_t view = cl.refdef;
 
-	if (!viewport || scale <= 0.0f || !crosshair->value)
+	if (!viewport || scale <= 0.0f || !crosshair->value ||
+		(ps->stats[STAT_LAYOUTS] & LAYOUT_JEEP_DRIVER))
 	{
 		return;
 	}
@@ -2129,8 +2046,7 @@ SS_DrawViewportCrosshair(const ss_viewport_t *viewport, const player_state_t *ps
 	}
 	else
 	{
-	Com_sprintf(crosshair_pic, sizeof(crosshair_pic), "ch%i",
-		(int)crosshair->value);
+		Com_sprintf(crosshair_pic, sizeof(crosshair_pic), "ch%i", (int)crosshair->value);
 	}
 	Draw_GetPicSize(&crosshair_width, &crosshair_height, crosshair_pic);
 
@@ -2145,62 +2061,23 @@ SS_DrawViewportCrosshair(const ss_viewport_t *viewport, const player_state_t *ps
 		scale = SS_GetViewportScale(viewport, scale);
 	}
 
-	fov_x = isfinite(ps->fov) && ps->fov > 1 && ps->fov < 179 ? ps->fov : 90;
-	PP_AimAssistReticle(ps, viewport->w, viewport->h, fov_x,
-		CalcFov(fov_x, (float)viewport->w, (float)viewport->h),
-		Cvar_VariableValue("cl_aimassist") > 0, &assist_x, &assist_y);
-	Draw_PicScaled(viewport->x + (viewport->w - crosshair_width * scale) / 2 + (int)assist_x,
-		viewport->y + (viewport->h - crosshair_height * scale) / 2 + (int)assist_y,
-		crosshair_pic, scale);
-}
-
-static void
-SS_DrawViewportIcon(int x, int y, int image_index, float scale)
-{
-	if (image_index <= 0 || image_index >= MAX_IMAGES)
+	SS_ApplyPlayerView(&view, slot, ps, NULL, viewport);
+	if (ps->pmove.pm_type == PM_VEHICLE)
 	{
-		return;
-	}
-
-	if (cl.configstrings[CS_IMAGES + image_index][0] == '\0')
-	{
-		return;
-	}
-
-	Draw_PicScaled(x, y, cl.configstrings[CS_IMAGES + image_index], scale);
-}
-
-static void
-SS_DrawViewportStatLine(const ss_viewport_t *viewport, int x, int y,
-	int image_index, const char *label, int value, float scale)
-{
-	int icon_w = 0;
-	int icon_h = 0;
-
-	if (!viewport || scale <= 0.0f)
-	{
-		return;
-	}
-
-	if (image_index > 0 && image_index < MAX_IMAGES &&
-		cl.configstrings[CS_IMAGES + image_index][0] != '\0')
-	{
-		Draw_GetPicSize(&icon_w, &icon_h, cl.configstrings[CS_IMAGES + image_index]);
-		SS_DrawViewportIcon(x, y, image_index, scale);
-	}
-
-	if (label && label[0])
-	{
-		SS_DrawString(x + (int)((icon_w + 6) * scale), y,
-			va("%s %d", label, value), false, scale);
+		const frame_t *frame = SS_GetViewFrame(slot);
+		const entity_state_t *entities = slot->local_index == 0 ? cl_parse_entities : slot->parse_entities;
+		CL_TankReticleOffset(&view, frame, SS_GetPreviousPlayerState(slot), entities,
+			SS_GetSlotViewLerp(slot), &assist_x, &assist_y);
 	}
 	else
 	{
-		SS_DrawString(x + (int)((icon_w + 6) * scale), y,
-			va("%d", value), false, scale);
+		PP_AimAssistReticle(ps, view.viewangles, view.width, view.height, view.fov_x, view.fov_y,
+			!CL_IsKnifeEquipped(ps) && Cvar_VariableValue("cl_aimassist") > 0,
+			&assist_x, &assist_y);
 	}
-
-	(void)icon_h;
+	Draw_PicScaled(viewport->x + (viewport->w - crosshair_width * scale) / 2 + (int)assist_x,
+		viewport->y + (viewport->h - crosshair_height * scale) / 2 + (int)assist_y,
+		crosshair_pic, scale);
 }
 
 static void
@@ -2328,7 +2205,9 @@ SS_GetADSOverlayPicName(const player_state_t *ps)
 	if (strstr(gun_model, "v_blast")) return NULL; /* aligned 3D viewmodel */
 	if (strstr(gun_model, "v_shotg2")) return NULL; /* aligned 3D viewmodel */
 	if (strstr(gun_model, "v_shotg")) return NULL; /* aligned 3D viewmodel */
+	if (strstr(gun_model, "v_thunderhead")) return NULL; /* aligned 3D viewmodel */
 	if (strstr(gun_model, "v_machn")) return NULL; /* aligned 3D viewmodel */
+	if (strstr(gun_model, "v_smg")) return NULL; /* aligned 3D viewmodel */
 	if (strstr(gun_model, "v_chain")) return NULL; /* aligned 3D viewmodel */
 	if (strstr(gun_model, "v_handgr")) return "ads_handgrenade.png";
 	if (strstr(gun_model, "v_launch")) return NULL; /* aligned 3D viewmodel */
@@ -2373,24 +2252,6 @@ SS_IsSlotADSActive(int slot_index, const player_state_t *ps)
 	return overlay_pic && Draw_FindPic(overlay_pic) != NULL;
 }
 
-static qboolean
-SS_IsSlotAttackActive(int slot_index)
-{
-	const ss_local_player_t *slot = SS_GetSlot(slot_index);
-
-	if (!slot || cls.key_dest != key_game)
-	{
-		return false;
-	}
-
-	if (slot_index == 0)
-	{
-		return (cl.cmd.buttons & BUTTON_ATTACK) != 0;
-	}
-
-	return slot->attack_down && !slot->menu_open && slot->state != SS_SLOT_DROPPED;
-}
-
 static const ss_viewmodel_recoil_t *
 SS_GetViewmodelRecoil(const player_state_t *ps)
 {
@@ -2429,6 +2290,18 @@ SS_GetViewmodelRecoil(const player_state_t *ps)
 	if (strstr(gun_model, "v_machn"))
 	{
 		static const ss_viewmodel_recoil_t recoil = { 0.55f, 24.0f, 3.0f, 2.0f };
+		return &recoil;
+	}
+
+	if (strstr(gun_model, "v_smg"))
+	{
+		static const ss_viewmodel_recoil_t recoil = { 0.58f, 26.0f, 2.6f, 2.0f };
+		return &recoil;
+	}
+
+	if (strstr(gun_model, "v_thunderhead"))
+	{
+		static const ss_viewmodel_recoil_t recoil = { 0.88f, 12.0f, 5.8f, 5.2f };
 		return &recoil;
 	}
 
@@ -2490,7 +2363,6 @@ SS_UpdateSlotCombatVisualState(int slot_index, const player_state_t *ps,
 	const ss_viewmodel_recoil_t *recoil_cfg;
 	float dt;
 	float current_time;
-	qboolean attack_active;
 	int muzzle_seq;
 
 	if (!slot || !ps)
@@ -2511,7 +2383,6 @@ SS_UpdateSlotCombatVisualState(int slot_index, const player_state_t *ps,
 
 	current_time = cls.realtime * 0.001f;
 	recoil_cfg = SS_GetViewmodelRecoil(ps);
-	attack_active = SS_IsSlotAttackActive(slot_index);
 	muzzle_seq = (slot_index == 0) ? pp_viewmodel_muzzle_seq : slot->muzzle_flash_seq;
 
 	if (slot->last_gunindex != ps->gunindex)
@@ -2523,26 +2394,17 @@ SS_UpdateSlotCombatVisualState(int slot_index, const player_state_t *ps,
 		slot->last_gunindex = ps->gunindex;
 	}
 
-	if (muzzle_seq != slot->last_muzzle_flash_seq)
-	{
-		SS_TriggerSlotViewmodelKick(slot, recoil_cfg, ads_active, current_time);
-	}
-	else if (attack_active && !slot->previous_attack_down)
+	/* Recover the previous kick before applying a newly confirmed shot. */
+	slot->viewmodel_recoil = Q_max(0.0f, slot->viewmodel_recoil - dt * recoil_cfg->recoil_recovery);
+	if (muzzle_seq != slot->last_muzzle_flash_seq && !CL_IsKnifeEquipped(ps))
 	{
 		SS_TriggerSlotViewmodelKick(slot, recoil_cfg, ads_active, current_time);
 	}
 
-	slot->previous_attack_down = attack_active;
 	slot->last_muzzle_flash_seq = muzzle_seq;
 	slot->ads_active = ads_active;
 	PP_ModelADSUpdate(&slot->model_ads, CL_UsesModelADS(ps), ads_active,
 		ps->gunindex, cl.servercount, current_time, dt);
-	slot->viewmodel_recoil -= dt * recoil_cfg->recoil_recovery;
-
-	if (slot->viewmodel_recoil < 0.0f)
-	{
-		slot->viewmodel_recoil = 0.0f;
-	}
 
 	slot->viewmodel_raise += dt * 4.0f;
 
@@ -2630,9 +2492,9 @@ SS_DrawViewportADSOverlay(int slot_index, const ss_viewport_t *viewport,
 	return true;
 }
 
-static void
+static qboolean
 SS_AddSlotViewWeapon(int slot_index, const refdef_t *refdef,
-	const player_state_t *ps)
+	const player_state_t *ps, entity_t *view_weapon)
 {
 	entity_t gun = {0};
 	ss_local_player_t *slot = SS_GetSlot(slot_index);
@@ -2652,22 +2514,24 @@ SS_AddSlotViewWeapon(int slot_index, const refdef_t *refdef,
 	float lerp;
 	float ads_blend;
 	pp_model_ads_config_t ads_config;
+	qboolean knife = CL_IsKnifeEquipped(ps);
+	qboolean model_ads = CL_UsesModelADS(ps);
 	int i;
 
 	if (!refdef || !ps || !cl_gun->value ||
-		(SS_IsSlotADSActive(slot_index, ps) && !CL_UsesModelADS(ps)))
+		(SS_IsSlotADSActive(slot_index, ps) && !model_ads))
 	{
-		return;
+		return false;
 	}
 
 	if (ps->gunindex <= 0 || ps->gunindex >= MAX_MODELS)
 	{
-		return;
+		return false;
 	}
 
 	if (ps->fov > 90.0f && cl_gun->value < 2.0f)
 	{
-		return;
+		return false;
 	}
 
 	if (gun_model)
@@ -2681,14 +2545,14 @@ SS_AddSlotViewWeapon(int slot_index, const refdef_t *refdef,
 
 	if (!gun.model)
 	{
-		return;
+		return false;
 	}
-	gun.skin = CL_PlayerWeaponSkin(CL_ColorClientinfo(slot ? slot->playernum : cl.playernum),
+	gun.skin = CL_PlayerWeaponSkin(CL_ColorClientinfo(slot_index == 0 ? cl.playernum : slot->playernum),
 		cl.configstrings[CS_MODELS + ps->gunindex]);
 
-	ops = SS_GetPreviousPlayerState(slot, ps);
+	ops = SS_GetPreviousPlayerState(slot);
 	lerp = SS_GetSlotViewLerp(slot);
-	ads_blend = slot && CL_UsesModelADS(ps) ? PP_ModelADSAmount(&slot->model_ads) : 0.0f;
+	ads_blend = slot && model_ads ? PP_ModelADSAmount(&slot->model_ads) : 0.0f;
 	ads_config = CL_GetModelADSConfig(ps);
 	AngleVectors(refdef->viewangles, forward, right, up);
 
@@ -2797,23 +2661,26 @@ SS_AddSlotViewWeapon(int slot_index, const refdef_t *refdef,
 	PP_ModelADSConstrainMotion(ads_config, ads_blend, recoil_cfg->recoil_push_back,
 		forward, right, up, base_origin, base_angles, gun.origin, gun.angles);
 
-	/* Play the active slot's articulated weapon parts on the server schedule. */
-	gun.frame = CL_UsesModelADS(ps) ? PP_ModelADSFrame(ads_config, ps->gunframe) : ps->gunframe;
+	/* Interpolate authored weapon poses in each viewport. */
+	gun.frame = model_ads ? PP_ModelADSFrame(ads_config, ps->gunframe) : ps->gunframe;
 	gun.oldframe = gun.frame;
 	gun.backlerp = 0.0f;
-	if (ads_config.animated && ps->gunindex == ops->gunindex)
+	if ((knife || ads_config.animated) && ps->gunindex == ops->gunindex)
 	{
-		gun.oldframe = PP_ModelADSPreviousFrame(ads_config, ops->gunframe, gun.frame);
+		gun.oldframe = knife ? ops->gunframe :
+			PP_ModelADSPreviousFrame(ads_config, ops->gunframe, gun.frame);
 		gun.backlerp = 1.0f - lerp;
 	}
-	if (CL_UsesModelADS(ps))
+	if (knife || model_ads)
 	{
-		/* Part interpolation stays in the resolved weapon's local space.
+		/* Interpolation stays in the resolved weapon's local space.
 		 * Matching origins also enables the rigid weapons' static cache. */
 		VectorCopy(gun.origin, gun.oldorigin);
 	}
 	gun.flags = RF_MINLIGHT | RF_DEPTHHACK | RF_WEAPONMODEL;
+	*view_weapon = gun;
 	V_AddEntity(&gun);
+	return true;
 }
 
 static void
@@ -2830,20 +2697,40 @@ SS_BuildSlotUserinfo(ss_local_player_t *slot)
 
 	Q_strlcpy(slot->userinfo, Cvar_Userinfo(), sizeof(slot->userinfo));
 
-	base_name = Info_ValueForKey(slot->userinfo, "name");
-
-	if (!base_name[0])
+	if (slot->profile.name[0])
 	{
-		base_name = "Player";
+		Info_SetValueForKey(slot->userinfo, "name", slot->profile.name);
 	}
-
-	Com_sprintf(name, sizeof(name), "%s P%d", base_name, slot->local_index + 1);
-	Info_SetValueForKey(slot->userinfo, "name", name);
+	else if (slot->local_index > 0)
+	{
+		base_name = Info_ValueForKey(slot->userinfo, "name");
+		Com_sprintf(name, sizeof(name), "%s P%d", base_name[0] ? base_name : "Player",
+			slot->local_index + 1);
+		Info_SetValueForKey(slot->userinfo, "name", name);
+	}
 
 	if (slot->model[0] && slot->skin[0])
 	{
 		Com_sprintf(skin, sizeof(skin), "%s/%s", slot->model, slot->skin);
 		Info_SetValueForKey(slot->userinfo, "skin", skin);
+	}
+}
+
+void
+SS_ApplyProfileUserinfo(ss_local_player_t *slot)
+{
+	if (!ss_state.session_active)
+	{
+		return;
+	}
+
+	if (slot->local_index == 0)
+	{
+		userinfo_modified = true;
+	}
+	else
+	{
+		slot->profile_userinfo_modified = true;
 	}
 }
 
@@ -2863,6 +2750,7 @@ SS_SendSlotConnect(ss_local_player_t *slot)
 	adr.port = BigShort(PORT_SERVER);
 
 	SS_BuildSlotUserinfo(slot);
+	slot->profile_userinfo_modified = false;
 	slot->connect_time = cls.realtime;
 	slot->connection_state = ca_connecting;
 
@@ -2910,6 +2798,9 @@ SS_SendSlotStringCmdNow(ss_local_player_t *slot, const char *cmd)
 	}
 
 	SS_QueueSlotStringCmd(slot, cmd);
+	int index = slot->netchan.outgoing_sequence & (CMD_BACKUP - 1);
+	memset(&slot->cmds[index], 0, sizeof(slot->cmds[index]));
+	slot->prediction.sequences[index] = 0;
 	SS_TransmitSlot(slot, 0, NULL);
 }
 
@@ -2994,39 +2885,32 @@ SS_PollSlotPackets(ss_local_player_t *slot)
 	NET_SetLoopbackSlot(NS_CLIENT, previous_slot);
 }
 
-static float
-SS_NormalizeAxis(int value, float deadzone)
-{
-	float normalized = value / (value < 0 ? 32768.0f : 32767.0f);
-
-	deadzone = Q_clamp(deadzone, 0.0f, 0.5f);
-	if (fabsf(normalized) <= deadzone)
-	{
-		return 0.0f;
-	}
-
-	return copysignf((fabsf(normalized) - deadzone) / (1.0f - deadzone), normalized);
-}
-
 static void
-SS_BuildSlotCmd(ss_local_player_t *slot)
+SS_BuildSlotCmd(ss_local_player_t *slot, float input_time)
 {
 	vec3_t before_look;
 	float look_scale;
-	float move_x;
-	float move_y;
-	float look_x;
-	float look_y;
-	float left_deadzone = Cvar_VariableValue("joy_left_deadzone");
-	float right_deadzone = Cvar_VariableValue("joy_right_deadzone");
+	float flick_yaw = 0.0f;
+	float pitch_speed = Cvar_VariableValue("joy_pitchspeed");
+	qboolean ads_held;
+	qboolean modifier_use;
+	qboolean gamebird_flight;
+	qboolean gamebird_rockets;
+	qboolean driving_ground_vehicle;
+	qboolean driving_jeep;
+	int layouts;
 	usercmd_t *cmd;
-	int ms;
-	int cmd_index;
 
 	if (!slot)
 	{
 		return;
 	}
+	layouts = slot->snapshot_valid ? slot->frame.playerstate.stats[STAT_LAYOUTS] : 0;
+	driving_ground_vehicle = slot->snapshot_valid && slot->frame.playerstate.pmove.pm_type == PM_VEHICLE;
+	driving_jeep = (layouts & LAYOUT_JEEP_DRIVER) != 0;
+	gamebird_flight = (layouts & LAYOUT_HELICOPTER_PILOT) &&
+		Cvar_VariableValue("scr_gamebird_hud") > 0;
+	gamebird_rockets = gamebird_flight && slot->gb_modifier_down && slot->attack_down;
 
 	if (slot->snapshot_valid)
 	{
@@ -3044,45 +2928,75 @@ SS_BuildSlotCmd(ss_local_player_t *slot)
 		}
 	}
 
-	cmd_index = slot->netchan.outgoing_sequence & (CMD_BACKUP - 1);
-	cmd = &slot->cmds[cmd_index];
+	cmd = &slot->cmd;
 	memset(cmd, 0, sizeof(*cmd));
-
-	move_x = SS_NormalizeAxis(slot->axis_left_x, left_deadzone);
-	move_y = SS_NormalizeAxis(slot->axis_left_y, left_deadzone);
-	look_x = SS_NormalizeAxis(slot->axis_right_x, right_deadzone);
-	look_y = SS_NormalizeAxis(slot->axis_right_y, right_deadzone);
+	if (slot->menu_open || cls.key_dest != key_game)
+	{
+		for (int i = 0; i < 3; ++i)
+		{
+			cmd->angles[i] = ANGLE2SHORT(slot->viewangles[i]);
+		}
+		return;
+	}
 	VectorCopy(slot->viewangles, before_look);
-	look_scale = PP_ADSLookScale(slot->ads_down, Cvar_VariableValue("cl_ads_sensitivity"));
+	ads_held = SS_SlotADSHeld(slot);
+	look_scale = SS_SlotZoomLookScale(slot);
+	pitch_speed *= SS_ProfilePitchFactor(slot, pitch_speed);
+	float turn_scale = SS_ProfileLookScale(slot);
 
-	slot->viewangles[YAW] -= look_x * Cvar_VariableValue("joy_yawspeed") * cls.nframetime;
-	slot->viewangles[PITCH] += look_y * Cvar_VariableValue("joy_pitchspeed") * cls.nframetime;
 	slot->viewangles[YAW] += (slot->turnleft_down - slot->turnright_down) *
-		cl_yawspeed->value * cls.nframetime;
+		cl_yawspeed->value * input_time;
 	slot->viewangles[PITCH] += (slot->lookdown_down - slot->lookup_down) *
-		cl_pitchspeed->value * cls.nframetime;
-	if (!slot->gb_modifier_down)
+		cl_pitchspeed->value * input_time;
+	if (!driving_jeep && (!slot->gb_modifier_down || driving_ground_vehicle))
 	{
 		slot->viewangles[YAW] += (slot->gb_left_down - slot->gb_right_down) *
-			cl_yawspeed->value * cls.nframetime;
-		if (slot->ads_down)
+			cl_yawspeed->value * input_time * turn_scale;
+		if (driving_ground_vehicle ? slot->gb_modifier_down : slot->ads_down)
 		{
 			slot->viewangles[PITCH] += (slot->gb_down_down - slot->gb_up_down) *
-				Cvar_VariableValue("joy_pitchspeed") * cls.nframetime;
+				pitch_speed * input_time * turn_scale;
 		}
 	}
+	cmd->forwardmove = (short)((slot->forward_down - slot->back_down) * cl_forwardspeed->value);
+	cmd->sidemove = (short)((slot->moveright_down - slot->moveleft_down) * cl_sidespeed->value);
+	if (driving_jeep)
+	{
+		cmd->forwardmove += (slot->gb_up_down - slot->gb_down_down) * cl_forwardspeed->value;
+		cmd->sidemove += (slot->gb_right_down - slot->gb_left_down) * cl_sidespeed->value;
+	}
+	else if (!slot->gb_modifier_down && (driving_ground_vehicle || !slot->ads_down))
+	{
+		cmd->forwardmove += (slot->gb_up_down - slot->gb_down_down) *
+			cl_forwardspeed->value;
+	}
+
+	if (!slot->walk_down && (slot->speed_down ^ (cl_run->value != 0)))
+	{
+		cmd->forwardmove *= 2;
+		cmd->sidemove *= 2;
+	}
+
+	if (slot->device_index >= 2)
+	{
+		const int axes[] = {slot->axis_left_x, slot->axis_left_y,
+			slot->axis_right_x, slot->axis_right_y};
+		flick_yaw = IN_GamepadMove(&slot->gamepad_motion, axes, slot->viewangles,
+			cmd, input_time, look_scale, slot->walk_down, pitch_speed, turn_scale);
+	}
 	PP_ScaleADSLook(before_look, slot->viewangles, look_scale);
+	slot->viewangles[YAW] += flick_yaw;
 	PP_UpdateADSLevel(&slot->gb_autolevel, slot->viewangles, slot->ads_down,
 		Cvar_VariableValue("cl_gamebird_autolevel") > 0 &&
 		!slot->menu_open && cls.key_dest == key_game &&
 		(!slot->snapshot_valid || slot->frame.playerstate.pmove.pm_type < PM_DEAD),
 		fabsf(slot->viewangles[PITCH] - before_look[PITCH]) > 0.0001f,
 		slot->snapshot_valid ? SS_GetDeltaAngle(&slot->frame.playerstate, PITCH) : 0,
-		cls.nframetime, Cvar_VariableValue("cl_gamebird_autolevel_time"));
+		input_time, Cvar_VariableValue("cl_gamebird_autolevel_time"));
 	PP_AimAssistADS(slot->viewangles, slot->snapshot_valid ? &slot->frame.playerstate : NULL,
-		cls.nframetime, Cvar_VariableValue("cl_aimassist_strength"),
+		input_time, Cvar_VariableValue("cl_aimassist_strength"),
 		Cvar_VariableValue("cl_aimassist_speed"), slot->device_index >= 2 &&
-		slot->ads_down && !slot->menu_open && cls.key_dest == key_game &&
+		ads_held && !slot->menu_open && cls.key_dest == key_game &&
 		Cvar_VariableValue("cl_aimassist") > 0);
 	SS_ClampSlotPitch(slot, slot->snapshot_valid ? &slot->frame.playerstate : NULL);
 
@@ -3095,27 +3009,10 @@ SS_BuildSlotCmd(ss_local_player_t *slot)
 		cmd->buttons |= BUTTON_GAMEPAD;
 	}
 
-	cmd->forwardmove = (short)((slot->forward_down - slot->back_down) * cl_forwardspeed->value);
-	cmd->sidemove = (short)((slot->moveright_down - slot->moveleft_down) * cl_sidespeed->value);
-	if (!slot->gb_modifier_down && !slot->ads_down)
-	{
-		cmd->forwardmove += (slot->gb_up_down - slot->gb_down_down) *
-			cl_forwardspeed->value;
-	}
-
-	if ((slot->speed_down ? 1 : 0) ^ (int)(cl_run->value))
-	{
-		cmd->forwardmove *= 2;
-		cmd->sidemove *= 2;
-	}
-
-	/* Analog movement runs by default, just like the primary input path. */
-	cmd->forwardmove -= move_y * Cvar_VariableValue("m_forward") *
-		Cvar_VariableValue("joy_forwardsensitivity") * cl_forwardspeed->value * 2.0f;
-	cmd->sidemove += move_x * Cvar_VariableValue("m_side") *
-		Cvar_VariableValue("joy_sidesensitivity") * cl_sidespeed->value * 2.0f;
-
-	if (slot->jump_down)
+	modifier_use = slot->gb_modifier_down && slot->jump_down && slot->snapshot_valid &&
+		(driving_ground_vehicle || slot->frame.playerstate.stats[STAT_COOP_RESCUE] == COOP_RESCUE_IN_REACH ||
+		(layouts & (LAYOUT_HELICOPTER_BOARD | LAYOUT_HELICOPTER_PILOT | LAYOUT_TANK_BOARD | LAYOUT_JEEP_BOARD)));
+	if (slot->jump_down && !modifier_use)
 	{
 		cmd->upmove += cl_upspeed->value;
 	}
@@ -3125,40 +3022,48 @@ SS_BuildSlotCmd(ss_local_player_t *slot)
 		slot->gb_crouched = false;
 	}
 
-	if (slot->crouch_down || slot->gb_crouched)
+	if (slot->crouch_down || slot->gb_crouched ||
+		((layouts & LAYOUT_HELICOPTER_PILOT) && slot->gb_modifier_down && slot->gb_down_down))
 	{
 		cmd->upmove -= cl_upspeed->value;
 	}
 
-	if (slot->attack_down)
+	if (slot->attack_down && !gamebird_rockets)
 	{
 		cmd->buttons |= BUTTON_ATTACK;
 	}
 
-	if (slot->use_down)
+	if (slot->use_down || modifier_use)
 	{
 		cmd->buttons |= BUTTON_USE;
 	}
 
-	if (slot->ads_down)
+	if (gamebird_rockets || (!gamebird_flight && slot->ads_down))
 	{
 		cmd->buttons |= BUTTON_ADS;
 	}
 
-	ms = (int)(cls.nframetime * 1000.0f);
-
-	if (ms < 1)
-	{
-		ms = 16;
-	}
-	else if (ms > 250)
-	{
-		ms = 100;
-	}
-
-	cmd->msec = ms;
 	cmd->lightlevel = (byte)cl_lightlevel->value;
-	slot->cmd = *cmd;
+}
+
+void
+SS_UpdateLocalCommands(void)
+{
+	if (!ss_state.session_active)
+	{
+		return;
+	}
+
+	for (int i = 1; i < SS_GetSlotCount(); ++i)
+	{
+		ss_local_player_t *slot = &ss_state.slots[i];
+		if (slot->active && slot->state != SS_SLOT_DROPPED &&
+			slot->connection_state >= ca_active && slot->snapshot_valid)
+		{
+			SS_BuildSlotCmd(slot, cls.rframetime);
+			slot->cmd.msec = CL_UserCommandMsec();
+		}
+	}
 }
 
 static void
@@ -3177,7 +3082,12 @@ SS_SendSlotMove(ss_local_player_t *slot)
 		return;
 	}
 
-	SS_BuildSlotCmd(slot);
+	usercmd_t current = slot->cmd;
+	slot->cmd.msec = 0;
+	current.buttons |= slot->pressed_buttons;
+	slot->pressed_buttons = 0;
+	current.msec = CL_UserCommandMsec();
+	SCR_QuartermasterInput(slot->local_index, &slot->frame.playerstate, &current);
 	SZ_Init(&buf, data, sizeof(data));
 
 	MSG_WriteByte(&buf, clc_move);
@@ -3198,6 +3108,7 @@ SS_SendSlotMove(ss_local_player_t *slot)
 
 	i = slot->netchan.outgoing_sequence & (CMD_BACKUP - 1);
 	cmd = &slot->cmds[i];
+	*cmd = current;
 	MSG_WriteDeltaUsercmd(&buf, oldcmd, cmd);
 
 	buf.data[checksum_index] = COM_BlockSequenceCRCByte(
@@ -3265,38 +3176,44 @@ SS_ApplyPlayerView(refdef_t *refdef, const ss_local_player_t *slot,
 	float lerp;
 	int i;
 
-	if (!refdef || !ps || !viewport)
+	if (!refdef || !slot || !ps || !viewport)
 	{
 		return;
 	}
 
-	if (slot && slot->local_index == 0)
+	refdef->x = viewport->x;
+	refdef->y = viewport->y;
+	refdef->width = viewport->w;
+	refdef->height = viewport->h;
+	refdef->rdflags = ps->rdflags | RDF_SPLITSCREEN;
+	refdef->areabits = (byte *)areabits;
+
+	if (slot->local_index == 0)
 	{
-		refdef->x = viewport->x;
-		refdef->y = viewport->y;
-		refdef->width = viewport->w;
-		refdef->height = viewport->h;
-
-		if (refdef->fov_x < 1.0f || refdef->fov_x > 179.0f)
-		{
-			refdef->fov_x = 90.0f;
-		}
-
-		refdef->fov_y = CalcFov(refdef->fov_x, (float)refdef->width,
-			(float)refdef->height);
+		refdef->fov_x = Q_clamp(refdef->fov_x, 1.0f, 179.0f);
+		refdef->fov_y = CalcFov(refdef->fov_x, (float)refdef->width, (float)refdef->height);
 		return;
 	}
 
-	ops = SS_GetPreviousPlayerState(slot, ps);
+	ops = SS_GetPreviousPlayerState(slot);
 	lerp = SS_GetSlotViewLerp(slot);
+	const ss_prediction_t *prediction = &slot->prediction;
+	qboolean predicted = prediction->valid && !(ps->pmove.pm_flags & PMF_NO_PREDICTION);
 
 	for (i = 0; i < 3; ++i)
 	{
-		refdef->vieworg[i] = ops->pmove.origin[i] * 0.125f + ops->viewoffset[i] +
-			lerp * (ps->pmove.origin[i] * 0.125f + ps->viewoffset[i] -
-				(ops->pmove.origin[i] * 0.125f + ops->viewoffset[i]));
+		float offset = ops->viewoffset[i] + lerp * (ps->viewoffset[i] - ops->viewoffset[i]);
+		if (predicted)
+		{
+			refdef->vieworg[i] = prediction->origin[i] + offset - (1.0f - lerp) * prediction->error[i];
+		}
+		else
+		{
+			refdef->vieworg[i] = (ops->pmove.origin[i] +
+				lerp * (ps->pmove.origin[i] - ops->pmove.origin[i])) * 0.125f + offset;
+		}
 
-		if (slot && ps->pmove.pm_type < PM_DEAD)
+		if (ps->pmove.pm_type < PM_DEAD)
 		{
 			refdef->viewangles[i] = slot->viewangles[i] +
 				SS_GetDeltaAngle(ps, i) +
@@ -3310,24 +3227,25 @@ SS_ApplyPlayerView(refdef_t *refdef, const ss_local_player_t *slot,
 		}
 	}
 
+	int step_age = cls.realtime - prediction->step_time;
+	if (predicted && step_age < 100)
+	{
+		refdef->vieworg[2] -= prediction->step * (100 - step_age) * 0.01f;
+	}
+
+	if (ps->pmove.pm_type == PM_VEHICLE)
+	{
+		CL_ApplyGroundVehicleView(refdef, &slot->frame, ops, slot->parse_entities, lerp);
+	}
+
 	for (i = 0; i < 4; ++i)
 	{
 		refdef->blend[i] = ps->blend[i];
 	}
 
-	refdef->x = viewport->x;
-	refdef->y = viewport->y;
-	refdef->width = viewport->w;
-	refdef->height = viewport->h;
-	refdef->fov_x = ps->fov;
-	if (refdef->fov_x < 1.0f || refdef->fov_x > 179.0f)
-	{
-		refdef->fov_x = 90.0f;
-	}
-	refdef->fov_y = CalcFov(refdef->fov_x, (float)refdef->width,
-		(float)refdef->height);
-	refdef->rdflags = ps->rdflags;
-	refdef->areabits = (byte *)areabits;
+	float fov = ops->fov + lerp * (ps->fov - ops->fov);
+	refdef->fov_x = Q_clamp(CL_AdaptFov(fov, viewport->w, viewport->h), 1.0f, 179.0f);
+	refdef->fov_y = CalcFov(refdef->fov_x, (float)refdef->width, (float)refdef->height);
 }
 
 /* Audio uses the same interpolated eye position and orientation as rendering.
@@ -3336,19 +3254,17 @@ qboolean
 SS_GetSoundView(int slot_index, refdef_t *refdef, int *entnum)
 {
 	ss_local_player_t *slot = SS_GetSlot(slot_index);
-	client_t *server_client;
-	const player_state_t *ps;
+	const frame_t *frame = SS_GetViewFrame(slot);
 
-	if (!SS_IsSessionActive() || !refdef || !entnum ||
-		!SS_GetSlotPlayerState(slot_index, &server_client, &ps))
+	if (!SS_IsSessionActive() || !refdef || !entnum || !frame)
 	{
 		return false;
 	}
 
 	*refdef = cl.refdef;
-	SS_ApplyPlayerView(refdef, slot, ps, SS_GetSlotAreaBits(slot, server_client),
+	SS_ApplyPlayerView(refdef, slot, &frame->playerstate, frame->areabits,
 		&ss_state.viewports[slot_index]);
-	*entnum = SS_GetSlotRenderPlayernum(slot, server_client) + 1;
+	*entnum = (slot_index == 0 ? cl.playernum : slot->playernum) + 1;
 	return true;
 }
 
@@ -3373,6 +3289,8 @@ SS_PrepareSharedEffects(void)
 	CL_PerfBeginPrepare();
 	CL_CalcRenderLerp();
 	cl_skip_view_weapon = true;
+	cl.refdef.width = ss_state.viewports[0].w;
+	cl.refdef.height = ss_state.viewports[0].h;
 	CL_CalcViewValues();
 	primary_frame = cl.frame;
 	primary_refdef = cl.refdef;
@@ -3387,25 +3305,21 @@ SS_PrepareSharedEffects(void)
 		for (i = 0; i < SS_GetSlotCount(); ++i)
 		{
 			ss_local_player_t *slot = &ss_state.slots[i];
-			client_t *server_client;
-			const player_state_t *ps;
-			const byte *areabits;
-			if (!slot->active || slot->state == SS_SLOT_DROPPED ||
-				!ss_state.viewports[i].active ||
-				!SS_GetSlotPlayerState(i, &server_client, &ps))
+			const frame_t *frame = SS_GetViewFrame(slot);
+			if (!frame || !ss_state.viewports[i].active)
 			{
 				continue;
 			}
-			areabits = SS_GetSlotAreaBits(slot, server_client);
-			cl.frame = i == 0 ? primary_frame : slot->frame;
+			cl.frame = *frame;
 			cl_entities = i == 0 ? saved_entities : slot->entities;
 			cl_numentities = i == 0 ? saved_entity_count : slot->entity_count;
 			cl_entity_parse_stream = i == 0 ? saved_parse_entities : slot->parse_entities;
 			cl.lerpfrac = i == 0 ? primary_lerp : SS_GetSlotViewLerp(slot);
-			cl.playernum = SS_GetSlotRenderPlayernum(slot, server_client);
+			cl.playernum = i == 0 ? saved_playernum : slot->playernum;
 			cl_effect_render_slot = i;
 			cl.refdef = primary_refdef;
-			SS_ApplyPlayerView(&cl.refdef, slot, ps, areabits, &ss_state.viewports[i]);
+			SS_ApplyPlayerView(&cl.refdef, slot, &cl.frame.playerstate, cl.frame.areabits,
+				&ss_state.viewports[i]);
 			AngleVectors(cl.refdef.viewangles, cl.v_forward, cl.v_right, cl.v_up);
 			CL_QueueEntityEffects(&cl.frame, i);
 			CL_PrepareViewBeamParticles();
@@ -3436,18 +3350,18 @@ static void
 SS_RenderSlotView(int slot_index, float stereo_separation)
 {
 	refdef_t refdef;
-	client_t *server_client;
+	const frame_t *frame;
+	entity_t view_weapon;
+	qboolean has_view_weapon;
 	ss_local_player_t *slot;
 	const ss_viewport_t *viewport;
 	int previous_playernum;
 	int slot_playernum;
-	qboolean previous_skip_view_weapon;
 	centity_t *previous_entities;
 	entity_state_t *previous_parse_entities;
 	int previous_entity_count;
 	float previous_lerpfrac;
 	const player_state_t *ps;
-	const byte *areabits;
 	int previous_effect_render_slot;
 	frame_t previous_frame;
 	refdef_t previous_refdef;
@@ -3467,18 +3381,18 @@ SS_RenderSlotView(int slot_index, float stereo_separation)
 		return;
 	}
 
-	if (!SS_GetSlotPlayerState(slot_index, &server_client, &ps))
+	frame = SS_GetViewFrame(slot);
+	if (!frame)
 	{
 		Draw_Fill(viewport->x, viewport->y, viewport->w, viewport->h, 0);
 		return;
 	}
 
-	areabits = SS_GetSlotAreaBits(slot, server_client);
-	slot_playernum = SS_GetSlotRenderPlayernum(slot, server_client);
+	/* Keep the playerstate stable while cl.frame is swapped for entity submission. */
+	ps = &frame->playerstate;
+	slot_playernum = slot_index == 0 ? cl.playernum : slot->playernum;
 	previous_playernum = cl.playernum;
 	cl.playernum = slot_playernum;
-	previous_skip_view_weapon = cl_skip_view_weapon;
-	cl_skip_view_weapon = true;
 
 	if (slot->local_index == 0)
 	{
@@ -3510,16 +3424,18 @@ SS_RenderSlotView(int slot_index, float stereo_separation)
 	}
 
 	cl_effect_render_slot = slot_index;
-	SS_ApplyPlayerView(&cl.refdef, slot, ps, areabits, viewport);
+	SS_ApplyPlayerView(&cl.refdef, slot, ps, cl.frame.areabits, viewport);
 	AngleVectors(cl.refdef.viewangles, cl.v_forward, cl.v_right, cl.v_up);
 	V_ClearScene();
 	CL_AddPacketEntities(&cl.frame);
-	CL_AddTEnts();
+	has_view_weapon = SS_AddSlotViewWeapon(slot_index, &cl.refdef, ps, &view_weapon);
+	CL_AddViewTEnts(has_view_weapon ? &view_weapon : NULL);
 	CL_AddParticles();
 	CL_AddDLights();
 	CL_AddLightStyles();
 
 	refdef = cl.refdef;
+	refdef.areabits = (byte *)frame->areabits;
 
 	cl_entities = previous_entities;
 	cl_numentities = previous_entity_count;
@@ -3531,9 +3447,6 @@ SS_RenderSlotView(int slot_index, float stereo_separation)
 	VectorCopy(previous_forward, cl.v_forward);
 	VectorCopy(previous_right, cl.v_right);
 	VectorCopy(previous_up, cl.v_up);
-
-	SS_ApplyPlayerView(&refdef, slot, ps, areabits, viewport);
-	SS_AddSlotViewWeapon(slot_index, &refdef, ps);
 
 	if (stereo_separation != 0)
 	{
@@ -3554,6 +3467,19 @@ SS_RenderSlotView(int slot_index, float stereo_separation)
 	CL_PerfBeginView(slot_index);
 	R_RenderFrame(&refdef);
 	CL_PerfEndView(slot_index, &refdef);
+	int rescue_target = ps->stats[STAT_COOP_TEAMMATE];
+	if (rescue_target > 0)
+	{
+		centity_t *entities = slot_index == 0 ? cl_entities : slot->entities;
+		int count = slot_index == 0 ? cl_numentities : slot->entity_count;
+		int serverframe = slot_index == 0 ? cl.frame.serverframe : slot->frame.serverframe;
+
+		if (rescue_target < count)
+		{
+			SCR_DrawRescueMarker(&refdef, &entities[rescue_target],
+				serverframe, SS_GetSlotViewLerp(slot), SS_GetViewportScale(viewport, SCR_GetHUDScale()));
+		}
+	}
 	ss_frame_entities += refdef.num_entities;
 	ss_frame_lights += refdef.num_dlights;
 	ss_frame_particles += refdef.num_particles;
@@ -3563,7 +3489,6 @@ SS_RenderSlotView(int slot_index, float stereo_separation)
 			refdef.num_entities, refdef.num_dlights, refdef.num_particles);
 	}
 
-	cl_skip_view_weapon = previous_skip_view_weapon;
 	cl.playernum = previous_playernum;
 }
 
@@ -3571,33 +3496,47 @@ static void
 SS_DrawViewportHUD(int slot_index)
 {
 	const ss_viewport_t *viewport = &ss_state.viewports[slot_index];
+	ss_local_player_t *slot = &ss_state.slots[slot_index];
 	const player_state_t *ps;
 	qboolean ads_active;
 	qboolean inventory_open;
 	float scale;
 	int margin;
-	int header_height;
-	int line_height;
+	int stat_y;
+	int row_step;
 	int left_x;
 	int right_x;
-	int icon_w = 0;
-	int icon_h = 0;
-	int value_x;
-	int value_width;
 
 	if (!viewport->active)
 	{
 		return;
 	}
 
-	if (ss_state.slots[slot_index].state == SS_SLOT_DROPPED)
+	if (slot->state == SS_SLOT_DROPPED)
 	{
 		Draw_Fill(viewport->x, viewport->y, viewport->w, viewport->h, 0);
 		return;
 	}
 
-	if (!SS_GetSlotPlayerState(slot_index, NULL, &ps))
+	const frame_t *frame = SS_GetViewFrame(slot);
+	if (!frame)
 	{
+		return;
+	}
+	ps = &frame->playerstate;
+
+	if (ps->stats[STAT_LAYOUTS] & LAYOUT_DM_AWARDS)
+	{
+		SCR_DrawDeathmatchAwards(slot_index == 0 ? cl.layout : slot->layout, frame,
+			viewport->x, viewport->y, viewport->w, viewport->h);
+		return;
+	}
+	if (ps->stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER)
+	{
+		char *layout = slot_index == 0 ? cl.layout : slot->layout;
+		const cl_qm_purchase_t *purchase = slot_index == 0 ? &cl.qm_purchase : &slot->qm_purchase;
+		SCR_DrawQuartermaster(layout, frame, purchase, viewport->x, viewport->y,
+			viewport->w, viewport->h, slot->device_index >= 2);
 		return;
 	}
 
@@ -3610,92 +3549,41 @@ SS_DrawViewportHUD(int slot_index)
 		return;
 	}
 
+	float name_scale = Q_max(1.0f, scale);
 	margin = (int)(8 * scale);
-	header_height = (int)(12 * scale);
+	stat_y = viewport->y + margin + (int)(12 * name_scale);
+	row_step = (int)(SCR_HUD_STAT_ROW_STEP * scale);
 	left_x = viewport->x + margin;
 	right_x = viewport->x + viewport->w - margin;
 
-	if (ps->stats[STAT_HEALTH_ICON] > 0 &&
-		ps->stats[STAT_HEALTH_ICON] < MAX_IMAGES &&
-		cl.configstrings[CS_IMAGES + ps->stats[STAT_HEALTH_ICON]][0] != '\0')
-	{
-		Draw_GetPicSize(&icon_w, &icon_h,
-			cl.configstrings[CS_IMAGES + ps->stats[STAT_HEALTH_ICON]]);
-	}
-	else
-	{
-		icon_w = 0;
-		icon_h = 0;
-	}
-
-	line_height = (int)((icon_h > 0 ? icon_h : 12) * scale);
-
-	if (line_height < (int)(12 * scale))
-	{
-		line_height = (int)(12 * scale);
-	}
-
-	line_height += (int)(2 * scale);
-
-	value_x = left_x + (int)((icon_w + 6) * scale);
-	value_width = (int)(strlen(va("%d", ps->stats[STAT_HEALTH])) * 8 * scale);
-
-	SS_DrawString(left_x, viewport->y + margin, va("P%d", slot_index + 1), true, scale);
-	SS_DrawViewportStatLine(viewport, left_x, viewport->y + margin + header_height,
-		ps->stats[STAT_HEALTH_ICON], "HP", ps->stats[STAT_HEALTH], scale);
+	int name_columns = (int)((right_x - left_x) / (8 * name_scale));
+	SS_DrawString(left_x, viewport->y + margin,
+		va("%.*s", name_columns, SS_SlotDisplayName(slot)), true, name_scale);
+	qboolean in_vehicle = ps->pmove.pm_type == PM_VEHICLE ||
+		(ps->stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_PILOT);
+	SCR_DrawHUDStat(left_x, stat_y, in_vehicle ? 0 : ps->stats[STAT_HEALTH_ICON], in_vehicle ? "HULL" : "HP",
+		ps->stats[STAT_HEALTH], false, scale);
 
 	if (ps->stats[STAT_ARMOR] > 0)
 	{
-		SS_DrawViewportStatLine(viewport, left_x,
-			viewport->y + margin + header_height + line_height,
-			ps->stats[STAT_ARMOR_ICON], "AR", ps->stats[STAT_ARMOR], scale);
+		SCR_DrawHUDStat(left_x, stat_y + row_step, ps->stats[STAT_ARMOR_ICON], "AR",
+			ps->stats[STAT_ARMOR], false, scale);
 	}
 
 	if (ps->stats[STAT_AMMO] >= 0)
 	{
-		int ammo_width = (int)(strlen(va("AM %d", ps->stats[STAT_AMMO])) * 8 * scale);
-		int ammo_x = right_x - ammo_width;
-
-		if (ps->stats[STAT_AMMO_ICON] > 0 &&
-			ps->stats[STAT_AMMO_ICON] < MAX_IMAGES &&
-			cl.configstrings[CS_IMAGES + ps->stats[STAT_AMMO_ICON]][0] != '\0')
-		{
-			int ammo_icon_w = 0;
-			int ammo_icon_h = 0;
-
-			Draw_GetPicSize(&ammo_icon_w, &ammo_icon_h,
-				cl.configstrings[CS_IMAGES + ps->stats[STAT_AMMO_ICON]]);
-			ammo_x -= (int)((ammo_icon_w + 6) * scale);
-		}
-
-		SS_DrawViewportStatLine(viewport, ammo_x, viewport->y + margin + header_height,
-			ps->stats[STAT_AMMO_ICON], "AM", ps->stats[STAT_AMMO], scale);
+		SCR_DrawHUDStat(right_x, stat_y, ps->stats[STAT_AMMO_ICON], "AM",
+			ps->stats[STAT_AMMO], true, scale);
 	}
+
+	SCR_DrawGrenadeHUD(ps, right_x, stat_y + row_step, scale);
+	SCR_DrawSpruesHUD(ps, right_x, stat_y + 2 * row_step, scale, false);
 
 	if (ps->stats[STAT_TIMER] > 0)
 	{
-		int timer_width = (int)(strlen(va("TM %d", ps->stats[STAT_TIMER])) * 8 * scale);
-		int timer_x = right_x - timer_width;
-
-		if (ps->stats[STAT_TIMER_ICON] > 0 &&
-			ps->stats[STAT_TIMER_ICON] < MAX_IMAGES &&
-			cl.configstrings[CS_IMAGES + ps->stats[STAT_TIMER_ICON]][0] != '\0')
-		{
-			int timer_icon_w = 0;
-			int timer_icon_h = 0;
-
-			Draw_GetPicSize(&timer_icon_w, &timer_icon_h,
-				cl.configstrings[CS_IMAGES + ps->stats[STAT_TIMER_ICON]]);
-			timer_x -= (int)((timer_icon_w + 6) * scale);
-		}
-
-		SS_DrawViewportStatLine(viewport, timer_x,
-			viewport->y + margin + header_height + line_height,
-			ps->stats[STAT_TIMER_ICON], "TM", ps->stats[STAT_TIMER], scale);
+		SCR_DrawHUDStat(right_x, stat_y + 3 * row_step, ps->stats[STAT_TIMER_ICON], "TM",
+			ps->stats[STAT_TIMER], true, scale);
 	}
-
-	SCR_DrawGrenadeHUD(ps, right_x,
-		viewport->y + margin + header_height + 2 * line_height, scale);
 
 	if (ps->stats[STAT_SELECTED_ICON] > 0)
 	{
@@ -3729,15 +3617,11 @@ SS_DrawViewportHUD(int slot_index)
 			va("FRAGS %d", ps->stats[STAT_FRAGS]), 1, false, scale);
 	}
 
-	if (ps->stats[STAT_HEALTH] <= 25)
+	if (!ads_active && !inventory_open &&
+		!(ps->pmove.pm_flags & PMF_COOP_DOWNED) &&
+		ps->stats[STAT_COOP_RESCUE] != COOP_RESCUE_WAITING)
 	{
-		SS_DrawString(value_x + value_width + (int)(6 * scale),
-			viewport->y + margin + header_height, "LOW", true, scale);
-	}
-
-	if (!ads_active && !inventory_open)
-	{
-		SS_DrawViewportCrosshair(viewport, ps, scale);
+		SS_DrawViewportCrosshair(viewport, slot, ps, scale);
 	}
 
 	if (inventory_open)
@@ -3745,9 +3629,19 @@ SS_DrawViewportHUD(int slot_index)
 		SS_DrawViewportInventory(slot_index, viewport, scale);
 	}
 
-	SCR_DrawScreenImageOverlay(slot_index == 0 ? &cl.screen_image :
-		&ss_state.slots[slot_index].screen_image,
+	SCR_DrawRescueHUD(ps, viewport->x, viewport->y, viewport->w, viewport->h, scale);
+	SCR_DrawVehicleHint(ps, slot_index, viewport->x, viewport->y, viewport->w, viewport->h, scale);
+	SCR_DrawTankHeatHUD(ps, viewport->x, viewport->y, viewport->w, viewport->h, scale);
+
+	SCR_DrawScreenImageOverlay(slot_index == 0 ? &cl.screen_image : &slot->screen_image,
 		viewport->x, viewport->y, viewport->w, viewport->h);
+	if (!slot->menu_open && !(ps->stats[STAT_LAYOUTS] & 3) &&
+		!(ps->pmove.pm_flags & PMF_COOP_DOWNED) &&
+		ps->stats[STAT_COOP_RESCUE] != COOP_RESCUE_WAITING)
+	{
+		SCR_DrawPlayerTip(slot_index == 0 ? &cl.player_tips : &slot->player_tips, slot_index,
+			viewport->x, viewport->y, viewport->w, viewport->h, (int)(42 * scale));
+	}
 }
 
 void
@@ -3792,9 +3686,8 @@ SS_ResetState(void)
 	}
 
 	memset(&ss_state, 0, sizeof(ss_state));
-	ss_state.transport = SS_TRANSPORT_INTERNET;
+	ss_state.transport = SS_TRANSPORT_SPLITSCREEN;
 	ss_state.requested_players = 2;
-	ss_state.last_local_client_frame = -1;
 	SS_SetSessionCvar("ss_active", 0);
 	SS_SetSessionCvar("ss_players", 0);
 }
@@ -3912,11 +3805,13 @@ SS_ClearSlotDeviceInput(ss_local_player_t *slot)
 	slot->axis_right_x = 0;
 	slot->axis_right_y = 0;
 	slot->attack_down = false;
-	slot->previous_attack_down = false;
 	slot->scoreboard_down = false;
 	slot->use_down = false;
 	slot->ads_down = false;
 	slot->speed_down = false;
+	slot->walk_down = false;
+	slot->pressed_buttons = 0;
+	memset(&slot->gamepad_motion, 0, sizeof(slot->gamepad_motion));
 	slot->jump_down = false;
 	slot->crouch_down = false;
 	slot->forward_down = false;
@@ -3932,6 +3827,7 @@ SS_ClearSlotDeviceInput(ss_local_player_t *slot)
 	slot->gb_left_down = false;
 	slot->gb_right_down = false;
 	slot->gb_modifier_down = false;
+	slot->gb_grenade_down = false;
 	slot->exit_hold_active = false;
 	slot->exit_hold_start = 0;
 }
@@ -3967,9 +3863,11 @@ SS_RefreshDevices(void)
 				}
 
 				slot->ready = false;
+				slot->profile_menu.capture = false;
 				if (ss_state.lobby_active)
 				{
 					slot->state = SS_SLOT_SETUP;
+					slot->profile_menu.open = false;
 				}
 				SS_ClearSlotDeviceInput(slot);
 			}
@@ -3990,6 +3888,34 @@ SS_IsDeviceConnected(int device_index)
 		ss_state.device_connected[device_index];
 }
 
+static void
+SS_ResetLobbySlots(void)
+{
+	ss_state.enabled = true;
+	ss_state.lobby_active = true;
+
+	for (int i = 0; i < SS_MAX_LOCAL_PLAYERS; ++i)
+	{
+		ss_local_player_t *slot = &ss_state.slots[i];
+
+		SS_FreeSlotEntities(slot);
+		memset(slot, 0, sizeof(*slot));
+		slot->local_index = i;
+		slot->loopback_slot = i;
+		slot->connection_state = ca_disconnected;
+	}
+}
+
+void
+SS_BeginJoinLobby(int host_device)
+{
+	SS_RefreshDevices();
+	SS_SetPlayerCount(2);
+	SS_ResetLobbySlots();
+	ss_state.slots[0].active = true;
+	SS_AssignSlotDevice(0, SS_IsDeviceConnected(host_device) ? host_device : 1);
+}
+
 void
 SS_BeginLobby(void)
 {
@@ -4007,38 +3933,25 @@ SS_BeginLobby(void)
 		}
 	}
 
-	ss_state.enabled = true;
-	ss_state.lobby_active = true;
-
-	for (i = 0; i < SS_MAX_LOCAL_PLAYERS; ++i)
+	SS_ResetLobbySlots();
+	for (i = 0; i < player_count; ++i)
 	{
 		ss_local_player_t *slot = &ss_state.slots[i];
 
-		SS_FreeSlotEntities(slot);
-		memset(slot, 0, sizeof(*slot));
-		slot->local_index = i;
-
-		if (i < player_count)
+		slot->active = true;
+		slot->state = SS_SLOT_SETUP;
+		if (i == 0 && gamepad_count < player_count)
 		{
-			slot->active = true;
-			slot->state = SS_SLOT_SETUP;
-			slot->loopback_slot = i;
-			slot->connection_state = ca_disconnected;
-			if (i == 0 && gamepad_count < player_count)
-			{
-				slot->device_index = 1;
-				continue;
-			}
-
-			while (next_device < SS_GetDeviceCount() &&
-				!SS_IsDeviceConnected(next_device))
-			{
-				++next_device;
-			}
-			if (next_device < SS_GetDeviceCount())
-			{
-				slot->device_index = next_device++;
-			}
+			slot->device_index = 1;
+			continue;
+		}
+		while (next_device < SS_GetDeviceCount() && !SS_IsDeviceConnected(next_device))
+		{
+			++next_device;
+		}
+		if (next_device < SS_GetDeviceCount())
+		{
+			slot->device_index = next_device++;
 		}
 	}
 }
@@ -4047,6 +3960,10 @@ void
 SS_EndLobby(void)
 {
 	ss_state.lobby_active = false;
+	for (int i = 0; i < SS_MAX_LOCAL_PLAYERS; ++i)
+	{
+		ss_state.slots[i].profile_menu.open = false;
+	}
 }
 
 qboolean
@@ -4195,12 +4112,16 @@ SS_JoinLobbyDevice(int device_index)
 		}
 	}
 
-	/* A newly joined pad can replace the keyboard host without requiring
-	 * a keyboard action first. Never take over a ready player's device. */
-	if (device_index >= 2 && ss_state.slots[0].device_index == 1 &&
-		!ss_state.slots[0].ready && SS_AssignSlotDevice(0, device_index))
+	for (i = 1; i < SS_MAX_LOCAL_PLAYERS; ++i)
 	{
-		return 0;
+		ss_local_player_t *slot = &ss_state.slots[i];
+		if (!slot->active)
+		{
+			slot->active = true;
+			SS_SetPlayerCount(Q_max(SS_GetPlayerCount(), i + 1));
+			SS_AssignSlotDevice(i, device_index);
+			return i;
+		}
 	}
 
 	return -1;
@@ -4315,8 +4236,11 @@ SS_AssignSlotModelSkin(int slot_index, int model_index, int skin_index,
 
 	slot->model_index = model_index;
 	slot->skin_index = skin_index;
-	slot->ready = false;
-	slot->state = SS_SLOT_SETUP;
+	if (ss_state.lobby_active)
+	{
+		slot->ready = false;
+		slot->state = SS_SLOT_SETUP;
+	}
 	Q_strlcpy(slot->model, model_name ? model_name : "", sizeof(slot->model));
 	Q_strlcpy(slot->skin, skin_name ? skin_name : "", sizeof(slot->skin));
 }
@@ -4350,6 +4274,7 @@ SS_AssignSlotDevice(int slot_index, int device_index)
 			slot->device_index : 0;
 		other->ready = false;
 		other->state = SS_SLOT_SETUP;
+		other->profile_menu.open = false;
 		SS_ClearSlotDeviceInput(other);
 		break;
 	}
@@ -4357,23 +4282,146 @@ SS_AssignSlotDevice(int slot_index, int device_index)
 	slot->device_index = device_index;
 	slot->ready = false;
 	slot->state = SS_SLOT_SETUP;
+	slot->profile_menu.open = false;
 	SS_ClearSlotDeviceInput(slot);
 	return true;
 }
 
-void
-SS_ApplyPrimaryProfile(void)
+const char *
+SS_PrimaryUserinfo(void)
 {
-	ss_local_player_t *slot = SS_GetSlot(0);
-	char skin[MAX_QPATH];
+	if (!ss_state.session_active)
+	{
+		return Cvar_Userinfo();
+	}
+	SS_BuildSlotUserinfo(&ss_state.slots[0]);
+	return ss_state.slots[0].userinfo;
+}
 
-	if (!slot || !slot->model[0] || !slot->skin[0])
+float
+SS_ProfilePitchFactor(const ss_local_player_t *slot, float default_pitch)
+{
+	return slot && slot->profile.invert_y &&
+		((default_pitch < 0) != (slot->profile.invert_y == 2)) ? -1.0f : 1.0f;
+}
+
+float
+SS_ProfileLookScale(const ss_local_player_t *slot)
+{
+	static const float speeds[] = {1.0f, 0.75f, 1.25f, 1.5f};
+	return slot ? speeds[Q_clamp(slot->profile.look_speed, 0, (int)ARRLEN(speeds) - 1)] : 1.0f;
+}
+
+static const struct
+{
+	const char *name;
+	const char *command;
+} ss_pad_actions[SS_PAD_ACTIONS] = {
+	[SS_PAD_UNBOUND] = {NULL, ""},
+	[SS_PAD_FIRE] = {"Fire", "+attack"},
+	[SS_PAD_AIM] = {"Aim", "+ads"},
+	[SS_PAD_USE] = {"Use / Revive", "+use"},
+	[SS_PAD_JUMP] = {"Jump", "+moveup"},
+	[SS_PAD_CROUCH] = {"Crouch", "+movedown"},
+	[SS_PAD_GRENADE] = {"Grenade", "quickgrenade"},
+	[SS_PAD_NEXT_WEAPON] = {"Next weapon", "weapnext"},
+	[SS_PAD_PREV_WEAPON] = {"Prev weapon", "weapprev"},
+	[SS_PAD_INVENTORY] = {"Inventory", "inven"},
+	[SS_PAD_WALK] = {"Hold to walk", "+walk"},
+};
+
+qboolean
+SS_ValidPadBindingKey(int key)
+{
+	return key >= K_JOY_FIRST_BTN && key < K_JOY_FIRST_BTN_ALT &&
+		key != K_BTN_START && key != K_BTN_BACK && key != K_BTN_GUIDE;
+}
+
+const char *
+SS_PadBindingOverride(const ss_local_player_t *slot, int key)
+{
+	if (!slot || !SS_ValidPadBindingKey(key))
+	{
+		return NULL;
+	}
+	int action = slot->profile.buttons[key - K_JOY_FIRST_BTN];
+	return action < SS_PAD_ACTIONS ? ss_pad_actions[action].command : NULL;
+}
+
+static const char *
+SS_SlotBinding(const ss_local_player_t *slot, int key)
+{
+	const char *override = SS_PadBindingOverride(slot, key);
+	return override ? override : key >= 0 && key < K_LAST ? keybindings[key] : NULL;
+}
+
+const char *
+SS_PadActionName(ss_pad_action_t action)
+{
+	return ss_pad_actions[action].name;
+}
+
+int
+SS_PadActionKey(const ss_local_player_t *slot, ss_pad_action_t action)
+{
+	if (action < SS_PAD_FIRE || action >= SS_PAD_ACTIONS)
+	{
+		return -1;
+	}
+	/* Show an explicit mapping ahead of an inherited duplicate. */
+	int inherited = -1;
+	for (int key = K_JOY_FIRST_BTN; key < K_JOY_FIRST_BTN_ALT; ++key)
+	{
+		if (!SS_ValidPadBindingKey(key))
+		{
+			continue;
+		}
+		const char *binding = SS_SlotBinding(slot, key);
+		if (binding && !strcmp(binding, ss_pad_actions[action].command))
+		{
+			if (SS_PadBindingOverride(slot, key))
+			{
+				return key;
+			}
+			if (inherited < 0)
+			{
+				inherited = key;
+			}
+		}
+	}
+	return inherited;
+}
+
+void
+SS_BindPadAction(ss_local_player_t *slot, ss_pad_action_t action, int key)
+{
+	if (!slot || !SS_ValidPadBindingKey(key) || action < SS_PAD_FIRE || action >= SS_PAD_ACTIONS)
 	{
 		return;
 	}
-
-	Com_sprintf(skin, sizeof(skin), "%s/%s", slot->model, slot->skin);
-	Cvar_Set("skin", skin);
+	int previous = SS_PadActionKey(slot, action);
+	const char *displaced = SS_SlotBinding(slot, key);
+	for (int button = K_JOY_FIRST_BTN; button < K_JOY_FIRST_BTN_ALT; ++button)
+	{
+		const char *binding = SS_SlotBinding(slot, button);
+		if (SS_ValidPadBindingKey(button) && binding &&
+			!strcmp(binding, ss_pad_actions[action].command))
+		{
+			slot->profile.buttons[button - K_JOY_FIRST_BTN] = SS_PAD_UNBOUND;
+		}
+	}
+	slot->profile.buttons[key - K_JOY_FIRST_BTN] = action;
+	if (previous >= 0 && previous != key && displaced)
+	{
+		for (int other = SS_PAD_FIRE; other < SS_PAD_ACTIONS; ++other)
+		{
+			if (!strcmp(displaced, ss_pad_actions[other].command) && SS_PadActionKey(slot, other) < 0)
+			{
+				slot->profile.buttons[previous - K_JOY_FIRST_BTN] = other;
+				break;
+			}
+		}
+	}
 }
 
 void
@@ -4392,15 +4440,19 @@ SS_BeginSession(void)
 		ss_local_player_t *slot = &ss_state.slots[i];
 
 		slot->menu_open = false;
+		slot->profile_menu.open = false;
+		slot->profile_userinfo_modified = false;
 		slot->menu_cursor = SS_SESSION_ACTION_RESUME;
 		slot->exit_hold_active = false;
 		slot->exit_hold_start = 0;
 		slot->connect_time = 0;
 		memset(&slot->screen_image, 0, sizeof(slot->screen_image));
+		memset(&slot->player_tips, 0, sizeof(slot->player_tips));
 		slot->parse_entities_num = 0;
 		memset(&slot->frame, 0, sizeof(slot->frame));
 		memset(slot->frames, 0, sizeof(slot->frames));
 		memset(slot->parse_entities, 0, sizeof(slot->parse_entities));
+		memset(&slot->prediction, 0, sizeof(slot->prediction));
 		VectorCopy(cl.viewangles, slot->viewangles);
 		SS_ClearSlotDeviceInput(slot);
 		slot->gb_crouched = false;
@@ -4408,7 +4460,7 @@ SS_BeginSession(void)
 		memset(&slot->model_ads, 0, sizeof(slot->model_ads));
 		slot->last_gunindex = 0;
 		slot->muzzle_flash_seq = 0;
-		slot->last_muzzle_flash_seq = 0;
+		slot->last_muzzle_flash_seq = i == 0 ? pp_viewmodel_muzzle_seq : 0;
 		slot->viewmodel_recoil = 0.0f;
 		slot->viewmodel_raise = 0.0f;
 		slot->last_attack_time = 0.0f;
@@ -4427,7 +4479,7 @@ SS_BeginSession(void)
 
 	SS_SetSessionCvar("ss_active", 1);
 	SS_SetSessionCvar("ss_players", SS_GetPlayerCount());
-	SS_UpdatePauseState();
+	Cvar_Set("paused", "0");
 }
 
 void
@@ -4443,6 +4495,8 @@ SS_EndSession(void)
 	for (i = 0; i < SS_MAX_LOCAL_PLAYERS; ++i)
 	{
 		ss_state.slots[i].menu_open = false;
+		ss_state.slots[i].profile_menu.open = false;
+		ss_state.slots[i].profile_userinfo_modified = false;
 		ss_state.slots[i].exit_hold_active = false;
 		ss_state.slots[i].exit_hold_start = 0;
 		ss_state.slots[i].connect_time = 0;
@@ -4453,6 +4507,7 @@ SS_EndSession(void)
 		memset(ss_state.slots[i].parse_entities, 0, sizeof(ss_state.slots[i].parse_entities));
 		memset(ss_state.slots[i].cmds, 0, sizeof(ss_state.slots[i].cmds));
 		memset(&ss_state.slots[i].cmd, 0, sizeof(ss_state.slots[i].cmd));
+		memset(&ss_state.slots[i].prediction, 0, sizeof(ss_state.slots[i].prediction));
 		VectorClear(ss_state.slots[i].viewangles);
 		SS_ClearSlotDeviceInput(&ss_state.slots[i]);
 		ss_state.slots[i].gb_crouched = false;
@@ -4477,11 +4532,10 @@ SS_EndSession(void)
 		}
 	}
 
-	ss_state.last_local_client_frame = -1;
 	SS_ClearPendingMatch();
 	SS_SetSessionCvar("ss_active", 0);
 	SS_SetSessionCvar("ss_players", 0);
-	SS_UpdatePauseState();
+	Cvar_Set("paused", "0");
 }
 
 qboolean
@@ -4530,70 +4584,50 @@ SS_IsMenuInputActiveForDevice(int device_index)
 		return false;
 	}
 
-	slot = SS_FindSlotByDeviceIndex(device_index, false);
+	slot = SS_FindSlotByDeviceIndex(device_index);
 	return slot && slot->menu_open;
 }
 
 qboolean
-SS_ShouldAcceptSessionKey(int device_index, int key)
+SS_HandleSessionKey(int key, qboolean down, qboolean text)
 {
-	ss_local_player_t *slot;
-
-	if (!ss_state.session_active)
-	{
-		return false;
-	}
-
-	slot = SS_FindSlotByDeviceIndex(device_index, true);
-
-	if (!slot || slot->state == SS_SLOT_DROPPED)
-	{
-		return false;
-	}
-
-	if (key == K_BTN_START || key == K_ESCAPE)
-	{
-		return true;
-	}
-
-	if (!slot->menu_open)
-	{
-		return false;
-	}
-
-	return SS_IsConfirmKey(key) || SS_IsCloseKey(key) ||
-		SS_IsUpKey(key) || SS_IsDownKey(key);
-}
-
-qboolean
-SS_HandleSessionKey(int key, qboolean down)
-{
-	ss_local_player_t *slot;
-	int device_index;
-
 	if (!ss_state.session_active || cls.key_dest != key_game)
 	{
 		return false;
 	}
 
-	device_index = SS_GetEventDeviceIndex();
-	slot = SS_FindSlotByDeviceIndex(device_index, true);
-
+	int device = SS_GetEventDeviceIndex();
+	ss_local_player_t *slot = SS_FindSlotByDeviceIndex(device);
 	if (!slot || slot->state == SS_SLOT_DROPPED)
 	{
 		return false;
 	}
 
+	int menu_key = Key_GetMenuKey(key);
 	if (!down)
 	{
-		if (slot->menu_open && SS_IsConfirmKey(key))
+		if (slot->menu_open && menu_key == K_ENTER)
 		{
 			slot->exit_hold_active = false;
 			slot->exit_hold_start = 0;
+		}
+		/* The primary client still needs releases from before the menu opened. */
+		return false;
+	}
+
+	if (slot->menu_open && slot->profile_menu.open)
+	{
+		/* Keyboard text arrives separately with its layout and modifiers applied. */
+		if (!text && device == 1 && key >= ' ' && key <= '~')
+		{
 			return true;
 		}
-
-		return false;
+		const char *sound = M_SplitProfile_Key(slot, device, key, menu_key);
+		if (sound)
+		{
+			S_StartLocalSound((char *)sound);
+		}
+		return true;
 	}
 
 	if (key == K_BTN_START || key == K_ESCAPE)
@@ -4606,7 +4640,6 @@ SS_HandleSessionKey(int key, qboolean down)
 		{
 			SS_OpenSlotMenu(slot);
 		}
-
 		return true;
 	}
 
@@ -4615,31 +4648,23 @@ SS_HandleSessionKey(int key, qboolean down)
 		return false;
 	}
 
-	if (key == K_BTN_EAST || key == K_BTN_BACK)
+	if (menu_key == K_ESCAPE || key == K_BTN_BACK)
 	{
 		SS_CloseSlotMenu(slot);
-		return true;
 	}
-
-	if (SS_IsUpKey(key))
+	else if (menu_key == K_UPARROW)
 	{
 		SS_AdvanceMenuCursor(slot, -1);
-		return true;
 	}
-
-	if (SS_IsDownKey(key))
+	else if (menu_key == K_DOWNARROW)
 	{
 		SS_AdvanceMenuCursor(slot, 1);
-		return true;
 	}
-
-	if (SS_IsConfirmKey(key))
+	else if (menu_key == K_ENTER)
 	{
 		SS_ActivateMenuSelection(slot);
-		return true;
 	}
-
-	return false;
+	return true;
 }
 
 qboolean
@@ -4652,7 +4677,7 @@ SS_ShouldCaptureGameplayDevice(int device_index)
 		return false;
 	}
 
-	slot = SS_FindSlotByDeviceIndex(device_index, false);
+	slot = SS_FindSlotByDeviceIndex(device_index);
 
 	if (!slot || slot->loopback_slot <= 0 || slot->state == SS_SLOT_DROPPED)
 	{
@@ -4675,14 +4700,15 @@ SS_HandleGameplayKey(int key, qboolean down)
 	}
 
 	device_index = SS_GetEventDeviceIndex();
-	slot = SS_FindSlotByDeviceIndex(device_index, false);
+	slot = SS_FindSlotByDeviceIndex(device_index);
 
 	if (!slot || slot->state == SS_SLOT_DROPPED)
 	{
 		return false;
 	}
 
-	if (SS_IsScoreboardKey(key))
+	binding = SS_SlotBinding(slot, key);
+	if (binding && (!strcmp(binding, "score") || !strcmp(binding, "cmd score")))
 	{
 		slot->scoreboard_down = down;
 		return true;
@@ -4693,9 +4719,23 @@ SS_HandleGameplayKey(int key, qboolean down)
 		return false;
 	}
 
-	/* Use the same binding table as the primary player. Running bindings in
-	 * the global command buffer would send player 2's actions to player 1. */
-	binding = (key >= 0 && key < K_LAST) ? keybindings[key] : NULL;
+	if (down)
+	{
+		const frame_t *frame = SS_GetViewFrame(slot);
+
+		if (frame && (frame->playerstate.stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER))
+		{
+			const char *shop = Key_QuartermasterCommand(key, device_index >= 2);
+			if (shop)
+			{
+				if (shop[0])
+				{
+					SS_SendSlotStringCmdNow(slot, shop);
+				}
+				return true;
+			}
+		}
+	}
 
 	if (!binding || !binding[0])
 	{
@@ -4704,9 +4744,19 @@ SS_HandleGameplayKey(int key, qboolean down)
 
 	/* Handheld mode controls remain per player, including their toggle and
 	 * one-shot actions. They must never enter the primary command buffer. */
+	qboolean in_tank = slot->snapshot_valid && slot->frame.playerstate.pmove.pm_type == PM_VEHICLE;
+	if (!strcmp(binding, "+gb_grenade"))
+	{
+		if (down && !slot->gb_grenade_down)
+		{
+			SS_SendSlotStringCmdNow(slot, slot->gb_modifier_down ? "cyclegrenade" : "quickgrenade");
+		}
+		slot->gb_grenade_down = down;
+		return true;
+	}
 	if (!strcmp(binding, "+gb_up"))
 	{
-		if (down && !slot->gb_up_down && slot->gb_modifier_down)
+		if (down && !slot->gb_up_down && slot->gb_modifier_down && !in_tank)
 		{
 			SS_SendSlotStringCmdNow(slot, "help");
 		}
@@ -4715,7 +4765,8 @@ SS_HandleGameplayKey(int key, qboolean down)
 	}
 	if (!strcmp(binding, "+gb_down"))
 	{
-		if (down && !slot->gb_down_down && slot->gb_modifier_down)
+		if (down && !slot->gb_down_down && slot->gb_modifier_down && !in_tank &&
+			!(slot->snapshot_valid && (slot->frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_PILOT)))
 		{
 			slot->gb_crouched = !slot->gb_crouched;
 		}
@@ -4726,7 +4777,7 @@ SS_HandleGameplayKey(int key, qboolean down)
 	{
 		qboolean left = !strcmp(binding, "+gb_left");
 		qboolean *held = left ? &slot->gb_left_down : &slot->gb_right_down;
-		if (down && !*held && slot->gb_modifier_down)
+		if (down && !*held && slot->gb_modifier_down && !in_tank)
 		{
 			SS_SendSlotStringCmdNow(slot, left ? "weapprev" : "weapnext");
 		}
@@ -4743,13 +4794,27 @@ SS_HandleGameplayKey(int key, qboolean down)
 		return true;
 	}
 
+#define SS_ACTION_BINDING(command, field, bit) \
+	if (!strcmp(binding, command)) \
+	{ \
+		if (down && !slot->field) \
+		{ \
+			slot->pressed_buttons |= bit; \
+			cls.forcePacket = true; \
+		} \
+		slot->field = down; \
+		return true; \
+	}
+	SS_ACTION_BINDING("+attack", attack_down, BUTTON_ATTACK)
+	SS_ACTION_BINDING("+ads", ads_down, BUTTON_ADS)
+	SS_ACTION_BINDING("+use", use_down, BUTTON_USE)
+#undef SS_ACTION_BINDING
+
 #define SS_HELD_BINDING(command, field) \
 	if (!strcmp(binding, command)) { slot->field = down; return true; }
 	SS_HELD_BINDING("+gb_modifier", gb_modifier_down)
-	SS_HELD_BINDING("+attack", attack_down)
-	SS_HELD_BINDING("+ads", ads_down)
-	SS_HELD_BINDING("+use", use_down)
 	SS_HELD_BINDING("+speed", speed_down)
+	SS_HELD_BINDING("+walk", walk_down)
 	SS_HELD_BINDING("+movedown", crouch_down)
 	SS_HELD_BINDING("+forward", forward_down)
 	SS_HELD_BINDING("+back", back_down)
@@ -4780,6 +4845,7 @@ SS_HandleGameplayKey(int key, qboolean down)
 
 	if (!strcmp(binding, "weapprev") || !strcmp(binding, "weapnext") ||
 		!strcmp(binding, "weaplast") || !strcmp(binding, "quickgrenade") ||
+		!strcmp(binding, "cyclegrenade") ||
 		!strcmp(binding, "inven") || !strcmp(binding, "invuse") ||
 		!strcmp(binding, "invdrop") || !strcmp(binding, "invprev") ||
 		!strcmp(binding, "invnext") || !strcmp(binding, "help") ||
@@ -4803,7 +4869,7 @@ SS_AddDeviceMouseMotion(int device_index, float yaw, float pitch)
 		return false;
 	}
 
-	slot = SS_FindSlotByDeviceIndex(device_index, false);
+	slot = SS_FindSlotByDeviceIndex(device_index);
 	if (!slot || slot->loopback_slot <= 0)
 	{
 		return false;
@@ -4811,8 +4877,8 @@ SS_AddDeviceMouseMotion(int device_index, float yaw, float pitch)
 
 	if (!slot->menu_open && slot->state != SS_SLOT_DROPPED && cls.key_dest == key_game)
 	{
-		float look_scale = PP_ADSLookScale(slot->ads_down,
-			Cvar_VariableValue("cl_ads_sensitivity"));
+		float look_scale = SS_SlotZoomLookScale(slot) * SS_ProfileLookScale(slot);
+		pitch *= SS_ProfilePitchFactor(slot, Cvar_VariableValue("m_pitch"));
 		slot->viewangles[YAW] += yaw * look_scale;
 		slot->viewangles[PITCH] += pitch * look_scale;
 		if (fabsf(pitch) > 0.0001f)
@@ -4829,7 +4895,7 @@ SS_AddDeviceMouseMotion(int device_index, float yaw, float pitch)
 void
 SS_SetDeviceAxis(int device_index, ss_axis_t axis, int value)
 {
-	ss_local_player_t *slot = SS_FindSlotByDeviceIndex(device_index, false);
+	ss_local_player_t *slot = SS_FindSlotByDeviceIndex(device_index);
 
 	if (!slot || slot->loopback_slot <= 0 || slot->menu_open ||
 		slot->state == SS_SLOT_DROPPED)
@@ -4896,20 +4962,19 @@ SS_RenderViews(float stereo_separation)
 }
 
 static void
-SS_DrawCompactSessionMenu(int slot_index, const ss_viewport_t *viewport,
-	ss_local_player_t *slot)
+SS_DrawCompactSessionMenu(const ss_viewport_t *viewport, ss_local_player_t *slot)
 {
-	static const char *actions[SS_SESSION_ACTION_COUNT] = {"Resume", "Drop Out", "Exit Match"};
 	int x = viewport->x + 8;
 	int columns = (viewport->w - 16) / 8;
+	int count = SS_SessionActionCount(slot);
 	int row, row_y = viewport->y + 26;
-	int row_height = Q_clamp((viewport->h - 56) / SS_SESSION_ACTION_COUNT, 15, 22);
+	int row_height = Q_clamp((viewport->h - 49) / count, 8, 22);
 	unsigned int elapsed = 0;
 
 	Draw_Fill(viewport->x, viewport->y, viewport->w, viewport->h, 219);
 	Draw_Fill(viewport->x + 4, viewport->y + 4, 2, viewport->h - 8, 140);
-	SS_DrawCompactString(x, viewport->y + 9, va("P%d PAUSED", slot_index + 1), columns, true);
-	for (row = 0; row < SS_SESSION_ACTION_COUNT; ++row)
+	SS_DrawCompactString(x, viewport->y + 9, SS_SlotDisplayName(slot), columns, true);
+	for (row = 0; row < count; ++row)
 	{
 		int y = row_y + row * row_height;
 		qboolean selected = slot->menu_cursor == row;
@@ -4918,7 +4983,7 @@ SS_DrawCompactSessionMenu(int slot_index, const ss_viewport_t *viewport,
 			Draw_Fill(x - 1, y - 3, viewport->w - 15, row_height - 2, 50);
 			Draw_Fill(x - 1, y - 3, 2, row_height - 2, 140);
 		}
-		SS_DrawCompactString(x + 5, y, actions[row], columns - 1, selected);
+		SS_DrawCompactString(x + 5, y, ss_session_actions[row], columns - 1, selected);
 	}
 	if (!SS_IsDeviceConnected(slot->device_index))
 	{
@@ -4927,12 +4992,14 @@ SS_DrawCompactSessionMenu(int slot_index, const ss_viewport_t *viewport,
 	else if (slot->menu_cursor != SS_SESSION_ACTION_EXIT)
 	{
 		SS_DrawCompactString(x, viewport->y + viewport->h - 26,
-			slot->device_index == 1 ? "Enter: select" : "A: select", columns, false);
+			slot->device_index == 1 ? "Enter: select" :
+				Key_GetMenuKey(K_BTN_EAST) == K_ENTER ? "B: select" : "A: select", columns, false);
 	}
 	if (slot->menu_cursor == SS_SESSION_ACTION_EXIT)
 	{
 		SS_DrawCompactString(x, viewport->y + viewport->h - 26,
-			slot->device_index == 1 ? "Hold Enter 3s" : "Hold A 3s", columns, true);
+			slot->device_index == 1 ? "Hold Enter 3s" :
+				Key_GetMenuKey(K_BTN_EAST) == K_ENTER ? "Hold B 3s" : "Hold A 3s", columns, true);
 		if (slot->exit_hold_active)
 		{
 			elapsed = Sys_Milliseconds() - slot->exit_hold_start;
@@ -4952,15 +5019,9 @@ SS_DrawCompactSessionMenu(int slot_index, const ss_viewport_t *viewport,
 }
 
 void
-SS_DrawSessionOverlay(void)
+SS_DrawSessionOverlay(qboolean showing_winner)
 {
-	static const char *menu_items[SS_SESSION_ACTION_COUNT] =
-	{
-		"Resume",
-		"Drop Out",
-		"Exit Match"
-	};
-	float scale;
+	float menu_scale;
 	int i;
 	int item;
 	int y;
@@ -4970,55 +5031,69 @@ SS_DrawSessionOverlay(void)
 		return;
 	}
 
-	scale = SCR_GetMenuScale();
+	menu_scale = SCR_GetMenuScale();
 	SS_UpdateViewports(viddef.width, viddef.height);
-	SS_DrawSessionDividerLines();
+	if (!showing_winner)
+	{
+		SS_DrawSessionDividerLines();
+	}
 
 	for (i = 0; i < SS_GetSlotCount(); ++i)
 	{
 		const ss_viewport_t *viewport = &ss_state.viewports[i];
 		ss_local_player_t *slot = &ss_state.slots[i];
 
-		if (!viewport->active)
+		if (!viewport->active || (showing_winner && !slot->menu_open))
 		{
 			continue;
 		}
 
+		float scale = Q_max(1.0f, Q_min(menu_scale,
+			Q_min(viewport->w / 200.0f, viewport->h / 180.0f)));
+		qboolean compact = viewport->w < 200 || viewport->h < 175;
+
 		if (slot->state == SS_SLOT_DROPPED)
 		{
 			Draw_Fill(viewport->x, viewport->y, viewport->w, viewport->h, 0);
-			if (viddef.width <= 400 || viddef.height <= 300)
+			const char *status = va("%s DROPPED", SS_SlotDisplayName(slot));
+			if (compact)
 			{
 				SS_DrawCompactString(viewport->x + 8, viewport->y + viewport->h / 2 - 4,
-					va("P%d DROPPED", i + 1), (viewport->w - 16) / 8, true);
+					status, (viewport->w - 16) / 8, true);
 			}
 			else
 			{
 				SS_DrawCenteredStringInRect(viewport,
 					viewport->y + viewport->h / 2 - (int)(12 * scale),
-					va("P%d DROPPED", i + 1), true, scale);
+					status, true, scale);
 			}
 			continue;
 		}
 
 		if (!slot->menu_open)
 		{
-			if ((viddef.width <= 400 || viddef.height <= 300) &&
+			if ((compact) &&
 				!SS_IsDeviceConnected(slot->device_index))
 			{
 				Draw_Fill(viewport->x + 4, viewport->y + 4, viewport->w - 8, 28, 221);
 				Draw_Fill(viewport->x + 4, viewport->y + 4, 2, 28, 140);
 				SS_DrawCompactString(viewport->x + 9, viewport->y + 8,
-					va("PLAYER %d", i + 1), (viewport->w - 18) / 8, true);
+					SS_SlotDisplayName(slot), (viewport->w - 18) / 8, true);
 				SS_DrawCompactString(viewport->x + 9, viewport->y + 20,
 					"RECONNECT PAD", (viewport->w - 18) / 8, false);
 			}
 			continue;
 		}
 
-		if (viddef.width <= 400 || viddef.height <= 300)
+		if (slot->profile_menu.open)
 		{
-			SS_DrawCompactSessionMenu(i, viewport, slot);
+			M_SplitProfile_Draw(slot, viewport->x, viewport->y, viewport->w, viewport->h);
+			continue;
+		}
+
+		if (compact)
+		{
+			SS_DrawCompactSessionMenu(viewport, slot);
 			if (!ss_state.session_active)
 			{
 				return;
@@ -5033,13 +5108,13 @@ SS_DrawSessionOverlay(void)
 			viewport->w - 32, viewport->h - 32, 0);
 
 		SS_DrawCenteredStringInRect(viewport, viewport->y + (int)(28 * scale),
-			va("PLAYER %d", i + 1), true, scale);
+			SS_SlotDisplayName(slot), true, scale);
 
-		for (item = 0; item < SS_SESSION_ACTION_COUNT; ++item)
+		for (item = 0; item < SS_SessionActionCount(slot); ++item)
 		{
 			y = viewport->y + (int)((58 + item * 18) * scale);
 
-			SS_DrawCenteredStringInRect(viewport, y, menu_items[item],
+			SS_DrawCenteredStringInRect(viewport, y, ss_session_actions[item],
 				slot->menu_cursor == item, scale);
 		}
 
@@ -5080,23 +5155,22 @@ SS_DrawSessionOverlay(void)
 		}
 	}
 
-	if (SS_GetSlotCount() == 3 && ss_state.viewports[3].black_fill)
+	if (!showing_winner && SS_GetSlotCount() == 3 && ss_state.viewports[3].black_fill)
 	{
 		const ss_viewport_t *viewport = &ss_state.viewports[3];
 		Draw_Fill(viewport->x, viewport->y, viewport->w, viewport->h, 0);
 	}
 
-	if (!SS_HasOpenSessionMenu())
+	if (!showing_winner && !SS_HasOpenSessionMenu())
 	{
 		SS_DrawSharedScoreboard();
 	}
 }
 
 void
-SS_RunLocalClients(void)
+SS_RunLocalClients(qboolean send)
 {
 	int i;
-	qboolean allow_send;
 
 	if (!ss_state.session_active || !Com_ServerState() ||
 		cls.state < ca_connected || cl.servercount <= 0)
@@ -5104,8 +5178,10 @@ SS_RunLocalClients(void)
 		return;
 	}
 
-	SS_RefreshDevices();
-	allow_send = (ss_state.last_local_client_frame != cls.framecount);
+	if (!send)
+	{
+		SS_RefreshDevices();
+	}
 	ss_state.slots[0].connection_state = cls.state;
 
 	for (i = 1; i < SS_GetSlotCount(); ++i)
@@ -5117,20 +5193,21 @@ SS_RunLocalClients(void)
 			continue;
 		}
 
-		SS_PollSlotPackets(slot);
+		if (!send)
+		{
+			SS_PollSlotPackets(slot);
+			continue;
+		}
 
 		if (slot->connection_state == ca_disconnected)
 		{
-			if (allow_send)
-			{
-				SS_SendSlotConnect(slot);
-			}
+			SS_SendSlotConnect(slot);
 			continue;
 		}
 
 		if (slot->connection_state == ca_connecting)
 		{
-			if (allow_send && cls.realtime - slot->connect_time >= 3000)
+			if (cls.realtime - slot->connect_time >= 3000)
 			{
 				SS_SendSlotConnect(slot);
 			}
@@ -5138,11 +5215,20 @@ SS_RunLocalClients(void)
 			continue;
 		}
 
-		if (allow_send && slot->connection_state >= ca_active)
+		if (slot->profile_userinfo_modified && slot->connection_state >= ca_connected)
+		{
+			SS_BuildSlotUserinfo(slot);
+			MSG_WriteByte(&slot->netchan.message, clc_userinfo);
+			MSG_WriteString(&slot->netchan.message, slot->userinfo);
+			slot->profile_userinfo_modified = false;
+		}
+
+		/* The first frame supplies the spawn's view angles and command deltas. */
+		if (slot->connection_state >= ca_active && slot->snapshot_valid)
 		{
 			SS_SendSlotMove(slot);
 		}
-		else if (allow_send && slot->connection_state >= ca_connected)
+		else if (slot->connection_state >= ca_connected)
 		{
 			if (slot->netchan.message.cursize ||
 				(cls.realtime - slot->netchan.last_sent > 1000))
@@ -5150,10 +5236,5 @@ SS_RunLocalClients(void)
 				SS_TransmitSlot(slot, 0, NULL);
 			}
 		}
-	}
-
-	if (allow_send)
-	{
-		ss_state.last_local_client_frame = cls.framecount;
 	}
 }

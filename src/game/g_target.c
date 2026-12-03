@@ -63,6 +63,125 @@ SP_target_temp_entity(edict_t *ent)
 
 /* ========================================================== */
 
+void
+PP_ShowTip(edict_t *player, pp_tip_t tip, qboolean once)
+{
+	if (!player || !player->inuse || !player->client || player->client->resp.spectator ||
+		tip <= PP_TIP_NONE || tip >= PP_TIP_COUNT ||
+		strcmp(Info_ValueForKey(player->client->pers.userinfo, "pp_tips"), "1"))
+	{
+		return;
+	}
+
+	if (once)
+	{
+		unsigned int bit = 1U << tip;
+
+		if (player->client->tips_seen & bit)
+		{
+			return;
+		}
+		player->client->tips_seen |= bit;
+	}
+
+	gi.WriteByte(svc_player_tip);
+	gi.WriteByte(tip);
+	gi.unicast(player, true);
+}
+
+static qboolean
+InitPlayerTip(edict_t *ent)
+{
+	static const char *const names[PP_TIP_COUNT] = {
+		[PP_TIP_DEPLOY] = "deploy",
+		[PP_TIP_AIM] = "aim",
+		[PP_TIP_QUICK_GRENADE] = "quick_grenade",
+		[PP_TIP_CYCLE_GRENADE] = "cycle_grenade"
+	};
+
+	if (!deathmatch->value && ent->message)
+	{
+		for (int i = PP_TIP_NONE + 1; i < PP_TIP_COUNT; ++i)
+		{
+			if (names[i] && !strcmp(ent->message, names[i]))
+			{
+				ent->style = i;
+				return true;
+			}
+		}
+		gi.dprintf("%s with unknown tip '%s' at %s\n", ent->classname,
+			ent->message, vtos(ent->s.origin));
+	}
+	G_FreeEdict(ent);
+	return false;
+}
+
+void
+Use_Target_Player_Tip(edict_t *ent, edict_t *other, edict_t *activator)
+{
+	if (ent->spawnflags & 1)
+	{
+		PP_ShowTip(activator, ent->style, false);
+		return;
+	}
+	for (int i = 1; i <= game.maxclients; ++i)
+	{
+		PP_ShowTip(&g_edicts[i], ent->style, false);
+	}
+}
+
+/*
+ * QUAKED target_player_tip (1 0 0) (-8 -8 -8) (8 8 8) activator_only
+ * "message" names a tip. By default the target sends it to all players.
+ */
+void
+SP_target_player_tip(edict_t *ent)
+{
+	if (InitPlayerTip(ent))
+	{
+		ent->use = Use_Target_Player_Tip;
+	}
+}
+
+void
+Touch_Trigger_Player_Tip(edict_t *ent, edict_t *other, cplane_t *plane, csurface_t *surf)
+{
+	if (other->client && other->health > 0 && !Coop_IsIncapacitated(other))
+	{
+		PP_ShowTip(other, ent->style, true);
+	}
+}
+
+/*
+ * QUAKED trigger_player_tip (1 0 0) (-16 -16 -16) (16 16 16)
+ * Shows the named "message" tip once per player. "tip_mins" and "tip_maxs"
+ * are offsets from origin.
+ */
+void
+SP_trigger_player_tip(edict_t *ent)
+{
+	if (!InitPlayerTip(ent))
+	{
+		return;
+	}
+	for (int axis = 0; axis < 3; ++axis)
+	{
+		if (st.tip_mins[axis] >= st.tip_maxs[axis])
+		{
+			gi.dprintf("%s with invalid bounds at %s\n", ent->classname, vtos(ent->s.origin));
+			G_FreeEdict(ent);
+			return;
+		}
+	}
+	VectorCopy(st.tip_mins, ent->mins);
+	VectorCopy(st.tip_maxs, ent->maxs);
+	ent->solid = SOLID_TRIGGER;
+	ent->movetype = MOVETYPE_NONE;
+	ent->svflags |= SVF_NOCLIENT;
+	ent->touch = Touch_Trigger_Player_Tip;
+	gi.linkentity(ent);
+}
+
 static void
 Target_Screen_Image_Send(edict_t *viewer, const edict_t *ent)
 {
@@ -70,6 +189,14 @@ Target_Screen_Image_Send(edict_t *viewer, const edict_t *ent)
 
 	if (!viewer || !viewer->inuse || !viewer->client || !ent || !ent->message || !ent->message[0])
 	{
+		return;
+	}
+
+	/* Briefing rooms already stored in saves still use the old image target. */
+	if (!strcmp(ent->message, "briefing_deploy") &&
+		!strcmp(Info_ValueForKey(viewer->client->pers.userinfo, "pp_tips"), "1"))
+	{
+		PP_ShowTip(viewer, PP_TIP_DEPLOY, false);
 		return;
 	}
 
@@ -284,6 +411,76 @@ SP_target_speaker(edict_t *ent)
 
 /* ========================================================== */
 
+/* QUAKED misc_platoon_briefing (.4 .7 .4) (-16 -16 0) (16 16 72)
+ * Play a one-shot MD2 performance and voice-over together when used.
+ * "model" names an MD2 with a resting pose at frame 0.
+ * "noise" names the voice WAV. "count" is the last performance frame at 10 Hz.
+ * "target" fires when the performance ends.
+ */
+void
+platoon_briefing_think(edict_t *self)
+{
+	int i;
+	qboolean has_listener = false;
+
+	if (self->s.frame == 0)
+	{
+		/* On load the listeners reconnect after the level has been restored. */
+		for (i = 1; i <= game.maxclients; ++i)
+		{
+			edict_t *player = &g_edicts[i];
+			if (player->inuse && player->client && player->client->pers.connected)
+			{
+				has_listener = true;
+				break;
+			}
+		}
+		if (!has_listener)
+		{
+			self->nextthink = level.time + FRAMETIME;
+			return;
+		}
+		gi.positioned_sound(self->s.origin, self, CHAN_VOICE | CHAN_RELIABLE,
+				self->noise_index, 1, ATTN_NONE, 0);
+	}
+	if (self->s.frame < self->count)
+	{
+		self->s.frame++;
+		self->nextthink = level.time + FRAMETIME;
+		return;
+	}
+
+	self->s.frame = 0;
+	self->think = NULL;
+	G_UseTargets(self, self->activator && self->activator->inuse ? self->activator : self);
+}
+
+void
+platoon_briefing_use(edict_t *self, edict_t *other, edict_t *activator)
+{
+	self->use = NULL;
+	self->activator = activator;
+	self->think = platoon_briefing_think;
+	self->nextthink = level.time + FRAMETIME;
+}
+
+void
+SP_misc_platoon_briefing(edict_t *self)
+{
+	if (!self->model || !st.noise || self->count < 1 || self->count > 511)
+	{
+		gi.dprintf("Invalid briefing model, sound or frame count at %s\n", vtos(self->s.origin));
+		G_FreeEdict(self);
+		return;
+	}
+	self->s.modelindex = gi.modelindex(self->model);
+	self->noise_index = gi.soundindex(st.noise);
+	self->use = platoon_briefing_use;
+	gi.linkentity(self);
+}
+
+/* ========================================================== */
+
 static void
 Target_Help_Apply(const char *msg, int is_primary)
 {
@@ -398,6 +595,7 @@ use_target_secret(edict_t *ent, edict_t *other /* unused */, edict_t *activator 
 	gi.sound(ent, CHAN_VOICE, ent->noise_index, 1, ATTN_NORM, 0);
 
 	level.found_secrets++;
+	QM_AwardSprues(20, true);
 
 	G_UseTargets(ent, activator);
 	G_FreeEdict(ent);
@@ -457,7 +655,10 @@ use_target_goal(edict_t *ent, edict_t *other /* unused */, edict_t *activator /*
 
 	if (level.found_goals == level.total_goals)
 	{
-		gi.configstring(CS_CDTRACK, "0");
+		/* Escaping the Attic hatch completes the mission in place. */
+		gi.configstring(CS_CDTRACK,
+			!strcmp(level.mapname, "pp_attic") && ent->targetname &&
+			!strcmp(ent->targetname, "attic_exit") ? PP_MISSION_COMPLETE_MUSIC : "0");
 	}
 
 	G_UseTargets(ent, activator);
@@ -667,7 +868,7 @@ platoon_intermission_use(edict_t *self, edict_t *other, edict_t *activator)
 	 * preserving unrelated server flags. */
 	game.serverflags &= ~SFL_CROSS_TRIGGER_MASK;
 	BeginIntermission(self);
-	if (!level.intermissiontime || level.exitintermission)
+	if (!level.intermissiontime || level.intermission_state == INTERMISSION_EXIT)
 	{
 		return;
 	}
@@ -681,8 +882,13 @@ platoon_intermission_use(edict_t *self, edict_t *other, edict_t *activator)
 	{
 		duration = 120;
 	}
-	/* ClientThink normally permits an exit five seconds after this time. */
-	level.intermissiontime = level.time + duration - 5;
+	/* Let the extraction finish before opening the Quartermaster. */
+	level.intermissiontime = level.time + duration;
+	if (level.intermission_state != INTERMISSION_QUARTERMASTER)
+	{
+		/* The normal any-button exit adds five seconds in ClientThink. */
+		level.intermissiontime -= 5;
+	}
 	for (i = 1; i <= game.maxclients; ++i)
 	{
 		edict_t *player = &g_edicts[i];

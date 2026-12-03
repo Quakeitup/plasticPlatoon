@@ -83,14 +83,11 @@ Menu_DrawCompactText(int x, int y, const char *text, int maxchars, qboolean acce
 	}
 }
 
-void
-Menu_DrawCompactFrame(const char *title, const char *subtitle)
+static void
+Menu_DrawCompactHeader(const char *title, const char *subtitle)
 {
-	/* Opaque charcoal/teal panels keep scenery from competing with small type.
-	 * Palette indices refer to Plastic Platoon's original RGB-cube palette. */
-	Draw_Fill(0, 0, VID_WIDTH, VID_HEIGHT, 219);
-	Draw_Fill(0, 0, VID_WIDTH, 36, 7);
-	Draw_Fill(8, 8, 2, 20, 140);
+	Draw_Fill(0, 0, VID_WIDTH, 36, PP_UI_ROW);
+	Draw_Fill(8, 8, 2, 20, PP_UI_BRASS);
 	if (title && !strcmp(title, "PLASTIC PLATOON"))
 	{
 		int i;
@@ -104,7 +101,14 @@ Menu_DrawCompactFrame(const char *title, const char *subtitle)
 		Menu_DrawCompactText(16, 8, title ? title : "PLASTIC PLATOON", (VID_WIDTH - 28) / 8, false);
 	}
 	Menu_DrawCompactText(16, 23, subtitle ? subtitle : "FIELD SETTINGS", (VID_WIDTH - 28) / 8, true);
-	Draw_Fill(8, 35, VID_WIDTH - 16, 1, 50);
+	Draw_Fill(8, 35, VID_WIDTH - 16, 1, PP_UI_EDGE);
+}
+
+void
+Menu_DrawCompactFrame(const char *title, const char *subtitle)
+{
+	Draw_Fill(0, 0, VID_WIDTH, VID_HEIGHT, PP_UI_SURFACE);
+	Menu_DrawCompactHeader(title, subtitle);
 }
 
 void
@@ -113,8 +117,8 @@ Menu_DrawCompactFooter(const char *help)
 	extern qboolean japanese_confirm;
 	int top = VID_HEIGHT - 30;
 
-	Draw_Fill(0, top, VID_WIDTH, 30, 7);
-	Draw_Fill(8, top, VID_WIDTH - 16, 1, 50);
+	Draw_Fill(0, top, VID_WIDTH, 30, PP_UI_ROW);
+	Draw_Fill(8, top, VID_WIDTH - 16, 1, PP_UI_EDGE);
 	Menu_DrawCompactText(8, top + 5, help ? help : "D-PAD: MOVE / CHANGE", (VID_WIDTH - 16) / 8, true);
 	Menu_DrawCompactText(8, top + 18, japanese_confirm ? "B: SELECT   A: BACK" : "A: SELECT   B: BACK",
 		(VID_WIDTH - 16) / 8, false);
@@ -141,12 +145,25 @@ Menu_DrawCompact(menuframework_s *menu)
 	menucommon_s *focus = Menu_ItemAtCursor(menu);
 	int i, y, bottom = VID_HEIGHT - 34, total = 0, position = 0;
 	int ordinal = 0, choices = 0;
+	int panel_width = VID_WIDTH;
+	int row_width = VID_WIDTH - 20;
 	int columns = (VID_WIDTH - 40) / 8;
 	qboolean full = false;
 	const char *help = focus && focus->statusbar ? focus->statusbar : menu->statusbar;
 	char value[128], count[24];
 
-	Menu_DrawCompactFrame(menu->title, menu->subtitle);
+	if (menu->compact_panel_width > 0)
+	{
+		panel_width = menu->compact_panel_width;
+		columns = (panel_width - 24) / 8;
+		row_width = panel_width - 12;
+		Draw_Fill(0, 36, panel_width, VID_HEIGHT - 36, PP_UI_SURFACE);
+		Menu_DrawCompactHeader(menu->title, menu->subtitle);
+	}
+	else
+	{
+		Menu_DrawCompactFrame(menu->title, menu->subtitle);
+	}
 	if (menu->nitems == 0)
 	{
 		Menu_DrawCompactFooter(help);
@@ -207,10 +224,10 @@ Menu_DrawCompact(menuframework_s *menu)
 			y += height;
 			continue;
 		}
-		Draw_Fill(8, y, VID_WIDTH - 20, height - 2, selected ? 50 : 221);
+		Draw_Fill(8, y, row_width, height - 2, selected ? PP_UI_FOCUS : PP_UI_ROW);
 		if (selected)
 		{
-			Draw_Fill(8, y, 3, height - 2, 140);
+			Draw_Fill(8, y, 3, height - 2, PP_UI_BRASS);
 		}
 		Menu_DrawCompactText(16, y + (height == 26 ? 8 : 4),
 			item->name, columns, selected);
@@ -231,10 +248,10 @@ Menu_DrawCompact(menuframework_s *menu)
 			fraction = (slider->maxvalue > slider->minvalue) ?
 				(number - slider->minvalue) / (slider->maxvalue - slider->minvalue) : 0;
 			fraction = Q_clamp(fraction, 0, 1);
-			Draw_Fill(24, y + 22, 80, 4, 7);
+			Draw_Fill(24, y + 22, 80, 4, PP_UI_ROW);
 			if (fraction > 0)
 			{
-				Draw_Fill(24, y + 22, Q_max(1, (int)(80 * fraction)), 4, 140);
+				Draw_Fill(24, y + 22, Q_max(1, (int)(80 * fraction)), 4, PP_UI_BRASS);
 			}
 			snprintf(value, sizeof(value), slider->printformat ? slider->printformat : "%.1f", number);
 			Menu_DrawCompactText(120, y + 19, value, columns - 13, false);
@@ -256,7 +273,7 @@ Menu_DrawCompact(menuframework_s *menu)
 			Q_strlcpy(value, field->buffer + offset, Q_min(sizeof(value), (size_t)visible + 1));
 			if (selected && ((Sys_Milliseconds() / 400) & 1))
 			{
-				Draw_Fill(24 + (field->cursor - offset) * 8, y + 28, 6, 1, 140);
+				Draw_Fill(24 + (field->cursor - offset) * 8, y + 28, 6, 1, PP_UI_BRASS);
 			}
 		}
 		if (value[0])
@@ -265,7 +282,7 @@ Menu_DrawCompact(menuframework_s *menu)
 		}
 		if (selected && (item->type == MTYPE_SLIDER || item->type == MTYPE_SPINCONTROL))
 		{
-			Menu_DrawCompactText(VID_WIDTH - 32, y + 19, "<>", 2, true);
+			Menu_DrawCompactText(panel_width - 32, y + 19, "<>", 2, true);
 		}
 		y += height;
 	}
@@ -273,14 +290,17 @@ Menu_DrawCompact(menuframework_s *menu)
 	{
 		int track = bottom - 40;
 		int thumb = Q_max(8, track * track / total);
-		Draw_Fill(VID_WIDTH - 6, 40, 2, track, 43);
-		Draw_Fill(VID_WIDTH - 6, 40 + (track - thumb) * Q_min(position, total - track) /
-			Q_max(1, total - track), 2, thumb, 140);
+		Draw_Fill(panel_width - 6, 40, 2, track, PP_UI_EDGE);
+		Draw_Fill(panel_width - 6, 40 + (track - thumb) * Q_min(position, total - track) /
+			Q_max(1, total - track), 2, thumb, PP_UI_BRASS);
 	}
-	/* Position is useful on long settings/save lists and doesn't consume a row. */
-	Com_sprintf(count, sizeof(count), "%d/%d", ordinal, choices);
-	Draw_Fill(VID_WIDTH - 64, 22, 56, 10, 7);
-	Menu_DrawCompactText(VID_WIDTH - 64, 23, count, 7, false);
+	if (!menu->compact_panel_width || total > bottom - 40)
+	{
+		/* Position is useful on long settings/save lists and doesn't consume a row. */
+		Com_sprintf(count, sizeof(count), "%d/%d", ordinal, choices);
+		Draw_Fill(VID_WIDTH - 64, 22, 56, 10, PP_UI_ROW);
+		Menu_DrawCompactText(VID_WIDTH - 64, 23, count, 7, false);
+	}
 	Menu_DrawCompactFooter(help);
 }
 
@@ -358,14 +378,13 @@ Action_Draw(menuaction_s *a)
 static void
 Field_Draw(menufield_s *f)
 {
-	int i, n;
-	char tempbuffer[128] = "";
 	float scale = SCR_GetMenuScale();
-	int x = 0;
-	int y = 0;
-
-	x = f->generic.parent->x + f->generic.x;
-	y = f->generic.parent->y + f->generic.y;
+	int x = f->generic.parent->x + f->generic.x;
+	int y = f->generic.parent->y + f->generic.y;
+	int text_x = x + RCOLUMN_OFFSET * scale;
+	int offset = Q_max(0, f->cursor - f->visible_length);
+	qboolean selected = Menu_ItemAtCursor(f->generic.parent) == f;
+	char text[sizeof(f->buffer)];
 
 	if (f->generic.name)
 	{
@@ -373,56 +392,15 @@ Field_Draw(menufield_s *f)
 			y, f->generic.name);
 	}
 
-	n = f->visible_length + 1;
+	Q_strlcpy(text, f->buffer + offset, Q_min(sizeof(text), (size_t)f->visible_length + 1));
+	Draw_Fill(text_x - 4 * scale, (y - 2) * scale, (f->visible_length * 8 + 12) * scale,
+		12 * scale, selected ? PP_UI_FOCUS : PP_UI_ROW);
+	Menu_DrawString(text_x, y, text);
 
-	if (n > sizeof(tempbuffer))
+	if (selected && ((Sys_Milliseconds() / 250) & 1))
 	{
-		n = sizeof(tempbuffer);
-	}
-
-	i = (f->cursor > f->visible_length) ? (f->cursor - f->visible_length) : 0;
-	Q_strlcpy(tempbuffer, f->buffer + i, n);
-
-	Draw_CharScaled(x + (16 * scale),
-			(y - 4) * scale, 18, scale);
-	Draw_CharScaled(x + 16 * scale,
-			(y + 4) * scale, 24, scale);
-
-	Draw_CharScaled(x + (24 * scale) + (f->visible_length * (8 * scale)),
-			(y - 4) * scale, 20, scale);
-	Draw_CharScaled(x + (24 * scale) + (f->visible_length * (8 * scale)),
-			(y + 4) * scale, 26, scale);
-
-	for (i = 0; i < f->visible_length; i++)
-	{
-		Draw_CharScaled(x + (24 * scale) + (i * 8 * scale),
-				(y - 4) * scale, 19, scale);
-		Draw_CharScaled(x + (24 * scale) + (i * 8 * scale),
-				(y + 4) * scale, 25, scale);
-	}
-
-	Menu_DrawString(x + (24 * scale),
-		y, tempbuffer);
-
-	if (Menu_ItemAtCursor(f->generic.parent) == f)
-	{
-		if (((int)(Sys_Milliseconds() / 250)) & 1)
-		{
-			int offset;
-
-			if (f->cursor > f->visible_length)
-			{
-				offset = f->visible_length;
-			}
-			else
-			{
-				offset = f->cursor;
-			}
-
-			Draw_CharScaled(
-				x + (24 * scale) + (offset * (8 * scale)),
-				y * scale, 11, scale);
-		}
+		Draw_Fill(text_x + (f->cursor - offset) * 8 * scale, (y + 8) * scale,
+			6 * scale, scale, PP_UI_BRASS);
 	}
 }
 
@@ -740,7 +718,7 @@ Menu_DrawStatusBar(const char *string)
 		int l = (int)strlen(string);
 		int col = (VID_WIDTH / 2) - (l*8 / 2) * scale;
 
-		Draw_Fill(0, VID_HEIGHT - 8 * scale, VID_WIDTH, 8 * scale, 4);
+		Draw_Fill(0, VID_HEIGHT - 8 * scale, VID_WIDTH, 8 * scale, PP_UI_ROW);
 		Menu_DrawString(col, VID_HEIGHT / scale - 8, string);
 	}
 	else
@@ -982,13 +960,13 @@ SpinControl_DoSlide(menulist_s *s, int dir)
 void
 SpinControl_Draw(menulist_s *s)
 {
-	char buffer[100];
 	float scale = SCR_GetMenuScale();
-	int x = 0;
-	int y = 0;
-
-	x = s->generic.parent->x + s->generic.x;
-	y = s->generic.parent->y + s->generic.y;
+	int x = s->generic.parent->x + s->generic.x;
+	int y = s->generic.parent->y + s->generic.y;
+	int value_x = x + RCOLUMN_OFFSET * scale;
+	const char *value = s->itemnames[s->curvalue];
+	const char *newline = strchr(value, '\n');
+	char line[100];
 
 	if (s->generic.name)
 	{
@@ -996,20 +974,27 @@ SpinControl_Draw(menulist_s *s)
 			y, s->generic.name);
 	}
 
-	if (!strchr(s->itemnames[s->curvalue], '\n'))
+	if (s->generic.flags & QMF_SINGLE_LINE)
 	{
-		Menu_DrawString(x + (RCOLUMN_OFFSET * scale),
-			y, s->itemnames[s->curvalue]);
+		int length = newline ? newline - value : strlen(value);
+		int columns = (VID_WIDTH - value_x) / (8 * scale) - 1;
+		columns = Q_clamp(columns, 0, (int)sizeof(line) - 1);
+		Com_sprintf(line, sizeof(line), "%.*s", Q_min(length, columns), value);
+		if (length > columns && columns >= 3)
+		{
+			memcpy(line + columns - 3, "...", 3);
+		}
+		Menu_DrawString(value_x, y, line);
+	}
+	else if (newline)
+	{
+		Com_sprintf(line, sizeof(line), "%.*s", (int)(newline - value), value);
+		Menu_DrawString(value_x, y, line);
+		Menu_DrawString(value_x, y + 10, newline + 1);
 	}
 	else
 	{
-		Q_strlcpy(buffer, s->itemnames[s->curvalue], sizeof(buffer));
-		*strchr(buffer, '\n') = 0;
-		Menu_DrawString(x + (RCOLUMN_OFFSET * scale),
-			y, buffer);
-		strcpy(buffer, strchr(s->itemnames[s->curvalue], '\n') + 1);
-		Menu_DrawString(x + (RCOLUMN_OFFSET * scale),
-			y + 10, buffer);
+		Menu_DrawString(value_x, y, value);
 	}
 }
 

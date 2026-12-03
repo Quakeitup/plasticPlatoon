@@ -113,21 +113,39 @@ static void test_close_hip_reticle(void)
 	float x, y;
 	setup(&ps);
 	ps.stats[STAT_AIMASSIST_HIP_PITCH] = 2900;
-	PP_AimAssistReticle(&ps, 240, 240, 90, 90, true, &x, &y);
+	PP_AimAssistReticle(&ps, ps.viewangles, 240, 240, 90, 90, true, &x, &y);
 	assert(fabsf(x) < 0.001f);
 	assert(fabsf(y - 120 * tanf(29 * (float)(M_PI / 180.0))) < 0.001f);
 	ps.stats[STAT_AIMASSIST_HIP_PITCH] = 4500;
-	PP_AimAssistReticle(&ps, 240, 240, 90, 90, true, &x, &y);
+	PP_AimAssistReticle(&ps, ps.viewangles, 240, 240, 90, 90, true, &x, &y);
 	assert(fabsf(x) < 0.001f && fabsf(y - 120) < 0.001f);
 	ps.stats[STAT_AIMASSIST_HIP_PITCH] = 6000; /* Below the visible view. */
-	PP_AimAssistReticle(&ps, 320, 180, 90, 90, true, &x, &y);
+	PP_AimAssistReticle(&ps, ps.viewangles, 320, 180, 90, 90, true, &x, &y);
 	assert(fabsf(x) < 0.001f && y == 90);
 	ps.stats[STAT_AIMASSIST_HIP_PITCH] = 0;
 	ps.stats[STAT_AIMASSIST_HIP_YAW] = 6000;
-	PP_AimAssistReticle(&ps, 320, 180, 90, 90, true, &x, &y);
+	PP_AimAssistReticle(&ps, ps.viewangles, 320, 180, 90, 90, true, &x, &y);
 	assert(x == -160 && fabsf(y) < 0.001f);
 	ps.stats[STAT_AIMASSIST_HIP_YAW] = 18000; /* An old/invalid behind-view offset. */
-	PP_AimAssistReticle(&ps, 320, 180, 90, 90, true, &x, &y);
+	PP_AimAssistReticle(&ps, ps.viewangles, 320, 180, 90, 90, true, &x, &y);
+	assert(!x && !y);
+}
+
+
+static void test_split_view_reticle(void)
+{
+	player_state_t ps;
+	vec3_t view = {0};
+	float x, y;
+	setup(&ps);
+	ps.viewangles[YAW] = 25;
+	view[YAW] = 29;
+	ps.stats[STAT_AIMASSIST_HIP_YAW] = 600;
+	PP_AimAssistReticle(&ps, view, 640, 180, 130, 45, true, &x, &y);
+	float expected = -320 * tanf(2 * (float)(M_PI / 180.0)) / tanf(65 * (float)(M_PI / 180.0));
+	assert(fabsf(x - expected) < 0.001f && fabsf(y) < 0.001f);
+	view[YAW] = 60;
+	PP_AimAssistReticle(&ps, view, 640, 180, 130, 45, true, &x, &y);
 	assert(!x && !y);
 }
 
@@ -188,20 +206,21 @@ int main(void)
 	setup(&ps);
 	ps.stats[STAT_AIMASSIST_HIP_PITCH] = 400;
 	ps.stats[STAT_AIMASSIST_HIP_YAW] = 400;
-	PP_AimAssistReticle(&ps, 240, 240, 90, 90, true, &x, &y);
+	PP_AimAssistReticle(&ps, ps.viewangles, 240, 240, 90, 90, true, &x, &y);
 	assert(x < -8 && x > -9 && y > 8 && y < 9);
 	/* World yaw at steep pitch occupies less screen space, just like shots. */
 	ps.viewangles[PITCH] = 60;
 	ps.stats[STAT_AIMASSIST_HIP_PITCH] = 0;
-	PP_AimAssistReticle(&ps, 240, 240, 90, 90, true, &x, &y);
+	PP_AimAssistReticle(&ps, ps.viewangles, 240, 240, 90, 90, true, &x, &y);
 	assert(x < -4 && x > -4.5f && fabsf(y) < 0.2f);
-	PP_AimAssistReticle(&ps, 240, 240, 90, 90, false, &x, &y);
+	PP_AimAssistReticle(&ps, ps.viewangles, 240, 240, 90, 90, false, &x, &y);
 	assert(!x && !y);
-	PP_AimAssistReticle(&ps, 240, 240, 0, 0, true, &x, &y);
+	PP_AimAssistReticle(&ps, ps.viewangles, 240, 240, 0, 0, true, &x, &y);
 	assert(!x && !y);
 	test_close_low_targets();
 	test_close_snapshot_guards();
 	test_close_hip_reticle();
+	test_split_view_reticle();
 	puts("Client aim assistance: low close targets, stale snapshot guards, smooth timing, manual escape, delta angles, gating and shot-aligned reticle passed");
 	return 0;
 }
