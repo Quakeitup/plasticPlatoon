@@ -2621,6 +2621,8 @@ static menuaction_s s_options_defaults_action;
 static menuaction_s s_options_customize_options_action;
 static menuaction_s s_options_customize_joy_action;
 static menuslider_s s_options_sensitivity_slider;
+static menuslider_s s_options_zoom_sensitivity_slider;
+static menuslider_s s_options_scope_sensitivity_slider;
 static menulist_s s_options_freelook_box;
 static menulist_s s_options_alwaysrun_box;
 static menulist_s s_options_invertmouse_box;
@@ -2896,6 +2898,26 @@ Options_MenuInit(void)
 	s_options_sensitivity_slider.maxvalue = 11;
 	s_options_sensitivity_slider.slidestep = 0.5f;
 
+	/* 1 = the same mouse movement covers the same distance on screen as
+	 * without zoom; see PP_ZoomLookScale. */
+	s_options_zoom_sensitivity_slider.generic.type = MTYPE_SLIDER;
+	s_options_zoom_sensitivity_slider.generic.x = 0;
+	s_options_zoom_sensitivity_slider.generic.y = (y += 10);
+	s_options_zoom_sensitivity_slider.generic.name = "sights speed";
+	s_options_zoom_sensitivity_slider.cvar = "cl_zoom_sensitivity";
+	s_options_zoom_sensitivity_slider.minvalue = 0.1f;
+	s_options_zoom_sensitivity_slider.maxvalue = 2;
+	s_options_zoom_sensitivity_slider.slidestep = 0.1f;
+
+	s_options_scope_sensitivity_slider.generic.type = MTYPE_SLIDER;
+	s_options_scope_sensitivity_slider.generic.x = 0;
+	s_options_scope_sensitivity_slider.generic.y = (y += 10);
+	s_options_scope_sensitivity_slider.generic.name = "scope speed";
+	s_options_scope_sensitivity_slider.cvar = "cl_scope_sensitivity";
+	s_options_scope_sensitivity_slider.minvalue = 0.1f;
+	s_options_scope_sensitivity_slider.maxvalue = 2;
+	s_options_scope_sensitivity_slider.slidestep = 0.1f;
+
 	s_options_alwaysrun_box.generic.type = MTYPE_SPINCONTROL;
 	s_options_alwaysrun_box.generic.x = 0;
 	s_options_alwaysrun_box.generic.y = (y += 10);
@@ -2975,6 +2997,8 @@ Options_MenuInit(void)
 	Menu_AddItem(&s_options_menu, (void *)&s_options_oggshuffle_box);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_quality_list);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_sensitivity_slider);
+	Menu_AddItem(&s_options_menu, (void *)&s_options_zoom_sensitivity_slider);
+	Menu_AddItem(&s_options_menu, (void *)&s_options_scope_sensitivity_slider);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_alwaysrun_box);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_invertmouse_box);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_lookstrafe_box);

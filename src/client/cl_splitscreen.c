@@ -71,6 +71,19 @@ SS_SlotADSHeld(const ss_local_player_t *slot)
 		 !(slot->frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_PILOT)));
 }
 
+/* The slot's look scale for the zoom on its screen (see PP_ZoomLookScale). */
+static float
+SS_SlotZoomLookScale(const ss_local_player_t *slot)
+{
+	if (!slot->snapshot_valid)
+	{
+		return 1.0f;
+	}
+
+	return PP_ZoomLookScale(slot->frame.playerstate.fov, Cvar_VariableValue("fov"),
+		Cvar_VariableValue("cl_zoom_sensitivity"), Cvar_VariableValue("cl_scope_sensitivity"));
+}
+
 static float
 SS_GetDeltaAngle(const player_state_t *ps, int axis)
 {
@@ -2927,7 +2940,7 @@ SS_BuildSlotCmd(ss_local_player_t *slot, float input_time)
 	}
 	VectorCopy(slot->viewangles, before_look);
 	ads_held = SS_SlotADSHeld(slot);
-	look_scale = PP_ADSLookScale(ads_held, Cvar_VariableValue("cl_ads_sensitivity"));
+	look_scale = SS_SlotZoomLookScale(slot);
 	pitch_speed *= SS_ProfilePitchFactor(slot, pitch_speed);
 	float turn_scale = SS_ProfileLookScale(slot);
 
@@ -4864,8 +4877,7 @@ SS_AddDeviceMouseMotion(int device_index, float yaw, float pitch)
 
 	if (!slot->menu_open && slot->state != SS_SLOT_DROPPED && cls.key_dest == key_game)
 	{
-		float look_scale = PP_ADSLookScale(SS_SlotADSHeld(slot),
-			Cvar_VariableValue("cl_ads_sensitivity")) * SS_ProfileLookScale(slot);
+		float look_scale = SS_SlotZoomLookScale(slot) * SS_ProfileLookScale(slot);
 		pitch *= SS_ProfilePitchFactor(slot, Cvar_VariableValue("m_pitch"));
 		slot->viewangles[YAW] += yaw * look_scale;
 		slot->viewangles[PITCH] += pitch * look_scale;
