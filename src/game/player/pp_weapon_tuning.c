@@ -830,6 +830,38 @@ PP_Weapon_GetMoveSpeedScale(edict_t *ent, pp_weapon_id_t weapon_id)
 	return 1.0f;
 }
 
+/* Walk speed while aiming down sights with the current weapon, in thousandths.
+ * It depends only on the weapon, never on whether ADS was already active, so
+ * the first command of an aim is scaled like the rest and the client can
+ * predict it from STAT_ADS_MOVE_SCALE. */
+int
+PP_Weapon_ADSMoveScaleMilli(const edict_t *ent)
+{
+	const gitem_t *weapon;
+	const pp_weapon_params_t *params = NULL;
+	pp_weapon_id_t weapon_id;
+	float scale = ADS_MOVE_SPEED_DEFAULT;
+
+	if (!ent || !ent->client || !(weapon = ent->client->pers.weapon) ||
+		weapon->weapmodel == WEAP_KNIFE)
+	{
+		return 1000;
+	}
+
+	weapon_id = PP_Weapon_FromQ2Weapon(weapon->weapmodel);
+	if (weapon_id != WEAP_PP_NONE)
+	{
+		params = PP_Weapon_GetParams(weapon_id);
+	}
+
+	if (params && params->ads.enabled && params->ads.move_speed_scale < 1.0f)
+	{
+		scale = params->ads.move_speed_scale;
+	}
+
+	return Q_clamp((int)(scale * 1000.0f + 0.5f), 1, 1000);
+}
+
 /* ============================================================================
  * BLOOM MANAGEMENT
  * ============================================================================ */

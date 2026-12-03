@@ -2654,29 +2654,9 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 
 		pm.cmd = *ucmd;
 
-		/* Plastic Platoon: Apply ADS movement speed reduction */
-		if (!(pm.s.pm_flags & PMF_COOP_DOWNED) && (ucmd->buttons & BUTTON_ADS) && client->pers.weapon &&
-			client->pers.weapon->weapmodel != WEAP_KNIFE)
-		{
-			pp_weapon_id_t weap_id = PP_Weapon_FromQ2Weapon(client->pers.weapon->weapmodel);
-			float speed_scale = ADS_MOVE_SPEED_DEFAULT;
-			float tuned_scale;
-
-			if (weap_id != WEAP_PP_NONE)
-			{
-				tuned_scale = PP_Weapon_GetMoveSpeedScale(ent, weap_id);
-				if (tuned_scale < 1.0f)
-				{
-					speed_scale = tuned_scale;
-				}
-			}
-
-			if (speed_scale < 1.0f)
-			{
-				pm.cmd.forwardmove = (short)(pm.cmd.forwardmove * speed_scale);
-				pm.cmd.sidemove = (short)(pm.cmd.sidemove * speed_scale);
-			}
-		}
+		/* Plastic Platoon: ADS slows movement. The client predicts the same
+		 * scale from STAT_ADS_MOVE_SCALE. */
+		PM_ScaleADSMove(&pm.cmd, pm.s.pm_flags, PP_Weapon_ADSMoveScaleMilli(ent));
 
 		pm.trace = PM_trace; /* adds default parms */
 		pm.pointcontents = gi.pointcontents;

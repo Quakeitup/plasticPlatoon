@@ -241,7 +241,7 @@ CL_PMpointcontents(vec3_t point)
 
 static void
 CL_ReplayMovement(pmove_t *pm, const netchan_t *channel, const usercmd_t *cmds,
-	const usercmd_t *pending, short origins[CMD_BACKUP][3], int *sequences)
+	const usercmd_t *pending, short origins[CMD_BACKUP][3], int *sequences, int ads_scale)
 {
 	int current = channel->outgoing_sequence;
 	for (int seq = channel->incoming_acknowledged + 1; seq <= current; ++seq)
@@ -251,6 +251,7 @@ CL_ReplayMovement(pmove_t *pm, const netchan_t *channel, const usercmd_t *cmds,
 		if (cmd->msec)
 		{
 			pm->cmd = *cmd;
+			PM_ScaleADSMove(&pm->cmd, pm->s.pm_flags, ads_scale);
 			Pmove(pm);
 			VectorCopy(pm->s.origin, origins[index]);
 			if (sequences)
@@ -317,7 +318,8 @@ CL_PredictMovement(void)
 	pm_airaccelerate = atof(cl.configstrings[CS_AIRACCEL]);
 	pm.s = cl.frame.playerstate.pmove;
 
-	CL_ReplayMovement(&pm, &cls.netchan, cl.cmds, NULL, cl.predicted_origins, NULL);
+	CL_ReplayMovement(&pm, &cls.netchan, cl.cmds, NULL, cl.predicted_origins, NULL,
+		cl.frame.playerstate.stats[STAT_ADS_MOVE_SCALE]);
 
 	// step is used for movement prediction on stairs
 	// (so moving up/down stairs is smooth)
@@ -368,7 +370,7 @@ SS_PredictLocalViews(void)
 		pm_airaccelerate = atof(cl.configstrings[CS_AIRACCEL]);
 		predicting_slot = slot;
 		CL_ReplayMovement(&pm, channel, slot->cmds, &slot->cmd, prediction->origins,
-			prediction->sequences);
+			prediction->sequences, slot->frame.playerstate.stats[STAT_ADS_MOVE_SCALE]);
 		predicting_slot = NULL;
 
 		int step = pm.s.origin[2] - (int)(prediction->origin[2] * 8);

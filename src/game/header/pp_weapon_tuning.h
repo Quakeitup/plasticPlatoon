@@ -320,6 +320,7 @@ int PP_Weapon_GetAmmoCap(pp_ammo_id_t ammo_id);
 /* Apply ADS effects */
 float PP_Weapon_GetSpreadMultiplier(edict_t *ent, pp_weapon_id_t weapon_id);
 float PP_Weapon_GetMoveSpeedScale(edict_t *ent, pp_weapon_id_t weapon_id);
+int PP_Weapon_ADSMoveScaleMilli(const edict_t *ent);
 
 /* Bloom management */
 void PP_Weapon_AddBloom(edict_t *ent, pp_weapon_id_t weapon_id);

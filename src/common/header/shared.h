@@ -1241,6 +1241,25 @@ typedef enum
 #define STAT_COOP_BLEEDOUT 29
 #define STAT_COOP_REVIVE 30
 #define STAT_COOP_TEAMMATE 31
+/* The current weapon's aim-down-sights walk speed in thousandths, 1000 when
+ * aiming does not slow the player. */
+#define STAT_ADS_MOVE_SCALE 32
+
+/* Aiming down sights slows the player. The server and the client's movement
+ * prediction both scale the command here, with the same integer scale from
+ * STAT_ADS_MOVE_SCALE, so prediction matches what the server does. */
+static inline void
+PM_ScaleADSMove(usercmd_t *cmd, unsigned short pm_flags, int scale)
+{
+	if (!(cmd->buttons & BUTTON_ADS) || (pm_flags & PMF_COOP_DOWNED) ||
+		scale <= 0 || scale >= 1000)
+	{
+		return;
+	}
+
+	cmd->forwardmove = (short)(cmd->forwardmove * scale / 1000);
+	cmd->sidemove = (short)(cmd->sidemove * scale / 1000);
+}
 
 enum
 {
