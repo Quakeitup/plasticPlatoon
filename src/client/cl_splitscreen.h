@@ -164,6 +164,10 @@ typedef struct
 	int muzzle_flash_seq;
 	int last_muzzle_flash_seq;
 	float viewmodel_recoil;
+	int muzzle_flash_rounds;
+	int pending_rounds;
+	float round_spacing;
+	float next_round_time;
 	float viewmodel_raise;
 	float last_attack_time;
 	float ads_kick_offset;

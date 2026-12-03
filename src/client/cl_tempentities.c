@@ -26,6 +26,7 @@
 
 #include "header/client.h"
 #include "header/weapon_model_ads.h"
+#include "header/shake.h"
 
 #include "header/compact_weapon_effects.h"
 
@@ -1164,6 +1165,7 @@ CL_ParseTEnt(void)
 
 		case TE_MORTAR_EXPLOSION:
 			MSG_ReadPos(&net_message, pos);
+			CL_Shake_Explosion(pos, 3.0f, 900.0f, 650);
 			ex = CL_AllocExplosion();
 			VectorCopy(pos, ex->ent.origin);
 			ex->type = ex_sprite_explosion;
@@ -1409,6 +1411,7 @@ CL_ParseTEnt(void)
 		case TE_GRENADE_EXPLOSION:
 		case TE_GRENADE_EXPLOSION_WATER:
 			MSG_ReadPos(&net_message, pos);
+			CL_Shake_Explosion(pos, 1.6f, 600.0f, 450);
 			ex = CL_AllocExplosion();
 			VectorCopy(pos, ex->ent.origin);
 			ex->type = ex_sprite_explosion;
@@ -1491,6 +1494,8 @@ CL_ParseTEnt(void)
 		case TE_ROCKET_EXPLOSION:
 		case TE_ROCKET_EXPLOSION_WATER:
 			MSG_ReadPos(&net_message, pos);
+			CL_Shake_Explosion(pos, type == TE_EXPLOSION1_BIG ? 3.0f : 2.0f,
+				type == TE_EXPLOSION1_BIG ? 900.0f : 700.0f, 500);
 			ex = CL_AllocExplosion();
 			VectorCopy(pos, ex->ent.origin);
 			ex->type = ex_sprite_explosion;

@@ -8,6 +8,7 @@ static char sent_command[128];
 client_static_t cls;
 client_state_t cl;
 int pp_viewmodel_muzzle_seq;
+int pp_viewmodel_muzzle_rounds = 1;
 server_static_t svs;
 server_t sv;
 char *keybindings[K_LAST];

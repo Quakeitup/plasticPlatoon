@@ -26,6 +26,7 @@
 
 #include <math.h>
 #include "header/client.h"
+#include "../common/header/pp_json.h"
 #include "header/performance.h"
 #include "header/helicopter_rotor.h"
 #include "cl_splitscreen.h"
@@ -50,16 +51,9 @@ typedef enum {
 	PP_WEAPON_MORTAR          /* BFG */
 } pp_weapon_type_t;
 
-/* Per-weapon recoil configuration */
-typedef struct {
-	float strength;     /* recoil kick strength (0-1 scale, multiplied) */
-	float recovery;     /* how fast recoil recovers (higher = faster) */
-	float interval;
-	float pitch_kick;   /* pitch angle kick */
-	float push_back;    /* how far gun pushes back */
-} pp_recoil_config_t;
-
-static const pp_recoil_config_t pp_recoil_configs[] = {
+/* Compiled defaults; tuning/default.json overrides them per weapon with a
+ * "recoil" block under weapon_overrides (PP_LoadRecoilTuning). */
+static pp_recoil_config_t pp_recoil_configs[] = {
 	/* PP_WEAPON_UNKNOWN */        { 0.3f, 7.5f, 0.25f, 2.0f, 4.0f },
 	/* PP_WEAPON_M9_PISTOL */      { 0.85f, 10.0f, 0.18f, 5.0f, 5.0f },
 	/* PP_WEAPON_SHOTGUN */        { 1.0f, 6.0f, 0.45f, 6.0f, 7.0f },
@@ -76,12 +70,58 @@ static const pp_recoil_config_t pp_recoil_configs[] = {
 	/* PP_WEAPON_MORTAR */         { 1.0f, 3.5f, 1.00f, 12.0f, 12.0f }
 };
 
+/* weapon_overrides keys in tuning/default.json; NULL keeps the default. */
+static const char *pp_recoil_tuning_names[] = {
+	NULL, "PISTOL", "SHOTGUN", "DOUBLE_BARREL_SHOTGUN", "THUNDERHEAD", "M16", "SMG",
+	"M60", NULL, "GRENADE_LAUNCHER", "BAZOOKA", "M1_FLAMETHROWER", "SNIPER_RIFLE",
+	"MORTAR_CANNON"
+};
+
+/* Read each weapon's "recoil" block. Missing fields keep their current value,
+ * and values are clamped so a typo cannot freeze or fling the viewmodel. */
+void
+PP_LoadRecoilTuning(json_value_t *weapon_overrides)
+{
+	size_t i;
+	int loaded = 0;
+
+	if (!weapon_overrides)
+	{
+		return;
+	}
+
+	for (i = 0; i < sizeof(pp_recoil_tuning_names) / sizeof(pp_recoil_tuning_names[0]); i++)
+	{
+		pp_recoil_config_t *cfg = &pp_recoil_configs[i];
+		json_value_t *recoil;
+
+		if (!pp_recoil_tuning_names[i] ||
+			!(recoil = JSON_GetMember(JSON_GetMember(weapon_overrides, pp_recoil_tuning_names[i]), "recoil")))
+		{
+			continue;
+		}
+
+		cfg->strength = Q_clamp(JSON_GetFloat(JSON_GetMember(recoil, "strength"), cfg->strength), 0.0f, 2.0f);
+		cfg->recovery = Q_clamp(JSON_GetFloat(JSON_GetMember(recoil, "recovery"), cfg->recovery), 0.5f, 100.0f);
+		cfg->interval = Q_clamp(JSON_GetFloat(JSON_GetMember(recoil, "interval"), cfg->interval), 0.0f, 2.0f);
+		cfg->pitch_kick = Q_clamp(JSON_GetFloat(JSON_GetMember(recoil, "pitch_kick"), cfg->pitch_kick), 0.0f, 30.0f);
+		cfg->push_back = Q_clamp(JSON_GetFloat(JSON_GetMember(recoil, "push_back"), cfg->push_back), 0.0f, 30.0f);
+		loaded++;
+	}
+
+	Com_DPrintf("Recoil: %d weapons from tuning\n", loaded);
+}
+
 /* Procedural viewmodel animation state */
 static float pp_viewmodel_recoil = 0.0f;
 static int pp_viewmodel_last_gunindex = 0;
 static float pp_viewmodel_last_fire_time = 0.0f;
 static float pp_viewmodel_raise_progress = 0.0f; /* 0 = hidden, 1 = fully raised */
 static int pp_viewmodel_last_muzzle_seq = 0;
+/* Extra rounds from one 10 Hz muzzle message, kicked evenly across the tick. */
+static int pp_viewmodel_pending_rounds = 0;
+static float pp_viewmodel_round_spacing = 0.0f;
+static float pp_viewmodel_next_round_time = 0.0f;
 static pp_weapon_type_t pp_current_weapon = PP_WEAPON_UNKNOWN;
 static vec3_t pp_viewmodel_smoothed_origin;
 static vec3_t pp_viewmodel_smoothed_angles;
@@ -339,6 +379,12 @@ PP_DetectWeaponType(const player_state_t *ps)
 	if (strstr(model, "v_bfg")) return PP_WEAPON_MORTAR;
 
 	return PP_WEAPON_UNKNOWN;
+}
+
+const pp_recoil_config_t *
+PP_RecoilForPlayerState(const player_state_t *ps)
+{
+	return &pp_recoil_configs[PP_DetectWeaponType(ps)];
 }
 
 static const char *
@@ -1735,6 +1781,7 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops)
 		if (pp_viewmodel_last_gunindex != ps->gunindex)
 		{
 			pp_viewmodel_raise_progress = 0.0f;
+			pp_viewmodel_pending_rounds = 0;
 			pp_current_weapon = PP_DetectWeaponType(ps);
 			pp_viewmodel_smoothed_valid = false;
 		}
@@ -1752,6 +1799,17 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops)
 		{
 			pp_viewmodel_recoil = recoil_cfg->strength;
 			pp_viewmodel_last_fire_time = current_time;
+			pp_viewmodel_pending_rounds = Q_clamp(pp_viewmodel_muzzle_rounds, 1, 3) - 1;
+			/* The server sends one message per 100 ms tick. */
+			pp_viewmodel_round_spacing = 0.1f / (pp_viewmodel_pending_rounds + 1);
+			pp_viewmodel_next_round_time = current_time + pp_viewmodel_round_spacing;
+		}
+		else if (pp_viewmodel_pending_rounds > 0 && current_time >= pp_viewmodel_next_round_time)
+		{
+			pp_viewmodel_recoil = Q_max(pp_viewmodel_recoil, recoil_cfg->strength);
+			pp_viewmodel_last_fire_time = current_time;
+			pp_viewmodel_pending_rounds--;
+			pp_viewmodel_next_round_time += pp_viewmodel_round_spacing;
 		}
 		pp_viewmodel_last_muzzle_seq = muzzle_seq;
 

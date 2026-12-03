@@ -1070,6 +1070,7 @@ CLIENT_OBJS_ := \
 	src/client/cl_performance.o \
 	src/client/cl_prediction.o \
 	src/client/cl_screen.o \
+	src/client/cl_shake.o \
 	src/client/cl_splitscreen.o \
 	src/client/cl_tempentities.o \
 	src/client/cl_view.o \
