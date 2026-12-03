@@ -35,20 +35,6 @@ typedef enum {
 	AMMO_PP_MAX
 } pp_ammo_id_t;
 
-/* Default ammo caps */
-#define AMMO_CAP_LIGHT_ROUNDS       999
-#define AMMO_CAP_HEAVY_ROUNDS       999
-#define AMMO_CAP_SNIPER_ROUNDS      999
-#define AMMO_CAP_PP_SHELLS          999
-#define AMMO_CAP_GL_ROUNDS_40MM     100
-#define AMMO_CAP_PP_ROCKETS         100
-#define AMMO_CAP_THROWABLE_GRENADE  6
-#define AMMO_CAP_THROWABLE_MINE     6
-#define AMMO_CAP_THROWABLE_SATCHEL  3
-#define AMMO_CAP_FLAME_FUEL         100
-#define AMMO_CAP_AIRSTRIKE_CHARGE   1
-#define AMMO_CAP_MORTAR_ROUNDS      6
-
 /* ============================================================================
  * WEAPON IDS
  * ============================================================================ */
@@ -261,9 +247,6 @@ typedef struct {
 	char author[64];
 	char description[256];
 
-	/* Ammo caps */
-	int ammo_caps[AMMO_PP_MAX];
-
 	/* Weapon parameters */
 	pp_weapon_params_t weapons[WEAP_PP_MAX];
 
@@ -315,7 +298,6 @@ const pp_weapon_profile_t *PP_Weapon_GetProfile(void);
 
 /* Get parameters */
 const pp_weapon_params_t *PP_Weapon_GetParams(pp_weapon_id_t weapon_id);
-int PP_Weapon_GetAmmoCap(pp_ammo_id_t ammo_id);
 
 /* Apply ADS effects */
 float PP_Weapon_GetSpreadMultiplier(edict_t *ent, pp_weapon_id_t weapon_id);
