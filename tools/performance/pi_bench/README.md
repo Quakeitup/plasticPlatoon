@@ -1,5 +1,8 @@
 # Four-player experiments on PC and the Game Bird Pi
 
+The [Game Bird performance target](../../../doc/performance/pi-zero2.md#game-bird-performance-target)
+is at least **25 FPS average under four-player stress** on the device.
+
 ## Run on this PC
 
 From the project directory, close any running game and run:
@@ -117,9 +120,9 @@ results live under `/data/pp-bench/results/<UTC timestamp>/`. Each contains:
 The table reports complete-display FPS, P95 frame time, percentage of frames over
 33.3 ms, average draw calls and world/model triangles across all four views.
 Resource notes include RSS, swapped pages, sampled major faults, temperature,
-current throttle/undervoltage and camera drift. P95 below 33.3 ms is a useful
-30 FPS target; a high average alone does not mean steady frame delivery. Short
-functional death/respawn captures are checks, not gameplay-performance claims.
+current throttle/undervoltage and camera drift. Use the complete-display average
+for the Game Bird target and P95 to track slow frames. Short functional
+death/respawn captures serve as gameplay checks.
 JSON retains full metric summaries, CPU stage means, sampled CPU clock ranges
 and actual effective settings. The engine’s zero-duration opening frame is
 retained in raw CSV and excluded from timed FPS, matching the earlier analyzer.

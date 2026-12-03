@@ -103,6 +103,36 @@ R_RenderDlights(void)
 	glDepthMask(GL_TRUE);
 }
 
+/* R_AddDynamicLights measures distance in the face's texture coordinates.
+ * If either axis misses every lightmap sample, this light cannot change the face. */
+static qboolean
+R_LightReachesLightmap(const dlight_t *light, const msurface_t *surf, float plane_dist)
+{
+	float reach = light->intensity - fabsf(plane_dist) - DLIGHT_CUTOFF;
+	vec3_t impact;
+
+	if (reach <= 0)
+	{
+		return false;
+	}
+
+	for (int i = 0; i < 3; ++i)
+	{
+		impact[i] = light->origin[i] - surf->plane->normal[i] * plane_dist;
+	}
+	for (int axis = 0; axis < 2; ++axis)
+	{
+		const float *vec = surf->texinfo->vecs[axis];
+		float local = DotProduct(impact, vec) + vec[3] - surf->texturemins[axis];
+		/* The builder truncates sample distances to integers. */
+		if (local < -(reach + 1.0f) || local - surf->extents[axis] > reach + 1.0f)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
 void
 R_MarkSurfaceLights(dlight_t *light, int bit, mnode_t *node, int lightframecount)
 {
@@ -129,6 +159,12 @@ R_MarkSurfaceLights(dlight_t *light, int bit, mnode_t *node, int lightframecount
 		}
 
 		if ((surf->flags & SURF_PLANEBACK) != sidebit)
+		{
+			continue;
+		}
+
+		if (r_gl1_lightmap_opt && r_gl1_lightmap_opt->value &&
+			!R_LightReachesLightmap(light, surf, dist))
 		{
 			continue;
 		}

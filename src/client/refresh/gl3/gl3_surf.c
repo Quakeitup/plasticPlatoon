@@ -117,7 +117,7 @@ static qboolean DrawStaticPoly(glpoly_t *p)
 	GL3_BindVAO(world_vao);
 	glVertexAttribI4ui(GL3_ATTRIB_LIGHTFLAGS, p->light_flags, 0, 0, 0);
 	PP_DrawArrays(GL_TRIANGLE_FAN, p->static_first, p->numverts);
-	PP_PERF(world_triangles, p->numverts-2);
+	PP_RENDER_COUNT(world_triangles, p->numverts-2);
 	return true;
 }
 
@@ -259,7 +259,7 @@ GL3_DrawGLPoly(msurface_t *fa)
 {
 	glpoly_t *p = fa->polys;
 	if (DrawStaticPoly(p)) return;
-	PP_PERF(world_triangles, p->numverts-2);
+	PP_RENDER_COUNT(world_triangles, p->numverts-2);
 
 	GL3_BindVAO(gl3state.vao3D);
 	GL3_BindVBO(gl3state.vbo3D);
@@ -289,7 +289,7 @@ GL3_DrawGLFlowingPoly(msurface_t *fa)
 	}
 
 	if (DrawStaticPoly(p)) return;
-	PP_PERF(world_triangles, p->numverts-2);
+	PP_RENDER_COUNT(world_triangles, p->numverts-2);
 	GL3_BindVAO(gl3state.vao3D);
 	GL3_BindVBO(gl3state.vbo3D);
 
