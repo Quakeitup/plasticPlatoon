@@ -857,6 +857,109 @@ Mod_PointInLeaf(const vec3_t p, mnode_t *node)
 	return NULL; /* never reached */
 }
 
+pp_occluder_box_t pp_map_occluders[PP_MAX_OCCLUDERS];
+unsigned pp_map_occluder_count;
+
+/* Run only at map load. Reject a box that crosses into any non-solid leaf.
+ * Split the bounds at axial nodes to avoid testing irrelevant sibling leaves. */
+static qboolean
+Mod_SolidOccluderBox(const mnode_t *node, pp_occluder_box_t box, unsigned depth)
+{
+	if (node->contents != CONTENTS_NODE)
+		return (node->contents & (CONTENTS_SOLID | CONTENTS_WINDOW | CONTENTS_TRANSLUCENT)) == CONTENTS_SOLID;
+	if (depth >= 128) return false;
+	const cplane_t *plane = node->plane;
+	int sides = BOX_ON_PLANE_SIDE(box.mins, box.maxs, plane);
+	if (sides & 1)
+	{
+		pp_occluder_box_t front = box;
+		if (sides == 3 && plane->type < 3) front.mins[plane->type] = plane->dist;
+		if (!Mod_SolidOccluderBox(node->children[0], front, depth + 1)) return false;
+	}
+	if (sides & 2)
+	{
+		if (sides == 3 && plane->type < 3) box.maxs[plane->type] = plane->dist;
+		return Mod_SolidOccluderBox(node->children[1], box, depth + 1);
+	}
+	return sides == 1;
+}
+
+static void
+Mod_AddOccluder(const dmodel_t *model, const vec3_t origin, const mnode_t *nodes, int num_nodes, int world_head)
+{
+	int head = LittleLong(model->headnode);
+	if (head < 0 || head >= num_nodes) return;
+	pp_occluder_box_t box;
+	for (int i = 0; i < 3; ++i)
+	{
+		box.mins[i] = LittleFloat(model->mins[i]) + 1;
+		box.maxs[i] = LittleFloat(model->maxs[i]) - 1;
+		if (!isfinite(box.mins[i]) || !isfinite(box.maxs[i]) || box.mins[i] >= box.maxs[i]) return;
+	}
+	/* Never fill the empty parts of a sloped brush, compound wall or doorway
+	 * with its bounding box. Also require real fixed world cover at the marker. */
+	if (!Mod_SolidOccluderBox(nodes + head, box, 0)) return;
+	VectorAdd(box.mins, origin, box.mins);
+	VectorAdd(box.maxs, origin, box.maxs);
+	if (Mod_SolidOccluderBox(nodes + world_head, box, 0))
+		pp_map_occluders[pp_map_occluder_count++] = box;
+}
+
+void
+Mod_LoadOccluders(const byte *file, const dheader_t *header, int length, const mnode_t *nodes, int num_nodes)
+{
+	const lump_t *ents = &header->lumps[LUMP_ENTITIES], *models = &header->lumps[LUMP_MODELS];
+	pp_map_occluder_count = 0;
+	if (ents->filelen < 1 || ents->filelen > MAX_MAP_ENTSTRING || ents->fileofs < 0 ||
+		ents->fileofs > length - ents->filelen || models->filelen <= (int)sizeof(dmodel_t) ||
+		models->filelen % sizeof(dmodel_t) || models->fileofs < 0 ||
+		models->fileofs > length - models->filelen) return;
+	const dmodel_t *submodels = (const dmodel_t *)(file + models->fileofs);
+	int world_head = LittleLong(submodels[0].headnode);
+	if (world_head < 0 || world_head >= num_nodes) return;
+	char *cursor = (char *)file + ents->fileofs;
+	const char *end = memchr(cursor, 0, ents->filelen);
+	if (!end || !strstr(cursor, "func_occluder")) return;
+	unsigned authored = 0;
+	while (cursor && cursor < end && !strcmp(COM_Parse(&cursor), "{"))
+	{
+		long model = 0;
+		qboolean marker = false, valid = true;
+		vec3_t origin = {0};
+		while (cursor && cursor < end)
+		{
+			char key[MAX_KEY];
+			Q_strlcpy(key, COM_Parse(&cursor), sizeof(key));
+			if (!strcmp(key, "}")) break;
+			if (!cursor || cursor >= end) return;
+			const char *value = COM_Parse(&cursor);
+			if (!strcmp(key, "classname")) marker = !strcmp(value, "func_occluder");
+			else if (!strcmp(key, "model") && value[0] == '*' && value[1] >= '0' && value[1] <= '9')
+			{
+				char *tail;
+				model = strtol(value + 1, &tail, 10);
+				if (*tail) model = 0;
+			}
+			else if (!strcmp(key, "origin") || !strcmp(key, "angles"))
+			{
+				vec3_t v;
+				if (sscanf(value, "%f %f %f", &v[0], &v[1], &v[2]) != 3 ||
+					!isfinite(v[0]) || !isfinite(v[1]) || !isfinite(v[2])) valid = false;
+				else if (!strcmp(key, "origin")) VectorCopy(v, origin);
+				else if (v[0] || v[1] || v[2]) valid = false;
+			}
+			else if (!strcmp(key, "angle") && atof(value) != 0) valid = false;
+		}
+		if (!marker) continue;
+		++authored;
+		if (valid && model > 0 && (size_t)model < models->filelen / sizeof(*submodels) &&
+			pp_map_occluder_count < PP_MAX_OCCLUDERS)
+			Mod_AddOccluder(submodels + model, origin, nodes, num_nodes, world_head);
+	}
+	if (authored)
+		Com_Printf("Loaded %u of %u authored model occluders.\n", pp_map_occluder_count, authored);
+}
+
 /* Build once per model registration, independent of entity and camera state. */
 pp_alias_cache_t *
 Mod_BuildAliasCache(const dmdl_t *header)
@@ -872,14 +975,97 @@ Mod_BuildAliasCache(const dmdl_t *header)
 		const daliasframe_t *frame = (const daliasframe_t *)((const byte *)header + header->ofs_frames);
 		cache->static_xyz = malloc(cache->topology->num_vertices * 3 * sizeof(float));
 		if (!cache->static_xyz) { Mod_FreeAliasCache(cache); return NULL; }
+		float radius2 = 0;
 		for (unsigned i = 0; i < cache->topology->num_vertices; ++i)
 		{
 			int source = cache->topology->source[i];
 			for (int j = 0; j < 3; ++j)
 				cache->static_xyz[i*3+j] = frame->translate[j] + frame->scale[j] * frame->verts[source].v[j];
+			const float *point = &cache->static_xyz[3*i];
+			float distance2 = DotProduct(point, point);
+			if (!isfinite(distance2)) radius2 = INFINITY;
+			else if (distance2 > radius2) radius2 = distance2;
 		}
+		if (isfinite(radius2)) cache->occlusion_radius = sqrtf(radius2);
 	}
 	return cache;
+}
+
+/* A pickup seen from a given direction always presents some triangles back to
+ * the eye. Keep the original draw order in each subset and all indices at
+ * offset zero for shadows, moving meshes and the ordinary fallback. */
+static const float pickup_directions[PICKUP_VIEW_SECTORS][2] = {
+	{1, 0}, {.70710678f, .70710678f}, {0, 1}, {-.70710678f, .70710678f},
+	{-1, 0}, {-.70710678f, -.70710678f}, {0, -1}, {.70710678f, -.70710678f}
+};
+
+unsigned short *
+Mod_BuildPickupIndices(pp_alias_cache_t *cache, const char *name, unsigned *count)
+{
+	const pp_alias_topology_t *mesh = cache->topology;
+	*count = mesh->num_indices;
+	if (!cache->static_xyz || (strncmp(name, "models/items/", 13) &&
+		strncmp(name, "models/weapons/g_", 17))) return NULL;
+
+	if (cache->occlusion_radius <= 0) return NULL;
+	unsigned short *indices = malloc((PICKUP_VIEW_SECTORS + 1) * mesh->num_indices * sizeof(*indices));
+	if (!indices) return NULL;
+	memcpy(indices, mesh->indices, mesh->num_indices * sizeof(*indices));
+	for (unsigned sector = 0; sector < PICKUP_VIEW_SECTORS; ++sector)
+	{
+		const float *dir = pickup_directions[sector];
+		pp_alias_range_t *range = &cache->pickup_sectors[sector];
+		range->first = *count;
+		for (unsigned i = 0; i < mesh->num_indices; i += 3)
+		{
+			const unsigned short *tri = mesh->indices + i;
+			const float *a = cache->static_xyz + 3*tri[0];
+			const float *b = cache->static_xyz + 3*tri[1];
+			const float *c = cache->static_xyz + 3*tri[2];
+			vec3_t ab, ac, normal;
+			VectorSubtract(b, a, ab);
+			VectorSubtract(c, a, ac);
+			CrossProduct(ab, ac, normal);
+			/* GL_FRONT is culled. A CCW normal pointing toward the eye
+			 * therefore describes a triangle the driver will discard. */
+			float dot = normal[0]*dir[0] + normal[1]*dir[1];
+			if (dot > 0 && dot*dot > (.61f*.61f)*DotProduct(normal, normal)) continue;
+			memcpy(indices + *count, tri, 3 * sizeof(*indices));
+			*count += 3;
+		}
+		range->count = *count - range->first;
+	}
+	cache->pickup_min_distance2 = 64 * cache->occlusion_radius * cache->occlusion_radius;
+	return indices;
+}
+
+pp_alias_range_t
+Mod_PickupIndexRange(const pp_alias_cache_t *cache, const entity_t *entity, const vec3_t eye)
+{
+	pp_alias_range_t full = {0, cache->topology->num_indices};
+	if (!cache->pickup_min_distance2 || entity->angles[PITCH] || entity->angles[ROLL] ||
+		(entity->flags & (RF_WEAPONMODEL | RF_DEPTHHACK | RF_TRANSLUCENT | RF_VIEWERMODEL)))
+		return full;
+	vec3_t delta;
+	VectorSubtract(eye, entity->origin, delta);
+	float d2 = DotProduct(delta, delta);
+	if (d2 < cache->pickup_min_distance2) return full;
+	float yaw = entity->angles[YAW] * (float)(M_PI / 180.0);
+	float cs = cosf(yaw), sn = sinf(yaw);
+	float x = cs*delta[0] + sn*delta[1], y = cs*delta[1] - sn*delta[0];
+	unsigned best = 0;
+	float best_dot = x;
+	for (unsigned i = 1; i < PICKUP_VIEW_SECTORS; ++i)
+	{
+		float dot = x*pickup_directions[i][0] + y*pickup_directions[i][1];
+		if (dot > best_dot) { best = i; best_dot = dot; }
+	}
+	/* Within 30 degrees of the sector and at least eight radii away, the
+	 * eye direction from any vertex deviates by at most 30 + asin(1/8)
+	 * degrees. Its sine is below the conservative .61 threshold above. */
+	if (best_dot*best_dot > .75f*d2 && cache->pickup_sectors[best].count)
+		return cache->pickup_sectors[best];
+	return full;
 }
 
 void

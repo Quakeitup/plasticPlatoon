@@ -28,9 +28,13 @@
 #include "../perf_impl.h"
 #include "../gpu_timer_impl.h"
 #include "../files/pickup_lod.h"
+#include "../files/model_occluders.h"
 #include "../view_weapon_clip.h"
 
 static cvar_t *r_pickup_lod;
+static cvar_t *r_occluders;
+static pp_occlusion_view_t occlusion_view;
+static qboolean occlusion_eye_valid;
 #include "draw_profile_impl.h"
 
 #define NUM_BEAM_SEGS 6
@@ -421,6 +425,10 @@ R_DrawEntitiesOnList(void)
 	const pp_pickup_lod_view_t pickup_view = PP_PickupLODView(
 		r_pickup_lod->value != 0, r_newrefdef.vieworg, vpn,
 		r_newrefdef.height, r_newrefdef.fov_y);
+	PP_PrepareOcclusionView(&occlusion_view, r_newrefdef.vieworg, vpn,
+		PP_RenderNearClip(gl_znear->value, false), frustum,
+		occlusion_eye_valid && r_occluders->value && r_cull->value && r_drawworld->value && !gl_shadows->value &&
+		!(r_newrefdef.rdflags & RDF_NOWORLDMODEL) && !gl_state.camera_separation);
 
 	/* draw non-transparent first */
 	for (i = 0; i < r_newrefdef.num_entities; i++)
@@ -452,12 +460,16 @@ R_DrawEntitiesOnList(void)
 			switch (currentmodel->type)
 			{
 				case mod_alias:
-					R_DrawAliasModel(currententity, currentmodel->pickup_lod &&
+				{
+					const model_t *model = currentmodel->pickup_lod &&
 						VectorCompare(currententity->origin, currententity->oldorigin) &&
 						PP_PickupLODUse(&pickup_view, currententity->flags, currententity->origin,
 							currentmodel->radius, currententity->frame, currententity->oldframe)
-						? currentmodel->pickup_lod : currentmodel);
+						? currentmodel->pickup_lod : currentmodel;
+					if (!PP_ModelOccluded(&occlusion_view, currententity, model->aliascache))
+						R_DrawAliasModel(currententity, model);
 					break;
+				}
 				case mod_brush:
 					R_DrawBrushModel(currententity, currentmodel);
 					break;
@@ -781,6 +793,9 @@ R_SetupFrame(void)
 
 	AngleVectors(r_newrefdef.viewangles, vpn, vright, vup);
 
+	/* Noclip can place the eye behind the front faces of opaque world brushes. */
+	occlusion_eye_valid = false;
+
 	/* current viewcluster */
 	if (!(r_newrefdef.rdflags & RDF_NOWORLDMODEL))
 	{
@@ -794,6 +809,7 @@ R_SetupFrame(void)
 		r_oldviewcluster2 = r_viewcluster2;
 		leaf = Mod_PointInLeaf(r_origin, r_worldmodel->nodes);
 		r_viewcluster = r_viewcluster2 = leaf->cluster;
+		occlusion_eye_valid = leaf->cluster >= 0 && !(leaf->contents & CONTENTS_SOLID);
 
 		/* check above and below so crossing solid water doesn't draw wrong */
 		if (!leaf->contents)
@@ -1426,6 +1442,7 @@ R_Register(void)
 	gl_finish = ri.Cvar_Get("gl_finish", "0", CVAR_ARCHIVE);
 	r_clear = ri.Cvar_Get("r_clear", "0", 0);
 	r_cull = ri.Cvar_Get("r_cull", "1", 0);
+	r_occluders = ri.Cvar_Get("r_occluders", "1", 0);
 	gl_polyblend = ri.Cvar_Get("gl_polyblend", "1", 0);
 	gl1_flashblend = ri.Cvar_Get("gl1_flashblend", "0", 0);
 	r_fixsurfsky = ri.Cvar_Get("r_fixsurfsky", "0", CVAR_ARCHIVE);

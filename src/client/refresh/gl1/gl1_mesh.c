@@ -124,6 +124,8 @@ R_DrawAliasFrameLerp(entity_t *currententity, const model_t *model, dmdl_t *pali
 		alpha = 1.0;
 	}
 
+	if (static_pose && model->alias_ebo && r_cull->value)
+		gl_buf.alias_range = Mod_PickupIndexRange(cache, currententity, r_newrefdef.vieworg);
 	const byte *prepared_colors = R_AliasPreparedColors(model, mesh, verts, alpha,
 		currententity->flags & (RF_SHELL_RED | RF_SHELL_GREEN | RF_SHELL_BLUE), static_pose);
 	if (prepared_colors)

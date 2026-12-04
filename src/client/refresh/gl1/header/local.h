@@ -148,6 +148,7 @@ typedef struct	//	832k aprox.
 	/* Immutable model/world resources, or NULL/zero for the scratch path. */
 	const GLfloat *external_xyz, *external_st;
 	const GLushort *external_indices;
+	pp_alias_range_t alias_range;
 	GLuint xyz_vbo, st_vbo, index_ebo;
 	GLsizei external_index_count, external_vertex_count;
 	GLsizei external_stride;

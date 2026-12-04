@@ -27,210 +27,9 @@
 
 #include "header/local.h"
 
-static void
-R_BoundPoly(int numverts, float *verts, vec3_t mins, vec3_t maxs)
-{
-	int i, j;
-	float *v;
-
-	mins[0] = mins[1] = mins[2] = 9999;
-	maxs[0] = maxs[1] = maxs[2] = -9999;
-	v = verts;
-
-	for (i = 0; i < numverts; i++)
-	{
-		for (j = 0; j < 3; j++, v++)
-		{
-			if (*v < mins[j])
-			{
-				mins[j] = *v;
-			}
-
-			if (*v > maxs[j])
-			{
-				maxs[j] = *v;
-			}
-		}
-	}
-}
-
-static const float SUBDIVIDE_SIZE = 64.0f;
-
-static void
-R_SubdividePolygon(int numverts, float *verts, msurface_t *warpface)
-{
-	int i, j, k;
-	vec3_t mins, maxs;
-	float m;
-	float *v;
-	vec3_t front[64], back[64];
-	int f, b;
-	float dist[64];
-	float frac;
-	glpoly_t *poly;
-	float s, t;
-	vec3_t total;
-	float total_s, total_t;
-	vec3_t normal;
-
-	VectorCopy(warpface->plane->normal, normal);
-
-	if (numverts > 60)
-	{
-		Com_Error(ERR_DROP, "numverts = %i", numverts);
-	}
-
-	R_BoundPoly(numverts, verts, mins, maxs);
-
-	for (i = 0; i < 3; i++)
-	{
-		m = (mins[i] + maxs[i]) * 0.5;
-		m = SUBDIVIDE_SIZE * floor(m / SUBDIVIDE_SIZE + 0.5);
-
-		if (maxs[i] - m < 8)
-		{
-			continue;
-		}
-
-		if (m - mins[i] < 8)
-		{
-			continue;
-		}
-
-		/* cut it */
-		v = verts + i;
-
-		for (j = 0; j < numverts; j++, v += 3)
-		{
-			dist[j] = *v - m;
-		}
-
-		/* wrap cases */
-		dist[j] = dist[0];
-		v -= i;
-		VectorCopy(verts, v);
-
-		f = b = 0;
-		v = verts;
-
-		for (j = 0; j < numverts; j++, v += 3)
-		{
-			if (dist[j] >= 0)
-			{
-				VectorCopy(v, front[f]);
-				f++;
-			}
-
-			if (dist[j] <= 0)
-			{
-				VectorCopy(v, back[b]);
-				b++;
-			}
-
-			if ((dist[j] == 0) || (dist[j + 1] == 0))
-			{
-				continue;
-			}
-
-			if ((dist[j] > 0) != (dist[j + 1] > 0))
-			{
-				/* clip point */
-				frac = dist[j] / (dist[j] - dist[j + 1]);
-
-				for (k = 0; k < 3; k++)
-				{
-					front[f][k] = back[b][k] = v[k] + frac * (v[3 + k] - v[k]);
-				}
-
-				f++;
-				b++;
-			}
-		}
-
-		R_SubdividePolygon(f, front[0], warpface);
-		R_SubdividePolygon(b, back[0], warpface);
-		return;
-	}
-
-	/* add a point in the center to help keep warp valid */
-	poly = Hunk_Alloc(sizeof(glpoly_t) + ((numverts - 4) + 2) * sizeof(gl3_3D_vtx_t));
-	poly->next = warpface->polys;
-	warpface->polys = poly;
-	poly->numverts = numverts + 2;
-	VectorClear(total);
-	total_s = 0;
-	total_t = 0;
-
-	for (i = 0; i < numverts; i++, verts += 3)
-	{
-		VectorCopy(verts, poly->vertices[i + 1].pos);
-		s = DotProduct(verts, warpface->texinfo->vecs[0]);
-		t = DotProduct(verts, warpface->texinfo->vecs[1]);
-
-		total_s += s;
-		total_t += t;
-		VectorAdd(total, verts, total);
-
-		poly->vertices[i + 1].texCoord[0] = s;
-		poly->vertices[i + 1].texCoord[1] = t;
-		VectorCopy(normal, poly->vertices[i + 1].normal);
-		poly->vertices[i + 1].lightFlags = 0;
-	}
-
-	VectorScale(total, (1.0 / numverts), poly->vertices[0].pos);
-	poly->vertices[0].texCoord[0] = total_s / numverts;
-	poly->vertices[0].texCoord[1] = total_t / numverts;
-	VectorCopy(normal, poly->vertices[0].normal);
-
-	/* copy first vertex to last */
-	//memcpy(poly->vertices[i + 1], poly->vertices[1], sizeof(poly->vertices[0]));
-	poly->vertices[i + 1] = poly->vertices[1];
-}
-
-/*
- * Breaks a polygon up along axial 64 unit
- * boundaries so that turbulent and sky warps
- * can be done reasonably.
- */
-void
-GL3_SubdivideSurface(msurface_t *fa, gl3model_t* loadmodel)
-{
-	vec3_t verts[64];
-	int numverts;
-	int i;
-	int lindex;
-	float *vec;
-
-	/* convert edges back to a normal polygon */
-	numverts = 0;
-
-	for (i = 0; i < fa->numedges; i++)
-	{
-		lindex = loadmodel->surfedges[fa->firstedge + i];
-
-		if (lindex > 0)
-		{
-			vec = loadmodel->vertexes[loadmodel->edges[lindex].v[0]].position;
-		}
-		else
-		{
-			vec = loadmodel->vertexes[loadmodel->edges[-lindex].v[1]].position;
-		}
-
-		VectorCopy(vec, verts[numverts]);
-		numverts++;
-	}
-
-	R_SubdividePolygon(numverts, verts[0], fa);
-}
-
-/*
- * Does a water warp on the pre-fragmented glpoly_t chain
- */
 void
 GL3_EmitWaterPolys(msurface_t *fa)
 {
-	glpoly_t *bp;
 	float scroll = 0.0f;
 
 	if (fa->texinfo->flags & SURF_FLOWING)
@@ -266,13 +65,7 @@ GL3_EmitWaterPolys(msurface_t *fa)
 
 	GL3_UseProgram(gl3state.si3Dturb.shaderProgram);
 
-	GL3_BindVAO(gl3state.vao3D);
-	GL3_BindVBO(gl3state.vbo3D);
-
-	for (bp = fa->polys; bp != NULL; bp = bp->next)
-	{
-		GL3_BufferAndDraw3D(bp->vertices, bp->numverts, GL_TRIANGLE_FAN);
-	}
+	GL3_DrawGLPoly(fa);
 }
 
 // ########### below: Sky-specific stuff ##########
@@ -588,19 +381,21 @@ ClipSkyPolygon(int nump, vec3_t vecs, int stage)
 void
 GL3_AddSkySurface(msurface_t *fa)
 {
-	int i;
 	vec3_t verts[MAX_CLIP_VERTS];
-	glpoly_t *p;
+	glpoly_t *p = fa->polys;
 
-	/* calculate vertex values for sky box */
-	for (p = fa->polys; p; p = p->next)
+	/* Clip large BSP faces in convex fan sections. Leave room for the
+	 * extra vertices introduced by the six sky clipping planes. */
+	VectorSubtract(p->vertices[0].pos, gl3_origin, verts[0]);
+	for (int first = 1; first + 1 < p->numverts; )
 	{
-		for (i = 0; i < p->numverts; i++)
+		int count = Q_min(p->numverts - first, MAX_CLIP_VERTS / 2);
+		for (int i = 0; i < count; i++)
 		{
-			VectorSubtract(p->vertices[i].pos, gl3_origin, verts[i]);
+			VectorSubtract(p->vertices[first + i].pos, gl3_origin, verts[i + 1]);
 		}
-
-		ClipSkyPolygon(p->numverts, verts[0], 0);
+		ClipSkyPolygon(count + 1, verts[0], 0);
+		first += count - 1;
 	}
 }
 

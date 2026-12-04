@@ -52,6 +52,7 @@ typedef struct msurface_s
 
 	int firstedge;          /* look up in model->surfedges[], negative numbers */
 	int numedges;           /* are backwards edges */
+	vec3_t mins, maxs;      /* face bounds for world frustum culling */
 
 	short texturemins[2];
 	short extents[2];

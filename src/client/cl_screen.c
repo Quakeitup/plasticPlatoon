@@ -3987,7 +3987,20 @@ static void
 SCR_FormatPerfHUDRow(char *line, size_t size, const char *label,
 	const cl_perf_hud_view_t *view)
 {
-	if (!view->views || view->views != view->supported_views)
+	qboolean supported = view->views && view->views == view->supported_views;
+
+	if (!label)
+	{
+		if (supported)
+			Com_sprintf(line, size, "%6" PRIu64 " %6" PRIu64 " %6" PRIu64 " %5" PRIu64,
+				view->world_triangles, view->model_triangles,
+				view->world_triangles + view->model_triangles, view->draws);
+		else
+			Com_sprintf(line, size, "%6s %6s %6s %5s", "--", "--", "--", "--");
+		return;
+	}
+
+	if (!supported)
 	{
 		Com_sprintf(line, size, "%-5s %6s %6s %5s", label, "--", "--", "--");
 		return;
@@ -4001,7 +4014,7 @@ static void
 SCR_DrawPerfHUD(const cl_perf_hud_view_t *views, double fps)
 {
 	const int margin = 4;
-	char rows[SS_MAX_LOCAL_PLAYERS + 2][80];
+	char rows[SS_MAX_LOCAL_PLAYERS + 2][96];
 	char fps_text[32];
 	cl_perf_hud_view_t total = {0};
 	int players = SS_IsSessionActive() ? SS_GetPlayerCount() : 1;
@@ -4012,8 +4025,12 @@ SCR_DrawPerfHUD(const cl_perf_hud_view_t *views, double fps)
 	float scale;
 	int x, top, width, height, step;
 
-	Com_sprintf(rows[0], sizeof(rows[0]), "%-5s %6s %6s %5s",
-		"View", "W Tris", "M Tris", "Draws");
+	if (players > 1)
+		Com_sprintf(rows[0], sizeof(rows[0]), "%-5s %6s %6s %5s",
+			"View", "W Tris", "M Tris", "Draws");
+	else
+		Com_sprintf(rows[0], sizeof(rows[0]), "%6s %6s %6s %5s",
+			"W Tris", "M Tris", "Total", "Draws");
 	for (int slot = 0; slot < players; ++slot)
 	{
 		const cl_perf_hud_view_t *view = &views[slot];
@@ -4030,7 +4047,7 @@ SCR_DrawPerfHUD(const cl_perf_hud_view_t *views, double fps)
 		total.views += view->views;
 		total.supported_views += view->supported_views;
 	}
-	SCR_FormatPerfHUDRow(rows[row_count], sizeof(rows[0]), "Total", &total);
+	SCR_FormatPerfHUDRow(rows[row_count], sizeof(rows[0]), players > 1 ? "Total" : NULL, &total);
 	++row_count;
 
 	if (fps > 0)

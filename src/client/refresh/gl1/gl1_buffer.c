@@ -31,7 +31,7 @@
 
 #define GLBUFFER_RESET do { vtx_ptr = idx_ptr = 0; gl_buf.vt = gl_buf.tx = gl_buf.cl = 0; \
 	gl_buf.external_xyz = gl_buf.external_st = NULL; gl_buf.external_indices = NULL; \
-	alias_external_colors = NULL; \
+	alias_external_colors = NULL; gl_buf.alias_range = (pp_alias_range_t){0}; \
 	gl_buf.xyz_vbo = gl_buf.st_vbo = gl_buf.index_ebo = 0; \
 	gl_buf.external_index_count = gl_buf.external_vertex_count = 0; gl_buf.external_stride = 0; gl_buf.world_buffer = false; } while (0);
 
@@ -282,7 +282,7 @@ R_ApplyGLBuffer(void)
 	// All set, we can finally draw
 	GLsizei draw_count = gl_buf.external_index_count ? gl_buf.external_index_count : idx_ptr;
 	if (qglBindBuffer && !reuse_world_arrays) qglBindBuffer(GL_ELEMENT_ARRAY_BUFFER, gl_buf.index_ebo);
-	PP_DrawElements(GL_TRIANGLES, draw_count, GL_UNSIGNED_SHORT, gl_buf.index_ebo ? NULL :
+	PP_DrawElements(GL_TRIANGLES, draw_count, GL_UNSIGNED_SHORT, gl_buf.index_ebo ? (const void *)((size_t)gl_buf.alias_range.first * sizeof(GLushort)) :
 		(gl_buf.external_indices ? gl_buf.external_indices : gl_buf.idx));
 	if (gl_buf.type == buf_alias || gl_buf.type == buf_shadow) PP_RENDER_COUNT(model_triangles, draw_count / 3);
 	else if (gl_buf.type == buf_mtex || gl_buf.type == buf_singletex || gl_buf.type == buf_alpha)
@@ -500,8 +500,11 @@ R_CreateAliasBuffers(model_t *model)
 	if (!qglGenBuffers) return;
 	qglGenBuffers(1, &model->alias_ebo);
 	qglBindBuffer(GL_ELEMENT_ARRAY_BUFFER, model->alias_ebo);
-	qglBufferData(GL_ELEMENT_ARRAY_BUFFER, mesh->num_indices * sizeof(GLushort), mesh->indices, GL_STATIC_DRAW);
-	pp_static_index_total += mesh->num_indices * sizeof(GLushort);
+	unsigned index_count;
+	unsigned short *indices = Mod_BuildPickupIndices(model->aliascache, model->name, &index_count);
+	qglBufferData(GL_ELEMENT_ARRAY_BUFFER, index_count * sizeof(GLushort), indices ? indices : mesh->indices, GL_STATIC_DRAW);
+	free(indices);
+	pp_static_index_total += index_count * sizeof(GLushort);
 	qglGenBuffers(1, &model->alias_uv_vbo);
 	qglBindBuffer(GL_ARRAY_BUFFER, model->alias_uv_vbo);
 	qglBufferData(GL_ARRAY_BUFFER, mesh->num_vertices * 2 * sizeof(float), mesh->uv, GL_STATIC_DRAW);
@@ -554,7 +557,7 @@ R_DrawAliasCacheColors(const model_t *model, const float *positions, qboolean st
 	gl_buf.external_st = mesh->uv;
 	gl_buf.external_indices = mesh->indices;
 	gl_buf.external_vertex_count = mesh->num_vertices;
-	gl_buf.external_index_count = mesh->num_indices;
+	gl_buf.external_index_count = gl_buf.alias_range.first ? gl_buf.alias_range.count : mesh->num_indices;
 	gl_buf.xyz_vbo = static_pose ? model->alias_xyz_vbo : 0;
 	gl_buf.st_vbo = model->alias_uv_vbo;
 	gl_buf.index_ebo = model->alias_ebo;

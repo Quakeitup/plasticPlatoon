@@ -115,8 +115,11 @@ GL3_CreateAliasBuffers(gl3model_t *model)
 	GL3_BindVAO(gl3state.vaoAlias);
 	glGenBuffers(1, &model->alias_ebo);
 	GL3_BindEBO(model->alias_ebo);
-	glBufferData(GL_ELEMENT_ARRAY_BUFFER, mesh->num_indices * sizeof(GLushort), mesh->indices, GL_STATIC_DRAW);
-	pp_static_index_total += mesh->num_indices * sizeof(GLushort);
+	unsigned index_count;
+	unsigned short *indices = Mod_BuildPickupIndices(model->aliascache, model->name, &index_count);
+	glBufferData(GL_ELEMENT_ARRAY_BUFFER, index_count * sizeof(GLushort), indices ? indices : mesh->indices, GL_STATIC_DRAW);
+	free(indices);
+	pp_static_index_total += index_count * sizeof(GLushort);
 	glGenBuffers(1, &model->alias_uv_vbo);
 	GL3_BindVBO(model->alias_uv_vbo);
 	glBufferData(GL_ARRAY_BUFFER, mesh->num_vertices * 2 * sizeof(float), mesh->uv, GL_STATIC_DRAW);
@@ -154,7 +157,7 @@ GL3_FreeAliasBuffers(gl3model_t *model)
 
 /* Dynamic color remains instance-specific. Static position/UV/index data is shared. */
 static void
-DrawAliasCached(const gl3model_t *model, const dtrivertx_t *verts,
+DrawAliasCached(const gl3model_t *model, const entity_t *entity, const dtrivertx_t *verts,
 	const float *shadedots, const vec3_t shadelight, float alpha,
 	qboolean color_only, qboolean static_pose, double prep_started)
 {
@@ -185,8 +188,11 @@ DrawAliasCached(const gl3model_t *model, const dtrivertx_t *verts,
 	GL3_BindVBO(model->alias_uv_vbo);
 	qglVertexAttribPointer(GL3_ATTRIB_TEXCOORD, 2, GL_FLOAT, GL_FALSE, 2*sizeof(float), 0);
 	GL3_BindEBO(model->alias_ebo);
-	PP_DrawElements(GL_TRIANGLES, mesh->num_indices, GL_UNSIGNED_SHORT, NULL);
-	PP_RENDER_COUNT(model_triangles, mesh->num_indices/3);
+	pp_alias_range_t range = {0, mesh->num_indices};
+	if (static_pose && r_cull->value)
+		range = Mod_PickupIndexRange(model->aliascache, entity, r_newrefdef.vieworg);
+	PP_DrawElements(GL_TRIANGLES, range.count, GL_UNSIGNED_SHORT, (const void *)((size_t)range.first * sizeof(GLushort)));
+	PP_RENDER_COUNT(model_triangles, range.count/3);
 	/* Shadow and fallback paths use the original interleaved layout. */
 	GL3_BindVBO(gl3state.vboAlias);
 	qglVertexAttribPointer(GL3_ATTRIB_POSITION, 3, GL_FLOAT, GL_FALSE, sizeof(*buf), 0);
@@ -300,7 +306,7 @@ DrawAliasFrameLerp(const gl3model_t *model, dmdl_t *paliashdr, entity_t* entity,
 	}
 	if (model->aliascache)
 	{
-		DrawAliasCached(model, verts, shadedots, shadelight, alpha, colorOnly, static_pose, prep_started);
+		DrawAliasCached(model, entity, verts, shadedots, shadelight, alpha, colorOnly, static_pose, prep_started);
 		return;
 	}
 	PP_PERF(topology_builds, 1);

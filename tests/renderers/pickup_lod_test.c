@@ -99,11 +99,74 @@ static void TestCanonicalRadius(void)
 	free(header);
 }
 
+/* Compare the ordered index subset against exact eye/triangle sidedness.
+ * Rotate the object independently of the eye, including sector boundaries,
+ * steep cameras, and the minimum-distance cutoff. */
+static void TestPickupIndices(void)
+{
+	float xyz[] = {2,0,1, -2,0,1, 0,3,1, 0,-3,1, 0,0,5, 0,0,-1};
+	unsigned short tris[] = {0,2,4, 2,1,4, 1,3,4, 3,0,4,
+	                         2,0,5, 1,2,5, 3,1,5, 0,3,5};
+	pp_alias_topology_t mesh = {.num_vertices = 6, .num_indices = 24, .indices = tris};
+	pp_alias_cache_t cache = {.topology = &mesh, .static_xyz = xyz, .occlusion_radius = 5};
+	unsigned count;
+	assert(!Mod_BuildPickupIndices(&cache, "models/monsters/soldier/tris.md2", &count));
+	unsigned short *indices = Mod_BuildPickupIndices(&cache, "models/items/test.md2", &count);
+	assert(indices && !memcmp(indices, tris, sizeof(tris)));
+	entity_t ent = {0};
+	VectorSet(ent.origin, 5, -3, 8);
+	unsigned skipped = 0;
+	for (int yaw = 0; yaw < 360; yaw += 37)
+	for (int angle = 0; angle < 360; angle += 5)
+	for (int z = -75; z <= 75; z += 5)
+	{
+		ent.angles[YAW] = yaw;
+		float pitch = z * (M_PI / 180), azimuth = angle * (M_PI / 180);
+		float distance = 40.01f;
+		vec3_t eye = {ent.origin[0] + distance*cos(pitch)*cos(azimuth),
+		              ent.origin[1] + distance*cos(pitch)*sin(azimuth),
+		              ent.origin[2] + distance*sin(pitch)};
+		pp_alias_range_t range = Mod_PickupIndexRange(&cache, &ent, eye);
+		assert(range.first + range.count <= count);
+		azimuth -= yaw * (M_PI / 180);
+		vec3_t local_eye = {distance*cos(pitch)*cos(azimuth),
+		                    distance*cos(pitch)*sin(azimuth), distance*sin(pitch)};
+		unsigned next = range.first;
+		for (unsigned i = 0; i < mesh.num_indices; i += 3)
+		{
+			if (next < range.first + range.count && !memcmp(indices + next, tris + i, 3*sizeof(*tris)))
+			{
+				next += 3;
+				continue;
+			}
+			const float *a = xyz + 3*tris[i], *b = xyz + 3*tris[i+1], *c = xyz + 3*tris[i+2];
+			vec3_t ab, ac, normal, to_eye;
+			VectorSubtract(b, a, ab);
+			VectorSubtract(c, a, ac);
+			VectorSubtract(local_eye, a, to_eye);
+			CrossProduct(ab, ac, normal);
+			assert(DotProduct(normal, to_eye) > 0);
+			++skipped;
+		}
+		assert(next == range.first + range.count);
+	}
+	assert(skipped);
+	vec3_t far_eye = {1000, 0, 8};
+	assert(!Mod_PickupIndexRange(&cache, &ent, ent.origin).first);
+	ent.flags = RF_WEAPONMODEL;
+	assert(!Mod_PickupIndexRange(&cache, &ent, far_eye).first);
+	ent.flags = 0;
+	ent.angles[PITCH] = 15;
+	assert(!Mod_PickupIndexRange(&cache, &ent, far_eye).first);
+	free(indices);
+}
+
 int main(void)
 {
+	TestPickupIndices();
 	TestWhitelist();
 	TestViews();
 	TestCanonicalRadius();
-	puts("PASS: five-path whitelist, close/high detail, per-camera LOD, projection/zoom, flags and invalid inputs");
+	puts("PASS: conservative pickup triangle subsets, five-path whitelist, close/high detail, per-camera LOD, projection/zoom, flags and invalid inputs");
 	return 0;
 }

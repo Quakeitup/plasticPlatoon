@@ -1599,6 +1599,14 @@ R_RecursiveWorldNode(entity_t *currententity, mnode_t *node, unsigned clipflags)
 			continue; /* wrong side */
 		}
 
+		/* The stereo and underwater projections can extend beyond the base frustum. */
+		if (clipflags && clipflags != WORLD_CLIP_DISABLED && !gl_state.camera_separation &&
+		    !(r_newrefdef.rdflags & RDF_UNDERWATER) && !(surf->texinfo->flags & SURF_SKY) &&
+		    R_CullBox(surf->mins, surf->maxs, frustum))
+		{
+			continue;
+		}
+
 		PP_DP_WORLD_ADD(DPW_WORLD_VISIBLE_SURFACES, 1);
 		if (surf->texinfo->flags & SURF_SKY)
 		{

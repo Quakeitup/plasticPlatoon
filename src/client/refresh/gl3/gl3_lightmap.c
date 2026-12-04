@@ -124,14 +124,11 @@ GL3_LM_BuildPolygonFromSurface(gl3model_t *currentmodel, msurface_t *fa)
 	float *vec;
 	float s, t;
 	glpoly_t *poly;
-	vec3_t total;
 	vec3_t normal;
 
 	/* reconstruct the polygon */
 	pedges = currentmodel->edges;
 	lnumverts = fa->numedges;
-
-	VectorClear(total);
 
 	/* draw texture */
 	poly = Hunk_Alloc(sizeof(glpoly_t) +
@@ -167,14 +164,23 @@ GL3_LM_BuildPolygonFromSurface(gl3model_t *currentmodel, msurface_t *fa)
 			vec = currentmodel->vertexes[r_pedge->v[1]].position;
 		}
 
+		VectorCopy(vec, vert->pos);
+		VectorCopy(normal, vert->normal);
+		vert->lightFlags = 0;
+		if (fa->flags & SURF_DRAWTURB)
+		{
+			/* The fragment shader warps interpolated, unscaled texture coordinates. */
+			vert->texCoord[0] = DotProduct(vec, fa->texinfo->vecs[0]);
+			vert->texCoord[1] = DotProduct(vec, fa->texinfo->vecs[1]);
+			continue;
+		}
+
 		s = DotProduct(vec, fa->texinfo->vecs[0]) + fa->texinfo->vecs[0][3];
 		s /= fa->texinfo->image->width;
 
 		t = DotProduct(vec, fa->texinfo->vecs[1]) + fa->texinfo->vecs[1][3];
 		t /= fa->texinfo->image->height;
 
-		VectorAdd(total, vec, total);
-		VectorCopy(vec, vert->pos);
 		vert->texCoord[0] = s;
 		vert->texCoord[1] = t;
 
@@ -193,9 +199,6 @@ GL3_LM_BuildPolygonFromSurface(gl3model_t *currentmodel, msurface_t *fa)
 
 		vert->lmTexCoord[0] = s;
 		vert->lmTexCoord[1] = t;
-
-		VectorCopy(normal, vert->normal);
-		vert->lightFlags = 0;
 	}
 }
 

@@ -31,9 +31,13 @@
 #include "../perf_impl.h"
 #include "../gpu_timer_impl.h"
 #include "../files/pickup_lod.h"
+#include "../files/model_occluders.h"
 #include "../view_weapon_clip.h"
 
 static cvar_t *r_pickup_lod;
+static cvar_t *r_occluders;
+static pp_occlusion_view_t occlusion_view;
+static qboolean occlusion_eye_valid;
 
 #define HANDMADE_MATH_IMPLEMENTATION
 #include "header/HandmadeMath.h"
@@ -267,6 +271,7 @@ GL3_Register(void)
 	gl_zfix = ri.Cvar_Get("gl_zfix", "0", 0);
 	r_clear = ri.Cvar_Get("r_clear", "0", 0);
 	r_cull = ri.Cvar_Get("r_cull", "1", 0);
+	r_occluders = ri.Cvar_Get("r_occluders", "1", 0);
 	r_lockpvs = ri.Cvar_Get("r_lockpvs", "0", 0);
 	r_novis = ri.Cvar_Get("r_novis", "0", 0);
 	r_speeds = ri.Cvar_Get("r_speeds", "0", 0);
@@ -1190,6 +1195,10 @@ GL3_DrawEntitiesOnList(void)
 	const pp_pickup_lod_view_t pickup_view = PP_PickupLODView(
 		r_pickup_lod->value != 0, r_newrefdef.vieworg, vpn,
 		r_newrefdef.height, r_newrefdef.fov_y);
+	PP_PrepareOcclusionView(&occlusion_view, r_newrefdef.vieworg, vpn,
+		PP_RenderNearClip(gl_znear->value, false), frustum,
+		occlusion_eye_valid && r_occluders->value && r_cull->value && r_drawworld->value && !gl_shadows->value &&
+		!(r_newrefdef.rdflags & RDF_NOWORLDMODEL));
 
 	GL3_ResetShadowAliasModels();
 
@@ -1220,12 +1229,16 @@ GL3_DrawEntitiesOnList(void)
 			switch (currentmodel->type)
 			{
 				case mod_alias:
-					GL3_DrawAliasModel(currententity, currentmodel->pickup_lod &&
+				{
+					const gl3model_t *model = currentmodel->pickup_lod &&
 						VectorCompare(currententity->origin, currententity->oldorigin) &&
 						PP_PickupLODUse(&pickup_view, currententity->flags, currententity->origin,
 							currentmodel->radius, currententity->frame, currententity->oldframe)
-						? currentmodel->pickup_lod : currentmodel);
+						? currentmodel->pickup_lod : currentmodel;
+					if (!PP_ModelOccluded(&occlusion_view, currententity, model->aliascache))
+						GL3_DrawAliasModel(currententity, model);
 					break;
+				}
 				case mod_brush:
 					GL3_DrawBrushModel(currententity, currentmodel);
 					break;
@@ -1308,6 +1321,9 @@ SetupFrame(void)
 
 	AngleVectors(r_newrefdef.viewangles, vpn, vright, vup);
 
+	/* Noclip can place the eye behind the front faces of opaque world brushes. */
+	occlusion_eye_valid = false;
+
 	/* current viewcluster */
 	if (!(r_newrefdef.rdflags & RDF_NOWORLDMODEL))
 	{
@@ -1321,6 +1337,7 @@ SetupFrame(void)
 		gl3_oldviewcluster2 = gl3_viewcluster2;
 		leaf = Mod_PointInLeaf(gl3_origin, gl3_worldmodel->nodes);
 		gl3_viewcluster = gl3_viewcluster2 = leaf->cluster;
+		occlusion_eye_valid = leaf->cluster >= 0 && !(leaf->contents & CONTENTS_SOLID);
 
 		/* check above and below so crossing solid water doesn't draw wrong */
 		if (!leaf->contents)

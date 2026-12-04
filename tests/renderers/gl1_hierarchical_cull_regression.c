@@ -59,6 +59,7 @@ static void activate(tree_t *t)
 		t->leaves[i].visframe=r_visframecount;
 		t->leaves[i].firstmarksurface=t->mark_pointers+i;
 		t->leaves[i].nummarksurfaces=1;t->mark_pointers[i]=t->marks+i;
+		for (int a=0;a<3;++a) {t->marks[i].mins[a]=-65536;t->marks[i].maxs[a]=65536;}
 		t->marks[i].texinfo=textures+i%3;t->marks[i].flags=i&1?SURF_PLANEBACK:0;
 	}
 }
@@ -147,8 +148,11 @@ static void synthetic(void)
 	for(unsigned i=0;i<256;++i) { frusta(i);compare(&t); }
 	/* A fully inside subtree needs only four plane tests for the entire tree. */
 	for(int p=0;p<4;++p) { memset(frustum+p,0,sizeof(*frustum));frustum[p].type=PLANE_X;frustum[p].normal[0]=1;frustum[p].dist=-2048; }
+	/* Isolate node plane tests from the separate per-face test. */
+	r_newrefdef.rdflags = RDF_UNDERWATER;
 	hierarchical.value=0;plane_tests=0;R_RecursiveWorldNode(&entity,t.nodes,R_WorldClipFlags());unsigned before=plane_tests;
 	hierarchical.value=1;plane_tests=0;R_RecursiveWorldNode(&entity,t.nodes,R_WorldClipFlags());assert(plane_tests==4&&before==4*1023);
+	r_newrefdef.rdflags = 0;
 	/* Invisible PVS nodes and closed areas remain invisible. */
 	t.nodes[1].visframe=0;byte areas[1]={1};r_newrefdef.areabits=areas;
 	for(int i=0;i<t.leaf_count;++i)t.leaves[i].area=i&1;
@@ -223,8 +227,61 @@ static void real_bsp(const char *path)
 	printf("PASS real BSP %s: %d nodes, %u unsafe edges, 384 frusta exact leaf sets/chains\n",path,t.node_count,unsafe);
 	destroy_tree(&t);free(raw);
 }
+/* A visible leaf can reference an offscreen face belonging to an intersecting
+ * node. Preserve marginal faces, and bypass the extra test for skewed views. */
+static void face_bounds(void)
+{
+	tree_t t = allocate_tree(1, 2);
+	mnode_t *node = t.nodes;
+	node->contents = CONTENTS_NODE;
+	node->plane = t.planes;
+	node->plane->type = PLANE_X;
+	node->plane->normal[0] = 1;
+	for (int i = 0; i < 3; i++) {
+		node->minmaxs[i] = -100;
+		node->minmaxs[i + 3] = 100;
+	}
+	for (int i = 0; i < 2; i++) {
+		node->children[i] = (mnode_t *)(t.leaves + i);
+		memcpy(t.leaves[i].minmaxs, node->minmaxs, sizeof(node->minmaxs));
+	}
+	activate(&t);
+	VectorClear(modelorg);
+	for (int p = 0; p < 4; p++) {
+		memset(frustum + p, 0, sizeof(*frustum));
+		frustum[p].type = PLANE_X;
+		frustum[p].normal[0] = 1;
+	}
+	msurface_t *face = t.marks;
+	face->mins[0] = -12;
+	face->maxs[0] = -8;
+	clear_chains();
+	R_RecursiveWorldNode(&entity, node, R_WorldClipFlags());
+	assert(face->visframe == r_framecount && !images[0].texturechain);
+	face->maxs[0] = 0.25f;
+	R_RecursiveWorldNode(&entity, node, R_WorldClipFlags());
+	assert(images[0].texturechain == face);
+	face->maxs[0] = -8;
+	clear_chains();
+	r_newrefdef.rdflags = RDF_UNDERWATER;
+	R_RecursiveWorldNode(&entity, node, R_WorldClipFlags());
+	assert(images[0].texturechain == face);
+	r_newrefdef.rdflags = 0;
+	clear_chains();
+	gl_state.camera_separation = 1;
+	R_RecursiveWorldNode(&entity, node, R_WorldClipFlags());
+	assert(images[0].texturechain == face);
+	gl_state.camera_separation = 0;
+	clear_chains();
+	culling.value = 0;
+	R_RecursiveWorldNode(&entity, node, R_WorldClipFlags());
+	assert(images[0].texturechain == face);
+	clear_chains();
+	destroy_tree(&t);
+}
+
 int main(int argc,char **argv)
 {
-	synthetic();puts("PASS hierarchical culling: exact sets, 4092→4 plane tests, PVS/areas, invalid bounds, disabled culling, reload/free and allocation fallback");
+	face_bounds();synthetic();puts("PASS world face bounds, underwater/stereo bypass and hierarchical culling: exact sets, 4 plane tests for fully enclosed tree, PVS/areas, invalid bounds, disabled culling, reload/free and allocation fallback");
 	for(int i=1;i<argc;++i)real_bsp(argv[i]);return 0;
 }

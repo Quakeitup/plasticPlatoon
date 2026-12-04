@@ -259,6 +259,10 @@ static spawn_t spawns[] = {
 	{"light_mine2", SP_light_mine2},
 	{"info_null", SP_info_null},
 	{"func_group", SP_info_null},
+	/* QUAKED func_occluder (0.5 0.2 0.8) ?
+	 * One static box brush inside permanent opaque cover. The renderer
+	 * reads this marker from the BSP. It has no game entity or collision. */
+	{"func_occluder", SP_info_null},
 	{"info_notnull", SP_info_notnull},
 	{"path_corner", SP_path_corner},
 	{"info_melted_path", SP_info_melted_path},

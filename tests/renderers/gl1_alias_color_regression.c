@@ -14,7 +14,8 @@
 glbuffer_t gl_buf;
 glstate_t gl_state;
 pp_refperf_t pp_refperf;
-cvar_t *r_perf;
+cvar_t *r_perf, *r_cull;
+refdef_t r_newrefdef;
 static cvar_t alias_colors;
 cvar_t *r_gl1_alias_colors = &alias_colors;
 cvar_t *r_gl1_normal_colors;

@@ -67,6 +67,7 @@ typedef struct msurface_s
 
 	int firstedge;          /* look up in model->surfedges[], negative numbers */
 	int numedges;           /* are backwards edges */
+	vec3_t mins, maxs;      /* face bounds for world frustum culling */
 
 	short texturemins[2];
 	short extents[2];
@@ -74,7 +75,7 @@ typedef struct msurface_s
 	int light_s, light_t;           /* gl lightmap coordinates */
 	int dlight_s, dlight_t;         /* gl lightmap coordinates for dynamic lightmaps */
 
-	glpoly_t *polys;                /* multiple if warped */
+	glpoly_t *polys;
 	struct  msurface_s *texturechain;
 	// struct  msurface_s *lightmapchain; not used/needed anymore
 

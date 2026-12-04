@@ -368,6 +368,7 @@ Mod_CalcSurfaceExtents(model_t *loadmodel, msurface_t *s)
 	maxs[0] = maxs[1] = -99999;
 
 	tex = s->texinfo;
+	ClearBounds(s->mins, s->maxs);
 
 	for (i = 0; i < s->numedges; i++)
 	{
@@ -381,6 +382,8 @@ Mod_CalcSurfaceExtents(model_t *loadmodel, msurface_t *s)
 		{
 			v = &loadmodel->vertexes[loadmodel->edges[-e].v[1]];
 		}
+
+		AddPointToBounds(v->position, s->mins, s->maxs);
 
 		for (j = 0; j < 2; j++)
 		{
@@ -399,6 +402,13 @@ Mod_CalcSurfaceExtents(model_t *loadmodel, msurface_t *s)
 				maxs[j] = val;
 			}
 		}
+	}
+
+	/* Include the rasterized edge even if the plane calculation rounds outward. */
+	for (i = 0; i < 3; i++)
+	{
+		s->mins[i] -= 1.0f;
+		s->maxs[i] += 1.0f;
 	}
 
 	for (i = 0; i < 2; i++)
@@ -755,6 +765,7 @@ Mod_LoadBrushModel(model_t *mod, void *buffer, int modfilelen)
 		mod->numleafs, &mod->nodes, &mod->numnodes, mod_base,
 		&header->lumps[LUMP_NODES]);
 	Mod_LoadSubmodels (mod, mod_base, &header->lumps[LUMP_MODELS]);
+	Mod_LoadOccluders(mod_base, header, modfilelen, mod->nodes, mod->numnodes);
 	mod->numframes = 2; /* regular and alternate animation */
 	R_BuildWorldBuffers(mod);
 	R_BuildInlineSurfaceOrders(mod);

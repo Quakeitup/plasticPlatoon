@@ -197,6 +197,7 @@ Mod_CalcSurfaceExtents(gl3model_t *loadmodel, msurface_t *s)
 	maxs[0] = maxs[1] = -99999;
 
 	tex = s->texinfo;
+	ClearBounds(s->mins, s->maxs);
 
 	for (i = 0; i < s->numedges; i++)
 	{
@@ -210,6 +211,8 @@ Mod_CalcSurfaceExtents(gl3model_t *loadmodel, msurface_t *s)
 		{
 			v = &loadmodel->vertexes[loadmodel->edges[-e].v[1]];
 		}
+
+		AddPointToBounds(v->position, s->mins, s->maxs);
 
 		for (j = 0; j < 2; j++)
 		{
@@ -230,6 +233,13 @@ Mod_CalcSurfaceExtents(gl3model_t *loadmodel, msurface_t *s)
 		}
 	}
 
+	/* Include the rasterized edge even if the plane calculation rounds outward. */
+	for (i = 0; i < 3; i++)
+	{
+		s->mins[i] -= 1.0f;
+		s->maxs[i] += 1.0f;
+	}
+
 	for (i = 0; i < 2; i++)
 	{
 		bmins[i] = floor(mins[i] / 16);
@@ -239,9 +249,6 @@ Mod_CalcSurfaceExtents(gl3model_t *loadmodel, msurface_t *s)
 		s->extents[i] = (bmaxs[i] - bmins[i]) * 16;
 	}
 }
-
-extern void
-GL3_SubdivideSurface(msurface_t *fa, gl3model_t* loadmodel);
 
 static int calcTexinfoAndFacesSize(byte *mod_base, const lump_t *fl, const lump_t *tl)
 {
@@ -270,8 +277,6 @@ static int calcTexinfoAndFacesSize(byte *mod_base, const lump_t *fl, const lump_
 		ret += ti_size;
 	}
 
-	int numWarpFaces = 0;
-
 	for (int surfnum = 0; surfnum < face_count; surfnum++, face_in++)
 	{
 		int numverts = LittleShort(face_in->numedges);
@@ -280,40 +285,9 @@ static int calcTexinfoAndFacesSize(byte *mod_base, const lump_t *fl, const lump_
 		{
 			return 0; // will error out
 		}
-		int texFlags = LittleLong(texinfo_in[ti].flags);
-
-		/* set the drawing flags */
-		if (texFlags & SURF_WARP)
-		{
-			if (numverts > 60)
-				return 0; // will error out in R_SubdividePolygon()
-
-			// GL3_SubdivideSurface(out, loadmodel); /* cut up polygon for warps */
-			// for each (pot. recursive) call to R_SubdividePolygon():
-			//   sizeof(glpoly_t) + ((numverts - 4) + 2) * sizeof(gl3_3D_vtx_t)
-
-			// this is tricky, how much is allocated depends on the size of the surface
-			// which we don't know (we'd need the vertices etc to know, but we can't load
-			// those without allocating...)
-			// so we just count warped faces and use a generous estimate below
-
-			++numWarpFaces;
-		}
-		else
-		{
-			// GL3_LM_BuildPolygonFromSurface(out);
-			// => poly = Hunk_Alloc(sizeof(glpoly_t) + (numverts - 4) * sizeof(gl3_3D_vtx_t));
-			int polySize = sizeof(glpoly_t) + (numverts - 4) * sizeof(gl3_3D_vtx_t);
-			polySize = (polySize + 31) & ~31;
-			ret += polySize;
-		}
+		int polySize = sizeof(glpoly_t) + (numverts - 4) * sizeof(gl3_3D_vtx_t);
+		ret += (polySize + 31) & ~31;
 	}
-
-	// yeah, this is a bit hacky, but it looks like for each warped face
-	// 256-55000 bytes are allocated (usually on the lower end),
-	// so just assume 48k per face to be safe
-	ret += numWarpFaces * 49152;
-	ret += 5000000; // and 5MB extra just in case
 
 	return ret;
 }
@@ -404,8 +378,6 @@ Mod_LoadFaces(gl3model_t *loadmodel, byte *mod_base, lump_t *l)
 				out->extents[i] = 16384;
 				out->texturemins[i] = -8192;
 			}
-
-			GL3_SubdivideSurface(out, loadmodel); /* cut up polygon for warps */
 		}
 
 		if (r_fixsurfsky->value)
@@ -422,10 +394,7 @@ Mod_LoadFaces(gl3model_t *loadmodel, byte *mod_base, lump_t *l)
 			GL3_LM_CreateSurfaceLightmap(out);
 		}
 
-		if (!(out->texinfo->flags & SURF_WARP))
-		{
-			GL3_LM_BuildPolygonFromSurface(loadmodel, out);
-		}
+		GL3_LM_BuildPolygonFromSurface(loadmodel, out);
 	}
 
 	GL3_LM_EndBuildingLightmaps();
@@ -586,6 +555,7 @@ Mod_LoadBrushModel(gl3model_t *mod, void *buffer, int modfilelen)
 		mod->numleafs, &mod->nodes, &mod->numnodes, mod_base,
 		&header->lumps[LUMP_NODES]);
 	Mod_LoadSubmodels (mod, mod_base, &header->lumps[LUMP_MODELS]);
+	Mod_LoadOccluders(mod_base, header, modfilelen, mod->nodes, mod->numnodes);
 	mod->numframes = 2; /* regular and alternate animation */
 	GL3_BuildWorldBuffers(mod);
 }

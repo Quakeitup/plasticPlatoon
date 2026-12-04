@@ -62,7 +62,7 @@ void GL3_BuildWorldBuffers(gl3model_t *model)
 	for (int i = 0; i < model->numsurfaces; ++i)
 	{
 		msurface_t *surface = model->surfaces+i;
-		if (!(surface->texinfo->flags & (SURF_WARP | SURF_SKY)) && surface->polys)
+		if (!(surface->texinfo->flags & SURF_SKY) && surface->polys)
 			count += surface->polys->numverts;
 	}
 	if (!count || count > INT_MAX / sizeof(gl3_3D_vtx_t)) return;
@@ -72,7 +72,7 @@ void GL3_BuildWorldBuffers(gl3model_t *model)
 	{
 		msurface_t *surface = model->surfaces+i;
 		glpoly_t *p = surface->polys;
-		if ((surface->texinfo->flags & (SURF_WARP | SURF_SKY)) || !p) continue;
+		if ((surface->texinfo->flags & SURF_SKY) || !p) continue;
 		p->static_first = offset;
 		memcpy(vertices + offset, p->vertices, p->numverts * sizeof(*vertices));
 		offset += p->numverts;
@@ -103,7 +103,7 @@ void GL3_BuildWorldBuffers(gl3model_t *model)
 	for (int i = 0; i < model->numsurfaces; ++i)
 	{
 		msurface_t *surface = model->surfaces+i;
-		if (!(surface->texinfo->flags & (SURF_WARP | SURF_SKY)) && surface->polys)
+		if (!(surface->texinfo->flags & SURF_SKY) && surface->polys)
 			surface->polys->static_cached = true;
 	}
 	pp_static_vertex_total += count * sizeof(*vertices);
@@ -812,6 +812,12 @@ RecursiveWorldNode(entity_t *currententity, mnode_t *node)
 		if ((surf->flags & SURF_PLANEBACK) != sidebit)
 		{
 			continue; /* wrong side */
+		}
+
+		if (r_cull->value && !(surf->texinfo->flags & SURF_SKY) &&
+		    R_CullBox(surf->mins, surf->maxs, frustum))
+		{
+			continue;
 		}
 
 		if (surf->texinfo->flags & SURF_SKY)
