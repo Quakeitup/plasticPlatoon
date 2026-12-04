@@ -8,6 +8,7 @@ static char sent_command[128];
 client_static_t cls;
 client_state_t cl;
 int pp_viewmodel_muzzle_seq;
+int pp_viewmodel_muzzle_rounds = 1;
 server_static_t svs;
 server_t sv;
 char *keybindings[K_LAST];
@@ -33,7 +34,7 @@ static cvar_t *joy_forwardsensitivity = &pad_one, *joy_sidesensitivity = &pad_on
 cvar_t *m_forward = &pad_one, *m_side = &pad_one;
 #include "../../src/client/input/gamepad_move.inc"
 
-static float ads_sensitivity = 0.5f, auto_level, auto_level_time = 0.25f;
+static float auto_level, auto_level_time = 0.25f;
 cvar_t *cl_forwardspeed = &move_speed, *cl_sidespeed = &move_speed;
 cvar_t *cl_upspeed = &move_speed, *cl_yawspeed = &turn_speed;
 cvar_t *cl_pitchspeed = &pitch_speed, *cl_run = &run, *cl_lightlevel = &light;
@@ -48,7 +49,7 @@ float Cvar_VariableValue(const char *name)
 {
 	if (!strcmp(name, "joy_pitchspeed")) return pad_pitch_speed;
 	if (!strcmp(name, "joy_yawspeed")) return pad_yaw_speed;
-	if (!strcmp(name, "cl_ads_sensitivity")) return ads_sensitivity;
+	if (!strcmp(name, "fov")) return 90.0f;
 	if (!strcmp(name, "cl_gamebird_autolevel")) return auto_level;
 	if (!strcmp(name, "cl_gamebird_autolevel_time")) return auto_level_time;
 	if (!strcmp(name, "joy_left_deadzone") || !strcmp(name, "joy_right_deadzone"))
@@ -327,8 +328,10 @@ static void test_secondary_motion_and_menu(void)
 	SS_SetDeviceAxis(3, SS_AXIS_RIGHT_X, 32767);
 	SS_SetDeviceAxis(3, SS_AXIS_LEFT_Y, -32768);
 	p2->attack_down = p2->ads_down = p2->jump_down = p2->use_down = true;
+	p2->snapshot_valid = true;
+	p2->frame.playerstate.fov = 45; /* the server's 2x sights zoom */
 	SS_BuildSlotCmd(p2, cls.nframetime);
-	assert(fabsf(p2->viewangles[YAW] + 8) < 0.001f);
+	assert(fabsf(p2->viewangles[YAW] + 16 * tanf(22.5f * M_PI / 180)) < 0.001f);
 	assert(!p2->viewangles[PITCH]);
 	assert(p2->cmd.forwardmove == 400 && p2->cmd.upmove == 200);
 	assert((p2->cmd.buttons & (BUTTON_ATTACK | BUTTON_ADS | BUTTON_USE)) ==
@@ -342,8 +345,8 @@ static void test_secondary_motion_and_menu(void)
 	event_gamepad = 1;
 	assert(SS_HandleGameplayKey(K_STICK_LEFT, true));
 	SS_BuildSlotCmd(p2, cls.nframetime);
-	assert(fabsf(p2->viewangles[YAW] + 8) < 0.001f);
-	assert(fabsf(p2->viewangles[PITCH] - 3) < 0.001f);
+	assert(fabsf(p2->viewangles[YAW] + 16 * tanf(22.5f * M_PI / 180)) < 0.001f);
+	assert(fabsf(p2->viewangles[PITCH] - 6 * tanf(22.5f * M_PI / 180)) < 0.001f);
 	assert(p2->cmd.forwardmove == 200 && !p1->walk_down);
 	assert(SS_HandleGameplayKey(K_STICK_LEFT, false));
 	SS_SetDeviceAxis(3, SS_AXIS_LEFT_Y, 2000);
@@ -351,21 +354,22 @@ static void test_secondary_motion_and_menu(void)
 	SS_SetDeviceAxis(3, SS_AXIS_RIGHT_Y, 2000);
 	SS_BuildSlotCmd(p2, cls.nframetime);
 	assert(p2->cmd.forwardmove == 0);
-	assert(fabsf(p2->viewangles[YAW] + 8) < 0.001f);
+	assert(fabsf(p2->viewangles[YAW] + 16 * tanf(22.5f * M_PI / 180)) < 0.001f);
 	SS_OpenSlotMenu(p2);
 	assert(!p2->attack_down && !p2->ads_down && !p2->jump_down && !p2->use_down);
 	assert(!p2->axis_right_x && !p2->axis_right_y);
 	SS_CloseSlotMenu(p2);
+	p2->frame.playerstate.fov = 90; /* sights released: the server unzooms */
 	assert(SS_AssignSlotDevice(1, 1));
 	assert(SS_AddDeviceMouseMotion(1, 4, -3));
-	assert(fabsf(p2->viewangles[YAW] + 4) < 0.001f);
-	assert(fabsf(p2->viewangles[PITCH]) < 0.001f);
+	assert(fabsf(p2->viewangles[YAW] - (4 - 16 * tanf(22.5f * M_PI / 180))) < 0.001f);
+	assert(fabsf(p2->viewangles[PITCH] - (6 * tanf(22.5f * M_PI / 180) - 3)) < 0.001f);
 	assert(!p1->viewangles[YAW] && !p1->viewangles[PITCH]);
 	assert(SS_AddDeviceMouseMotion(1, 0, 1000));
 	assert(p2->viewangles[PITCH] == 89);
 	SS_OpenSlotMenu(p2);
 	assert(SS_AddDeviceMouseMotion(1, 10, -10));
-	assert(p2->viewangles[PITCH] == 89 && fabsf(p2->viewangles[YAW] + 4) < 0.001f);
+	assert(p2->viewangles[PITCH] == 89 && fabsf(p2->viewangles[YAW] - (4 - 16 * tanf(22.5f * M_PI / 180))) < 0.001f);
 }
 
 static void test_secondary_gamebird_controls(void)
@@ -533,10 +537,13 @@ static void test_secondary_ads_level_and_mouse(void)
 	assert(fabsf(p2->viewangles[PITCH]) < 0.001f);
 	assert(SS_AssignSlotDevice(1, 1));
 	p2->ads_down = true;
+	p2->snapshot_valid = true;
+	p2->frame.playerstate.fov = 11.25f; /* the sniper scope, 10.2x */
 	assert(SS_AddDeviceMouseMotion(1, 20, 10));
-	assert(fabsf(p2->viewangles[YAW] - 10) < 0.001f);
-	assert(fabsf(p2->viewangles[PITCH] - 5) < 0.001f);
+	assert(fabsf(p2->viewangles[YAW] - 20 * tanf(5.625f * M_PI / 180)) < 0.001f);
+	assert(fabsf(p2->viewangles[PITCH] - 10 * tanf(5.625f * M_PI / 180)) < 0.001f);
 	SS_BuildSlotCmd(p2, cls.nframetime);
+	p2->frame.playerstate.fov = 90;
 	/* Mouse pitch on the release frame cancels the spring before it starts. */
 	p2->ads_down = false;
 	assert(SS_AddDeviceMouseMotion(1, 0, 3));

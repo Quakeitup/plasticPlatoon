@@ -346,7 +346,7 @@ AmmoPackHasRoom(const edict_t *player, qboolean backpack)
 	for (int i = 0; i < count; i++)
 	{
 		const gitem_t *ammo = FindItem(pack_supplies[i]);
-		if (ammo && player->client->pers.inventory[ITEM_INDEX(ammo)] < AmmoCapacity(player->client, ammo))
+		if (ammo && player->client->pers.inventory[ITEM_INDEX(ammo)] < QM_AmmoCap(player->client, ammo->tag))
 			return true;
 	}
 	return false;
@@ -929,42 +929,6 @@ Pickup_Key(edict_t *ent, edict_t *other)
 
 /* ====================================================================== */
 
-static int
-LegacyAmmoCap(const gclient_t *client, int tag)
-{
-	switch (tag)
-	{
-		case AMMO_BULLETS:
-		case AMMO_MORTAR:
-			return client->pers.max_bullets;
-		case AMMO_LIGHT_BULLETS:
-			return AMMO_CAP_LIGHT_ROUNDS;
-		case AMMO_SHELLS:
-			return client->pers.max_shells;
-		case AMMO_ROCKETS:
-			return client->pers.max_rockets;
-		case AMMO_GRENADES:
-			return client->pers.max_grenades;
-		case AMMO_PROX_MINES:
-			return PP_Weapon_GetAmmoCap(AMMO_THROWABLE_MINE);
-		case AMMO_CELLS:
-			return client->pers.max_cells;
-		case AMMO_SLUGS:
-			return client->pers.max_slugs;
-		case AMMO_GL_ROUNDS:
-			return client->pers.max_gl_rounds;
-		default:
-			return 0;
-	}
-}
-
-int
-AmmoCapacity(const gclient_t *client, const gitem_t *item)
-{
-	int cap = QM_AmmoCap(client, item->tag);
-	return cap ? cap : LegacyAmmoCap(client, item->tag);
-}
-
 qboolean
 Add_Ammo(edict_t *ent, gitem_t *item, int count)
 {
@@ -976,7 +940,8 @@ Add_Ammo(edict_t *ent, gitem_t *item, int count)
 		return false;
 	}
 
-	max = AmmoCapacity(ent->client, item);
+	/* Quartermaster upgrade tiers set the limit for every ammo type. */
+	max = QM_AmmoCap(ent->client, item->tag);
 	index = ITEM_INDEX(item);
 
 	if (ent->client->pers.inventory[index] >= max)
@@ -2460,7 +2425,7 @@ static const gitem_t gameitemlist[] = {
 		WEAP_BFG,
 		NULL,
 		0,
-		"sprites/s_bfg1.sp2 sprites/s_bfg2.sp2 sprites/s_bfg3.sp2 weapons/bfg__f1y.wav weapons/bfg__l1a.wav weapons/bfg__x1b.wav weapons/bfg_hum.wav"
+		"sprites/s_bfg1.sp2 sprites/s_bfg2.sp2 sprites/s_bfg3.sp2 weapons/bfg__f1y.wav weapons/bfg__l1a.wav weapons/bfg__x1b.wav weapons/bfg_hum.wav weapons/mortar_whistle.wav"
 	},
 
 	/* QUAKED ammo_shells (.3 .3 1) (-16 -16 -16) (16 16 16) */

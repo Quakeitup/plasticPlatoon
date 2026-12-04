@@ -28,6 +28,7 @@
 #include <errno.h>
 #include "header/client.h"
 #include "cl_splitscreen.h"
+#include "header/shake.h"
 #include "header/performance.h"
 #include "input/header/input.h"
 
@@ -398,6 +399,7 @@ CL_ClearState(void)
 {
 	CL_ClearGameBirdInput();
 	S_StopAllSounds();
+	CL_Shake_Clear();
 	CL_ClearEffects();
 	CL_ClearTEnts();
 
@@ -563,6 +565,7 @@ CL_InitLocal(void)
 {
 	cls.state = ca_disconnected;
 	cls.realtime = Sys_Milliseconds();
+	CL_Shake_Init();
 
 	CL_InitInput();
 

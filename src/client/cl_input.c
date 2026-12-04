@@ -33,7 +33,9 @@
 
 static cvar_t *cl_nodelta;
 static cvar_t *cl_centertime;
-static cvar_t *cl_ads_sensitivity;
+extern cvar_t *fov;
+static cvar_t *cl_zoom_sensitivity;
+static cvar_t *cl_scope_sensitivity;
 static cvar_t *cl_gamebird_autolevel;
 static cvar_t *cl_gamebird_autolevel_time;
 static pp_ads_level_t gb_autolevel;
@@ -407,8 +409,9 @@ CL_IsADSHeld(void)
 float
 CL_ADSLookScale(void)
 {
-	return PP_ADSLookScale(CL_IsADSHeld(),
-		cl_ads_sensitivity ? cl_ads_sensitivity->value : 0.5f);
+	return PP_ZoomLookScale(cl.frame.playerstate.fov, fov ? fov->value : 90.0f,
+		cl_zoom_sensitivity ? cl_zoom_sensitivity->value : 1.0f,
+		cl_scope_sensitivity ? cl_scope_sensitivity->value : 1.0f);
 }
 
 void
@@ -865,7 +868,8 @@ CL_InitInput(void)
 	Cvar_Get("cl_aimassist", "1", CVAR_ARCHIVE);
 	Cvar_Get("cl_aimassist_strength", "8", CVAR_ARCHIVE);
 	Cvar_Get("cl_aimassist_speed", "30", CVAR_ARCHIVE);
-	cl_ads_sensitivity = Cvar_Get("cl_ads_sensitivity", "0.5", CVAR_ARCHIVE);
+	cl_zoom_sensitivity = Cvar_Get("cl_zoom_sensitivity", "1", CVAR_ARCHIVE);
+	cl_scope_sensitivity = Cvar_Get("cl_scope_sensitivity", "1", CVAR_ARCHIVE);
 	cl_gamebird_autolevel = Cvar_Get("cl_gamebird_autolevel", "0", CVAR_ARCHIVE);
 	cl_gamebird_autolevel_time = Cvar_Get("cl_gamebird_autolevel_time", "0.25", CVAR_ARCHIVE);
 

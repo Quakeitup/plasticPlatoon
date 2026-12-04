@@ -466,6 +466,7 @@ G_SetStats(edict_t *ent)
 	}
 
 	stats = ent->client->ps.stats;
+	stats[STAT_ADS_MOVE_SCALE] = PP_Weapon_ADSMoveScaleMilli(ent);
 	Coop_RescueStats(ent);
 	if ((QM_Campaign() || deathmatch->value) && !ent->client->resp.spectator)
 	{

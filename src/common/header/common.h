@@ -182,7 +182,10 @@ void Info_Print(char *s);
 
 /* PROTOCOL */
 
-#define PROTOCOL_VERSION 34
+/* Plastic Platoon's own protocol: Yamagi Quake II's 34 with 64 stats and
+ * 16 bit pm_flags. Other Quake II engines use 34 (vanilla, Yamagi), 35
+ * (R1Q2), 36 (Q2PRO) and 2022/2023 (the 2023 re-release). */
+#define PROTOCOL_VERSION 3401
 
 /* ========================================= */
 

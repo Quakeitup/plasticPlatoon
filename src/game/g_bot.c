@@ -265,7 +265,7 @@ Bot_AmmoValue(edict_t *ent, const gitem_t *ammo, const bot_loadout_t *loadout)
 {
 	int index = ITEM_INDEX(ammo);
 	int have = ent->client->pers.inventory[index];
-	int cap = AmmoCapacity(ent->client, ammo);
+	int cap = QM_AmmoCap(ent->client, ammo->tag);
 	if (have >= cap || (((int)dmflags->value & DF_INFINITE_AMMO) && have > 0))
 		return 0;
 	float missing = (float)(cap - have) / cap;
