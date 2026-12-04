@@ -4,9 +4,9 @@ The submerged tunnel, castle openings, rampart and catwalk use hint planes for b
 
 ## Release build
 
-The shipped map was compiled with q2tools-220 using large bounds, full VIS and RAD. Lighting uses four bounces, ambient 16, a 256-unit patch subdivision and 60° smoothing. The matching `pp_sandbox2@00ac.ent` preserves the gameplay fixes and is included with the BSP and both lightmap texture aliases in the normal package.
+The shipped map was compiled with q2tools-220 using large bounds, full VIS and RAD. Apply the [lightmap sampling patch](../tools/maps/patches/q2tools-lightmap-anchor.patch) to q2tools before building it, then select that executable with Q2TOOL. The patch gives a face an interior sampling point when its texture bounds midpoint falls inside solid geometry. Lighting uses four bounces, ambient 16, a 256-unit patch subdivision and 60° smoothing. The matching `pp_sandbox2@0010.ent` preserves the gameplay fixes and is included with the BSP and both lightmap texture aliases in the normal package.
 
-The 41-occluder build averaged 25.5 FPS from the four side viewpoints and 20.3 FPS from the four corners on the Game Bird’s 240 × 240 display. A 60-second free-for-all with four scripted local players moving and firing and four normal bots averaged 31.3 FPS, with a 44.4 ms 95th-percentile frame time. Deaths, respawns and changing sightlines make the combat capture a separate workload.
+The previous 41-occluder layout averaged 25.5 FPS from the four side viewpoints and 20.3 FPS from the four corners on the Game Bird’s 240 × 240 display. A 60-second free-for-all with four scripted local players moving and firing and four normal bots averaged 31.3 FPS, with a 44.4 ms 95th-percentile frame time. Deaths, respawns and changing sightlines make the combat capture a separate workload.
 
 ## Placing a model occluder
 

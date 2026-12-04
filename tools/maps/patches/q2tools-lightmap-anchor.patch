@@ -1,0 +1,30 @@
+--- a/src/lightmap.c
++++ b/src/lightmap.c
+@@ -1315,4 +1315,27 @@
+         facemid[j] = l->texorg[j] + l->textoworld[0][j] * mids + l->textoworld[1][j] * midt;
+
++    /* If an oblique face's texture bounds place the trace anchor in solid,
++     * try an interior point of the face polygon. */
++    if (!use_qbsp && (RadPointInLeaf(facemid)->contents & CONTENTS_SOLID)) {
++        const dface_t *face = l->face;
++        vec3_t center = {0, 0, 0};
++        for (int32_t i = 0; i < face->numedges; ++i) {
++            const int32_t edge = dsurfedges[face->firstedge + i];
++            const dvertex_t *vertex = &dvertexes[dedges[abs(edge)].v[edge < 0]];
++            for (int32_t axis = 0; axis < 3; ++axis)
++                center[axis] += vertex->point[axis] / face->numedges;
++        }
++        texinfo_t *tex = &texinfo[face->texinfo];
++        vec_t proposed_s = DotProduct(center, tex->vecs[0]) + tex->vecs[0][3];
++        vec_t proposed_t = DotProduct(center, tex->vecs[1]) + tex->vecs[1][3];
++        for (int32_t axis = 0; axis < 3; ++axis)
++            center[axis] = l->texorg[axis] + l->textoworld[0][axis] * proposed_s + l->textoworld[1][axis] * proposed_t;
++        if (!(RadPointInLeaf(center)->contents & CONTENTS_SOLID)) {
++            mids = proposed_s;
++            midt = proposed_t;
++            VectorCopy(center, facemid);
++        }
++    }
++
+     h            = l->texsize[1] + 1;
+     w            = l->texsize[0] + 1;

@@ -3018,12 +3018,12 @@
 }
 // brush 345
 {
-( -2560 792 -448 ) ( -2560 -1512 -448 ) ( -2560 -1512 -896 ) sandbox/sand1_lm32 -76 0 0 2 2
-( -1888 -384 -1056 ) ( -1792 -384 -1056 ) ( -1888 -384 -1312 ) sandbox/sand1_lm32 0 76 0 2 2
-( -1832 -384 -1216 ) ( -1928 -384 -1216 ) ( -1928 -544 -1216 ) sandbox/sand1_lm32 0 76 0 2 2
-( -2240 -1448 -1024 ) ( -2240 856 -1024 ) ( 64 856 -1024 ) sandbox/sand1_lm32 0 76 0 2 2
-( -1280 -64 -1024 ) ( -2048 -64 -1024 ) ( -2048 -64 -1280 ) sandbox/sand1_lm32 0 76 0 2 2
-( -2048 -832 -1024 ) ( -2048 -64 -1024 ) ( -2048 -832 -1280 ) sandbox/sand1_lm32 0 76 0 2 2
+( -2560 -64 -1024 ) ( -2560 -384 -1024 ) ( -2560 -384 -1216 ) sandbox/sand1_lm32 -76 0 0 2 2
+( -2560 -384 -1024 ) ( -2048 -384 -1024 ) ( -2048 -384 -1216 ) sandbox/sand1_lm32 -96.15979 103.86575 18.770008 2.612361 2
+( -2048 -384 -1216 ) ( -2048 -64 -1216 ) ( -2560 -64 -1216 ) sandbox/sand1_lm32 0 76 0 2 2
+( -2560 -64 -1024 ) ( -2048 -64 -1024 ) ( -2048 -384 -1024 ) sandbox/sand1_lm32 0 76 0 2 2
+( -2048 -64 -1216 ) ( -2048 -64 -1024 ) ( -2560 -64 -1024 ) sandbox/sand1_lm32 0 76 0 2 2
+( -2034 -384 -1024 ) ( -2034 -64 -1024 ) ( -2034 -64 -1216 ) sandbox/sand1_lm32 0 76 0 2 2
 }
 // brush 346
 {
@@ -4131,7 +4131,7 @@
 ( -2048 -512 -1312 ) ( -2052 -512 -1312 ) ( -2048 -896 -1312 ) sandbox/sand1_lm32 0 76 0 2 2
 ( -2048 -896 -1024 ) ( -2052 -896 -1024 ) ( -2048 -512 -1024 ) sandbox/sand1_lm32 0 76 0 2 2
 ( -2048 -512 -1024 ) ( -2052 -512 -1024 ) ( -2048 -512 -1216 ) sandbox/sand1_lm32 0 76 0 2 2
-( -2048 -896 -1024 ) ( -2048 -512 -1024 ) ( -2048 -896 -1216 ) sandbox/sand1_lm32 0 76 0 2 2
+( -2034 -896 -1024 ) ( -2034 -512 -1024 ) ( -2034 -896 -1216 ) sandbox/sand1_lm32 0 76 0 2 2
 }
 // brush 469
 {
@@ -5913,16 +5913,15 @@
 }
 // brush 662
 {
-( -2622.3332099680447 129.66679003196077 -888 ) ( -2518.3332099681975 57.666790031795244 -1004 ) ( -2578.4101615158233 173.58983848418222 -1004 ) sandbox/sand1_lm32 0 0 0 2 2 134217728 0 0
-( -2578.41016152295 173.58983847705565 -888 ) ( -2622.3332099680447 129.66679003196077 -888 ) ( -2578.4101615158233 173.58983848418222 -1004 ) sandbox/sand1_lm32 0 0 0 2 2 134217728 0 0
-( -2622.3332099680447 129.66679003196077 -888 ) ( -2501.666790032399 60 -860 ) ( -2518.3332099681975 57.666790031795244 -1004 ) sandbox/sand1_lm32 0 0 0 2 2 134217728 0 0
-( -2622.3332099680447 129.66679003196077 -888 ) ( -2485.58983848603 120 -860 ) ( -2501.666790032399 60 -860 ) sandbox/sand1_lm32 0 0 0 2 2 134217728 0 0
-( -2578.41016152295 173.58983847705565 -888 ) ( -2485.58983848603 120 -860 ) ( -2622.3332099680447 129.66679003196077 -888 ) sandbox/sand1_lm32 0 0 0 2 2 134217728 0 0
-( -2518.3332099681975 57.666790031795244 -1004 ) ( -2501.666790032399 60 -860 ) ( -2501.6667900326574 60 -892 ) sandbox/sand1_lm32 0 0 0 2 2 134217728 0 0
-( -2485.58983848603 120 -860 ) ( -2578.41016152295 173.58983847705565 -888 ) ( -2578.4101615158233 173.58983848418222 -1004 ) sandbox/sand1_lm32 0 0 0 2 2 134217728 0 0
-( -2518.3332099681975 57.666790031795244 -1004 ) ( -2485.5898384806696 120 -892 ) ( -2578.4101615158233 173.58983848418222 -1004 ) sandbox/sand1_lm32 0 0 0 2 2 134217728 0 0
-( -2501.6667900326574 60 -892 ) ( -2485.5898384806696 120 -892 ) ( -2518.3332099681975 57.666790031795244 -1004 ) sandbox/sand1_lm32 0 0 0 2 2 134217728 0 0
-( -2485.58983848603 120 -860 ) ( -2485.5898384806696 120 -892 ) ( -2501.6667900326574 60 -892 ) sandbox/sand1_lm32 0 0 0 2 2 134217728 0 0
+( -2578.4101615229965 173.5898384770041 -888 ) ( -2622.3332099680374 129.6667900319626 -888 ) ( -2578.4101615158215 173.58983848417847 -1004 ) sandbox/sand1_lm32 0 0 0 2 2 134217728 0 0
+( -2622.3332099680374 129.6667900319626 -888 ) ( -2494.333209968185 59.66679003178842 -992 ) ( -2578.4101615158215 173.58983848417847 -1004 ) sandbox/sand1_lm32 -57.827454 -4.9277954 353.98688 1.9763681 1.9300997 134217728 0 0
+( -2501.6667900372863 60 -860 ) ( -2494.333209968185 59.66679003178842 -992 ) ( -2622.3332099680374 129.6667900319626 -888 ) sandbox/sand1_lm32 5.283966 0.016836166 0 2.0139813 2.0027108 134217728 0 0
+( -2622.3332099680374 129.6667900319626 -888 ) ( -2485.5898384860557 120 -860 ) ( -2501.6667900372863 60 -860 ) sandbox/sand1_lm32 0 0 0 2 2 134217728 0 0
+( -2578.4101615229965 173.5898384770041 -888 ) ( -2485.5898384860557 120 -860 ) ( -2622.3332099680374 129.6667900319626 -888 ) sandbox/sand1_lm32 0 0 0 2 2 134217728 0 0
+( -2485.5898384860557 120 -860 ) ( -2578.4101615229965 173.5898384770041 -888 ) ( -2578.4101615158215 173.58983848417847 -1004 ) sandbox/sand1_lm32 0 0 0 2 2 134217728 0 0
+( -2494.333209968185 59.66679003178842 -992 ) ( -2485.5898384806487 120 -892 ) ( -2578.4101615158215 173.58983848417847 -1004 ) sandbox/sand1_lm32 7.4976807 -54.140472 0 1.9636961 1.7980776 134217728 0 0
+( -2501.6667900372863 60 -860 ) ( -2485.5898384860557 120 -860 ) ( -2494.333209968185 59.66679003178842 -992 ) sandbox/sand1_lm32 6.086792 0.05160904 0 2 2.0029852 134217728 0 0
+( -2485.5898384860557 120 -860 ) ( -2485.5898384806487 120 -892 ) ( -2494.333209968185 59.66679003178842 -992 ) sandbox/sand1_lm32 -1.9889526 0 0 1.9358287 2 134217728 0 0
 }
 // brush 663
 {
@@ -8629,1012 +8628,957 @@
 }
 // entity 84
 {
-"origin" "-2192 1424 -952"
+"origin" "-3536 896 -872"
 "classname" "item_health_small"
 }
 // entity 85
 {
 "classname" "item_health_small"
-"origin" "-3536 848 -872"
+"origin" "-3536 944 -864"
 }
 // entity 86
 {
-"origin" "-3536 896 -872"
+"origin" "-3536 992 -864"
 "classname" "item_health_small"
 }
 // entity 87
 {
 "classname" "item_health_small"
-"origin" "-3536 944 -864"
-}
-// entity 88
-{
-"origin" "-3536 992 -864"
-"classname" "item_health_small"
-}
-// entity 89
-{
-"classname" "item_health_small"
 "origin" "-3536 1040 -856"
 }
-// entity 90
+// entity 88
 {
 "classname" "ammo_cells"
 "origin" "-1336 888 -848"
 }
-// entity 91
+// entity 89
 {
 "origin" "-1456 888 -848"
 "classname" "ammo_cells"
 }
-// entity 92
+// entity 90
 {
 "classname" "ammo_cells"
 "origin" "-3472 -272 -688"
 }
-// entity 93
+// entity 91
 {
 "origin" "-2832 -720 -688"
 "classname" "ammo_cells"
 }
-// entity 94
+// entity 92
 {
 "classname" "ammo_grenades"
 "origin" "-2120 168 -992"
 }
-// entity 95
+// entity 93
 {
 "origin" "-2416 -760 -984"
 "classname" "ammo_grenades"
 }
-// entity 96
+// entity 94
 {
 "classname" "ammo_grenades"
 "origin" "-2376 -760 -984"
 }
-// entity 97
+// entity 95
 {
 "classname" "ammo_grenades"
 "origin" "-2720 -536 -984"
 }
-// entity 98
+// entity 96
 {
 "origin" "-3352 152 -1000"
+"classname" "ammo_grenades"
+}
+// entity 97
+{
+"classname" "ammo_grenades"
+"origin" "-3552 320 -992"
+}
+// entity 98
+{
+"origin" "-1400 256 -848"
 "classname" "ammo_grenades"
 }
 // entity 99
 {
 "classname" "ammo_grenades"
-"origin" "-3552 320 -992"
-}
-// entity 100
-{
-"origin" "-1400 256 -848"
-"classname" "ammo_grenades"
-}
-// entity 101
-{
-"classname" "ammo_grenades"
 "origin" "-2120 480 -984"
 }
-// entity 102
+// entity 100
 {
 "origin" "-2728 896 -1016"
 "classname" "ammo_grenades"
 }
-// entity 103
+// entity 101
 {
 "classname" "ammo_slugs"
 "origin" "-2568 1256 -1016"
 }
-// entity 104
+// entity 102
 {
 "origin" "-3272 1080 -1168"
 "classname" "item_health"
 }
-// entity 105
+// entity 103
 {
 "classname" "ammo_grenades"
 "origin" "-1792 1440 -984"
 }
-// entity 106
+// entity 104
 {
 "origin" "-1312 984 -816"
 "classname" "ammo_grenades"
 }
-// entity 107
+// entity 105
 {
 "origin" "-1336 288 -680"
 "classname" "item_armor_combat"
 }
-// entity 108
+// entity 106
 {
 "classname" "ammo_rockets"
 "origin" "-1456 984 -816"
 }
-// entity 109
+// entity 107
 {
 "classname" "item_health"
 "origin" "-1680 1184 -816"
 }
-// entity 110
+// entity 108
 {
 "origin" "-1680 1384 -816"
 "classname" "item_health"
 }
-// entity 111
+// entity 109
 {
 "classname" "ammo_bullets"
 "origin" "-1312 960 -688"
 }
-// entity 112
+// entity 110
 {
 "origin" "-1312 1008 -688"
 "classname" "ammo_bullets"
 }
-// entity 113
+// entity 111
 {
 "classname" "ammo_bullets"
 "origin" "-1312 1056 -688"
 }
-// entity 114
+// entity 112
 {
 "classname" "ammo_bullets"
 "origin" "-2744 160 -848"
 }
-// entity 115
+// entity 113
 {
 "origin" "-2784 160 -848"
 "classname" "ammo_bullets"
 }
-// entity 116
+// entity 114
 {
 "origin" "-2792 472 -848"
 "classname" "ammo_bullets"
 }
-// entity 117
+// entity 115
 {
 "classname" "ammo_bullets"
 "origin" "-2832 472 -848"
 }
-// entity 118
+// entity 116
 {
 "classname" "ammo_bullets"
 "origin" "-3464 -800 -976"
 }
-// entity 119
+// entity 117
 {
 "origin" "-3504 -800 -976"
 "classname" "ammo_bullets"
 }
-// entity 120
+// entity 118
 {
 "classname" "weapon_machinegun"
 "origin" "-3552 -800 -976"
 }
-// entity 121
+// entity 119
 {
 "classname" "ammo_shells"
 "origin" "-1568 1072 -1000"
 }
-// entity 122
+// entity 120
 {
 "origin" "-1608 1096 -1000"
 "classname" "ammo_shells"
 }
-// entity 123
+// entity 121
 {
 "classname" "ammo_gl_rounds"
 "origin" "-1640 1136 -1000"
 }
-// entity 124
+// entity 122
 {
 "origin" "-1672 1168 -1000"
 "classname" "ammo_gl_rounds"
 }
-// entity 125
+// entity 123
 {
 "angle" "225"
 "origin" "-1392 1368 -984"
 "classname" "info_player_deathmatch"
 }
-// entity 126
+// entity 124
 {
 "classname" "info_player_deathmatch"
 "origin" "-1556 776 -1000"
 "angle" "180"
 }
-// entity 127
+// entity 125
 {
 "angle" "225"
 "origin" "-1308 1444 -688"
 "classname" "info_player_deathmatch"
 }
-// entity 128
+// entity 126
 {
 "classname" "info_player_deathmatch"
 "origin" "-1312 248 -1000"
 "angle" "135"
 }
-// entity 129
+// entity 127
 {
 "classname" "info_player_deathmatch"
 "origin" "-3560 392 -680"
 "angle" "360"
 }
-// entity 130
+// entity 128
 {
 "angle" "315"
 "origin" "-3560 392 -1000"
 "classname" "info_player_deathmatch"
 }
-// entity 131
+// entity 129
 {
 "classname" "info_player_deathmatch"
 "origin" "-3560 472 -992"
 "angle" "45"
 }
-// entity 132
+// entity 130
 {
 "angle" "270"
 "origin" "-2920 1440 -946"
 "classname" "info_player_deathmatch"
 }
-// entity 133
+// entity 131
 {
 "classname" "info_player_deathmatch"
 "origin" "-3432 -152 -998"
 "angle" "270"
 }
-// entity 134
+// entity 132
 {
 "angle" "135"
 "origin" "-2712 -680 -998"
 "classname" "info_player_deathmatch"
 }
-// entity 135
+// entity 133
 {
 "classname" "info_player_deathmatch"
 "origin" "-1376 -736 -904"
 "angle" "90"
 }
-// entity 136
+// entity 134
 {
 "angle" "90"
 "origin" "-1664 -808 -1256"
 "classname" "info_player_deathmatch"
 }
-// entity 137
+// entity 135
 {
 "origin" "-2880 -800 -928"
+"classname" "item_health_small"
+}
+// entity 136
+{
+"classname" "item_health_small"
+"origin" "-2832 -800 -928"
+}
+// entity 137
+{
+"origin" "-2784 -800 -928"
 "classname" "item_health_small"
 }
 // entity 138
 {
 "classname" "item_health_small"
-"origin" "-2832 -800 -928"
+"origin" "-2736 -800 -928"
 }
 // entity 139
 {
-"origin" "-2784 -800 -928"
+"origin" "-2688 -800 -928"
 "classname" "item_health_small"
 }
 // entity 140
 {
 "classname" "item_health_small"
-"origin" "-2736 -800 -928"
+"origin" "-1952 -160 -912"
 }
 // entity 141
 {
-"origin" "-2688 -800 -928"
+"origin" "-1952 -208 -912"
 "classname" "item_health_small"
 }
 // entity 142
 {
 "classname" "item_health_small"
-"origin" "-1952 -160 -912"
+"origin" "-1952 -256 -912"
 }
 // entity 143
 {
-"origin" "-1952 -208 -912"
+"origin" "-1904 -160 -912"
 "classname" "item_health_small"
 }
 // entity 144
 {
 "classname" "item_health_small"
-"origin" "-1952 -256 -912"
-}
-// entity 145
-{
-"origin" "-1904 -160 -912"
-"classname" "item_health_small"
-}
-// entity 146
-{
-"classname" "item_health_small"
 "origin" "-1856 -160 -912"
 }
-// entity 147
-{
-"origin" "-1808 -160 -912"
-"classname" "item_health_small"
-}
-// entity 148
-{
-"origin" "-1952 -304 -912"
-"classname" "item_health_small"
-}
-// entity 149
+// entity 145
 {
 "origin" "-1316 1176 -888"
 "classname" "item_armor_shard"
 }
-// entity 150
+// entity 146
 {
 "classname" "item_armor_shard"
 "origin" "-1316 1224 -888"
 }
-// entity 151
+// entity 147
 {
 "origin" "-1316 1272 -888"
 "classname" "item_armor_shard"
 }
-// entity 152
+// entity 148
 {
 "classname" "item_armor_shard"
 "origin" "-1316 1312 -888"
 }
-// entity 153
+// entity 149
 {
 "classname" "item_armor_shard"
-"origin" "-1396 840 -1000"
+"origin" "-1312 -800 -952"
+}
+// entity 150
+{
+"origin" "-1312 -736 -952"
+"classname" "item_armor_shard"
+}
+// entity 151
+{
+"classname" "item_armor_shard"
+"origin" "-1312 -672 -952"
+}
+// entity 152
+{
+"classname" "item_armor_shard"
+"origin" "-1376 -800 -952"
+}
+// entity 153
+{
+"origin" "-1440 -800 -952"
+"classname" "item_armor_shard"
 }
 // entity 154
 {
-"origin" "-1396 792 -1000"
+"origin" "-3136 -612 -664"
 "classname" "item_armor_shard"
 }
 // entity 155
 {
 "classname" "item_armor_shard"
-"origin" "-1396 744 -1000"
-}
-// entity 156
-{
-"origin" "-1396 696 -1000"
-"classname" "item_armor_shard"
-}
-// entity 157
-{
-"classname" "item_armor_shard"
-"origin" "-1312 -800 -952"
-}
-// entity 158
-{
-"origin" "-1312 -736 -952"
-"classname" "item_armor_shard"
-}
-// entity 159
-{
-"classname" "item_armor_shard"
-"origin" "-1312 -672 -952"
-}
-// entity 160
-{
-"origin" "-1312 -608 -952"
-"classname" "item_armor_shard"
-}
-// entity 161
-{
-"classname" "item_armor_shard"
-"origin" "-1376 -800 -952"
-}
-// entity 162
-{
-"origin" "-1440 -800 -952"
-"classname" "item_armor_shard"
-}
-// entity 163
-{
-"classname" "item_armor_shard"
-"origin" "-1504 -800 -952"
-}
-// entity 164
-{
-"origin" "-3136 -612 -664"
-"classname" "item_armor_shard"
-}
-// entity 165
-{
-"classname" "item_armor_shard"
 "origin" "-3184 -612 -664"
 }
-// entity 166
+// entity 156
 {
 "origin" "-3088 -612 -664"
 "classname" "item_armor_shard"
 }
-// entity 167
-{
-"classname" "item_armor_shard"
-"origin" "-3040 -612 -664"
-}
-// entity 168
+// entity 157
 {
 "origin" "-3224 -612 -664"
 "classname" "item_armor_shard"
 }
-// entity 169
+// entity 158
 {
 "classname" "info_player_deathmatch"
 "origin" "-2400 -808 -1000"
 "angle" "90"
 }
-// entity 170
+// entity 159
 {
 "angle" "270"
 "origin" "-3328 1320 -1016"
 "classname" "info_player_deathmatch"
 }
-// entity 171
+// entity 160
 {
 "angle" "270"
 "origin" "-1304 168 -1000"
 "classname" "info_player_deathmatch"
 }
-// entity 172
+// entity 161
 {
 "light" "200"
 "origin" "-1664 -232 -1120"
 "classname" "light"
 }
-// entity 173
+// entity 162
 {
 "light" "200"
 "origin" "-1536 -232 -1152"
 "classname" "light"
 }
-// entity 174
+// entity 163
 {
 "light" "200"
 "origin" "-1792 -360 -1120"
 "classname" "light"
 }
-// entity 175
+// entity 164
 {
 "classname" "light"
 "origin" "-1664 -360 -1120"
 "light" "200"
 }
-// entity 176
+// entity 165
 {
 "classname" "light"
 "origin" "-1536 -360 -1152"
 "light" "200"
 }
-// entity 177
+// entity 166
 {
 "light" "200"
 "origin" "-1792 -536 -1120"
 "classname" "light"
 }
-// entity 178
+// entity 167
 {
 "classname" "light"
 "origin" "-1664 -536 -1120"
 "light" "200"
 }
-// entity 179
+// entity 168
 {
 "classname" "light"
 "origin" "-1536 -536 -1152"
 "light" "200"
 }
-// entity 180
+// entity 169
 {
 "classname" "light"
 "origin" "-1792 -664 -1120"
 "light" "200"
 }
-// entity 181
+// entity 170
 {
 "light" "200"
 "origin" "-1664 -664 -1120"
 "classname" "light"
 }
-// entity 182
+// entity 171
 {
 "light" "200"
 "origin" "-1536 -664 -1152"
 "classname" "light"
 }
-// entity 183
+// entity 172
 {
 "classname" "light"
 "origin" "-1376 -216 -1168"
 "light" "200"
 }
-// entity 184
+// entity 173
 {
 "light" "200"
 "origin" "-1376 -344 -1168"
 "classname" "light"
 }
-// entity 185
+// entity 174
 {
 "light" "200"
 "origin" "-1376 -520 -1168"
 "classname" "light"
 }
-// entity 186
+// entity 175
 {
 "classname" "light"
 "origin" "-1376 -648 -1168"
 "light" "200"
 }
-// entity 187
+// entity 176
 {
 "light" "200"
 "origin" "-1792 -792 -1120"
 "classname" "light"
 }
-// entity 188
+// entity 177
 {
 "classname" "light"
 "origin" "-1664 -792 -1120"
 "light" "200"
 }
-// entity 189
+// entity 178
 {
 "classname" "light"
 "origin" "-1536 -792 -1152"
 "light" "200"
 }
-// entity 190
+// entity 179
 {
 "light" "200"
 "origin" "-1792 -136 -1120"
 "classname" "light"
 }
-// entity 191
+// entity 180
 {
 "classname" "light"
 "origin" "-1664 -136 -1120"
 "light" "200"
 }
-// entity 192
+// entity 181
 {
 "classname" "light"
 "origin" "-1536 -136 -1152"
 "light" "200"
 }
-// entity 193
+// entity 182
 {
 "light" "200"
 "origin" "-1952 -232 -1120"
 "classname" "light"
 }
-// entity 194
+// entity 183
 {
 "classname" "light"
 "origin" "-1952 -360 -1120"
 "light" "200"
 }
-// entity 195
+// entity 184
 {
 "classname" "light"
 "origin" "-1952 -536 -1120"
 "light" "200"
 }
-// entity 196
+// entity 185
 {
 "light" "200"
 "origin" "-1952 -664 -1120"
 "classname" "light"
 }
-// entity 197
+// entity 186
 {
 "classname" "light"
 "origin" "-1952 -792 -1120"
 "light" "200"
 }
-// entity 198
+// entity 187
 {
 "classname" "light"
 "origin" "-1952 -136 -1120"
 "light" "200"
 }
-// entity 199
+// entity 188
 {
 "light" "200"
 "origin" "-1312 -792 -1200"
 "classname" "light"
 }
-// entity 200
+// entity 189
 {
 "classname" "light"
 "origin" "-1312 -88 -1200"
 "light" "200"
 }
-// entity 201
+// entity 190
 {
 "classname" "light"
 "origin" "-2000 -104 -1120"
 "light" "200"
 }
-// entity 202
+// entity 191
 {
 "light" "200"
 "origin" "-1664 -448 -976"
 "classname" "light"
 }
-// entity 203
+// entity 192
 {
 "light" "200"
 "origin" "-2080 320 -944"
 "classname" "light"
 }
-// entity 204
+// entity 193
 {
 "classname" "light"
 "origin" "-1936 320 -960"
 "light" "200"
 }
-// entity 205
+// entity 194
 {
 "light" "200"
 "origin" "-2928 320 -960"
 "classname" "light"
 }
-// entity 206
+// entity 195
 {
 "light" "200"
 "origin" "-3520 320 -984"
 "classname" "light"
 }
-// entity 207
+// entity 196
 {
 "light" "200"
 "origin" "-3360 320 -808"
 "classname" "light"
 }
-// entity 208
+// entity 197
 {
 "classname" "light"
 "origin" "-3520 320 -808"
 "light" "200"
 }
-// entity 209
+// entity 198
 {
 "light" "200"
 "origin" "-3136 240 -904"
 "classname" "light"
 }
-// entity 210
+// entity 199
 {
 "classname" "light"
 "origin" "-3136 368 -904"
 "light" "200"
 }
-// entity 211
+// entity 200
 {
 "classname" "light"
 "origin" "-1728 256 -904"
 "light" "200"
 }
-// entity 212
+// entity 201
 {
 "light" "200"
 "origin" "-1728 384 -904"
 "classname" "light"
 }
-// entity 213
+// entity 202
 {
 "light" "200"
 "origin" "-1360 320 -952"
 "classname" "light"
 }
-// entity 214
+// entity 203
 {
 "classname" "light"
 "origin" "-1400 456 -968"
 "light" "200"
 }
-// entity 215
+// entity 204
 {
 "light" "200"
 "origin" "-1400 776 -824"
 "classname" "light"
 }
-// entity 216
+// entity 205
 {
 "light" "200"
 "origin" "-1400 456 -808"
 "classname" "light"
 }
-// entity 217
+// entity 206
 {
 "classname" "light"
 "origin" "-1504 320 -808"
 "light" "200"
 }
-// entity 218
+// entity 207
 {
 "light" "200"
 "origin" "-1360 320 -808"
 "classname" "light"
 }
-// entity 219
+// entity 208
 {
 "classname" "light"
 "origin" "-1456 888 -824"
 "light" "200"
 }
-// entity 220
+// entity 209
 {
 "light" "200"
 "origin" "-1336 888 -824"
 "classname" "light"
 }
-// entity 221
+// entity 210
 {
 "classname" "light"
 "origin" "-1544 1112 -968"
 "light" "200"
 }
-// entity 222
+// entity 211
 {
 "light" "200"
 "origin" "-1640 1208 -968"
 "classname" "light"
 }
-// entity 223
+// entity 212
 {
 "classname" "light"
 "origin" "-1640 1344 -968"
 "light" "200"
 }
-// entity 224
+// entity 213
 {
 "light" "200"
 "origin" "-1496 1320 -968"
 "classname" "light"
 }
-// entity 225
+// entity 214
 {
 "classname" "light"
 "origin" "-1440 1216 -968"
 "light" "200"
 }
-// entity 226
+// entity 215
 {
 "light" "200"
 "origin" "-1312 1248 -912"
 "classname" "light"
 }
-// entity 227
+// entity 216
 {
 "classname" "light"
 "origin" "-1368 1440 -856"
 "light" "200"
 }
-// entity 228
+// entity 217
 {
 "light" "200"
 "origin" "-1640 1344 -808"
 "classname" "light"
 }
-// entity 229
+// entity 218
 {
 "classname" "light"
 "origin" "-1640 1208 -808"
 "light" "200"
 }
-// entity 230
+// entity 219
 {
 "light" "200"
 "origin" "-1544 1112 -808"
 "classname" "light"
 }
-// entity 231
+// entity 220
 {
 "classname" "light"
 "origin" "-1440 1216 -808"
 "light" "200"
 }
-// entity 232
+// entity 221
 {
 "light" "200"
 "origin" "-1496 1320 -808"
 "classname" "light"
 }
-// entity 233
+// entity 222
 {
 "classname" "light"
 "origin" "-1440 1024 -808"
 "light" "200"
 }
-// entity 234
+// entity 223
 {
 "light" "200"
 "origin" "-1344 1024 -808"
 "classname" "light"
 }
-// entity 235
+// entity 224
 {
 "classname" "light"
 "origin" "-1320 1248 -720"
 "light" "200"
 }
-// entity 236
+// entity 225
 {
 "light" "200"
 "origin" "-3128 728 -984"
 "classname" "light"
 }
-// entity 237
+// entity 226
 {
 "light" "200"
 "origin" "-3256 1056 -1136"
 "classname" "light"
 }
-// entity 238
+// entity 227
 {
 "classname" "light"
 "origin" "-3008 1016 -1144"
 "light" "200"
 }
-// entity 239
+// entity 228
 {
 "light" "200"
 "origin" "-2880 1016 -1144"
 "classname" "light"
 }
-// entity 240
+// entity 229
 {
 "classname" "light"
 "origin" "-2752 1016 -1144"
 "light" "200"
 }
-// entity 241
+// entity 230
 {
 "light" "200"
 "origin" "-2632 1016 -1144"
 "classname" "light"
 }
-// entity 242
+// entity 231
 {
 "classname" "light"
 "origin" "-2504 1016 -1144"
 "light" "200"
 }
-// entity 243
+// entity 232
 {
 "light" "200"
 "origin" "-2336 1056 -1136"
 "classname" "light"
 }
-// entity 244
+// entity 233
 {
 "light" "200"
 "origin" "-1696 888 -1056"
 "classname" "light"
 }
-// entity 245
+// entity 234
 {
 "light" "200"
 "origin" "-1440 56 -968"
 "classname" "light"
 }
-// entity 246
+// entity 235
 {
 "classname" "light"
 "origin" "-1400 1064 -936"
 "light" "200"
 }
-// entity 247
+// entity 236
 {
 "origin" "-2432 304 -560"
 "classname" "weapon_railgun"
 }
-// entity 248
+// entity 237
 {
 "origin" "-2512 368 -560"
 "classname" "ammo_slugs"
 }
-// entity 249
+// entity 238
 {
 "classname" "ammo_slugs"
 "origin" "-2360 232 -560"
 }
-// entity 250
+// entity 239
 {
 "classname" "info_player_deathmatch"
 "origin" "-2312 128 -968"
 "angle" "90"
 }
-// entity 251
+// entity 240
 {
 "classname" "weapon_machinegun"
 "origin" "-2432 312 -968"
 }
-// entity 252
+// entity 241
 {
 "classname" "ammo_bullets"
 "origin" "-2432 264 -976"
 }
-// entity 253
+// entity 242
 {
 "origin" "-2432 360 -976"
 "classname" "ammo_bullets"
 }
-// entity 254
+// entity 243
 {
 "classname" "ammo_grenades"
 "origin" "-2600 312 -968"
 }
-// entity 255
+// entity 244
 {
 "classname" "weapon_grenadelauncher"
 "origin" "-2432 80 -648"
 }
-// entity 256
+// entity 245
 {
 "classname" "ammo_glrounds"
 "origin" "-2496 88 -648"
 }
-// entity 257
+// entity 246
 {
 "origin" "-2368 88 -648"
 "classname" "ammo_glrounds"
 }
-// entity 258
+// entity 247
 {
 "classname" "ammo_bullets"
 "origin" "-2496 536 -648"
 }
-// entity 259
+// entity 248
 {
 "origin" "-2368 536 -648"
 "classname" "ammo_bullets"
 }
-// entity 260
+// entity 249
 {
 "classname" "ammo_bullets"
 "origin" "-2432 544 -648"
 }
-// entity 261
+// entity 250
 {
 "classname" "item_health_large"
 "origin" "-2432 320 -688"
 }
-// entity 262
+// entity 251
 {
 "angle" "270"
 "origin" "-2432 424 -680"
 "classname" "info_player_deathmatch"
 }
-// entity 263
+// entity 252
 {
 "origin" "-2648 372 -884"
 "classname" "item_health_small"
 }
-// entity 264
+// entity 253
 {
 "classname" "item_health_small"
 "origin" "-2656 312 -884"
 }
-// entity 265
+// entity 254
 {
 "origin" "-2648 252 -876"
 "classname" "item_health_small"
 }
-// entity 266
+// entity 255
 {
 "classname" "item_health_small"
 "origin" "-2628 200 -860"
 }
-// entity 267
+// entity 256
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -9733,7 +9677,7 @@
 ( -2331 405 -384 ) ( -2334 408 -384 ) ( -2334 408 -576 ) sandbox/wood1_lm32 -1 64 0 2 2 536870912 0 0
 }
 }
-// entity 268
+// entity 257
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -9832,7 +9776,7 @@
 ( -2515 223 -512 ) ( -2518 226 -512 ) ( -2518 226 -704 ) sandbox/wood1_lm32 90 0 0 2 2 536870912 0 0
 }
 }
-// entity 269
+// entity 258
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -9849,7 +9793,7 @@
 ( -3008 448 -688 ) ( -3008 448 -687 ) ( -3008 449 -688 ) sandbox/sand1_lm32 0 0 0 2 2
 }
 }
-// entity 270
+// entity 259
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -9939,7 +9883,7 @@
 ( -3008 448 -752 ) ( -3008 448 -751.2500000000001 ) ( -3008 449 -752 ) sandbox/sand1_lm32 -16 -21.333313 0 2 1.5000001
 }
 }
-// entity 271
+// entity 260
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -9957,7 +9901,7 @@
 ( -1600 448 -688 ) ( -1600 448 -687 ) ( -1600 449 -688 ) sandbox/sand1_lm32 0 0 0 2 2
 }
 }
-// entity 272
+// entity 261
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -10047,7 +9991,7 @@
 ( -1600 448 -752 ) ( -1600 448 -751.2500000000001 ) ( -1600 449 -752 ) sandbox/sand1_lm32 -16 -21.333313 0 2 1.5000001
 }
 }
-// entity 273
+// entity 262
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -10127,7 +10071,7 @@
 ( -2572 352 -656 ) ( -2572 351 -656 ) ( -2572 352 -655 ) sandbox/sand1_lm32 83.999985 0 0 2 2 134217728 0 0
 }
 }
-// entity 274
+// entity 263
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -10162,7 +10106,7 @@
 ( -2560 -464.79999999999995 -1008.88 ) ( -2566.6666666666674 -465.376 -1024 ) ( -2572.255319148936 -487.35199999999986 -1024 ) sandbox/kit_rock -109.99988 -36.57141 0 0.39999998 0.6021505 134217728 0 0
 }
 }
-// entity 275
+// entity 264
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -10197,7 +10141,7 @@
 ( -2768 -72.79999999999995 -1008.88 ) ( -2774.6666666666674 -73.37599999999998 -1024 ) ( -2780.255319148936 -95.35199999999986 -1024 ) sandbox/kit_rock -65.999985 -36.57141 0 0.39999998 0.6021505 134217728 0 0
 }
 }
-// entity 276
+// entity 265
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -10232,7 +10176,7 @@
 ( -2822.4333094932326 -85.0607866003379 -1008.88 ) ( -2828.832437575569 -87.64840156308674 -1024 ) ( -2831.3242168806064 -112.300289920659 -1024 ) sandbox/kit_rock -24.051758 3.3518066 0 0.3232682 0.61673695 134217728 0 0
 }
 }
-// entity 277
+// entity 266
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -10267,7 +10211,7 @@
 ( -3204.2197969375193 -22.182944174158365 -1008.88 ) ( -3209.9217436419267 -25.94744399368301 -1024 ) ( -3206.4217973566056 -43.86378113311275 -1024 ) sandbox/kit_rock 8.318848 16.879517 180 0.4369838 -0.6218411 134217728 0 0
 }
 }
-// entity 278
+// entity 267
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -10302,7 +10246,7 @@
 ( -2662.6091038173317 100.74049172131618 -1008.88 ) ( -2669.014548445839 99.52803929384345 -1024 ) ( -2671.308088574327 79.14387927547796 -1024 ) sandbox/kit_rock 45.946777 45.79126 180 0.37664738 -1.2134368 134217728 0 0
 }
 }
-// entity 279
+// entity 268
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -10337,7 +10281,7 @@
 ( -1886.6091038173317 168.74049172131618 -1008.88 ) ( -1893.014548445839 167.52803929384345 -1024 ) ( -1895.308088574327 147.14387927547796 -1024 ) sandbox/kit_rock -29.513 45.79126 180 0.37664738 -1.2134368 134217728 0 0
 }
 }
-// entity 280
+// entity 269
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -10372,7 +10316,7 @@
 ( -1832.438218252206 176.28870408138778 -1008.88 ) ( -1838.576507888879 173.763541225763 -1024 ) ( -1838.92631508175 149.3472870244857 -1024 ) sandbox/kit_rock -59.64691 59.33838 0 0.45809105 0.6384246 134217728 0 0
 }
 }
-// entity 281
+// entity 270
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -10407,7 +10351,7 @@
 ( -1792.438218252206 420.2887040813878 -1008.88 ) ( -1798.576507888879 417.763541225763 -1024 ) ( -1798.92631508175 393.3472870244857 -1024 ) sandbox/kit_rock -80.292114 59.33838 0 0.45809105 0.6384246 134217728 0 0
 }
 }
-// entity 282
+// entity 271
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -10442,7 +10386,7 @@
 ( -1556.079294173536 688.945053547232 -1008.88 ) ( -1561.5906532202448 684.7893932064619 -1024 ) ( -1557.6171489997116 660.3325776347526 -1024 ) sandbox/kit_rock -0.8881836 64.30969 0 0.32071015 0.64042425 134217728 0 0
 }
 }
-// entity 283
+// entity 272
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -10477,7 +10421,7 @@
 ( -1527.6055294868572 714.3318279700159 -1008.88 ) ( -1534.425810093661 713.9226488459692 -1024 ) ( -1540.3529362684067 696.6566725977965 -1024 ) sandbox/kit_rock 95.16614 106.911865 180 0.4211213 -0.6580888 134217728 0 0
 }
 }
-// entity 284
+// entity 273
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -10512,7 +10456,7 @@
 ( -1519.6055294868568 686.3318279700148 -951.8000000000001 ) ( -1526.4258100936615 685.9226488459677 -968 ) ( -1532.3529362684067 668.6566725977948 -968 ) sandbox/kit_rock 28.677002 -93.9314 180 0.4211213 -0.7050952 134217728 0 0
 }
 }
-// entity 285
+// entity 274
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -10547,7 +10491,7 @@
 ( -2573.0454393774917 1056.8468188591528 -1024.88 ) ( -2577.739625918641 1052.3907217819647 -1040 ) ( -2569.50863158642 1029.8734806610064 -1040 ) sandbox/kit_rock 58.091064 53.272583 180 0.38138956 -0.7692305 134217728 0 0
 }
 }
-// entity 286
+// entity 275
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -10582,7 +10526,7 @@
 ( -2610.782618140919 1024.7858293383251 -1024.88 ) ( -2617.2626181409196 1022.9191626716602 -1040 ) ( -2622.8386181409196 995.9502737827711 -1040 ) sandbox/kit_rock -32.347656 25.441528 180 0.2962963 -0.8312698 134217728 0 0
 }
 }
-// entity 287
+// entity 276
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -10617,7 +10561,7 @@
 ( -2592.6404825171817 1038.2416734610458 -967.8000000000002 ) ( -2599.120482517182 1036.3750067943806 -984 ) ( -2604.696482517184 1009.4061179054893 -984 ) sandbox/kit_rock 13.065918 126.95459 180 0.2962963 -0.8556845 134217728 0 0
 }
 }
-// entity 288
+// entity 277
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -10652,7 +10596,7 @@
 ( -2681.0454393774917 564.8468188591528 -1008.8800000000001 ) ( -2685.739625918641 560.3907217819647 -1024 ) ( -2677.50863158642 537.8734806610064 -1024 ) sandbox/kit_rock 48.071533 74.07263 180 0.38138956 -0.7692305 134217728 0 0
 }
 }
-// entity 289
+// entity 278
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -10687,7 +10631,7 @@
 ( -3017.0454393774917 436.8468188591528 -1008.8800000000001 ) ( -3021.739625918641 432.39072178196466 -1024 ) ( -3013.50863158642 409.8734806610064 -1024 ) sandbox/kit_rock -31.543335 74.07263 180 0.38138956 -0.7692305 134217728 0 0
 }
 }
-// entity 290
+// entity 279
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -10722,7 +10666,7 @@
 ( -3449.0454393774917 780.8468188591528 -1024.88 ) ( -3453.739625918641 776.3907217819647 -1040 ) ( -3445.50863158642 753.8734806610064 -1040 ) sandbox/kit_rock -25.57837 53.272583 180 0.38138956 -0.7692305 134217728 0 0
 }
 }
-// entity 291
+// entity 280
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -10757,7 +10701,7 @@
 ( -1469.0454393774917 1416.8468188591528 -688.8800000000001 ) ( -1473.7396259186412 1412.3907217819647 -704 ) ( -1465.50863158642 1389.8734806610064 -704 ) sandbox/kit_rock -21.992188 106.072754 180 0.38138956 -0.7692305 134217728 0 0
 }
 }
-// entity 292
+// entity 281
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -10766,196 +10710,196 @@
 "_tb_linked_group_id" "ad2cce14-9418-4f9e-b0b6-3ef52c03ca22"
 "_tb_transformation" "1 0 0 -3216 0 1 0 24 0 0 1 0 0 0 0 1"
 }
-// entity 293
+// entity 282
 {
 "classname" "light"
 "origin" "-2432 320 -536"
 "light" "200"
 "_tb_group" "36"
 }
-// entity 294
+// entity 283
 {
 "classname" "light"
 "origin" "-2432 400 -536"
 "light" "200"
 "_tb_group" "36"
 }
-// entity 295
+// entity 284
 {
 "light" "200"
 "origin" "-2344 320 -536"
 "classname" "light"
 "_tb_group" "36"
 }
-// entity 296
+// entity 285
 {
 "classname" "light"
 "origin" "-2432 224 -536"
 "light" "200"
 "_tb_group" "36"
 }
-// entity 297
+// entity 286
 {
 "light" "200"
 "origin" "-2512 320 -536"
 "classname" "light"
 "_tb_group" "36"
 }
-// entity 298
+// entity 287
 {
 "classname" "light"
 "origin" "-2512 320 -664"
 "light" "200"
 "_tb_group" "36"
 }
-// entity 299
+// entity 288
 {
 "light" "200"
 "origin" "-2432 320 -664"
 "classname" "light"
 "_tb_group" "36"
 }
-// entity 300
+// entity 289
 {
 "classname" "light"
 "origin" "-2344 320 -664"
 "light" "200"
 "_tb_group" "36"
 }
-// entity 301
+// entity 290
 {
 "light" "200"
 "origin" "-2432 400 -664"
 "classname" "light"
 "_tb_group" "36"
 }
-// entity 302
+// entity 291
 {
 "light" "200"
 "origin" "-2432 224 -664"
 "classname" "light"
 "_tb_group" "36"
 }
-// entity 303
+// entity 292
 {
 "classname" "light"
 "origin" "-2288 320 -800"
 "light" "200"
 "_tb_group" "36"
 }
-// entity 304
+// entity 293
 {
 "light" "200"
 "origin" "-2288 320 -880"
 "classname" "light"
 "_tb_group" "36"
 }
-// entity 305
+// entity 294
 {
 "classname" "light"
 "origin" "-2288 320 -944"
 "light" "200"
 "_tb_group" "36"
 }
-// entity 306
+// entity 295
 {
 "classname" "light"
 "origin" "-2432 480 -800"
 "light" "200"
 "_tb_group" "36"
 }
-// entity 307
+// entity 296
 {
 "light" "200"
 "origin" "-2560 320 -944"
 "classname" "light"
 "_tb_group" "36"
 }
-// entity 308
+// entity 297
 {
 "classname" "light"
 "origin" "-2560 320 -880"
 "light" "200"
 "_tb_group" "36"
 }
-// entity 309
+// entity 298
 {
 "light" "200"
 "origin" "-2560 320 -800"
 "classname" "light"
 "_tb_group" "36"
 }
-// entity 310
+// entity 299
 {
 "light" "200"
 "origin" "-2432 480 -880"
 "classname" "light"
 "_tb_group" "36"
 }
-// entity 311
+// entity 300
 {
 "classname" "light"
 "origin" "-2432 480 -944"
 "light" "200"
 "_tb_group" "36"
 }
-// entity 312
+// entity 301
 {
 "light" "200"
 "origin" "-2432 320 -944"
 "classname" "light"
 "_tb_group" "36"
 }
-// entity 313
+// entity 302
 {
 "classname" "light"
 "origin" "-2432 320 -880"
 "light" "200"
 "_tb_group" "36"
 }
-// entity 314
+// entity 303
 {
 "classname" "light"
 "origin" "-2432 192 -944"
 "light" "200"
 "_tb_group" "36"
 }
-// entity 315
+// entity 304
 {
 "light" "200"
 "origin" "-2432 192 -880"
 "classname" "light"
 "_tb_group" "36"
 }
-// entity 316
+// entity 305
 {
 "light" "200"
 "origin" "-2432 320 -800"
 "classname" "light"
 "_tb_group" "36"
 }
-// entity 317
+// entity 306
 {
 "classname" "light"
 "origin" "-2432 192 -800"
 "light" "200"
 "_tb_group" "36"
 }
-// entity 318
+// entity 307
 {
 "light" "200"
 "origin" "-2432 608 -944"
 "classname" "light"
 "_tb_group" "36"
 }
-// entity 319
+// entity 308
 {
 "classname" "light"
 "origin" "-2432 64 -944"
 "light" "200"
 "_tb_group" "36"
 }
-// entity 320
+// entity 309
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -11375,7 +11319,7 @@
 ( -1570 889.1763799999999 -981.681 ) ( -1570 898.1421 -986.858 ) ( -1570 903.3184999999999 -995.8240000000001 ) bathroom/toy_blue 12 -48 0 1 1 134217728 0 0
 }
 }
-// entity 321
+// entity 310
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -11572,12 +11516,12 @@
 ( -1784.223268731097 825.0511246662169 -1040 ) ( -1787.0240070996733 823.179743208769 -1024 ) ( -1787.3163481203007 832.5184827925306 -1040 ) sandbox/sand1_lm32 6 -24 0 2 2 134217728 0 0
 }
 }
-// entity 322
+// entity 311
 {
 "classname" "ammo_prox_mines"
 "origin" "-1696 884 -984"
 }
-// entity 323
+// entity 312
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -11692,7 +11636,7 @@
 ( -1338.0024691186206 76.1101168569453 -933.6800000000001 ) ( -1332.7415946665928 82.16295090390213 -934 ) ( -1331.5819395454469 69.68958728377152 -970 ) sandbox/plastic1 -3.4407043 14.534058 0 0.76367533 1.0155048 134217728 0 0
 }
 }
-// entity 324
+// entity 313
 {
 "classname" "func_group"
 "_tb_type" "_tb_group"
@@ -11807,7 +11751,7 @@
 ( -3184.2533166337357 616.2634875443525 -986 ) ( -3220.573316633735 679.1715728752542 -913.36 ) ( -3256.8933166337342 742.0796582061555 -986 ) sandbox/plastic1 -272.2398 -16 0 0.8660254 1 134217728 0 0
 }
 }
-// entity 325
+// entity 314
 {
 "classname" "func_occluder"
 // brush 0
@@ -11820,7 +11764,7 @@
 ( -1358 -754 -980 ) ( -1358 -754 -932 ) ( -1358 -142 -980 ) common/caulk 0 0 0 1 1 1 128 0
 }
 }
-// entity 326
+// entity 315
 {
 "classname" "func_occluder"
 // brush 0
@@ -11833,7 +11777,7 @@
 ( -1422 -690 -988 ) ( -1422 -690 -868 ) ( -1422 -206 -988 ) common/caulk 0 0 0 1 1 1 128 0
 }
 }
-// entity 327
+// entity 316
 {
 "classname" "func_occluder"
 // brush 0
@@ -11846,7 +11790,7 @@
 ( -1486 -626 -988 ) ( -1486 -626 -804 ) ( -1486 -270 -988 ) common/caulk 0 0 0 1 1 1 128 0
 }
 }
-// entity 328
+// entity 317
 {
 "classname" "func_occluder"
 // brush 0
@@ -11859,7 +11803,7 @@
 ( -1550 -562 -988 ) ( -1550 -562 -740 ) ( -1550 -334 -988 ) common/caulk 0 0 0 1 1 1 128 0
 }
 }
-// entity 329
+// entity 318
 {
 "classname" "func_occluder"
 // brush 0
@@ -11872,7 +11816,7 @@
 ( -1614 -498 -988 ) ( -1614 -498 -676 ) ( -1614 -398 -988 ) common/caulk 0 0 0 1 1 1 128 0
 }
 }
-// entity 330
+// entity 319
 {
 "classname" "func_occluder"
 // brush 0
@@ -11885,7 +11829,7 @@
 ( -2566 206 -700 ) ( -2566 206 -516 ) ( -2566 266 -700 ) common/caulk 0 0 0 1 1 1 128 0
 }
 }
-// entity 331
+// entity 320
 {
 "classname" "func_occluder"
 // brush 0
@@ -11898,7 +11842,7 @@
 ( -2550 402 -700 ) ( -2550 402 -516 ) ( -2550 454 -700 ) common/caulk 0 0 0 1 1 1 128 0
 }
 }
-// entity 332
+// entity 321
 {
 "classname" "func_occluder"
 // brush 0
@@ -11911,7 +11855,7 @@
 ( -2254 234 -700 ) ( -2254 234 -516 ) ( -2254 282 -700 ) common/caulk 0 0 0 1 1 1 128 0
 }
 }
-// entity 333
+// entity 322
 {
 "classname" "func_occluder"
 // brush 0
@@ -11924,7 +11868,7 @@
 ( -2254 358 -700 ) ( -2254 358 -516 ) ( -2254 406 -700 ) common/caulk 0 0 0 1 1 1 128 0
 }
 }
-// entity 334
+// entity 323
 {
 "classname" "func_occluder"
 // brush 0
@@ -11937,7 +11881,7 @@
 ( -2354 138 -700 ) ( -2354 138 -580 ) ( -2354 174 -700 ) common/caulk 0 0 0 1 1 1 128 0
 }
 }
-// entity 335
+// entity 324
 {
 "classname" "func_occluder"
 // brush 0
@@ -11950,7 +11894,7 @@
 ( -2354 462 -700 ) ( -2354 462 -580 ) ( -2354 502 -700 ) common/caulk 0 0 0 1 1 1 128 0
 }
 }
-// entity 336
+// entity 325
 {
 "classname" "func_occluder"
 // brush 0
@@ -11963,7 +11907,7 @@
 ( -2578 262 -611 ) ( -2578 262 -516 ) ( -2578 378 -611 ) common/caulk 0 0 0 1 1 1 128 0
 }
 }
-// entity 337
+// entity 326
 {
 "classname" "func_occluder"
 // brush 0
@@ -11976,7 +11920,7 @@
 ( -2238 262 -611 ) ( -2238 262 -516 ) ( -2238 378 -611 ) common/caulk 0 0 0 1 1 1 128 0
 }
 }
-// entity 338
+// entity 327
 {
 "classname" "func_occluder"
 // brush 0
@@ -11989,7 +11933,7 @@
 ( -2282 186 -507 ) ( -2282 186 -454 ) ( -2282 334 -507 ) common/caulk 0 0 0 1 1 1 128 0
 }
 }
-// entity 339
+// entity 328
 {
 "classname" "func_occluder"
 // brush 0
@@ -12002,7 +11946,7 @@
 ( -2466 298 -507 ) ( -2466 298 -454 ) ( -2466 454 -507 ) common/caulk 0 0 0 1 1 1 128 0
 }
 }
-// entity 340
+// entity 329
 {
 "classname" "func_occluder"
 // brush 0
@@ -12015,7 +11959,7 @@
 ( -2695 290 -990 ) ( -2695 290 -835 ) ( -2695 350 -990 ) common/caulk 0 0 0 1 1 1 128 0
 }
 }
-// entity 341
+// entity 330
 {
 "classname" "func_occluder"
 // brush 0
@@ -12028,7 +11972,7 @@
 ( -2115 290 -861 ) ( -2115 290 -835 ) ( -2115 350 -861 ) common/caulk 0 0 0 1 1 1 128 0
 }
 }
-// entity 342
+// entity 331
 {
 "classname" "func_occluder"
 // brush 0
@@ -12041,7 +11985,7 @@
 ( -2387 3 -877 ) ( -2387 3 -835 ) ( -2387 57 -877 ) common/caulk 0 0 0 1 1 1 128 0
 }
 }
-// entity 343
+// entity 332
 {
 "classname" "func_occluder"
 // brush 0
@@ -12054,7 +11998,7 @@
 ( -2387 583 -877 ) ( -2387 583 -835 ) ( -2387 637 -877 ) common/caulk 0 0 0 1 1 1 128 0
 }
 }
-// entity 344
+// entity 333
 {
 "classname" "func_occluder"
 // brush 0
@@ -12067,7 +12011,7 @@
 ( -2272 96 -766 ) ( -2272 96 -762 ) ( -2272 568 -766 ) common/caulk 0 0 0 1 1 1 128 0
 }
 }
-// entity 345
+// entity 334
 {
 "classname" "func_occluder"
 // brush 0
@@ -12080,7 +12024,7 @@
 ( -1516 434 -988 ) ( -1516 434 -804 ) ( -1516 790 -988 ) common/caulk -36 0 0 1 1 1 128 0
 }
 }
-// entity 346
+// entity 335
 {
 "classname" "func_occluder"
 // brush 0
@@ -12093,7 +12037,7 @@
 ( -1284 202 -988 ) ( -1284 202 -804 ) ( -1284 558 -988 ) common/caulk 4 0 0 1 1 1 128 0
 }
 }
-// entity 347
+// entity 336
 {
 "classname" "func_occluder"
 // brush 0
@@ -12106,7 +12050,7 @@
 ( -1356 198 -844 ) ( -1356 198 -660 ) ( -1356 554 -844 ) common/caulk 8 16 0 1 1 1 128 0
 }
 }
-// entity 348
+// entity 337
 {
 "classname" "func_occluder"
 // brush 0
@@ -12119,7 +12063,7 @@
 ( -1292 562 -844 ) ( -1292 562 -660 ) ( -1292 918 -844 ) common/caulk -36 16 0 1 1 1 128 0
 }
 }
-// entity 349
+// entity 338
 {
 "classname" "func_occluder"
 // brush 0
@@ -12132,7 +12076,7 @@
 ( -1356 882 -844 ) ( -1356 882 -660 ) ( -1356 1238 -844 ) common/caulk -36 16 0 1 1 1 128 0
 }
 }
-// entity 350
+// entity 339
 {
 "classname" "func_occluder"
 // brush 0
@@ -12145,213 +12089,204 @@
 ( -3008 -78 -844 ) ( -3008 -78 -660 ) ( -3008 278 -844 ) common/caulk 28 16 0 1 1 1 128 0
 }
 }
-// entity 351
+// entity 340
 {
 "classname" "func_occluder"
-// South pyramid inner tier
 // brush 0
 {
 ( -1847 -594 -913 ) ( -1847 -525 -913 ) ( -1847 -594 -802 ) common/caulk 0 0 0 1 1 1 128 0
-( -1481 -594 -913 ) ( -1481 -594 -802 ) ( -1481 -525 -913 ) common/caulk 0 0 0 1 1 1 128 0
 ( -1847 -594 -913 ) ( -1847 -594 -802 ) ( -1481 -594 -913 ) common/caulk 0 0 0 1 1 1 128 0
-( -1847 -525 -913 ) ( -1481 -525 -913 ) ( -1847 -525 -802 ) common/caulk 0 0 0 1 1 1 128 0
 ( -1847 -594 -913 ) ( -1481 -594 -913 ) ( -1847 -525 -913 ) common/caulk 0 0 0 1 1 1 128 0
 ( -1847 -594 -802 ) ( -1847 -525 -802 ) ( -1481 -594 -802 ) common/caulk 0 0 0 1 1 1 128 0
+( -1847 -525 -913 ) ( -1481 -525 -913 ) ( -1847 -525 -802 ) common/caulk 0 0 0 1 1 1 128 0
+( -1481 -594 -913 ) ( -1481 -594 -802 ) ( -1481 -525 -913 ) common/caulk 0 0 0 1 1 1 128 0
+}
+}
+// entity 341
+{
+"classname" "func_occluder"
+// brush 0
+{
+( -1887 353 -1023 ) ( -1887 447 -1023 ) ( -1887 353 -929 ) common/caulk 0 0 0 1 1 1 128 0
+( -1887 353 -1023 ) ( -1887 353 -929 ) ( -1857 353 -1023 ) common/caulk 0 0 0 1 1 1 128 0
+( -1887 353 -1023 ) ( -1857 353 -1023 ) ( -1887 447 -1023 ) common/caulk 0 0 0 1 1 1 128 0
+( -1887 353 -929 ) ( -1887 447 -929 ) ( -1857 353 -929 ) common/caulk 0 0 0 1 1 1 128 0
+( -1887 447 -1023 ) ( -1857 447 -1023 ) ( -1887 447 -929 ) common/caulk 0 0 0 1 1 1 128 0
+( -1857 353 -1023 ) ( -1857 353 -929 ) ( -1857 447 -1023 ) common/caulk 0 0 0 1 1 1 128 0
+}
+}
+// entity 342
+{
+"classname" "func_occluder"
+// brush 0
+{
+( -2111 353 -863 ) ( -2111 447 -863 ) ( -2111 353 -729 ) common/caulk 0 0 0 1 1 1 128 0
+( -2111 353 -863 ) ( -2111 353 -729 ) ( -1857 353 -863 ) common/caulk 0 0 0 1 1 1 128 0
+( -2111 353 -863 ) ( -1857 353 -863 ) ( -2111 447 -863 ) common/caulk 0 0 0 1 1 1 128 0
+( -2111 353 -729 ) ( -2111 447 -729 ) ( -1857 353 -729 ) common/caulk 0 0 0 1 1 1 128 0
+( -2111 447 -863 ) ( -1857 447 -863 ) ( -2111 447 -729 ) common/caulk 0 0 0 1 1 1 128 0
+( -1857 353 -863 ) ( -1857 353 -729 ) ( -1857 447 -863 ) common/caulk 0 0 0 1 1 1 128 0
+}
+}
+// entity 343
+{
+"classname" "func_occluder"
+// brush 0
+{
+( -1599 225 -1023 ) ( -1599 287 -1023 ) ( -1599 225 -929 ) common/caulk 0 0 0 1 1 1 128 0
+( -1599 225 -1023 ) ( -1599 225 -929 ) ( -1569 225 -1023 ) common/caulk 0 0 0 1 1 1 128 0
+( -1599 225 -1023 ) ( -1569 225 -1023 ) ( -1599 287 -1023 ) common/caulk 0 0 0 1 1 1 128 0
+( -1599 225 -929 ) ( -1599 287 -929 ) ( -1569 225 -929 ) common/caulk 0 0 0 1 1 1 128 0
+( -1599 287 -1023 ) ( -1569 287 -1023 ) ( -1599 287 -929 ) common/caulk 0 0 0 1 1 1 128 0
+( -1569 225 -1023 ) ( -1569 225 -929 ) ( -1569 287 -1023 ) common/caulk 0 0 0 1 1 1 128 0
+}
+}
+// entity 344
+{
+"classname" "func_occluder"
+// brush 0
+{
+( -1535 705 -703 ) ( -1535 767 -703 ) ( -1535 705 -641 ) common/caulk 0 0 0 1 1 1 128 0
+( -1535 705 -703 ) ( -1535 705 -641 ) ( -1505 705 -703 ) common/caulk 0 0 0 1 1 1 128 0
+( -1535 705 -703 ) ( -1505 705 -703 ) ( -1535 767 -703 ) common/caulk 0 0 0 1 1 1 128 0
+( -1535 705 -641 ) ( -1535 767 -641 ) ( -1505 705 -641 ) common/caulk 0 0 0 1 1 1 128 0
+( -1535 767 -703 ) ( -1505 767 -703 ) ( -1535 767 -641 ) common/caulk 0 0 0 1 1 1 128 0
+( -1505 705 -703 ) ( -1505 705 -641 ) ( -1505 767 -703 ) common/caulk 0 0 0 1 1 1 128 0
+}
+}
+// entity 345
+{
+"classname" "func_occluder"
+// brush 0
+{
+( -3647 193 -1023 ) ( -3647 223 -1023 ) ( -3647 193 -705 ) common/caulk 0 0 0 1 1 1 128 0
+( -3647 193 -1023 ) ( -3647 193 -705 ) ( -3265 193 -1023 ) common/caulk 0 0 0 1 1 1 128 0
+( -3647 193 -1023 ) ( -3265 193 -1023 ) ( -3647 223 -1023 ) common/caulk 0 0 0 1 1 1 128 0
+( -3647 193 -705 ) ( -3647 223 -705 ) ( -3265 193 -705 ) common/caulk 0 0 0 1 1 1 128 0
+( -3647 223 -1023 ) ( -3265 223 -1023 ) ( -3647 223 -705 ) common/caulk 0 0 0 1 1 1 128 0
+( -3265 193 -1023 ) ( -3265 193 -705 ) ( -3265 223 -1023 ) common/caulk 0 0 0 1 1 1 128 0
+}
+}
+// entity 346
+{
+"classname" "func_occluder"
+// brush 0
+{
+( -2975 417 -1023 ) ( -2975 447 -1023 ) ( -2975 417 -705 ) common/caulk 0 0 0 1 1 1 128 0
+( -2975 417 -1023 ) ( -2975 417 -705 ) ( -2897 417 -1023 ) common/caulk 0 0 0 1 1 1 128 0
+( -2975 417 -1023 ) ( -2897 417 -1023 ) ( -2975 447 -1023 ) common/caulk 0 0 0 1 1 1 128 0
+( -2975 417 -705 ) ( -2975 447 -705 ) ( -2897 417 -705 ) common/caulk 0 0 0 1 1 1 128 0
+( -2975 447 -1023 ) ( -2897 447 -1023 ) ( -2975 447 -705 ) common/caulk 0 0 0 1 1 1 128 0
+( -2897 417 -1023 ) ( -2897 417 -705 ) ( -2897 447 -1023 ) common/caulk 0 0 0 1 1 1 128 0
+}
+}
+// entity 347
+{
+"classname" "func_occluder"
+// brush 0
+{
+( -3007 193 -1023 ) ( -3007 287 -1023 ) ( -3007 193 -929 ) common/caulk 0 0 0 1 1 1 128 0
+( -3007 193 -1023 ) ( -3007 193 -929 ) ( -2977 193 -1023 ) common/caulk 0 0 0 1 1 1 128 0
+( -3007 193 -1023 ) ( -2977 193 -1023 ) ( -3007 287 -1023 ) common/caulk 0 0 0 1 1 1 128 0
+( -3007 193 -929 ) ( -3007 287 -929 ) ( -2977 193 -929 ) common/caulk 0 0 0 1 1 1 128 0
+( -3007 287 -1023 ) ( -2977 287 -1023 ) ( -3007 287 -929 ) common/caulk 0 0 0 1 1 1 128 0
+( -2977 193 -1023 ) ( -2977 193 -929 ) ( -2977 287 -1023 ) common/caulk 0 0 0 1 1 1 128 0
+}
+}
+// entity 348
+{
+"classname" "func_occluder"
+// brush 0
+{
+( -1529 417 -962 ) ( -1529 769 -962 ) ( -1529 417 -854 ) common/caulk 0 0 0 1 1 1 128 0
+( -1529 417 -962 ) ( -1529 417 -854 ) ( -1510 417 -962 ) common/caulk 0 0 0 1 1 1 128 0
+( -1529 417 -962 ) ( -1510 417 -962 ) ( -1529 769 -962 ) common/caulk 0 0 0 1 1 1 128 0
+( -1529 417 -854 ) ( -1529 769 -854 ) ( -1510 417 -854 ) common/caulk 0 0 0 1 1 1 128 0
+( -1529 769 -962 ) ( -1510 769 -962 ) ( -1529 769 -854 ) common/caulk 0 0 0 1 1 1 128 0
+( -1510 417 -962 ) ( -1510 417 -854 ) ( -1510 769 -962 ) common/caulk 0 0 0 1 1 1 128 0
+}
+}
+// entity 349
+{
+"classname" "func_occluder"
+// brush 0
+{
+( -1535 449 -703 ) ( -1535 511 -703 ) ( -1535 449 -641 ) common/caulk 0 0 0 1 1 1 128 0
+( -1535 449 -703 ) ( -1535 449 -641 ) ( -1505 449 -703 ) common/caulk 0 0 0 1 1 1 128 0
+( -1535 449 -703 ) ( -1505 449 -703 ) ( -1535 511 -703 ) common/caulk 0 0 0 1 1 1 128 0
+( -1535 449 -641 ) ( -1535 511 -641 ) ( -1505 449 -641 ) common/caulk 0 0 0 1 1 1 128 0
+( -1535 511 -703 ) ( -1505 511 -703 ) ( -1535 511 -641 ) common/caulk 0 0 0 1 1 1 128 0
+( -1505 449 -703 ) ( -1505 449 -641 ) ( -1505 511 -703 ) common/caulk 0 0 0 1 1 1 128 0
+}
+}
+// entity 350
+{
+"classname" "func_occluder"
+// brush 0
+{
+( -2975 193 -863 ) ( -2975 223 -863 ) ( -2975 193 -705 ) common/caulk 0 0 0 1 1 1 128 0
+( -2975 193 -863 ) ( -2975 193 -705 ) ( -2721 193 -863 ) common/caulk 0 0 0 1 1 1 128 0
+( -2975 193 -863 ) ( -2721 193 -863 ) ( -2975 223 -863 ) common/caulk 0 0 0 1 1 1 128 0
+( -2975 193 -705 ) ( -2975 223 -705 ) ( -2721 193 -705 ) common/caulk 0 0 0 1 1 1 128 0
+( -2975 223 -863 ) ( -2721 223 -863 ) ( -2975 223 -705 ) common/caulk 0 0 0 1 1 1 128 0
+( -2721 193 -863 ) ( -2721 193 -705 ) ( -2721 223 -863 ) common/caulk 0 0 0 1 1 1 128 0
+}
+}
+// entity 351
+{
+"classname" "func_occluder"
+// brush 0
+{
+( -1599 353 -1023 ) ( -1599 415 -1023 ) ( -1599 353 -929 ) common/caulk 0 0 0 1 1 1 128 0
+( -1599 353 -1023 ) ( -1599 353 -929 ) ( -1569 353 -1023 ) common/caulk 0 0 0 1 1 1 128 0
+( -1599 353 -1023 ) ( -1569 353 -1023 ) ( -1599 415 -1023 ) common/caulk 0 0 0 1 1 1 128 0
+( -1599 353 -929 ) ( -1599 415 -929 ) ( -1569 353 -929 ) common/caulk 0 0 0 1 1 1 128 0
+( -1599 415 -1023 ) ( -1569 415 -1023 ) ( -1599 415 -929 ) common/caulk 0 0 0 1 1 1 128 0
+( -1569 353 -1023 ) ( -1569 353 -929 ) ( -1569 415 -1023 ) common/caulk 0 0 0 1 1 1 128 0
 }
 }
 // entity 352
 {
 "classname" "func_occluder"
-// World brush 128
 // brush 0
 {
-( -1887 353 -1023 ) ( -1887 447 -1023 ) ( -1887 353 -929 ) common/caulk 0 0 0 1 1 1 128 0
-( -1857 353 -1023 ) ( -1857 353 -929 ) ( -1857 447 -1023 ) common/caulk 0 0 0 1 1 1 128 0
-( -1887 353 -1023 ) ( -1887 353 -929 ) ( -1857 353 -1023 ) common/caulk 0 0 0 1 1 1 128 0
-( -1887 447 -1023 ) ( -1857 447 -1023 ) ( -1887 447 -929 ) common/caulk 0 0 0 1 1 1 128 0
-( -1887 353 -1023 ) ( -1857 353 -1023 ) ( -1887 447 -1023 ) common/caulk 0 0 0 1 1 1 128 0
-( -1887 353 -929 ) ( -1887 447 -929 ) ( -1857 353 -929 ) common/caulk 0 0 0 1 1 1 128 0
+( -1535 417 -783 ) ( -1535 943 -783 ) ( -1535 417 -705 ) common/caulk 0 0 0 1 1 1 128 0
+( -1535 417 -783 ) ( -1535 417 -705 ) ( -1505 417 -783 ) common/caulk 0 0 0 1 1 1 128 0
+( -1535 417 -783 ) ( -1505 417 -783 ) ( -1535 943 -783 ) common/caulk 0 0 0 1 1 1 128 0
+( -1535 417 -705 ) ( -1535 943 -705 ) ( -1505 417 -705 ) common/caulk 0 0 0 1 1 1 128 0
+( -1535 943 -783 ) ( -1505 943 -783 ) ( -1535 943 -705 ) common/caulk 0 0 0 1 1 1 128 0
+( -1505 417 -783 ) ( -1505 417 -705 ) ( -1505 943 -783 ) common/caulk 0 0 0 1 1 1 128 0
 }
 }
 // entity 353
 {
 "classname" "func_occluder"
-// Inside adjoining world brushes
 // brush 0
 {
-( -2111 353 -863 ) ( -2111 447 -863 ) ( -2111 353 -729 ) common/caulk 0 0 0 1 1 1 128 0
-( -1857 353 -863 ) ( -1857 353 -729 ) ( -1857 447 -863 ) common/caulk 0 0 0 1 1 1 128 0
-( -2111 353 -863 ) ( -2111 353 -729 ) ( -1857 353 -863 ) common/caulk 0 0 0 1 1 1 128 0
-( -2111 447 -863 ) ( -1857 447 -863 ) ( -2111 447 -729 ) common/caulk 0 0 0 1 1 1 128 0
-( -2111 353 -863 ) ( -1857 353 -863 ) ( -2111 447 -863 ) common/caulk 0 0 0 1 1 1 128 0
-( -2111 353 -729 ) ( -2111 447 -729 ) ( -1857 353 -729 ) common/caulk 0 0 0 1 1 1 128 0
+( -2831 417 -1023 ) ( -2831 447 -1023 ) ( -2831 417 -705 ) common/caulk 0 0 0 1 1 1 128 0
+( -2831 417 -1023 ) ( -2831 417 -705 ) ( -2753 417 -1023 ) common/caulk 0 0 0 1 1 1 128 0
+( -2831 417 -1023 ) ( -2753 417 -1023 ) ( -2831 447 -1023 ) common/caulk 0 0 0 1 1 1 128 0
+( -2831 417 -705 ) ( -2831 447 -705 ) ( -2753 417 -705 ) common/caulk 0 0 0 1 1 1 128 0
+( -2831 447 -1023 ) ( -2753 447 -1023 ) ( -2831 447 -705 ) common/caulk 0 0 0 1 1 1 128 0
+( -2753 417 -1023 ) ( -2753 417 -705 ) ( -2753 447 -1023 ) common/caulk 0 0 0 1 1 1 128 0
 }
 }
 // entity 354
 {
 "classname" "func_occluder"
-// World brush 72
 // brush 0
 {
-( -1599 225 -1023 ) ( -1599 287 -1023 ) ( -1599 225 -929 ) common/caulk 0 0 0 1 1 1 128 0
-( -1569 225 -1023 ) ( -1569 225 -929 ) ( -1569 287 -1023 ) common/caulk 0 0 0 1 1 1 128 0
-( -1599 225 -1023 ) ( -1599 225 -929 ) ( -1569 225 -1023 ) common/caulk 0 0 0 1 1 1 128 0
-( -1599 287 -1023 ) ( -1569 287 -1023 ) ( -1599 287 -929 ) common/caulk 0 0 0 1 1 1 128 0
-( -1599 225 -1023 ) ( -1569 225 -1023 ) ( -1599 287 -1023 ) common/caulk 0 0 0 1 1 1 128 0
-( -1599 225 -929 ) ( -1599 287 -929 ) ( -1569 225 -929 ) common/caulk 0 0 0 1 1 1 128 0
+( -3055 1089 -1215 ) ( -3055 1095 -1215 ) ( -3055 1089 -1081 ) common/caulk 0 0 0 1 1 1 128 0
+( -3055 1089 -1215 ) ( -3055 1089 -1081 ) ( -2497 1089 -1215 ) common/caulk 0 0 0 1 1 1 128 0
+( -3055 1089 -1215 ) ( -2497 1089 -1215 ) ( -3055 1095 -1215 ) common/caulk 0 0 0 1 1 1 128 0
+( -3055 1089 -1081 ) ( -3055 1095 -1081 ) ( -2497 1089 -1081 ) common/caulk 0 0 0 1 1 1 128 0
+( -3055 1095 -1215 ) ( -2497 1095 -1215 ) ( -3055 1095 -1081 ) common/caulk 0 0 0 1 1 1 128 0
+( -2497 1089 -1215 ) ( -2497 1089 -1081 ) ( -2497 1095 -1215 ) common/caulk 0 0 0 1 1 1 128 0
 }
 }
 // entity 355
 {
-"classname" "func_occluder"
-// World brush 196
-// brush 0
-{
-( -1535 705 -703 ) ( -1535 767 -703 ) ( -1535 705 -641 ) common/caulk 0 0 0 1 1 1 128 0
-( -1505 705 -703 ) ( -1505 705 -641 ) ( -1505 767 -703 ) common/caulk 0 0 0 1 1 1 128 0
-( -1535 705 -703 ) ( -1535 705 -641 ) ( -1505 705 -703 ) common/caulk 0 0 0 1 1 1 128 0
-( -1535 767 -703 ) ( -1505 767 -703 ) ( -1535 767 -641 ) common/caulk 0 0 0 1 1 1 128 0
-( -1535 705 -703 ) ( -1505 705 -703 ) ( -1535 767 -703 ) common/caulk 0 0 0 1 1 1 128 0
-( -1535 705 -641 ) ( -1535 767 -641 ) ( -1505 705 -641 ) common/caulk 0 0 0 1 1 1 128 0
-}
-}
-// entity 356
-{
-"classname" "func_occluder"
-// Inside adjoining world brushes
-// brush 0
-{
-( -3647 193 -1023 ) ( -3647 223 -1023 ) ( -3647 193 -705 ) common/caulk 0 0 0 1 1 1 128 0
-( -3265 193 -1023 ) ( -3265 193 -705 ) ( -3265 223 -1023 ) common/caulk 0 0 0 1 1 1 128 0
-( -3647 193 -1023 ) ( -3647 193 -705 ) ( -3265 193 -1023 ) common/caulk 0 0 0 1 1 1 128 0
-( -3647 223 -1023 ) ( -3265 223 -1023 ) ( -3647 223 -705 ) common/caulk 0 0 0 1 1 1 128 0
-( -3647 193 -1023 ) ( -3265 193 -1023 ) ( -3647 223 -1023 ) common/caulk 0 0 0 1 1 1 128 0
-( -3647 193 -705 ) ( -3647 223 -705 ) ( -3265 193 -705 ) common/caulk 0 0 0 1 1 1 128 0
-}
-}
-// entity 357
-{
-"classname" "func_occluder"
-// Inside adjoining world brushes
-// brush 0
-{
-( -2975 417 -1023 ) ( -2975 447 -1023 ) ( -2975 417 -705 ) common/caulk 0 0 0 1 1 1 128 0
-( -2897 417 -1023 ) ( -2897 417 -705 ) ( -2897 447 -1023 ) common/caulk 0 0 0 1 1 1 128 0
-( -2975 417 -1023 ) ( -2975 417 -705 ) ( -2897 417 -1023 ) common/caulk 0 0 0 1 1 1 128 0
-( -2975 447 -1023 ) ( -2897 447 -1023 ) ( -2975 447 -705 ) common/caulk 0 0 0 1 1 1 128 0
-( -2975 417 -1023 ) ( -2897 417 -1023 ) ( -2975 447 -1023 ) common/caulk 0 0 0 1 1 1 128 0
-( -2975 417 -705 ) ( -2975 447 -705 ) ( -2897 417 -705 ) common/caulk 0 0 0 1 1 1 128 0
-}
-}
-// entity 358
-{
-"classname" "func_occluder"
-// World brush 150
-// brush 0
-{
-( -3007 193 -1023 ) ( -3007 287 -1023 ) ( -3007 193 -929 ) common/caulk 0 0 0 1 1 1 128 0
-( -2977 193 -1023 ) ( -2977 193 -929 ) ( -2977 287 -1023 ) common/caulk 0 0 0 1 1 1 128 0
-( -3007 193 -1023 ) ( -3007 193 -929 ) ( -2977 193 -1023 ) common/caulk 0 0 0 1 1 1 128 0
-( -3007 287 -1023 ) ( -2977 287 -1023 ) ( -3007 287 -929 ) common/caulk 0 0 0 1 1 1 128 0
-( -3007 193 -1023 ) ( -2977 193 -1023 ) ( -3007 287 -1023 ) common/caulk 0 0 0 1 1 1 128 0
-( -3007 193 -929 ) ( -3007 287 -929 ) ( -2977 193 -929 ) common/caulk 0 0 0 1 1 1 128 0
-}
-}
-// entity 359
-{
-"classname" "func_occluder"
-// Inside adjoining world brushes
-// brush 0
-{
-( -1529 417 -962 ) ( -1529 769 -962 ) ( -1529 417 -854 ) common/caulk 0 0 0 1 1 1 128 0
-( -1510 417 -962 ) ( -1510 417 -854 ) ( -1510 769 -962 ) common/caulk 0 0 0 1 1 1 128 0
-( -1529 417 -962 ) ( -1529 417 -854 ) ( -1510 417 -962 ) common/caulk 0 0 0 1 1 1 128 0
-( -1529 769 -962 ) ( -1510 769 -962 ) ( -1529 769 -854 ) common/caulk 0 0 0 1 1 1 128 0
-( -1529 417 -962 ) ( -1510 417 -962 ) ( -1529 769 -962 ) common/caulk 0 0 0 1 1 1 128 0
-( -1529 417 -854 ) ( -1529 769 -854 ) ( -1510 417 -854 ) common/caulk 0 0 0 1 1 1 128 0
-}
-}
-// entity 360
-{
-"classname" "func_occluder"
-// World brush 194
-// brush 0
-{
-( -1535 449 -703 ) ( -1535 511 -703 ) ( -1535 449 -641 ) common/caulk 0 0 0 1 1 1 128 0
-( -1505 449 -703 ) ( -1505 449 -641 ) ( -1505 511 -703 ) common/caulk 0 0 0 1 1 1 128 0
-( -1535 449 -703 ) ( -1535 449 -641 ) ( -1505 449 -703 ) common/caulk 0 0 0 1 1 1 128 0
-( -1535 511 -703 ) ( -1505 511 -703 ) ( -1535 511 -641 ) common/caulk 0 0 0 1 1 1 128 0
-( -1535 449 -703 ) ( -1505 449 -703 ) ( -1535 511 -703 ) common/caulk 0 0 0 1 1 1 128 0
-( -1535 449 -641 ) ( -1535 511 -641 ) ( -1505 449 -641 ) common/caulk 0 0 0 1 1 1 128 0
-}
-}
-// entity 361
-{
-"classname" "func_occluder"
-// Inside adjoining world brushes
-// brush 0
-{
-( -2975 193 -863 ) ( -2975 223 -863 ) ( -2975 193 -705 ) common/caulk 0 0 0 1 1 1 128 0
-( -2721 193 -863 ) ( -2721 193 -705 ) ( -2721 223 -863 ) common/caulk 0 0 0 1 1 1 128 0
-( -2975 193 -863 ) ( -2975 193 -705 ) ( -2721 193 -863 ) common/caulk 0 0 0 1 1 1 128 0
-( -2975 223 -863 ) ( -2721 223 -863 ) ( -2975 223 -705 ) common/caulk 0 0 0 1 1 1 128 0
-( -2975 193 -863 ) ( -2721 193 -863 ) ( -2975 223 -863 ) common/caulk 0 0 0 1 1 1 128 0
-( -2975 193 -705 ) ( -2975 223 -705 ) ( -2721 193 -705 ) common/caulk 0 0 0 1 1 1 128 0
-}
-}
-// entity 362
-{
-"classname" "func_occluder"
-// World brush 73
-// brush 0
-{
-( -1599 353 -1023 ) ( -1599 415 -1023 ) ( -1599 353 -929 ) common/caulk 0 0 0 1 1 1 128 0
-( -1569 353 -1023 ) ( -1569 353 -929 ) ( -1569 415 -1023 ) common/caulk 0 0 0 1 1 1 128 0
-( -1599 353 -1023 ) ( -1599 353 -929 ) ( -1569 353 -1023 ) common/caulk 0 0 0 1 1 1 128 0
-( -1599 415 -1023 ) ( -1569 415 -1023 ) ( -1599 415 -929 ) common/caulk 0 0 0 1 1 1 128 0
-( -1599 353 -1023 ) ( -1569 353 -1023 ) ( -1599 415 -1023 ) common/caulk 0 0 0 1 1 1 128 0
-( -1599 353 -929 ) ( -1599 415 -929 ) ( -1569 353 -929 ) common/caulk 0 0 0 1 1 1 128 0
-}
-}
-// entity 363
-{
-"classname" "func_occluder"
-// Inside adjoining world brushes
-// brush 0
-{
-( -1535 417 -783 ) ( -1535 943 -783 ) ( -1535 417 -705 ) common/caulk 0 0 0 1 1 1 128 0
-( -1505 417 -783 ) ( -1505 417 -705 ) ( -1505 943 -783 ) common/caulk 0 0 0 1 1 1 128 0
-( -1535 417 -783 ) ( -1535 417 -705 ) ( -1505 417 -783 ) common/caulk 0 0 0 1 1 1 128 0
-( -1535 943 -783 ) ( -1505 943 -783 ) ( -1535 943 -705 ) common/caulk 0 0 0 1 1 1 128 0
-( -1535 417 -783 ) ( -1505 417 -783 ) ( -1535 943 -783 ) common/caulk 0 0 0 1 1 1 128 0
-( -1535 417 -705 ) ( -1535 943 -705 ) ( -1505 417 -705 ) common/caulk 0 0 0 1 1 1 128 0
-}
-}
-// entity 364
-{
-"classname" "func_occluder"
-// Inside adjoining world brushes
-// brush 0
-{
-( -2831 417 -1023 ) ( -2831 447 -1023 ) ( -2831 417 -705 ) common/caulk 0 0 0 1 1 1 128 0
-( -2753 417 -1023 ) ( -2753 417 -705 ) ( -2753 447 -1023 ) common/caulk 0 0 0 1 1 1 128 0
-( -2831 417 -1023 ) ( -2831 417 -705 ) ( -2753 417 -1023 ) common/caulk 0 0 0 1 1 1 128 0
-( -2831 447 -1023 ) ( -2753 447 -1023 ) ( -2831 447 -705 ) common/caulk 0 0 0 1 1 1 128 0
-( -2831 417 -1023 ) ( -2753 417 -1023 ) ( -2831 447 -1023 ) common/caulk 0 0 0 1 1 1 128 0
-( -2831 417 -705 ) ( -2831 447 -705 ) ( -2753 417 -705 ) common/caulk 0 0 0 1 1 1 128 0
-}
-}
-// entity 365
-{
-"classname" "func_occluder"
-// World brush 477
-// brush 0
-{
-( -3055 1089 -1215 ) ( -3055 1095 -1215 ) ( -3055 1089 -1081 ) common/caulk 0 0 0 1 1 1 128 0
-( -2497 1089 -1215 ) ( -2497 1089 -1081 ) ( -2497 1095 -1215 ) common/caulk 0 0 0 1 1 1 128 0
-( -3055 1089 -1215 ) ( -3055 1089 -1081 ) ( -2497 1089 -1215 ) common/caulk 0 0 0 1 1 1 128 0
-( -3055 1095 -1215 ) ( -2497 1095 -1215 ) ( -3055 1095 -1081 ) common/caulk 0 0 0 1 1 1 128 0
-( -3055 1089 -1215 ) ( -2497 1089 -1215 ) ( -3055 1095 -1215 ) common/caulk 0 0 0 1 1 1 128 0
-( -3055 1089 -1081 ) ( -3055 1095 -1081 ) ( -2497 1089 -1081 ) common/caulk 0 0 0 1 1 1 128 0
-}
+"classname" "info_player_intermission"
+"origin" "-3520 -768 -562"
+"angles" "0 45 0"
 }
