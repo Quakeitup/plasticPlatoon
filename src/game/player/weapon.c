@@ -66,7 +66,6 @@ enum knife_swing
 #define KNIFE_DOWN_WINDUP_POSE 2
 #define KNIFE_DOWN_FOLLOW_THROUGH_POSE 4
 #define KNIFE_DAMAGE 40
-#define KNIFE_REACH 56.0f
 
 void weapon_grenade_fire(edict_t *ent, qboolean held);
 
@@ -853,6 +852,14 @@ Weapon_Generic(edict_t *ent, int FRAME_ACTIVATE_LAST, int FRAME_FIRE_LAST,
 		{
 			if (ent->client->ps.gunframe == fire_frames[n])
 			{
+				if ((ent->svflags & SVF_BOT) && !Bot_CanFire(ent))
+				{
+					ent->client->weaponstate = WEAPON_READY;
+					ent->client->ps.gunframe = FRAME_IDLE_FIRST;
+					ent->client->weapon_sound = 0;
+					ent->client->machinegun_shots = 0;
+					return;
+				}
 				if (ent->client->quad_framenum > level.framenum)
 				{
 					gi.sound(ent, CHAN_ITEM, gi.soundindex(
@@ -1321,7 +1328,8 @@ Weapon_Knife(edict_t *ent)
 		{
 			ChangeWeapon(ent);
 		}
-		else if ((client->buttons | client->latched_buttons) & BUTTON_ATTACK)
+		else if (((client->buttons | client->latched_buttons) & BUTTON_ATTACK) &&
+			(!(ent->svflags & SVF_BOT) || Bot_CanFire(ent)))
 		{
 			unsigned int swing = (unsigned int)randk() % KNIFE_SWING_COUNT;
 			client->latched_buttons &= ~BUTTON_ATTACK;
@@ -1353,7 +1361,7 @@ Weapon_Knife(edict_t *ent)
 		/* The overhead cut skips the extra off-screen recovery pose. */
 		int step = swing == KNIFE_SWING_DOWN && pose == KNIFE_DOWN_FOLLOW_THROUGH_POSE ? 2 : 1;
 		client->ps.gunframe += step;
-		if (pose + step == KNIFE_IMPACT_POSE)
+		if (pose + step == KNIFE_IMPACT_POSE && (!(ent->svflags & SVF_BOT) || Bot_CanFire(ent)))
 		{
 			Knife_Hit(ent, swing);
 		}
@@ -1527,7 +1535,8 @@ Weapon_Blaster(edict_t *ent)
 
 	if (ent->client->weaponstate == WEAPON_FIRING)
 	{
-		if (ent->client->ps.gunframe == PP_BLASTER_GF_FIRE_BASE)
+		if (ent->client->ps.gunframe == PP_BLASTER_GF_FIRE_BASE &&
+			(!(ent->svflags & SVF_BOT) || Bot_CanFire(ent)))
 		{
 			Weapon_Blaster_Fire(ent);
 		}
@@ -2351,10 +2360,9 @@ Weapon_Railgun(edict_t *ent)
 void
 weapon_bfg_fire(edict_t *ent)
 {
-	vec3_t offset, start, forward, right;
+	vec3_t offset, start, eye, forward, right;
 	float damage_radius = 480;
 	int damage;
-	int projectile_speed = 650;
 
 	if (!ent)
 	{
@@ -2400,12 +2408,10 @@ weapon_bfg_fire(edict_t *ent)
 	gi.WriteByte(MZ_BFG | is_silenced);
 	gi.multicast(ent->s.origin, MULTICAST_PVS);
 
-	if (ent->client->weapon_state.ads_active)
-	{
-		projectile_speed = (int)(projectile_speed * 1.5f);
-	}
-
-	fire_mortar(ent, start, forward, damage, projectile_speed, 10.0f, damage_radius);
+	/* The strike lands under the crosshair, so aim from the eye. */
+	VectorCopy(ent->s.origin, eye);
+	eye[2] += ent->viewheight;
+	fire_mortar(ent, start, eye, forward, damage, damage_radius);
 
 	ent->client->ps.gunframe++;
 

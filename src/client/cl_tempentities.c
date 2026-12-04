@@ -26,8 +26,9 @@
 
 #include "header/client.h"
 #include "header/weapon_model_ads.h"
+#include "header/shake.h"
 
-#include "cl_splitscreen.h"
+#include "header/compact_weapon_effects.h"
 
 #include "sound/header/local.h"
 
@@ -58,6 +59,9 @@ typedef struct
 	qboolean muzzle_attached;
 	int muzzle_view_gun;
 	vec3_t muzzle_view_offset;
+	qboolean muzzle_view_relative; /* main-view first-person flash, follows the camera */
+	vec3_t muzzle_view_local;      /* its spawn offset along view forward/right/up */
+	vec3_t muzzle_view_dir;        /* its cone direction in the same frame */
 	int muzzle_modelindex, muzzle_modelindex2, muzzle_skinnum;
 	vec3_t dir_forward;    /* weapon forward direction for cone sprites */
 	vec3_t dir_right;      /* weapon right direction for cone sprites */
@@ -492,6 +496,24 @@ CL_OrientMuzzleCone(entity_t *entity, exptype_t type, const vec3_t forward)
 	}
 }
 
+/* Keeps a main-view first-person flash where it was spawned relative to the
+ * camera. Left in the world it drifts at a fraction of the player's speed,
+ * so it trails behind the gun while strafing. */
+static void
+CL_KeepMuzzleWithView(explosion_t *ex, const vec3_t pos, const vec3_t dir)
+{
+	vec3_t delta, forward, right, up;
+
+	AngleVectors(cl.refdef.viewangles, forward, right, up);
+	VectorSubtract(pos, cl.refdef.vieworg, delta);
+	VectorSet(ex->muzzle_view_local, DotProduct(delta, forward), DotProduct(delta, right),
+		DotProduct(delta, up));
+	VectorSet(ex->muzzle_view_dir, DotProduct(dir, forward), DotProduct(dir, right),
+		DotProduct(dir, up));
+	ex->muzzle_view_relative = true;
+	VectorClear(ex->velocity);
+}
+
 /*
  * Helper to spawn a single cone sprite with orientation
  */
@@ -726,6 +748,10 @@ CL_SpawnMuzzleFlashSprite(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up
 				ex->muzzle_view_gun = view_gun;
 				VectorCopy(model_muzzle, ex->muzzle_view_offset);
 			}
+			else if (!SS_IsSessionActive())
+			{
+				CL_KeepMuzzleWithView(ex, spawn_origin, forward);
+			}
 		}
 	}
 
@@ -776,6 +802,10 @@ CL_SpawnMuzzleFlashSprite(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up
 		ex->velocity[0] = velocity[0] * cfg->flash2_velocity_scale;
 		ex->velocity[1] = velocity[1] * cfg->flash2_velocity_scale;
 		ex->velocity[2] = velocity[2] * cfg->flash2_velocity_scale;
+		if (!view_gun && !SS_IsSessionActive())
+		{
+			CL_KeepMuzzleWithView(ex, spawn_origin2, forward);
+		}
 
 		/* Random rotation for billboard */
 		ex->ent.angles[2] = (float)(randk() % 360);
@@ -1135,6 +1165,7 @@ CL_ParseTEnt(void)
 
 		case TE_MORTAR_EXPLOSION:
 			MSG_ReadPos(&net_message, pos);
+			CL_Shake_Explosion(pos, 3.0f, 900.0f, 650);
 			ex = CL_AllocExplosion();
 			VectorCopy(pos, ex->ent.origin);
 			ex->type = ex_sprite_explosion;
@@ -1187,7 +1218,8 @@ CL_ParseTEnt(void)
 
 			if (type == TE_GUNSHOT)
 			{
-				CL_ParticleEffect(pos, dir, PP_IMPACT_DUST_GRAY, 40);
+				CL_ParticleEffect(pos, dir, PP_IMPACT_DUST_GRAY,
+					CL_UseCompactWeaponEffects() ? 8 : 40);
 			}
 			else
 			{
@@ -1268,7 +1300,8 @@ CL_ParseTEnt(void)
 		case TE_SHOTGUN: /* bullet hitting wall */
 			MSG_ReadPos(&net_message, pos);
 			MSG_ReadDir(&net_message, dir);
-			CL_ParticleEffect(pos, dir, PP_IMPACT_DUST_GRAY, 20);
+			CL_ParticleEffect(pos, dir, PP_IMPACT_DUST_GRAY,
+				CL_UseCompactWeaponEffects() ? 4 : 20);
 			CL_BulletImpactSprites(pos);
 			break;
 
@@ -1378,6 +1411,7 @@ CL_ParseTEnt(void)
 		case TE_GRENADE_EXPLOSION:
 		case TE_GRENADE_EXPLOSION_WATER:
 			MSG_ReadPos(&net_message, pos);
+			CL_Shake_Explosion(pos, 1.6f, 600.0f, 450);
 			ex = CL_AllocExplosion();
 			VectorCopy(pos, ex->ent.origin);
 			ex->type = ex_sprite_explosion;
@@ -1460,6 +1494,8 @@ CL_ParseTEnt(void)
 		case TE_ROCKET_EXPLOSION:
 		case TE_ROCKET_EXPLOSION_WATER:
 			MSG_ReadPos(&net_message, pos);
+			CL_Shake_Explosion(pos, type == TE_EXPLOSION1_BIG ? 3.0f : 2.0f,
+				type == TE_EXPLOSION1_BIG ? 900.0f : 700.0f, 500);
 			ex = CL_AllocExplosion();
 			VectorCopy(pos, ex->ent.origin);
 			ex->type = ex_sprite_explosion;
@@ -2477,6 +2513,20 @@ CL_AddExplosions(const entity_t *view_weapon)
 		}
 		entity = ex->ent;
 		entity.backlerp = 1.0f - cl.lerpfrac;
+		if (ex->muzzle_view_relative)
+		{
+			vec3_t forward, right, up, dir;
+
+			AngleVectors(cl.refdef.viewangles, forward, right, up);
+			VectorMA(cl.refdef.vieworg, ex->muzzle_view_local[0], forward, entity.origin);
+			VectorMA(entity.origin, ex->muzzle_view_local[1], right, entity.origin);
+			VectorMA(entity.origin, ex->muzzle_view_local[2], up, entity.origin);
+			VectorCopy(entity.origin, entity.oldorigin);
+			VectorScale(forward, ex->muzzle_view_dir[0], dir);
+			VectorMA(dir, ex->muzzle_view_dir[1], right, dir);
+			VectorMA(dir, ex->muzzle_view_dir[2], up, dir);
+			CL_OrientMuzzleCone(&entity, ex->type, dir);
+		}
 		if (ex->muzzle_view_gun)
 		{
 			vec3_t angles, forward, right, up;

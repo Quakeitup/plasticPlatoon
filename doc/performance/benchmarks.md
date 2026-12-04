@@ -1,8 +1,9 @@
 # Reproducible performance captures
 
 The unit of performance is one **complete display frame**, including every local
-camera and one presentation. The initial 30 FPS target is 33.333 ms per complete
-frame. Per-view render times must not be converted independently into game FPS.
+camera and one presentation. Calculate game FPS across complete display frames.
+The [Game Bird target](pi-zero2.md#game-bird-performance-target) is **25 FPS
+average under four-player stress**.
 
 See [the implementation report](README.md) for measured results and their limits,
 [renderer details](renderer.md) for counter coverage, and [the Pi procedure](pi-zero2.md)
@@ -218,6 +219,13 @@ revision order on real hardware, with stable clocks and no competing compile
 jobs. A single host pass is descriptive evidence, not a confidence interval.
 
 ## Capturing an existing playing session
+
+Enter `set cl_statshud 1` in the console for live FPS, world triangles,
+model triangles, and draw calls. Split screen shows one row per local player
+and a total for the display frame. FPS is shared by all views. The counts
+cover rendered scenes and exclude the HUD. The software renderer shows FPS
+and dashes for unavailable geometry counters. Use `set cl_statshud 0` for
+timed comparisons with the HUD disabled.
 
 The same instrumentation covers the normal split-screen path, which bypasses
 `V_RenderView`:

@@ -422,7 +422,7 @@ SplitScreenLobby_Start(int source_device)
 	}
 	if (config.deathmatch)
 	{
-		config.maxclients = SS_GetPlayerCount();
+		config.maxclients = SS_GetPlayerCount() + config.bot_count;
 	}
 	SplitScreenLobby_Close();
 	StartServer_ExecuteConfig(&config, true);

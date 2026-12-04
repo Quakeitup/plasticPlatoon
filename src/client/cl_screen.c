@@ -25,6 +25,7 @@
  * =======================================================================
  */
 
+#include <inttypes.h>
 #include <limits.h>
 #include <stdint.h>
 
@@ -3216,7 +3217,8 @@ SCR_DrawGameBirdStats(void)
 	{
 		Draw_PicScaled(margin, margin + (int)(36 * scale), icon, scale);
 	}
-	if (ps->stats[STAT_FRAGS] || ps->stats[STAT_SPECTATOR])
+	if (!(ps->stats[STAT_SPECTATOR] && (ps->stats[STAT_LAYOUTS] & LAYOUT_DEATHMATCH)) &&
+		(ps->stats[STAT_FRAGS] || ps->stats[STAT_SPECTATOR]))
 	{
 		DrawStringScaled(margin, viddef.height - margin - (int)(68 * scale),
 			ps->stats[STAT_SPECTATOR] ? "SPECTATOR" : va("FRAGS %d", ps->stats[STAT_FRAGS]), scale);
@@ -3288,7 +3290,8 @@ SCR_DrawADSOverlay(void)
 		return;
 	}
 
-	overlay_pic = CL_PlayerADSPic(CL_ColorClientinfo(cl.playernum), CL_GetADSOverlayPicName());
+	overlay_pic = CL_PlayerADSPic(CL_ColorClientinfo(CL_CameraClientNum(&cl.frame.playerstate)),
+		CL_GetADSOverlayPicName());
 	if (!overlay_pic)
 	{
 		ads_kick_offset = 0.0f;
@@ -3462,6 +3465,13 @@ static const char *
 SCR_TipKeyName(int key)
 {
 	static char letter[2];
+	static const char *face_buttons[] = {"South button", "East button", "West button", "North button"};
+
+	if (key >= K_BTN_SOUTH && key <= K_BTN_NORTH)
+	{
+		const char *name = Key_KeynumToString_Joy(key);
+		return strncmp(name, "BTN_", 4) ? name : face_buttons[key - K_BTN_SOUTH];
+	}
 
 	switch (key)
 	{
@@ -3484,6 +3494,70 @@ SCR_TipKeyName(int key)
 				return letter;
 			}
 			return key >= K_JOY_FIRST_BTN ? Key_KeynumToString_Joy(key) : Key_KeynumToString(key);
+	}
+}
+
+static void
+SCR_DrawSpectatorHUD(void)
+{
+	const player_state_t *ps = &cl.frame.playerstate;
+	int chase = ps->stats[STAT_CHASE];
+	qboolean gamepad = Key_UsingGamepad();
+	char title[40], follow_hint[40], next_hint[40], view_hint[40];
+	const char *lines[4] = {title, follow_hint, next_hint, view_hint};
+	int count = 2, width = 0;
+	float scale;
+	int x, y, row;
+
+	if (cls.state != ca_active || !cl.refresh_prepped || cls.key_dest != key_game ||
+		!ps->stats[STAT_SPECTATOR] || !(ps->stats[STAT_LAYOUTS] & LAYOUT_DEATHMATCH) ||
+		(ps->stats[STAT_LAYOUTS] & 3))
+	{
+		return;
+	}
+	scale = fminf(fmaxf(1.25f, SCR_GetHUDScale()),
+		fminf(viddef.width / 248.0f, viddef.height / 240.0f));
+	if (scale <= 0)
+	{
+		return;
+	}
+
+	if (chase >= CS_PLAYERSKINS && chase < CS_PLAYERSKINS + MAX_CLIENTS)
+	{
+		const char *skin = cl.configstrings[chase];
+		int length = (int)strcspn(skin, "\\");
+		Com_sprintf(title, sizeof(title), "%.*s | %s", Q_min(length, 13), skin,
+			ps->stats[STAT_SPECTATOR] == SPECTATOR_STANDARD ? "Third person" : "First person");
+		count = 4;
+	}
+	else
+	{
+		Q_strlcpy(title, "Free camera", sizeof(title));
+	}
+
+	int key = SCR_TipBindingKey(NULL, gamepad, "+attack", gamepad ? K_TRIG_RIGHT : K_MOUSE1);
+	Com_sprintf(follow_hint, sizeof(follow_hint), "%s  %s", key < 0 ? "Fire" : SCR_TipKeyName(key),
+		count == 4 ? "Free camera" : "Follow target");
+	if (count == 4)
+	{
+		key = SCR_TipBindingKey(NULL, gamepad, "+moveup", gamepad ? K_BTN_SOUTH : K_SPACE);
+		Com_sprintf(next_hint, sizeof(next_hint), "%s  Next target", key < 0 ? "Jump" : SCR_TipKeyName(key));
+		key = SCR_TipBindingKey(NULL, gamepad, "+use", gamepad ? K_BTN_WEST : 'e');
+		Com_sprintf(view_hint, sizeof(view_hint), "%s  Change view", key < 0 ? "Use" : SCR_TipKeyName(key));
+	}
+
+	for (int i = 0; i < count; i++)
+	{
+		width = Q_max(width, (int)strlen(lines[i]));
+	}
+	x = (int)(6 * scale);
+	row = (int)(10 * scale);
+	y = viddef.height - (int)(96 * scale) - count * row;
+	Draw_Fill(x, y, (int)((width * 8 + 12) * scale), count * row + (int)(8 * scale), PP_UI_SURFACE);
+	DrawAltStringScaled(x + 6 * scale, y + 4 * scale, title, scale);
+	for (int i = 1; i < count; i++)
+	{
+		DrawStringScaled(x + 6 * scale, y + 4 * scale + i * row, lines[i], scale);
 	}
 }
 
@@ -3910,95 +3984,168 @@ SCR_DrawSpeed(void)
 }
 
 static void
-SCR_Framecounter(void)
+SCR_FormatPerfHUDRow(char *line, size_t size, const char *label,
+	const cl_perf_hud_view_t *view)
 {
-	long long newtime;
-	static int frame;
-	static int frametimes[60] = {0};
-	static long long oldtime;
-
-	/* skip statistics without show fps */
-	if (cl_showfps->value < 1)
+	if (!view->views || view->views != view->supported_views)
 	{
+		Com_sprintf(line, size, "%-5s %6s %6s %5s", label, "--", "--", "--");
 		return;
 	}
 
-	newtime = Sys_Microseconds();
-	frametimes[frame] = (int)(newtime - oldtime);
+	Com_sprintf(line, size, "%-5s %6" PRIu64 " %6" PRIu64 " %5" PRIu64,
+		label, view->world_triangles, view->model_triangles, view->draws);
+}
 
-	oldtime = newtime;
-	frame++;
-	if (frame > 59)
+static void
+SCR_DrawPerfHUD(const cl_perf_hud_view_t *views, double fps)
+{
+	const int margin = 4;
+	char rows[SS_MAX_LOCAL_PLAYERS + 2][80];
+	char fps_text[32];
+	cl_perf_hud_view_t total = {0};
+	int players = SS_IsSessionActive() ? SS_GetPlayerCount() : 1;
+	qboolean compact_split = players > 1 && viddef.height <= 240;
+	int pad = compact_split ? 3 : 4;
+	int row_count = 1;
+	size_t columns;
+	float scale;
+	int x, top, width, height, step;
+
+	Com_sprintf(rows[0], sizeof(rows[0]), "%-5s %6s %6s %5s",
+		"View", "W Tris", "M Tris", "Draws");
+	for (int slot = 0; slot < players; ++slot)
 	{
-		frame = 0;
+		const cl_perf_hud_view_t *view = &views[slot];
+		if (players > 1)
+		{
+			char label[8];
+			Com_sprintf(label, sizeof(label), "P%d", slot + 1);
+			SCR_FormatPerfHUDRow(rows[row_count], sizeof(rows[0]), label, view);
+			++row_count;
+		}
+		total.world_triangles += view->world_triangles;
+		total.model_triangles += view->model_triangles;
+		total.draws += view->draws;
+		total.views += view->views;
+		total.supported_views += view->supported_views;
+	}
+	SCR_FormatPerfHUDRow(rows[row_count], sizeof(rows[0]), "Total", &total);
+	++row_count;
+
+	if (fps > 0)
+		Com_sprintf(fps_text, sizeof(fps_text), "%.1f FPS", fps);
+	else
+		Q_strlcpy(fps_text, "-- FPS", sizeof(fps_text));
+
+	columns = strlen(fps_text);
+	for (int row = 0; row < row_count; ++row)
+		columns = Q_max(columns, strlen(rows[row]));
+
+	/* Keep the console font pixel-aligned on the handheld when the rows fit. */
+	scale = fminf(compact_split ? 1.0f : SCR_GetConsoleScale(),
+		(viddef.width - 2.0f * (margin + pad)) /
+		(columns * CHAR_SIZE));
+	if (scale <= 0)
+		return;
+
+	width = (int)ceilf(columns * CHAR_SIZE * scale) + 2 * pad;
+	step = (int)ceilf((compact_split ? CHAR_SIZE : 10) * scale);
+	height = (row_count + 1) * step + 2 * pad;
+	/* Leave room for the split-screen status icons and the center reticles. */
+	top = compact_split ? Q_max(margin, viddef.height / 2 - height - margin) : margin;
+	if (!compact_split && players > 2)
+		top += (int)(24 * scale);
+	if (height + top > viddef.height)
+		return;
+
+	x = (viddef.width - width) / 2;
+	Draw_Fill(x, top, width, height, 0);
+	Draw_Fill(x, top, width, 1, PP_UI_BRASS);
+	DrawAltStringScaled(x + width - pad - (int)ceilf(strlen(fps_text) * CHAR_SIZE * scale),
+		top + pad, fps_text, scale);
+	for (int row = 0; row < row_count; ++row)
+	{
+		int y = top + pad + (row + 1) * step;
+		if (row == row_count - 1)
+			DrawAltStringScaled(x + pad, y, rows[row], scale);
+		else
+			DrawStringScaled(x + pad, y, rows[row], scale);
+	}
+	SCR_AddDirtyPoint(x, top);
+	SCR_AddDirtyPoint(x + width - 1, top + height - 1);
+}
+
+static void
+SCR_Framecounter(void)
+{
+	const cl_perf_hud_view_t *views = CL_PerfHUDViews();
+	static int frame;
+	static long long frametimes[60];
+	static long long oldtime;
+	long long now, total = 0, shortest = LLONG_MAX, longest = 0;
+	int samples = 0;
+	double average, fps;
+	float scale;
+	char str[64];
+	int x;
+
+	if (!views && cl_showfps->value < 1)
+	{
+		oldtime = 0;
+		return;
 	}
 
-	float scale = SCR_GetConsoleScale();
+	now = Sys_Microseconds();
+	if (!oldtime)
+		memset(frametimes, 0, sizeof(frametimes));
+	else
+	{
+		frametimes[frame] = now - oldtime;
+		frame = (frame + 1) % 60;
+	}
+	oldtime = now;
 
+	for (int i = 0; i < 60; ++i)
+	{
+		if (frametimes[i] <= 0)
+			continue;
+
+		total += frametimes[i];
+		shortest = Q_min(shortest, frametimes[i]);
+		longest = Q_max(longest, frametimes[i]);
+		++samples;
+	}
+	average = samples ? total / (double)samples : 0;
+	fps = samples ? 1000000.0 / average : 0;
+	if (views)
+	{
+		SCR_DrawPerfHUD(views, fps);
+		return;
+	}
+	if (!samples)
+		return;
+
+	scale = SCR_GetConsoleScale();
 	if (cl_showfps->value == 1)
+		Com_sprintf(str, sizeof(str), "%3.2ffps", fps);
+	else
+		Com_sprintf(str, sizeof(str), "Min: %7.2ffps, Max: %7.2ffps, Avg: %7.2ffps",
+			1000000.0 / longest, 1000000.0 / shortest, fps);
+
+	x = viddef.width - scale * (strlen(str) * CHAR_SIZE + 2);
+	DrawStringScaled(x, 0, str, scale);
+	SCR_AddDirtyPoint(x, 0);
+	SCR_AddDirtyPoint(viddef.width, 0);
+
+	if (cl_showfps->value > 2)
 	{
-		// Calculate average of frames.
-		char str[10];
-		int avg = 0;
-		int num = 0;
-
-		for (int i = 0; i < 60; i++) {
-			if (frametimes[i] != 0) {
-				avg += frametimes[i];
-				num++;
-			}
-		}
-
-		snprintf(str, sizeof(str), "%3.2ffps", (1000.0 * 1000.0) / (avg / num));
-		DrawStringScaled(viddef.width - scale * (strlen(str) * CHAR_SIZE + 2), 0, str, scale);
-		SCR_AddDirtyPoint(viddef.width - scale * (strlen(str) * CHAR_SIZE + 2), 0);
-		SCR_AddDirtyPoint(viddef.width, 0);
-	}
-	else if (cl_showfps->value >= 2)
-	{
-		// Calculate average of frames.
-		int avg = 0;
-		int num = 0;
-		char str[64];
-
-		for (int i = 0; i < 60; i++) {
-			if (frametimes[i] != 0) {
-				avg += frametimes[i];
-				num++;
-			}
-		}
-
-		// Find lowest and highest
-		int min = frametimes[0];
-		int max = frametimes[1];
-
-		for (int i = 1; i < 60; i++)
-		{
-			if ((frametimes[i] > 0) &&  (min < frametimes[i]))
-			{
-				min = frametimes[i];
-			}
-
-			if ((frametimes[i] > 0) && (max > frametimes[i]))
-			{
-				max = frametimes[i];
-			}
-		}
-
-		snprintf(str, sizeof(str), "Min: %7.2ffps, Max: %7.2ffps, Avg: %7.2ffps",
-		         (1000.0 * 1000.0) / min, (1000.0 * 1000.0) / max, (1000.0 * 1000.0) / (avg / num));
-		DrawStringScaled(viddef.width - scale * (strlen(str) * CHAR_SIZE + 2), 0, str, scale);
-		SCR_AddDirtyPoint(viddef.width - scale * (strlen(str) * CHAR_SIZE + 2), 0);
-		SCR_AddDirtyPoint(viddef.width, 0);
-
-		if (cl_showfps->value > 2)
-		{
-			snprintf(str, sizeof(str), "Max: %5.2fms, Min: %5.2fms, Avg: %5.2fms",
-			         0.001f * min, 0.001f * max, 0.001f * ((float)avg / num));
-			DrawStringScaled(viddef.width - scale * (strlen(str) * CHAR_SIZE + 2), scale * 10, str, scale);
-			SCR_AddDirtyPoint(viddef.width - scale * (strlen(str) * CHAR_SIZE + 2), scale * 10);
-			SCR_AddDirtyPoint(viddef.width, scale + 10);
-		}
+		Com_sprintf(str, sizeof(str), "Max: %5.2fms, Min: %5.2fms, Avg: %5.2fms",
+			longest / 1000.0, shortest / 1000.0, average / 1000.0);
+		x = viddef.width - scale * (strlen(str) * CHAR_SIZE + 2);
+		DrawStringScaled(x, scale * 10, str, scale);
+		SCR_AddDirtyPoint(x, scale * 10);
+		SCR_AddDirtyPoint(viddef.width, scale + 10);
 	}
 }
 
@@ -4174,6 +4321,7 @@ SCR_UpdateScreen(void)
 				{
 					SCR_DrawADSOverlay();
 					SCR_DrawStats();
+					SCR_DrawSpectatorHUD();
 					SCR_DrawSpeed();
 
 					if (cl.frame.playerstate.stats[STAT_LAYOUTS] & 1)
@@ -4282,6 +4430,8 @@ SCR_DrawCrosshair(void)
 	float assist_x, assist_y;
 
 	if (!crosshair->value || (cl.frame.playerstate.pmove.pm_flags & PMF_COOP_DOWNED) ||
+		(cl.frame.playerstate.stats[STAT_SPECTATOR] == SPECTATOR_STANDARD &&
+		(cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_DEATHMATCH)) ||
 		(cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_JEEP_DRIVER) ||
 		cl.frame.playerstate.stats[STAT_COOP_RESCUE] == COOP_RESCUE_WAITING ||
 		(CL_UsesModelADS(&cl.frame.playerstate) && CL_IsADSActive()))

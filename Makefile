@@ -991,6 +991,9 @@ GAME_OBJS_ = \
 	src/common/shared/rand.o \
 	src/common/shared/shared.o \
 	src/game/g_ai.o \
+	src/game/g_bot.o \
+	src/game/g_bot_combat.o \
+	src/game/g_bot_nav.o \
 	src/game/g_chase.o \
 	src/game/g_cmds.o \
 	src/game/g_combat.o \
@@ -1071,6 +1074,7 @@ CLIENT_OBJS_ := \
 	src/client/cl_performance.o \
 	src/client/cl_prediction.o \
 	src/client/cl_screen.o \
+	src/client/cl_shake.o \
 	src/client/cl_splitscreen.o \
 	src/client/cl_tempentities.o \
 	src/client/cl_view.o \

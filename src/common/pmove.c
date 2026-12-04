@@ -1340,8 +1340,8 @@ PM_UpdateUnderwaterSfx()
 /*
  * Can be called by either the server or the client
  */
-void
-Pmove(pmove_t *pmove)
+static void
+PM_Move(pmove_t *pmove, qboolean presentation)
 {
 	pm = pmove;
 
@@ -1394,7 +1394,7 @@ Pmove(pmove_t *pmove)
 	if (pm->s.pm_type == PM_FREEZE)
 	{
 #if !defined(DEDICATED_ONLY)
-		if (cl.attractloop) {
+		if (presentation && cl.attractloop) {
 			PM_CalculateViewHeightForDemo();
 			PM_CalculateWaterLevelForDemo();
 			PM_UpdateUnderwaterSfx();
@@ -1503,8 +1503,23 @@ Pmove(pmove_t *pmove)
 	PM_CatagorizePosition();
 
 #if !defined(DEDICATED_ONLY)
-	PM_UpdateUnderwaterSfx();
+	if (presentation)
+		PM_UpdateUnderwaterSfx();
+#else
+	(void)presentation;
 #endif
 
 	PM_SnapPosition();
+}
+
+void
+Pmove(pmove_t *pmove)
+{
+	PM_Move(pmove, true);
+}
+
+void
+PM_ServerPmove(pmove_t *pmove)
+{
+	PM_Move(pmove, false);
 }

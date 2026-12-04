@@ -61,6 +61,8 @@ SV_ClientPrintf(client_t *cl, int level, const char *fmt, ...)
 {
 	va_list argptr;
 	char string[1024];
+	if (cl->bot)
+		return;
 
 	va_start(argptr, fmt);
 	vsnprintf(string, sizeof(string), fmt, argptr);
@@ -104,7 +106,7 @@ SV_BroadcastPrintf(int level, const char *fmt, ...)
 
 	for (i = 0, cl = svs.clients; i < maxclients->value; i++, cl++)
 	{
-		if (cl->state != cs_spawned)
+		if (cl->state != cs_spawned || cl->bot)
 		{
 			continue;
 		}
@@ -360,7 +362,7 @@ SV_Multicast(vec3_t origin, multicast_t to)
 		for (j = 0, client = svs.clients; j < maxclients->value; ++j, ++client)
 		{
 			sizebuf_t *destination = reliable ? &client->netchan.message : &client->datagram;
-			if (client->state == cs_free || client->state == cs_zombie ||
+			if (client->bot || client->state == cs_free || client->state == cs_zombie ||
 				(client->state != cs_spawned && !reliable) ||
 				!SS_LocalEventRecipient(client->netchan.remote_address) ||
 				destination->overflowed ||
@@ -384,7 +386,7 @@ SV_Multicast(vec3_t origin, multicast_t to)
 	/* send the data to all relevent clients */
 	for (j = 0, client = svs.clients; j < maxclients->value; j++, client++)
 	{
-		if ((client->state == cs_free) || (client->state == cs_zombie))
+		if (client->bot || client->state == cs_free || client->state == cs_zombie)
 		{
 			continue;
 		}
@@ -777,7 +779,7 @@ SV_SendClientMessages(void)
 	/* send a message to each spawned client */
 	for (i = 0, c = svs.clients; i < maxclients->value; i++, c++)
 	{
-		if (c->state == cs_free)
+		if (c->state == cs_free || c->bot)
 		{
 			continue;
 		}

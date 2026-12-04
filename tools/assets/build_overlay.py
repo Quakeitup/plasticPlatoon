@@ -35,6 +35,9 @@ def asset_files(source):
                             if p.is_file() and p.suffix.lower() == '.json'])
     files = sorted(files + [source / 'maps' / (name + '.bsp') for name in PORTABLE_MAPS
                             if (source / 'maps' / (name + '.bsp')).is_file()])
+    files = sorted(files + [p for name in PORTABLE_MAPS
+                            for p in (source / 'maps').glob(name + '@[0-9a-f][0-9a-f][0-9a-f][0-9a-f].ent')
+                            if p.is_file() and (source / 'maps' / (name + '.bsp')).is_file()])
     if not files:
         raise ValueError(f'no project assets found in {source}')
     for p in files:

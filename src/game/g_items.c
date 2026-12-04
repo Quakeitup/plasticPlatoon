@@ -26,7 +26,7 @@
 
 #include "header/local.h"
 
-#define HEALTH_IGNORE_MAX 1
+
 #define HEALTH_TIMED 2
 
 qboolean Pickup_Weapon(edict_t *ent, edict_t *other);
@@ -335,18 +335,32 @@ Pickup_AncientHead(edict_t *ent, edict_t *other)
 	return true;
 }
 
+static const char *const pack_supplies[] = {
+	"Heavy Bullets", "Shells", "Napalm", "Grenades", "Rockets", "Sniper Rounds"
+};
+
+qboolean
+AmmoPackHasRoom(const edict_t *player, qboolean backpack)
+{
+	int count = backpack ? ARRLEN(pack_supplies) : 2;
+	for (int i = 0; i < count; i++)
+	{
+		const gitem_t *ammo = FindItem(pack_supplies[i]);
+		if (ammo && player->client->pers.inventory[ITEM_INDEX(ammo)] < QM_AmmoCap(player->client, ammo->tag))
+			return true;
+	}
+	return false;
+}
+
 static qboolean
 Pickup_StockAmmoPack(edict_t *ent, edict_t *player, qboolean backpack)
 {
-	static const char *const supplies[] = {
-		"Heavy Bullets", "Shells", "Napalm", "Grenades", "Rockets", "Sniper Rounds"
-	};
-	int i, count = backpack ? ARRLEN(supplies) : 2;
+	int i, count = backpack ? ARRLEN(pack_supplies) : 2;
 	qboolean added = false;
 
 	for (i = 0; i < count; ++i)
 	{
-		gitem_t *item = FindItem(supplies[i]);
+		gitem_t *item = FindItem(pack_supplies[i]);
 		if (item && Pickup_AddAmmo(ent, player, item, item->quantity))
 		{
 			added = true;
@@ -915,35 +929,6 @@ Pickup_Key(edict_t *ent, edict_t *other)
 
 /* ====================================================================== */
 
-static int
-LegacyAmmoCap(const gclient_t *client, int tag)
-{
-	switch (tag)
-	{
-		case AMMO_BULLETS:
-		case AMMO_MORTAR:
-			return client->pers.max_bullets;
-		case AMMO_LIGHT_BULLETS:
-			return AMMO_CAP_LIGHT_ROUNDS;
-		case AMMO_SHELLS:
-			return client->pers.max_shells;
-		case AMMO_ROCKETS:
-			return client->pers.max_rockets;
-		case AMMO_GRENADES:
-			return client->pers.max_grenades;
-		case AMMO_PROX_MINES:
-			return PP_Weapon_GetAmmoCap(AMMO_THROWABLE_MINE);
-		case AMMO_CELLS:
-			return client->pers.max_cells;
-		case AMMO_SLUGS:
-			return client->pers.max_slugs;
-		case AMMO_GL_ROUNDS:
-			return client->pers.max_gl_rounds;
-		default:
-			return 0;
-	}
-}
-
 qboolean
 Add_Ammo(edict_t *ent, gitem_t *item, int count)
 {
@@ -955,11 +940,8 @@ Add_Ammo(edict_t *ent, gitem_t *item, int count)
 		return false;
 	}
 
+	/* Quartermaster upgrade tiers set the limit for every ammo type. */
 	max = QM_AmmoCap(ent->client, item->tag);
-	if (!max)
-	{
-		max = LegacyAmmoCap(ent->client, item->tag);
-	}
 	index = ITEM_INDEX(item);
 
 	if (ent->client->pers.inventory[index] >= max)
@@ -1466,6 +1448,8 @@ Touch_Item(edict_t *ent, edict_t *other, cplane_t *plane /* unused */, csurface_
 	}
 
 	taken = ent->item->pickup(ent, other);
+	if (other->svflags & SVF_BOT)
+		Bot_PickupTouch(ent, other, taken);
 
 	if (taken)
 	{
@@ -2441,7 +2425,7 @@ static const gitem_t gameitemlist[] = {
 		WEAP_BFG,
 		NULL,
 		0,
-		"sprites/s_bfg1.sp2 sprites/s_bfg2.sp2 sprites/s_bfg3.sp2 weapons/bfg__f1y.wav weapons/bfg__l1a.wav weapons/bfg__x1b.wav weapons/bfg_hum.wav"
+		"sprites/s_bfg1.sp2 sprites/s_bfg2.sp2 sprites/s_bfg3.sp2 weapons/bfg__f1y.wav weapons/bfg__l1a.wav weapons/bfg__x1b.wav weapons/bfg_hum.wav weapons/mortar_whistle.wav"
 	},
 
 	/* QUAKED ammo_shells (.3 .3 1) (-16 -16 -16) (16 16 16) */

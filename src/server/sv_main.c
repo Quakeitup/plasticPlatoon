@@ -37,6 +37,7 @@ client_t *sv_client; /* current client */
 
 static cvar_t *sv_optimize_sp_loadtime;
 static cvar_t *sv_optimize_mp_loadtime;
+static cvar_t *bot_profile;
 
 cvar_t *sv_paused;
 cvar_t *sv_timedemo;
@@ -68,6 +69,14 @@ void SV_ConnectionlessPacket(void);
 void
 SV_DropClient(client_t *drop)
 {
+	if (drop->bot)
+	{
+		ge->ClientDisconnect(CL_EDICT(drop));
+		CL_EDICT(drop)->svflags &= ~SVF_BOT;
+		memset(drop, 0, sizeof(*drop));
+		return;
+	}
+
 	/* add the disconnect */
 	MSG_WriteByte(&drop->netchan.message, svc_disconnect);
 
@@ -220,7 +229,7 @@ SV_ReadPackets(void)
 		/* check for packets from connected clients */
 		for (i = 0, cl = svs.clients; i < maxclients->value; i++, cl++)
 		{
-			if (cl->state == cs_free)
+			if (cl->state == cs_free || cl->bot)
 			{
 				continue;
 			}
@@ -287,6 +296,9 @@ SV_CheckTimeouts(void)
 
 	for (i = 0, cl = svs.clients; i < maxclients->value; i++, cl++)
 	{
+		if (cl->bot)
+			continue;
+
 		/* message times may be wrong across a changelevel */
 		if (cl->lastmessage > svs.realtime)
 		{
@@ -391,6 +403,8 @@ void
 SV_Frame(int usec)
 {
 	int opt_sendrate;
+	long long frame_start, game_start = 0, game_us = 0;
+	static long long last_profile_tick;
 
 #ifndef DEDICATED_ONLY
 	time_before_game = time_after_game = 0;
@@ -401,6 +415,9 @@ SV_Frame(int usec)
 	{
 		return;
 	}
+	frame_start = bot_profile->value ? Sys_Microseconds() : 0;
+	if (!frame_start)
+		last_profile_tick = 0;
 
 	svs.realtime += usec / 1000;
 
@@ -451,7 +468,11 @@ SV_Frame(int usec)
 #ifndef DEDICATED_ONLY
 	long long perf_begin = CL_PerfEnabled() ? Sys_Microseconds() : 0;
 #endif
+	if (frame_start)
+		game_start = Sys_Microseconds();
 	SV_RunGameFrame();
+	if (frame_start)
+		game_us = Sys_Microseconds() - game_start;
 #ifndef DEDICATED_ONLY
 	if (perf_begin) CL_PerfAddSimulation(Sys_Microseconds() - perf_begin);
 	perf_begin = CL_PerfEnabled() ? Sys_Microseconds() : 0;
@@ -477,6 +498,13 @@ SV_Frame(int usec)
 
 	/* clear teleport flags, etc for next frame */
 	SV_PrepWorldFrame();
+	if (frame_start)
+	{
+		Com_Printf("bot_profile server frame=%d work_us=%lld game_us=%lld interval_us=%lld\n",
+			sv.framenum, Sys_Microseconds() - frame_start, game_us,
+			last_profile_tick && sv.framenum > 1 ? frame_start - last_profile_tick : 0);
+		last_profile_tick = frame_start;
+	}
 }
 
 /*
@@ -618,6 +646,7 @@ SV_Init(void)
 
 	sv_optimize_sp_loadtime = Cvar_Get("sv_optimize_sp_loadtime", "7", 0);
 	sv_optimize_mp_loadtime = Cvar_Get("sv_optimize_mp_loadtime", "0", 0);
+	bot_profile = Cvar_Get("bot_profile", "0", 0);
 
 	rcon_password = Cvar_Get("rcon_password", "", 0);
 	Cvar_Get("skill", "1", 0);
@@ -694,7 +723,7 @@ SV_FinalMessage(char *message, qboolean reconnect)
 	int numClients = svs.num_client_entities / ( UPDATE_BACKUP * MAX_PACKET_ENTITIES );
 	for (i = 0, cl = svs.clients; i < numClients; i++, cl++)
 	{
-		if (cl->state >= cs_connected)
+		if (cl->state >= cs_connected && !cl->bot)
 		{
 			Netchan_Transmit(&cl->netchan, net_message.cursize,
 					net_message.data);
@@ -703,7 +732,7 @@ SV_FinalMessage(char *message, qboolean reconnect)
 
 	for (i = 0, cl = svs.clients; i < numClients; i++, cl++)
 	{
-		if (cl->state >= cs_connected)
+		if (cl->state >= cs_connected && !cl->bot)
 		{
 			Netchan_Transmit(&cl->netchan, net_message.cursize,
 					net_message.data);

@@ -154,15 +154,12 @@ QM_AmmoCap(const gclient_t *client, int ammo_tag)
 {
 	int i;
 
-	if (QM_Campaign() || deathmatch->value)
+	for (i = 0; i < ARRLEN(ammo_stock); ++i)
 	{
-		for (i = 0; i < ARRLEN(ammo_stock); ++i)
+		const quartermaster_ammo_t *stock = &ammo_stock[i];
+		if (stock->tag == ammo_tag)
 		{
-			const quartermaster_ammo_t *stock = &ammo_stock[i];
-			if (stock->tag == ammo_tag)
-			{
-				return QM_StockCap(stock, QM_Tier(client, stock->upgrade));
-			}
+			return QM_StockCap(stock, QM_Tier(client, stock->upgrade));
 		}
 	}
 
@@ -973,7 +970,7 @@ QM_Frame(void)
 		if (QM_IsPlayer(player))
 		{
 			++players;
-			ready += player->client->quartermaster.ready;
+			ready += (player->svflags & SVF_BOT) || player->client->quartermaster.ready;
 		}
 	}
 

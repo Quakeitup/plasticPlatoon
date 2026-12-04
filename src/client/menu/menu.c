@@ -648,7 +648,7 @@ M_Popup(void)
  */
 
 static menuframework_s s_main;
-static menuaction_s s_main_actions[6];
+static menuaction_s s_main_actions[7];
 
 static void
 ResumeGameFunc(void *unused)
@@ -689,6 +689,13 @@ QuitFunc(void *unused)
 }
 
 static void
+SpectatorToggleFunc(void *unused)
+{
+	Cvar_Set("spectator", cl.frame.playerstate.stats[STAT_SPECTATOR] ? "0" : "1");
+	M_ForceMenuOff();
+}
+
+static void
 InitMainMenu(void)
 {
 	static const struct
@@ -698,6 +705,7 @@ InitMainMenu(void)
 		void (*callback)(void *);
 	} actions[] = {
 		{"Resume mission", "Return to the action", ResumeGameFunc},
+		{"Spectate match", "Follow players and bots", SpectatorToggleFunc},
 		{"New game / saves", "Difficulty & saves", GameFunc},
 		{"Multiplayer", "Local & network play", MultiplayerFunc},
 		{"Options & controls", "Sound, input & aim", OptionsFunc},
@@ -712,10 +720,20 @@ InitMainMenu(void)
 	for (int i = first; i < ARRLEN(actions); i++)
 	{
 		menucommon_s *item = &s_main_actions[i].generic;
+		if (actions[i].callback == SpectatorToggleFunc && (cls.state != ca_active ||
+			SS_IsSessionActive() || !(cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_DEATHMATCH)))
+		{
+			continue;
+		}
 
 		item->type = MTYPE_ACTION;
 		item->name = actions[i].label;
 		item->statusbar = actions[i].help;
+		if (actions[i].callback == SpectatorToggleFunc && cl.frame.playerstate.stats[STAT_SPECTATOR])
+		{
+			item->name = "Join match";
+			item->statusbar = "Return as a player";
+		}
 		item->callback = actions[i].callback;
 		Menu_AddItem(&s_main, item);
 	}
@@ -745,7 +763,9 @@ M_Main_Draw(void)
 	Draw_Fill(x, y, 22 * scale, Q_max(1, (int)(2 * scale)), PP_UI_BRASS);
 	if (paused)
 	{
-		DrawAltStringScaled(x + 30 * scale, y - 3 * scale, "MISSION PAUSED", scale);
+		const char *label = (cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_DEATHMATCH) ?
+			"MATCH MENU" : "MISSION PAUSED";
+		DrawAltStringScaled(x + 30 * scale, y - 3 * scale, label, scale);
 	}
 	DrawStringScaled(x, y + 12 * scale, "PLASTIC", title_scale);
 	DrawStringScaled(x, y + (compact ? 34 : 38) * scale, "PLATOON", title_scale);
@@ -2621,6 +2641,8 @@ static menuaction_s s_options_defaults_action;
 static menuaction_s s_options_customize_options_action;
 static menuaction_s s_options_customize_joy_action;
 static menuslider_s s_options_sensitivity_slider;
+static menuslider_s s_options_zoom_sensitivity_slider;
+static menuslider_s s_options_scope_sensitivity_slider;
 static menulist_s s_options_freelook_box;
 static menulist_s s_options_alwaysrun_box;
 static menulist_s s_options_invertmouse_box;
@@ -2896,6 +2918,26 @@ Options_MenuInit(void)
 	s_options_sensitivity_slider.maxvalue = 11;
 	s_options_sensitivity_slider.slidestep = 0.5f;
 
+	/* 1 = the same mouse movement covers the same distance on screen as
+	 * without zoom; see PP_ZoomLookScale. */
+	s_options_zoom_sensitivity_slider.generic.type = MTYPE_SLIDER;
+	s_options_zoom_sensitivity_slider.generic.x = 0;
+	s_options_zoom_sensitivity_slider.generic.y = (y += 10);
+	s_options_zoom_sensitivity_slider.generic.name = "sights speed";
+	s_options_zoom_sensitivity_slider.cvar = "cl_zoom_sensitivity";
+	s_options_zoom_sensitivity_slider.minvalue = 0.1f;
+	s_options_zoom_sensitivity_slider.maxvalue = 2;
+	s_options_zoom_sensitivity_slider.slidestep = 0.1f;
+
+	s_options_scope_sensitivity_slider.generic.type = MTYPE_SLIDER;
+	s_options_scope_sensitivity_slider.generic.x = 0;
+	s_options_scope_sensitivity_slider.generic.y = (y += 10);
+	s_options_scope_sensitivity_slider.generic.name = "scope speed";
+	s_options_scope_sensitivity_slider.cvar = "cl_scope_sensitivity";
+	s_options_scope_sensitivity_slider.minvalue = 0.1f;
+	s_options_scope_sensitivity_slider.maxvalue = 2;
+	s_options_scope_sensitivity_slider.slidestep = 0.1f;
+
 	s_options_alwaysrun_box.generic.type = MTYPE_SPINCONTROL;
 	s_options_alwaysrun_box.generic.x = 0;
 	s_options_alwaysrun_box.generic.y = (y += 10);
@@ -2975,6 +3017,8 @@ Options_MenuInit(void)
 	Menu_AddItem(&s_options_menu, (void *)&s_options_oggshuffle_box);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_quality_list);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_sensitivity_slider);
+	Menu_AddItem(&s_options_menu, (void *)&s_options_zoom_sensitivity_slider);
+	Menu_AddItem(&s_options_menu, (void *)&s_options_scope_sensitivity_slider);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_alwaysrun_box);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_invertmouse_box);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_lookstrafe_box);
@@ -4743,13 +4787,16 @@ static menuaction_s s_coop_load_action;
 static menuaction_s s_startserver_dmoptions_action;
 static menufield_s s_timelimit_field;
 static menufield_s s_fraglimit_field;
+static menufield_s s_bot_count_field = {.buffer = "0"};
 static menufield_s s_capturelimit_field;
 static menufield_s s_maxclients_field;
 static menufield_s s_hostname_field;
 static menulist_s s_startmap_list;
 static menulist_s s_rules_box;
 static menulist_s s_coop_difficulty_box;
+static menulist_s s_bot_difficulty_box;
 static const char *coop_difficulties[] = {"Easy", "Medium", "Hard", "Hard+", NULL};
+static const char *bot_difficulties[] = {"Easy", "Normal", "Hard", "Brutal", NULL};
 
 static void
 DMOptionsFunc(void *self)
@@ -4855,6 +4902,11 @@ RulesChangeFunc(void *self)
 		}
 		StartServer_AddRow(&s_timelimit_field.generic);
 		StartServer_AddRow(&s_fraglimit_field.generic);
+		if (M_IsGame(BASEDIRNAME))
+		{
+			StartServer_AddRow(&s_bot_count_field.generic);
+			StartServer_AddRow(&s_bot_difficulty_box.generic);
+		}
 	}
 
 	if (!split)
@@ -4916,6 +4968,14 @@ StartServer_ExecuteConfig(const ss_match_config_t *config, qboolean activate_spl
 	else if (config->use_spot)
 	{
 		Cbuf_AddText(va("gamemap \"*%s$%s\"\n", config->startmap, config->spot));
+	}
+	else if (config->bot_count > 0)
+	{
+		char difficulty[sizeof("Brutal")];
+
+		Q_strlcpy(difficulty, bot_difficulties[config->bot_difficulty], sizeof(difficulty));
+		Cvar_Set("bot_difficulty", Q_strlwr(difficulty));
+		Cbuf_AddText(va("map %s %d\n", config->startmap, config->bot_count));
 	}
 	else
 	{
@@ -4990,6 +5050,16 @@ StartServer_Launch(int save_index)
 		Q_strlcpy(config.startmap, map + 1, sizeof(config.startmap));
 		config.timelimit = strtod(s_timelimit_field.buffer, NULL);
 		config.fraglimit = strtod(s_fraglimit_field.buffer, NULL);
+		if (M_IsGame(BASEDIRNAME))
+		{
+			/* Match the server's default for an unset deathmatch capacity. */
+			int slots = config.maxclients > 1 ? Q_min(config.maxclients, MAX_CLIENTS) : 8;
+			int limit = split ? MAX_CLIENTS - SS_MAX_LOCAL_PLAYERS : slots - 1;
+			long count = strtol(s_bot_count_field.buffer, NULL, 10);
+
+			config.bot_count = Q_clamp(count, 0, limit);
+			config.bot_difficulty = s_bot_difficulty_box.curvalue;
+		}
 		if (ctf)
 		{
 			config.capturelimit = strtod(s_capturelimit_field.buffer, NULL);
@@ -5398,6 +5468,28 @@ StartServer_MenuInit(void)
 	Q_strlcpy(s_fraglimit_field.buffer, Cvar_VariableString("fraglimit"),
 		sizeof(s_fraglimit_field.buffer));
 
+	s_bot_count_field.generic.type = MTYPE_FIELD;
+	s_bot_count_field.generic.name = "bot count";
+	s_bot_count_field.generic.flags = QMF_NUMBERSONLY;
+	s_bot_count_field.generic.statusbar = SS_IsSplitScreenSelected() ?
+		"D-PAD +/-1   0 = OFF" : "D-PAD +/-1   USES MAX PLAYER SLOTS";
+	s_bot_count_field.length = s_bot_count_field.visible_length = 3;
+	s_bot_count_field.cursor = strlen(s_bot_count_field.buffer);
+
+	s_bot_difficulty_box.generic.type = MTYPE_SPINCONTROL;
+	s_bot_difficulty_box.generic.name = "bot difficulty";
+	s_bot_difficulty_box.itemnames = bot_difficulties;
+	s_bot_difficulty_box.curvalue = 1;
+	const char *bot_difficulty = Cvar_VariableString("bot_difficulty");
+	for (int i = 0; bot_difficulties[i]; i++)
+	{
+		if (!Q_stricmp(bot_difficulty, bot_difficulties[i]))
+		{
+			s_bot_difficulty_box.curvalue = i;
+			break;
+		}
+	}
+
 	s_maxclients_field.generic.type = MTYPE_FIELD;
 	s_maxclients_field.generic.name = "max players";
 	s_maxclients_field.generic.flags = QMF_NUMBERSONLY;
@@ -5443,14 +5535,15 @@ StartServer_MenuKey(int key)
 	int direction = Key_GetMenuKey(key);
 
 	if (Key_GetEventGamepadIndex() >= 0 &&
-		(field == &s_timelimit_field || field == &s_fraglimit_field) &&
+		(field == &s_timelimit_field || field == &s_fraglimit_field || field == &s_bot_count_field) &&
 		(direction == K_LEFTARROW || direction == K_RIGHTARROW))
 	{
 		long limit = strtol(field->buffer, NULL, 10);
-		int step = direction == K_LEFTARROW ? -5 : 5;
+		int step = field == &s_bot_count_field ? 1 : 5;
+		int max = field == &s_bot_count_field ? MAX_CLIENTS - 1 : 999;
 
-		limit = Q_clamp(limit, 0, 999) + step;
-		Com_sprintf(field->buffer, sizeof(field->buffer), "%ld", Q_clamp(limit, 0, 999));
+		limit = Q_clamp(limit, 0, max) + (direction == K_LEFTARROW ? -step : step);
+		Com_sprintf(field->buffer, sizeof(field->buffer), "%ld", Q_clamp(limit, 0, max));
 		field->cursor = strlen(field->buffer);
 		return menu_move_sound;
 	}

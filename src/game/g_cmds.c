@@ -2087,11 +2087,25 @@ ClientCommand(edict_t *ent)
 	}
 	else if (Q_stricmp(cmd, "weapprev") == 0)
 	{
-		Cmd_WeapCycle_f(ent, -1);
+		if (deathmatch->value && ent->client->resp.spectator)
+		{
+			ChasePrev(ent);
+		}
+		else
+		{
+			Cmd_WeapCycle_f(ent, -1);
+		}
 	}
 	else if (Q_stricmp(cmd, "weapnext") == 0)
 	{
-		Cmd_WeapCycle_f(ent, 1);
+		if (deathmatch->value && ent->client->resp.spectator)
+		{
+			ChaseNext(ent);
+		}
+		else
+		{
+			Cmd_WeapCycle_f(ent, 1);
+		}
 	}
 	else if (Q_stricmp(cmd, "weaplast") == 0)
 	{

@@ -1,0 +1,20 @@
+{
+"classname" "info_player_deathmatch"
+"origin" "-2312 128 -968"
+"angle" "90"
+}
+{
+"classname" "item_health"
+"origin" "-2312 185 -968"
+"target" "block_route"
+}
+{
+"classname" "weapon_railgun"
+"origin" "-2312 275 -968"
+}
+{
+"classname" "target_spawner"
+"targetname" "block_route"
+"target" "misc_eastertank"
+"origin" "-2312 228 -968"
+}

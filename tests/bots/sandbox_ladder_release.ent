@@ -1,0 +1,9 @@
+{
+"classname" "info_player_deathmatch"
+"origin" "-2784 -656 -840"
+"angle" "90"
+}
+{
+"classname" "weapon_railgun"
+"origin" "-2784 -656 -865"
+}

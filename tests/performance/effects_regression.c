@@ -11,6 +11,7 @@
 #include "../../src/client/cl_tempentities.c"
 #include "../../src/client/header/player_muzzle_points.h"
 
+viddef_t viddef;
 client_state_t cl;
 client_static_t cls;
 char cl_weaponmodels[MAX_CLIENTWEAPONMODELS][MAX_QPATH];
@@ -462,6 +463,34 @@ static void SetupSplitMuzzleObservers(int players, int entnum)
         slot->entities=test_entities[view?1:0]; slot->entity_count=16;
     }
     cl_entities=test_entities[0]; cl_numentities=16; cl.playernum=0;
+}
+
+static void TestCompactMuzzleLight(void)
+{
+    const int observer_x[] = {100, 500, 900};
+    float intensity[3];
+    for (int i=0; i<3; ++i) {
+        byte data[8];
+        sizebuf_t msg;
+        SetupSplitMuzzleObservers(4,1);
+        viddef.width=viddef.height=240;
+        ss_local_player_t *observer=&ss_state.slots[1];
+        observer->frame.playerstate.pmove.origin[0]=observer_x[i]*8;
+        muzzle_flash_config_t *cfg=CL_GetMuzzleFlashConfig(MZ_MACHINEGUN,true);
+        cfg->enabled=true; cfg->scale=20; cfg->duration_ms=50;
+        strcpy(cfg->image,"sprites/muzzleFlashSmall.png");
+        SZ_Init(&msg,data,sizeof(data));
+        MSG_WriteShort(&msg,1); MSG_WriteByte(&msg,MZ_MACHINEGUN);
+        MSG_BeginReading(&msg); SS_ParseSharedMuzzleFlash(observer,&msg,false,false);
+        cl_effect_render_slot=1; cl_entities=test_entities[1];
+        CL_PrepareTEnts(); CL_AddTEnts(); CL_AddDLights();
+        assert(submitted_entities==1 && sound_calls==1);
+        intensity[i]=submitted_lights ? last_light_intensity : 0;
+    }
+    assert(intensity[0]>=100 && intensity[0]<116);
+    assert(intensity[1]>0 && intensity[1]<intensity[0]);
+    assert(intensity[2]==0);
+    viddef.width=viddef.height=0;
 }
 
 static void TestScopedModelMuzzleFlashes(void)
@@ -1257,6 +1286,20 @@ static void TestBulletImpacts(void)
         for (unsigned int j=0; j<submitted_particles; ++j)
             assert(memchr(shades,submissions[j].color,4));
     }
+    /* Handheld four-player impacts retain a dust burst and both hit sprites. */
+    ResetEffects(); ResetRecipients(); ss_state.requested_players=4;
+    viddef.width=viddef.height=240;
+    cl_mod_smoke_sprite=smoke; cl_mod_explosion_sprite=flash;
+    SZ_Init(&net_message,buffer,sizeof(buffer));
+    MSG_WriteByte(&net_message,TE_GUNSHOT); MSG_WritePos(&net_message,pos); MSG_WriteDir(&net_message,normal);
+    MSG_BeginReading(&net_message); CL_ParseTEnt();
+    assert(cl_effect_stats.particles_created==8);
+    assert(cl_explosions[0].ent.model==smoke && cl_explosions[1].ent.model==flash);
+    viddef.width=640;
+    assert(!CL_UseCompactWeaponEffects());
+    viddef.width=240; ss_state.requested_players=2;
+    assert(!CL_UseCompactWeaponEffects());
+    viddef.width=viddef.height=0;
     /* Legacy muzzle effects can still use the installed models. */
     ResetEffects(); cl_mod_smoke=smoke; cl_mod_flash=flash;
     cl_mod_smoke_sprite=flash; cl_mod_explosion_sprite=smoke;
@@ -1305,7 +1348,8 @@ static void WriteEmptyFrame(sizebuf_t *msg,int frame,int delta)
     MSG_WriteLong(msg,frame); MSG_WriteLong(msg,delta); MSG_WriteByte(msg,0);
     MSG_WriteByte(msg,1); MSG_WriteByte(msg,0xaa);
     MSG_WriteByte(msg,svc_playerinfo); MSG_WriteShort(msg,PS_FOV); MSG_WriteByte(msg,90);
-    MSG_WriteLong(msg,0); MSG_WriteByte(msg,svc_packetentities); MSG_WriteShort(msg,0);
+    MSG_WriteLong(msg,0); MSG_WriteLong(msg,0); /* stat bits 0-31, 32-63 */
+    MSG_WriteByte(msg,svc_packetentities); MSG_WriteShort(msg,0);
     MSG_BeginReading(msg);
 }
 
@@ -1374,10 +1418,31 @@ static void TestMapTransition(void)
     puts("PASS map changes: secondary changing/reconnect handshake, full history reset, held input preserved, generation/connection/snapshot presentation gates");
 }
 
+/* Protocol 3401: stats 32-63 travel in a second bit mask and pm_flags is a
+ * short, so both survive a split-screen slot's frame parse. */
+static void TestWidePlayerState(void)
+{
+    ss_local_player_t *slot=&ss_state.slots[1];
+    byte bytes[256]; sizebuf_t msg;
+    SZ_Init(&msg,bytes,sizeof(bytes));
+    MSG_WriteLong(&msg,2); MSG_WriteLong(&msg,-1); MSG_WriteByte(&msg,0);
+    MSG_WriteByte(&msg,1); MSG_WriteByte(&msg,0xaa);
+    MSG_WriteByte(&msg,svc_playerinfo); MSG_WriteShort(&msg,PS_M_FLAGS);
+    MSG_WriteShort(&msg,PMF_COOP_DOWNED|0x100);
+    MSG_WriteLong(&msg,1<<3); MSG_WriteLong(&msg,1<<(40-32));
+    MSG_WriteShort(&msg,-7); MSG_WriteShort(&msg,1234);
+    MSG_WriteByte(&msg,svc_packetentities); MSG_WriteShort(&msg,0);
+    MSG_BeginReading(&msg); SS_ParseFrame(slot,&msg);
+    assert(MAX_STATS==64 && slot->frame.valid);
+    assert(slot->frame.playerstate.pmove.pm_flags==(PMF_COOP_DOWNED|0x100));
+    assert(slot->frame.playerstate.stats[3]==-7 && slot->frame.playerstate.stats[40]==1234);
+    assert(msg.readcount==msg.cursize);
+}
+
 int main(void)
 {
     Swap_Init();
-    TestOccurrences(); TestParticleFrame(); TestAuthoredWeaponADS(); TestPlayerMuzzleFlashes(); TestScopedModelMuzzleFlashes(); TestMovingSplitViewMuzzle(); TestPrimaryViewHistory(); TestFlamethrowerAndMortarPresentation(); TestSniperSplitZoom(); TestGrenadeLauncherAndHandGrenadeFlashes(); TestSplitMuzzleScopes(); TestMuzzleModelMatrix(); TestAttachedPlayerMuzzleFlashes(); TestSoldierPlayerReports(); TestHeavyMuzzleFlash(); TestHelicopterMuzzleFlash(); TestFriendlyDropshipPresentation(); TestProjectilePresentation(); TestTrailInputs(); TestSpritePreparation(); TestBulletImpacts(); TestBeamViews(); TestMapTransition();
+    TestOccurrences(); TestParticleFrame(); TestAuthoredWeaponADS(); TestPlayerMuzzleFlashes(); TestCompactMuzzleLight(); TestScopedModelMuzzleFlashes(); TestMovingSplitViewMuzzle(); TestPrimaryViewHistory(); TestFlamethrowerAndMortarPresentation(); TestSniperSplitZoom(); TestGrenadeLauncherAndHandGrenadeFlashes(); TestSplitMuzzleScopes(); TestMuzzleModelMatrix(); TestAttachedPlayerMuzzleFlashes(); TestSoldierPlayerReports(); TestHeavyMuzzleFlash(); TestHelicopterMuzzleFlash(); TestFriendlyDropshipPresentation(); TestProjectilePresentation(); TestTrailInputs(); TestSpritePreparation(); TestBulletImpacts(); TestBeamViews(); TestMapTransition(); TestWidePlayerState();
     puts("All shared-effect production regressions passed.");
     return 0;
 }

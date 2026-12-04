@@ -25,6 +25,7 @@
  */
 
 #include "header/client.h"
+#include "header/shake.h"
 #include "header/performance.h"
 #include "input/header/input.h"
 
@@ -756,6 +757,7 @@ V_RenderView(float stereo_separation)
 	cl.refdef.fov_y = CalcFov(cl.refdef.fov_x, (float)cl.refdef.width,
 				(float)cl.refdef.height);
 
+	CL_Shake_Apply(0, cl.refdef.vieworg, cl.refdef.viewangles);
 	CL_PerfBeginView(0);
 	R_RenderFrame(&cl.refdef);
 	CL_PerfEndView(0, &cl.refdef);

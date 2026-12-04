@@ -467,6 +467,7 @@ G_SetStats(edict_t *ent)
 	}
 
 	stats = ent->client->ps.stats;
+	stats[STAT_ADS_MOVE_SCALE] = PP_Weapon_ADSMoveScaleMilli(ent);
 	Coop_RescueStats(ent);
 	if ((QM_Campaign() || deathmatch->value) && !ent->client->resp.spectator)
 	{
@@ -610,7 +611,7 @@ G_SetStats(edict_t *ent)
 	ent->client->ps.stats[STAT_SELECTED_ITEM] = ent->client->pers.selected_item;
 
 	/* layouts */
-	ent->client->ps.stats[STAT_LAYOUTS] = 0;
+	ent->client->ps.stats[STAT_LAYOUTS] = deathmatch->value ? LAYOUT_DEATHMATCH : 0;
 
 	if (QM_IsOpen() && ent->client->quartermaster.squad_size > 0)
 	{
@@ -618,7 +619,7 @@ G_SetStats(edict_t *ent)
 	}
 	else if (DM_ShowAwards(ent))
 	{
-		ent->client->ps.stats[STAT_LAYOUTS] = 1 | LAYOUT_DM_AWARDS;
+		ent->client->ps.stats[STAT_LAYOUTS] |= 1 | LAYOUT_DM_AWARDS;
 	}
 	else if (deathmatch->value)
 	{
@@ -770,11 +771,15 @@ G_SetSpectatorStats(edict_t *ent)
 		Coop_RescueStats(ent);
 	}
 
-	cl->ps.stats[STAT_SPECTATOR] = 1;
+	cl->ps.stats[STAT_SPECTATOR] = SPECTATOR_STANDARD;
 	cl->ps.stats[STAT_SPRUES_ICON] = 0;
 
 	/* layouts are independant in spectator */
-	cl->ps.stats[STAT_LAYOUTS] = 0;
+	cl->ps.stats[STAT_LAYOUTS] = deathmatch->value ? LAYOUT_DEATHMATCH : 0;
+	if (deathmatch->value)
+	{
+		cl->ps.stats[STAT_AIMASSIST_FLAGS] = 0;
+	}
 
 	if ((cl->pers.health <= 0) || level.intermissiontime || cl->showscores)
 	{

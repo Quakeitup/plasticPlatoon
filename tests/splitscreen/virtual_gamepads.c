@@ -124,6 +124,8 @@ static void snapshot(const char *label)
     int connected_pads = 0;
     int skill = -1;
     int timelimit = -1, fraglimit = -1, paused = -1;
+    int bots = 0;
+    const char *bot_difficulty = "";
     for (const cvar_t *var = cvars ? *cvars : NULL; var; var = var->next) {
         if (!strcmp(var->name, "skill")) {
             skill = var->value;
@@ -133,8 +135,12 @@ static void snapshot(const char *label)
             fraglimit = var->value;
         } else if (!strcmp(var->name, "paused")) {
             paused = var->value;
+        } else if (!strcmp(var->name, "bot_difficulty")) {
+            bot_difficulty = var->string;
         }
     }
+    for (int i = 0; i < MAX_CLIENTS; i++)
+        if (!strncmp(primary->configstrings[CS_PLAYERSKINS + i], "Bot ", 4)) bots++;
     for (int i = 2; i < SS_MAX_INPUT_DEVICES; i++)
         if (state->device_connected[i]) connected_pads++;
     const char *model = primary->configstrings[CS_MODELS + 1];
@@ -144,9 +150,10 @@ static void snapshot(const char *label)
         char *extension = strrchr(map, '.');
         if (extension) *extension = 0;
     }
-    fprintf(stderr, "PP_SMOKE_STATE {\"label\":\"%s\",\"lobby\":%d,\"session\":%d,\"players\":%d,\"primary_connection\":%d,\"menu_depth\":%d,\"connected_pads\":%d,\"map\":\"%s\",\"skill\":%d,\"timelimit\":%d,\"fraglimit\":%d,\"paused\":%d,\"slots\":[",
+    fprintf(stderr, "PP_SMOKE_STATE {\"label\":\"%s\",\"lobby\":%d,\"session\":%d,\"players\":%d,\"primary_connection\":%d,\"menu_depth\":%d,\"connected_pads\":%d,\"map\":\"%s\",\"skill\":%d,\"timelimit\":%d,\"fraglimit\":%d,\"paused\":%d,\"bots\":%d,\"bot_difficulty\":\"%s\",\"slots\":[",
             label, state->lobby_active, state->session_active, state->requested_players, client_static->state,
-            menu_depth ? *menu_depth : -1, connected_pads, map, skill, timelimit, fraglimit, paused);
+            menu_depth ? *menu_depth : -1, connected_pads, map, skill, timelimit, fraglimit, paused,
+            bots, bot_difficulty);
     for (int i = 0; i < state->requested_players; i++) {
         ss_local_player_t *slot = &state->slots[i];
         const player_state_t *ps = i ? &slot->frame.playerstate : &primary->frame.playerstate;

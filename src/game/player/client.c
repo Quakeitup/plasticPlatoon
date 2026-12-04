@@ -1497,7 +1497,7 @@ CopyToBodyQue(edict_t *ent)
 	body->s = ent->s;
 	body->s.number = body - g_edicts;
 
-	body->svflags = ent->svflags;
+	body->svflags = ent->svflags & ~SVF_BOT;
 	VectorCopy(ent->mins, body->mins);
 	VectorCopy(ent->maxs, body->maxs);
 	VectorCopy(ent->absmin, body->absmin);
@@ -1585,7 +1585,7 @@ spectator_respawn(edict_t *ent)
 		/* count spectators */
 		for (i = 1, numspec = 0; i <= maxclients->value; i++)
 		{
-			if (g_edicts[i].inuse && g_edicts[i].client->pers.spectator)
+			if (&g_edicts[i] != ent && g_edicts[i].inuse && g_edicts[i].client->pers.spectator)
 			{
 				numspec++;
 			}
@@ -1648,6 +1648,7 @@ spectator_respawn(edict_t *ent)
 	{
 		gi.bprintf(PRINT_HIGH, "%s has moved to the sidelines\n",
 				ent->client->pers.netname);
+		GetChaseTarget(ent);
 	}
 	else
 	{
@@ -1846,7 +1847,7 @@ PutClientAtSpawn(edict_t *ent, const vec3_t origin, const vec3_t angles)
 	ent->waterlevel = 0;
 	ent->watertype = 0;
 	ent->flags &= ~FL_NO_KNOCKBACK;
-	ent->svflags = 0;
+	ent->svflags &= SVF_BOT;
 
 	VectorCopy(mins, ent->mins);
 	VectorCopy(maxs, ent->maxs);
@@ -2207,16 +2208,18 @@ qboolean
 ClientConnect(edict_t *ent, char *userinfo)
 {
 	char *value;
+	qboolean bot;
 
 	if (!ent || !userinfo)
 	{
 		return false;
 	}
+	bot = (ent->svflags & SVF_BOT) != 0;
 
 	/* check to see if they are on the banned IP list */
 	value = Info_ValueForKey(userinfo, "ip");
 
-	if (SV_FilterPacket(value))
+	if (!bot && SV_FilterPacket(value))
 	{
 		Info_SetValueForKey(userinfo, "rejmsg", "Banned.");
 		return false;
@@ -2225,7 +2228,7 @@ ClientConnect(edict_t *ent, char *userinfo)
 	/* check for a spectator */
 	value = Info_ValueForKey(userinfo, "spectator");
 
-	if (deathmatch->value && *value && strcmp(value, "0"))
+	if (!bot && deathmatch->value && *value && strcmp(value, "0"))
 	{
 		int i, numspec;
 
@@ -2254,7 +2257,7 @@ ClientConnect(edict_t *ent, char *userinfo)
 			return false;
 		}
 	}
-	else
+	else if (!bot)
 	{
 		/* check for a password */
 		value = Info_ValueForKey(userinfo, "password");
@@ -2292,7 +2295,9 @@ ClientConnect(edict_t *ent, char *userinfo)
 
 	if (!Coop_HasSavedBody(ent) && !PP_HelicopterForPilot(ent))
 	{
-		ent->svflags = ent->client->coop_rescue.awaiting_redeploy ? SVF_NOCLIENT : 0;
+		ent->svflags = bot ? SVF_BOT : 0;
+		if (ent->client->coop_rescue.awaiting_redeploy)
+			ent->svflags |= SVF_NOCLIENT;
 	}
 	ent->client->pers.connected = true;
 	return true;
@@ -2320,6 +2325,8 @@ ClientDisconnect(edict_t *ent)
 	PP_Tank_ReleaseDriver(ent);
 	PP_Jeep_ReleaseDriver(ent);
 	PP_HelicopterExit(ent, true);
+	if (ent->svflags & SVF_BOT)
+		Bot_ClientRemoved(ent);
 
 	gi.bprintf(PRINT_HIGH, "%s disconnected\n", ent->client->pers.netname);
 	if (coop->value && ent->inuse)
@@ -2728,29 +2735,9 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 
 		pm.cmd = *ucmd;
 
-		/* Plastic Platoon: Apply ADS movement speed reduction */
-		if (!(pm.s.pm_flags & PMF_COOP_DOWNED) && (ucmd->buttons & BUTTON_ADS) && client->pers.weapon &&
-			client->pers.weapon->weapmodel != WEAP_KNIFE)
-		{
-			pp_weapon_id_t weap_id = PP_Weapon_FromQ2Weapon(client->pers.weapon->weapmodel);
-			float speed_scale = ADS_MOVE_SPEED_DEFAULT;
-			float tuned_scale;
-
-			if (weap_id != WEAP_PP_NONE)
-			{
-				tuned_scale = PP_Weapon_GetMoveSpeedScale(ent, weap_id);
-				if (tuned_scale < 1.0f)
-				{
-					speed_scale = tuned_scale;
-				}
-			}
-
-			if (speed_scale < 1.0f)
-			{
-				pm.cmd.forwardmove = (short)(pm.cmd.forwardmove * speed_scale);
-				pm.cmd.sidemove = (short)(pm.cmd.sidemove * speed_scale);
-			}
-		}
+		/* Plastic Platoon: ADS slows movement. The client predicts the same
+		 * scale from STAT_ADS_MOVE_SCALE. */
+		PM_ScaleADSMove(&pm.cmd, pm.s.pm_flags, PP_Weapon_ADSMoveScaleMilli(ent));
 
 		pm.trace = PM_trace; /* adds default parms */
 		pm.pointcontents = gi.pointcontents;
@@ -2891,6 +2878,11 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 			{
 				client->chase_target = NULL;
 				client->ps.pmove.pm_flags &= ~PMF_NO_PREDICTION;
+				if (deathmatch->value)
+				{
+					client->ps.pmove.pm_type = PM_SPECTATOR;
+					client->ps.gunindex = 0;
+				}
 			}
 			else
 			{
@@ -2906,6 +2898,14 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 
 	if (client->resp.spectator)
 	{
+		if (deathmatch->value && (client->latched_buttons & BUTTON_USE))
+		{
+			client->latched_buttons &= ~BUTTON_USE;
+			if (client->chase_target)
+			{
+				client->chase_first_person = !client->chase_first_person;
+			}
+		}
 		if (ucmd->upmove >= 10)
 		{
 			if (!(client->ps.pmove.pm_flags & PMF_JUMP_HELD))
@@ -2928,15 +2928,17 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 		}
 	}
 
-	/* update chase cam if being followed */
-	for (i = 1; i <= maxclients->value; i++)
+	/* Deathmatch followers receive a finished view in ClientEndServerFrames. */
+	if (!deathmatch->value)
 	{
-		other = g_edicts + i;
-
-		if (other->inuse && (other->client->chase_target == ent) &&
-			!other->client->coop_rescue.awaiting_redeploy)
+		for (i = 1; i <= maxclients->value; i++)
 		{
-			UpdateChaseCam(other);
+			other = g_edicts + i;
+			if (other->inuse && (other->client->chase_target == ent) &&
+				!other->client->coop_rescue.awaiting_redeploy)
+			{
+				UpdateChaseCam(other);
+			}
 		}
 	}
 }
@@ -2971,7 +2973,7 @@ ClientBeginServerFrame(edict_t *ent)
 
 	if (deathmatch->value &&
 		(client->pers.spectator != client->resp.spectator) &&
-		((level.time - client->respawn_time) >= 5))
+		((client->pers.spectator && ent->deadflag) || (level.time - client->respawn_time) >= 5))
 	{
 		spectator_respawn(ent);
 		return;

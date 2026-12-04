@@ -1,0 +1,5 @@
+{
+"classname" "item_health_small"
+"origin" "-2335 184 -968"
+"killtarget" "defensive_weapon"
+}

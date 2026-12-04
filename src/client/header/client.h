@@ -560,6 +560,9 @@ void CL_SetEffectScope(int only_slot, int exclude_slot,
 	qboolean force_unique_dlight_keys);
 qboolean CL_EffectVisibleInRenderSlot(int only_slot, int exclude_slot);
 extern int pp_viewmodel_muzzle_seq;
+/* Rounds in the local player's last muzzle flash message (2 for MZ_SMG2,
+ * 1-3 for the M60), so the viewmodel can kick once per round. */
+extern int pp_viewmodel_muzzle_rounds;
 float CL_GetADSMuzzleFlashSizeScale(void);
 
 void CL_SetLightstyle (int i);
@@ -581,6 +584,7 @@ void CL_AddViewTEnts(const entity_t *view_weapon);
 void CL_AddLightStyles (void);
 qboolean CL_IsKnifeEquipped(const player_state_t *ps);
 qboolean CL_IsADSActive(void);
+int CL_CameraClientNum(const player_state_t *ps);
 qboolean CL_UsesModelADS(const player_state_t *ps);
 pp_model_ads_config_t CL_GetModelADSConfig(const player_state_t *ps);
 float CL_GetModelADSBlend(int slot_index);
@@ -701,6 +705,19 @@ void CL_SpawnMuzzleFlashSprite(vec3_t origin, vec3_t forward, vec3_t right, vec3
 qboolean CL_GetThirdPersonMuzzle(int entnum, int weapon, vec3_t origin,
 	vec3_t forward, vec3_t right, vec3_t up);
 void CL_InitMuzzleFlashCvars(void);
+struct json_value_s;
+void PP_LoadRecoilTuning(struct json_value_s *weapon_overrides);
+/* Per-weapon first-person recoil, shared by the main view and split-screen
+ * slots; tuning/default.json "recoil" blocks override the defaults. */
+typedef struct {
+	float strength;     /* recoil kick strength (0-1 scale, multiplied) */
+	float recovery;     /* how fast recoil recovers (higher = faster) */
+	float interval;     /* shortest time between two kicks, seconds */
+	float pitch_kick;   /* pitch angle kick */
+	float push_back;    /* how far gun pushes back */
+} pp_recoil_config_t;
+
+const pp_recoil_config_t *PP_RecoilForPlayerState(const player_state_t *ps);
 muzzle_flash_config_t *CL_GetMuzzleFlashConfig(int weapon, qboolean thirdperson);
 void CL_MFlashTune_RegisterCommands(void);
 

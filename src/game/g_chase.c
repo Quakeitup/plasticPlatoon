@@ -29,11 +29,15 @@
 static qboolean
 CanChase(const edict_t *viewer, const edict_t *target)
 {
+	if (!target || target == viewer || !target->inuse || !target->client)
+	{
+		return false;
+	}
 	if (viewer->client->coop_rescue.awaiting_redeploy)
 	{
 		return Coop_IsStanding(target);
 	}
-	return target->inuse && !target->client->resp.spectator;
+	return !target->client->resp.spectator;
 }
 
 static void
@@ -100,9 +104,11 @@ UpdateChaseCam(edict_t *ent)
 {
 	vec3_t goal;
 	edict_t *targ, *helicopter;
+	player_state_t *view;
+	qboolean first_person;
 	int i;
 
-	if (!ent)
+	if (!ent || !ent->client->chase_target)
 	{
 		return;
 	}
@@ -119,6 +125,12 @@ UpdateChaseCam(edict_t *ent)
 			if (!ent->client->coop_rescue.awaiting_redeploy)
 			{
 				ent->client->ps.pmove.pm_flags &= ~PMF_NO_PREDICTION;
+				ent->client->ps.pmove.pm_type = PM_SPECTATOR;
+			}
+			if (deathmatch->value)
+			{
+				ent->client->ps.gunindex = 0;
+				G_SetSpectatorStats(ent);
 			}
 			return;
 		}
@@ -126,7 +138,14 @@ UpdateChaseCam(edict_t *ent)
 
 	targ = ent->client->chase_target;
 	helicopter = PP_HelicopterForPilot(targ);
-	if (helicopter)
+	view = &ent->client->ps;
+	first_person = deathmatch->value && ent->client->chase_first_person &&
+		!targ->deadflag && !helicopter && !targ->client->tank && !targ->client->jeep;
+	if (first_person)
+	{
+		VectorCopy(targ->s.origin, goal);
+	}
+	else if (helicopter)
 	{
 		PP_HelicopterCamera(helicopter, targ->client->v_angle, goal);
 	}
@@ -166,7 +185,38 @@ UpdateChaseCam(edict_t *ent)
 	}
 
 	ent->viewheight = 0;
-	ent->client->ps.pmove.pm_flags |= PMF_NO_PREDICTION;
+	view->pmove.pm_flags |= PMF_NO_PREDICTION;
+	if (deathmatch->value)
+	{
+		/* End-of-frame target state supplies the actual weapon, eye and zoom. */
+		for (i = 0; i < 3; ++i)
+		{
+			view->pmove.origin[i] = goal[i] * 8;
+		}
+		memcpy(view->stats, targ->client->ps.stats, sizeof(view->stats));
+		G_SetSpectatorStats(ent);
+		if (first_person)
+		{
+			const player_state_t *source = &targ->client->ps;
+			VectorCopy(source->viewoffset, view->viewoffset);
+			VectorCopy(source->viewangles, view->viewangles);
+			VectorCopy(source->kick_angles, view->kick_angles);
+			VectorCopy(source->gunoffset, view->gunoffset);
+			VectorCopy(source->gunangles, view->gunangles);
+			view->gunindex = source->gunindex;
+			view->gunframe = source->gunframe;
+			view->fov = source->fov;
+			memcpy(view->blend, source->blend, sizeof(view->blend));
+			view->rdflags = source->rdflags;
+			view->stats[STAT_SPECTATOR] = targ->client->weapon_state.ads_active ?
+				SPECTATOR_FIRST_PERSON_ADS : SPECTATOR_FIRST_PERSON;
+		}
+		else
+		{
+			VectorClear(view->viewoffset);
+			view->gunindex = 0;
+		}
+	}
 	gi.linkentity(ent);
 }
 
@@ -269,7 +319,10 @@ GetChaseTarget(edict_t *ent)
 		{
 			ent->client->chase_target = other;
 			ent->client->update_chase = true;
-			UpdateChaseCam(ent);
+			if (!deathmatch->value)
+			{
+				UpdateChaseCam(ent);
+			}
 			return;
 		}
 	}

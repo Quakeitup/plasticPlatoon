@@ -1,4 +1,5 @@
 #include "cl_splitscreen.h"
+#include "header/shake.h"
 #include "header/performance.h"
 #include "input/header/input.h"
 #include "input/header/aim_assist.h"
@@ -22,13 +23,6 @@ static const char *ss_session_actions[SS_SESSION_ACTION_COUNT] =
 	"Resume", "Options", "Exit Match", "Save Campaign"
 };
 
-typedef struct
-{
-	float recoil_strength;
-	float recoil_recovery;
-	float recoil_push_back;
-	float recoil_pitch_kick;
-} ss_viewmodel_recoil_t;
 
 static ss_state_t ss_state =
 {
@@ -59,7 +53,7 @@ static void SS_ApplyPlayerView(refdef_t *refdef, const ss_local_player_t *slot,
 static centity_t *SS_AllocSlotEntity(ss_local_player_t *slot, int entnum);
 static void SS_FreeSlotEntities(ss_local_player_t *slot);
 static void SS_TriggerSlotViewmodelKick(ss_local_player_t *slot,
-	const ss_viewmodel_recoil_t *recoil_cfg, qboolean ads_active, float current_time);
+	const pp_recoil_config_t *recoil_cfg, qboolean ads_active, float current_time);
 static void SS_ClearSlotDeviceInput(ss_local_player_t *slot);
 
 static qboolean
@@ -69,6 +63,19 @@ SS_SlotADSHeld(const ss_local_player_t *slot)
 		(!slot->snapshot_valid || (!CL_IsKnifeEquipped(&slot->frame.playerstate) &&
 		 slot->frame.playerstate.pmove.pm_type != PM_VEHICLE &&
 		 !(slot->frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_PILOT)));
+}
+
+/* The slot's look scale for the zoom on its screen (see PP_ZoomLookScale). */
+static float
+SS_SlotZoomLookScale(const ss_local_player_t *slot)
+{
+	if (!slot->snapshot_valid)
+	{
+		return 1.0f;
+	}
+
+	return PP_ZoomLookScale(slot->frame.playerstate.fov, Cvar_VariableValue("fov"),
+		Cvar_VariableValue("cl_zoom_sensitivity"), Cvar_VariableValue("cl_scope_sensitivity"));
 }
 
 static float
@@ -131,10 +138,6 @@ SS_ClampSlotPitch(ss_local_player_t *slot, const player_state_t *ps)
 	}
 }
 
-static const ss_viewmodel_recoil_t ss_default_recoil =
-{
-	0.35f, 8.0f, 4.0f, 2.5f
-};
 
 static float
 SS_ViewmodelAngleOffset(float angle, float base)
@@ -725,7 +728,7 @@ SS_ParsePlayerstate(ss_local_player_t *slot, frame_t *oldframe,
 {
 	player_state_t *state = &newframe->playerstate;
 	int flags;
-	int statbits;
+	uint64_t statbits;
 	int i;
 
 	(void)slot;
@@ -756,7 +759,7 @@ SS_ParsePlayerstate(ss_local_player_t *slot, frame_t *oldframe,
 		state->pmove.velocity[2] = MSG_ReadShort(msg);
 	}
 	if (flags & PS_M_TIME) state->pmove.pm_time = MSG_ReadByte(msg);
-	if (flags & PS_M_FLAGS) state->pmove.pm_flags = MSG_ReadByte(msg);
+	if (flags & PS_M_FLAGS) state->pmove.pm_flags = (unsigned short)MSG_ReadShort(msg);
 	if (flags & PS_M_GRAVITY) state->pmove.gravity = MSG_ReadShort(msg);
 	if (flags & PS_M_DELTA_ANGLES)
 	{
@@ -809,11 +812,12 @@ SS_ParsePlayerstate(ss_local_player_t *slot, frame_t *oldframe,
 	if (flags & PS_FOV) state->fov = (float)MSG_ReadByte(msg);
 	if (flags & PS_RDFLAGS) state->rdflags = MSG_ReadByte(msg);
 
-	statbits = MSG_ReadLong(msg);
+	statbits = (uint32_t)MSG_ReadLong(msg);
+	statbits |= (uint64_t)(uint32_t)MSG_ReadLong(msg) << 32;
 
 	for (i = 0; i < MAX_STATS; ++i)
 	{
-		if (statbits & (1u << i))
+		if (statbits & (UINT64_C(1) << i))
 		{
 			state->stats[i] = MSG_ReadShort(msg);
 		}
@@ -1155,6 +1159,7 @@ SS_ParseLocalSlotMuzzleFlash(ss_local_player_t *slot, int entnum, int weapon,
 	if (pp_viewmodel_muzzle_seq != saved_muzzle_seq)
 	{
 		slot->muzzle_flash_seq++;
+		slot->muzzle_flash_rounds = pp_viewmodel_muzzle_rounds;
 	}
 	pp_viewmodel_muzzle_seq = saved_muzzle_seq;
 	cl_effect_only_slot = saved_effect_only_slot;
@@ -2238,96 +2243,23 @@ SS_IsSlotADSActive(int slot_index, const player_state_t *ps)
 	return overlay_pic && Draw_FindPic(overlay_pic) != NULL;
 }
 
-static const ss_viewmodel_recoil_t *
+/* Same per-weapon recoil as the main view, including tuning overrides. */
+static const pp_recoil_config_t *
 SS_GetViewmodelRecoil(const player_state_t *ps)
 {
-	const char *gun_model;
-
-	if (!ps || ps->gunindex <= 0 || ps->gunindex >= MAX_MODELS)
-	{
-		return &ss_default_recoil;
-	}
-
-	gun_model = cl.configstrings[CS_MODELS + ps->gunindex];
-
-	if (!gun_model || !gun_model[0])
-	{
-		return &ss_default_recoil;
-	}
-
-	if (strstr(gun_model, "v_blast"))
-	{
-		static const ss_viewmodel_recoil_t recoil = { 0.55f, 10.0f, 5.0f, 4.0f };
-		return &recoil;
-	}
-
-	if (strstr(gun_model, "v_shotg2"))
-	{
-		static const ss_viewmodel_recoil_t recoil = { 1.0f, 5.0f, 9.0f, 8.0f };
-		return &recoil;
-	}
-
-	if (strstr(gun_model, "v_shotg"))
-	{
-		static const ss_viewmodel_recoil_t recoil = { 0.95f, 6.0f, 7.0f, 6.0f };
-		return &recoil;
-	}
-
-	if (strstr(gun_model, "v_machn"))
-	{
-		static const ss_viewmodel_recoil_t recoil = { 0.55f, 24.0f, 3.0f, 2.0f };
-		return &recoil;
-	}
-
-	if (strstr(gun_model, "v_smg"))
-	{
-		static const ss_viewmodel_recoil_t recoil = { 0.58f, 26.0f, 2.6f, 2.0f };
-		return &recoil;
-	}
-
-	if (strstr(gun_model, "v_thunderhead"))
-	{
-		static const ss_viewmodel_recoil_t recoil = { 0.88f, 12.0f, 5.8f, 5.2f };
-		return &recoil;
-	}
-
-	if (strstr(gun_model, "v_chain"))
-	{
-		static const ss_viewmodel_recoil_t recoil = { 0.5f, 22.0f, 3.0f, 2.0f };
-		return &recoil;
-	}
-
-	if (strstr(gun_model, "v_rocket") || strstr(gun_model, "v_launch"))
-	{
-		static const ss_viewmodel_recoil_t recoil = { 0.95f, 5.0f, 8.0f, 6.0f };
-		return &recoil;
-	}
-
-	if (strstr(gun_model, "v_rail"))
-	{
-		static const ss_viewmodel_recoil_t recoil = { 1.0f, 4.0f, 7.0f, 9.0f };
-		return &recoil;
-	}
-
-	if (strstr(gun_model, "v_hyperb"))
-	{
-		static const ss_viewmodel_recoil_t recoil = { 0.2f, 30.0f, 1.5f, 1.0f };
-		return &recoil;
-	}
-
-	return &ss_default_recoil;
+	return PP_RecoilForPlayerState(ps);
 }
 
 static void
 SS_TriggerSlotViewmodelKick(ss_local_player_t *slot,
-	const ss_viewmodel_recoil_t *recoil_cfg, qboolean ads_active, float current_time)
+	const pp_recoil_config_t *recoil_cfg, qboolean ads_active, float current_time)
 {
 	if (!slot || !recoil_cfg)
 	{
 		return;
 	}
 
-	slot->viewmodel_recoil = recoil_cfg->recoil_strength;
+	slot->viewmodel_recoil = recoil_cfg->strength;
 	slot->last_attack_time = current_time;
 
 	if (ads_active)
@@ -2346,7 +2278,7 @@ SS_UpdateSlotCombatVisualState(int slot_index, const player_state_t *ps,
 	qboolean ads_active)
 {
 	ss_local_player_t *slot = SS_GetSlot(slot_index);
-	const ss_viewmodel_recoil_t *recoil_cfg;
+	const pp_recoil_config_t *recoil_cfg;
 	float dt;
 	float current_time;
 	int muzzle_seq;
@@ -2378,13 +2310,27 @@ SS_UpdateSlotCombatVisualState(int slot_index, const player_state_t *ps,
 		slot->ads_kick_offset = 0.0f;
 		slot->viewmodel_valid = false;
 		slot->last_gunindex = ps->gunindex;
+		slot->pending_rounds = 0;
 	}
 
 	/* Recover the previous kick before applying a newly confirmed shot. */
-	slot->viewmodel_recoil = Q_max(0.0f, slot->viewmodel_recoil - dt * recoil_cfg->recoil_recovery);
+	slot->viewmodel_recoil = Q_max(0.0f, slot->viewmodel_recoil - dt * recoil_cfg->recovery);
 	if (muzzle_seq != slot->last_muzzle_flash_seq && !CL_IsKnifeEquipped(ps))
 	{
+		int rounds = slot_index == 0 ? pp_viewmodel_muzzle_rounds : slot->muzzle_flash_rounds;
+
 		SS_TriggerSlotViewmodelKick(slot, recoil_cfg, ads_active, current_time);
+		/* Kick the rest of this tick's rounds evenly across its 100 ms. */
+		slot->pending_rounds = Q_clamp(rounds, 1, 3) - 1;
+		slot->round_spacing = 0.1f / (slot->pending_rounds + 1);
+		slot->next_round_time = current_time + slot->round_spacing;
+	}
+	else if (slot->pending_rounds > 0 && current_time >= slot->next_round_time &&
+		!CL_IsKnifeEquipped(ps))
+	{
+		slot->viewmodel_recoil = Q_max(slot->viewmodel_recoil, recoil_cfg->strength);
+		slot->pending_rounds--;
+		slot->next_round_time += slot->round_spacing;
 	}
 
 	slot->last_muzzle_flash_seq = muzzle_seq;
@@ -2485,7 +2431,7 @@ SS_AddSlotViewWeapon(int slot_index, const refdef_t *refdef,
 	entity_t gun = {0};
 	ss_local_player_t *slot = SS_GetSlot(slot_index);
 	const player_state_t *ops;
-	const ss_viewmodel_recoil_t *recoil_cfg;
+	const pp_recoil_config_t *recoil_cfg;
 	vec3_t base_origin;
 	vec3_t base_angles;
 	vec3_t forward;
@@ -2575,10 +2521,10 @@ SS_AddSlotViewWeapon(int slot_index, const refdef_t *refdef,
 
 	if (slot)
 	{
-		VectorMA(gun.origin, -slot->viewmodel_recoil * recoil_cfg->recoil_push_back,
+		VectorMA(gun.origin, -slot->viewmodel_recoil * recoil_cfg->push_back,
 			forward, gun.origin);
 		VectorMA(gun.origin, slot->viewmodel_recoil, up, gun.origin);
-		gun.angles[PITCH] -= slot->viewmodel_recoil * recoil_cfg->recoil_pitch_kick;
+		gun.angles[PITCH] -= slot->viewmodel_recoil * recoil_cfg->pitch_kick;
 		gun.angles[ROLL] += sinf(current_time * 1.5f) * 0.75f * bob_scale;
 		gun.angles[YAW] += sinf(current_time) * 0.5f * bob_scale;
 	}
@@ -2644,7 +2590,7 @@ SS_AddSlotViewWeapon(int slot_index, const refdef_t *refdef,
 		}
 	}
 
-	PP_ModelADSConstrainMotion(ads_config, ads_blend, recoil_cfg->recoil_push_back,
+	PP_ModelADSConstrainMotion(ads_config, ads_blend, recoil_cfg->push_back,
 		forward, right, up, base_origin, base_angles, gun.origin, gun.angles);
 
 	/* Interpolate authored weapon poses in each viewport. */
@@ -2926,7 +2872,7 @@ SS_BuildSlotCmd(ss_local_player_t *slot, float input_time)
 	}
 	VectorCopy(slot->viewangles, before_look);
 	ads_held = SS_SlotADSHeld(slot);
-	look_scale = PP_ADSLookScale(ads_held, Cvar_VariableValue("cl_ads_sensitivity"));
+	look_scale = SS_SlotZoomLookScale(slot);
 	pitch_speed *= SS_ProfilePitchFactor(slot, pitch_speed);
 	float turn_scale = SS_ProfileLookScale(slot);
 
@@ -3422,6 +3368,7 @@ SS_RenderSlotView(int slot_index, float stereo_separation)
 
 	refdef = cl.refdef;
 	refdef.areabits = (byte *)frame->areabits;
+	CL_Shake_Apply(slot_index, refdef.vieworg, refdef.viewangles);
 
 	cl_entities = previous_entities;
 	cl_numentities = previous_entity_count;
@@ -4863,8 +4810,7 @@ SS_AddDeviceMouseMotion(int device_index, float yaw, float pitch)
 
 	if (!slot->menu_open && slot->state != SS_SLOT_DROPPED && cls.key_dest == key_game)
 	{
-		float look_scale = PP_ADSLookScale(SS_SlotADSHeld(slot),
-			Cvar_VariableValue("cl_ads_sensitivity")) * SS_ProfileLookScale(slot);
+		float look_scale = SS_SlotZoomLookScale(slot) * SS_ProfileLookScale(slot);
 		pitch *= SS_ProfilePitchFactor(slot, Cvar_VariableValue("m_pitch"));
 		slot->viewangles[YAW] += yaw * look_scale;
 		slot->viewangles[PITCH] += pitch * look_scale;

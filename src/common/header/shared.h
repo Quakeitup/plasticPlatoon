@@ -671,7 +671,7 @@ typedef struct
 
 	short origin[3];            /* 12.3 */
 	short velocity[3];          /* 12.3 */
-	byte pm_flags;              /* ducked, jump_held, etc */
+	unsigned short pm_flags;    /* ducked, jump_held, etc */
 	byte pm_time;               /* each unit = 8 ms */
 	short gravity;
 	short delta_angles[3];      /* add to command angles to get view direction
@@ -1207,6 +1207,7 @@ typedef enum
 #define LAYOUT_TANK_BOARD 128
 #define LAYOUT_JEEP_BOARD 256
 #define LAYOUT_JEEP_DRIVER 512
+#define LAYOUT_DEATHMATCH 1024
 #define DM_AWARDS_DURATION 12
 #define DM_AWARD_COUNT 6
 #define DM_WINNER_LAYOUT "\n// dmwinner "
@@ -1224,6 +1225,14 @@ typedef enum
 #define STAT_FLASHES 15                 /* cleared each frame, 1 = health, 2 = armor */
 #define STAT_CHASE 16
 #define STAT_SPECTATOR 17
+
+enum
+{
+	SPECTATOR_STANDARD = 1,
+	SPECTATOR_FIRST_PERSON,
+	SPECTATOR_FIRST_PERSON_ADS
+};
+
 #define STAT_GRENADE_ICON 18
 #define STAT_GRENADES 19
 #define STAT_AIMASSIST_FLAGS 20
@@ -1241,6 +1250,25 @@ typedef enum
 #define STAT_COOP_BLEEDOUT 29
 #define STAT_COOP_REVIVE 30
 #define STAT_COOP_TEAMMATE 31
+/* The current weapon's aim-down-sights walk speed in thousandths, 1000 when
+ * aiming does not slow the player. */
+#define STAT_ADS_MOVE_SCALE 32
+
+/* Aiming down sights slows the player. The server and the client's movement
+ * prediction both scale the command here, with the same integer scale from
+ * STAT_ADS_MOVE_SCALE, so prediction matches what the server does. */
+static inline void
+PM_ScaleADSMove(usercmd_t *cmd, unsigned short pm_flags, int scale)
+{
+	if (!(cmd->buttons & BUTTON_ADS) || (pm_flags & PMF_COOP_DOWNED) ||
+		scale <= 0 || scale >= 1000)
+	{
+		return;
+	}
+
+	cmd->forwardmove = (short)(cmd->forwardmove * scale / 1000);
+	cmd->sidemove = (short)(cmd->sidemove * scale / 1000);
+}
 
 enum
 {
@@ -1256,7 +1284,7 @@ enum
 #define AIMASSIST_CLOSE_TARGET 4
 #define AIMASSIST_CLOSE_PITCH 45.0f  /* Maximum downward acquisition, degrees. */
 
-#define MAX_STATS 32
+#define MAX_STATS 64
 
 typedef enum
 {

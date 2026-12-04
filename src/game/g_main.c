@@ -231,6 +231,19 @@ ClientEndServerFrames(void)
 
 		ClientEndServerFrame(ent);
 	}
+
+	/* Follow the finished poses and weapon state, independent of slot order. */
+	if (deathmatch->value && !level.intermissiontime)
+	{
+		for (i = 0; i < maxclients->value; i++)
+		{
+			ent = g_edicts + 1 + i;
+			if (ent->inuse && ent->client->resp.spectator && ent->client->chase_target)
+			{
+				UpdateChaseCam(ent);
+			}
+		}
+	}
 }
 
 /*
@@ -509,6 +522,8 @@ G_RunFrame(void)
 		ExitLevel();
 		return;
 	}
+
+	Bot_RunFrame();
 
 	/* treat each object in turn
 	   even the world gets a chance
