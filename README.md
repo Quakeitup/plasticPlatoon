@@ -113,7 +113,8 @@ routes and original railway assets are described in [the mission guide](maps/REA
 ## Deathmatch Sprues
 
 Earn 5 Sprues for your first frag in a life, 6 for the second, 7 for the
-third, and so on. Death resets the streak. Switchyard and Tile Tide have
+third, and so on. Death resets the streak. Ending someone else's streak also
+pays a bounty of 2 Sprues per kill in it (`sv_streak_bounty`). Switchyard and Tile Tide have
 loose Sprues worth 1 and packs worth 20. Pickups pay the collector and
 respawn after 30 seconds for loose Sprues or 60 seconds for packs.
 
@@ -123,11 +124,23 @@ players each earn the full payout. Categories with zero activity are skipped.
 Most Ammo counts rounds added by arena pickups, including ammo bundled with
 weapons. Most Healthy counts health actually gained from pickups.
 
-After the awards, spend your balance on the five Quartermaster upgrade tracks.
-Upgrades take effect on your next spawn, and both tiers and unspent Sprues
-carry through rounds on the same connection. Disconnecting or starting a new
+After the awards, spend your balance on the five Quartermaster upgrade tracks,
+one tier per track each round. Upgrades take effect on your next spawn, and
+both tiers and unspent Sprues carry through rounds on the same connection. Disconnecting or starting a new
 server resets your progress. The next round starts when everyone is ready or
 when the 45-second shop timer expires.
+
+You respawn at a random spawn point that no opponent can see, or the farthest
+one when they all can (`sv_spawn_safe 0` restores the plain rules). For 1.5
+seconds after spawning, other players' fire does no damage and you shimmer
+white; firing ends it early (`sv_spawn_protect`, in seconds, 0 turns it off).
+
+## Mission event log
+
+Campaign and co-op games append one line per event to
+`baseq2/mission-events.log`: level start and end (with kills and secrets),
+deaths with position and cause, downs, revives, squad retries and
+checkpoints. Nothing appears on screen. `sv_mission_log 0` turns it off.
 
 ## Mission Complete Quartermaster
 

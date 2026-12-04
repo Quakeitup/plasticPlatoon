@@ -934,6 +934,13 @@ void QM_AwardSprues(int amount, qboolean discovery);
 void QM_ApplyDeathmatchUpgrades(edict_t *ent);
 int QM_DeathmatchArmorBonus(const gclient_t *client);
 void QM_CreditSprues(edict_t *player, int amount, qboolean discovery);
+qboolean DM_SpawnProtected(const edict_t *ent);
+
+/* player/mission_log.c */
+void MissionLog_LevelStart(void);
+void MissionLog_LevelEnd(void);
+void MissionLog_Death(const edict_t *player, const edict_t *attacker, int mod);
+void MissionLog_Event(const char *event, const edict_t *player, const char *detail);
 
 enum
 {
@@ -947,7 +954,7 @@ enum
 };
 
 void DM_RecordDeath(edict_t *player);
-void DM_RewardFrag(edict_t *player);
+void DM_RewardFrag(edict_t *player, const edict_t *victim);
 void DM_RecordPickup(edict_t *player, int metric, int amount);
 void DM_AwardMatchSprues(void);
 qboolean DM_ShowAwards(const edict_t *player);
@@ -1106,6 +1113,7 @@ typedef struct
 {
 	int stats[DM_METRIC_COUNT];
 	int streak;
+	int ended_streak; /* the streak this player's last death ended */
 	unsigned int awards;
 	int sprues_before_awards;
 } deathmatch_round_t;
@@ -1211,6 +1219,10 @@ struct gclient_s
 	edict_t *tank; /* Rebuilt from the reciprocal edict links when loading. */
 	edict_t *jeep; /* Rebuilt from the reciprocal edict links when loading. */
 	qboolean chase_first_person;
+
+	/* Deathmatch only, never saved. */
+	int spawn_protect_framenum; /* damage from others is absorbed until then */
+	unsigned int shop_visit_upgrades; /* upgrade tracks bought this shop visit */
 };
 
 struct edict_s

@@ -296,6 +296,12 @@ QM_BuyUpgrade(edict_t *ent, int upgrade, int *spent)
 	{
 		return "Already at Tier IV";
 	}
+	/* Deathmatch upgrades carry between rounds, so a leader with a big
+	 * balance could stack a whole track at once; one tier per visit. */
+	if (deathmatch->value && (ent->client->shop_visit_upgrades & (1u << upgrade)))
+	{
+		return "One tier per round";
+	}
 	if (progress->sprues < upgrade_prices[tier])
 	{
 		return "You need more Sprues";
@@ -304,6 +310,7 @@ QM_BuyUpgrade(edict_t *ent, int upgrade, int *spent)
 	*spent = upgrade_prices[tier];
 	progress->sprues -= *spent;
 	progress->tier[upgrade]++;
+	ent->client->shop_visit_upgrades |= 1u << upgrade;
 	if (deathmatch->value)
 	{
 		return "Equipped next round";
@@ -773,6 +780,7 @@ QM_Enter(edict_t *ent)
 
 	memset(shop, 0, sizeof(*shop));
 	shop->progress = progress;
+	ent->client->shop_visit_upgrades = 0;
 	shop->input = ~0u;
 	shop->redraw = true;
 	ent->client->showscores = false;

@@ -1041,6 +1041,7 @@ GAME_OBJS_ = \
 	src/game/player/coop_rescue.o \
 	src/game/player/aim_assist.o \
 	src/game/player/deathmatch.o \
+	src/game/player/mission_log.o \
 	src/game/player/hud.o \
 	src/game/player/quartermaster.o \
 	src/game/player/trail.o \

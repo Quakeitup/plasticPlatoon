@@ -696,6 +696,14 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 		save = damage;
 	}
 
+	/* fresh deathmatch spawns shrug off other players' fire */
+	if (client && attacker != targ && DM_SpawnProtected(targ) &&
+		!(dflags & DAMAGE_NO_PROTECTION))
+	{
+		take = 0;
+		save = damage;
+	}
+
 	psave = CheckPowerArmor(targ, point, normal, take, dflags);
 	take -= psave;
 
