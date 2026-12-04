@@ -294,6 +294,8 @@ CL_PredictMovement(void)
 					cl.frame.playerstate.pmove.delta_angles[i]);
 		}
 
+		cl.predicted_pm_flags = cl.frame.playerstate.pmove.pm_flags;
+		cl.predicted_pm_time = cl.frame.playerstate.pmove.pm_time;
 		return;
 	}
 
@@ -340,6 +342,8 @@ CL_PredictMovement(void)
 	cl.predicted_origin[2] = pm.s.origin[2] * 0.125f;
 
 	VectorCopy(pm.viewangles, cl.predicted_angles);
+	cl.predicted_pm_flags = pm.s.pm_flags;
+	cl.predicted_pm_time = pm.s.pm_time;
 }
 
 void
@@ -385,6 +389,8 @@ SS_PredictLocalViews(void)
 		{
 			prediction->origin[axis] = pm.s.origin[axis] * 0.125f;
 		}
+		prediction->pm_flags = pm.s.pm_flags;
+		prediction->pm_time = pm.s.pm_time;
 		prediction->valid = true;
 	}
 }

@@ -3596,6 +3596,14 @@ SCR_DrawVehicleHint(const player_state_t *ps, int local_player,
 	{
 		action = (layouts & LAYOUT_HELICOPTER_LANDED) ? "exit helicopter" : NULL;
 	}
+	else if (ps->pmove.pm_flags & PMF_ON_LADDER)
+	{
+		action = "let go";
+	}
+	else if (layouts & LAYOUT_LADDER_GRAB)
+	{
+		action = "climb";
+	}
 	else
 	{
 		return;
@@ -4481,6 +4489,11 @@ SCR_DrawCrosshair(void)
 		const player_state_t *previous = CL_PreviousPlayerState(&cl.frame, cl.frames);
 		float lerp = cl_paused->value ? 1.0f : cl.lerpfrac;
 		CL_TankReticleOffset(&cl.refdef, &cl.frame, previous, cl_parse_entities, lerp, &assist_x, &assist_y);
+	}
+	else if (CL_LadderAim()->active)
+	{
+		PP_LadderAimReticle(CL_LadderAim(), cl.refdef.viewangles, scr_vrect.width,
+			scr_vrect.height, cl.refdef.fov_x, cl.refdef.fov_y, &assist_x, &assist_y);
 	}
 	else
 	{

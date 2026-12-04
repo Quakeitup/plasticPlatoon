@@ -84,6 +84,7 @@ const char *CL_PlayerADSPic(const clientinfo_t *ci, const char *pic) { (void)ci;
 struct image_s *CL_PlayerLinkedWeaponSkin(const clientinfo_t *owner, const clientinfo_t *source, int weapon) { (void)owner; (void)source; (void)weapon; return NULL; }
 struct sfx_s *S_RegisterSound(const char *name) { snprintf(last_sound_name,sizeof(last_sound_name),"%s",name); return (struct sfx_s *)(uintptr_t)1; }
 void CL_StartBriefingSubtitles(int sound_num) { (void)sound_num; }
+const pp_ladder_aim_t *CL_ViewLadderAim(int local_index) { (void)local_index; return NULL; }
 void S_StartSound(vec3_t org, int entnum, int channel, struct sfx_s *sfx, float volume, float attenuation, float offset)
 {
     (void)org; (void)entnum; (void)sfx; (void)volume; (void)attenuation;

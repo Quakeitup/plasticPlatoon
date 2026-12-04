@@ -659,6 +659,62 @@ void PP_GroundVehicleCameraPoints(const vec3_t origin, float yaw, qboolean jeep,
 #define PMF_TIME_TELEPORT 32    /* pm_time is non-moving time */
 #define PMF_NO_PREDICTION 64    /* temporarily disables prediction (used for grappling hook) */
 #define PMF_COOP_DOWNED 128
+#define PMF_ON_LADDER 256       /* holding a ladder; pm_time is the yaw that faces it */
+
+/* Ladders. Use grabs one and Pmove climbs it. While PMF_ON_LADDER is set,
+ * pm_time holds the yaw a climber faces in 256ths of a turn, so server and
+ * client prediction share it without a new field. */
+#define PM_LADDER_CLIMB_SPEED 200.0f
+#define PM_LADDER_TURN_LIMIT 120.0f /* furthest a climber can turn from the ladder */
+#define PM_LADDER_GRAB_REACH 24.0f  /* Use grabs a solid ladder this close in front */
+#define PM_LADDER_HOLD_REACH 32.0f  /* a climber holds a solid ladder this close */
+
+static inline int
+PM_LadderYawToTime(float yaw)
+{
+	return (int)(yaw * (256.0f / 360.0f) + (yaw < 0 ? -0.5f : 0.5f)) & 255;
+}
+
+static inline float
+PM_LadderTimeToYaw(int pm_time)
+{
+	return (pm_time & 255) * (360.0f / 256.0f);
+}
+
+/* Difference between two angles, in -180..180. */
+static inline float
+PM_LadderAngleDelta(float a, float b)
+{
+	float d = a - b;
+
+	d -= 360.0f * (float)(int)(d / 360.0f);
+	if (d > 180.0f)
+	{
+		d -= 360.0f;
+	}
+	else if (d < -180.0f)
+	{
+		d += 360.0f;
+	}
+	return d;
+}
+
+/* A yaw within PM_LADDER_TURN_LIMIT of the ladder. */
+static inline float
+PM_LadderClampYaw(float yaw, float ladder_yaw)
+{
+	float d = PM_LadderAngleDelta(yaw, ladder_yaw);
+
+	if (d > PM_LADDER_TURN_LIMIT)
+	{
+		return yaw - (d - PM_LADDER_TURN_LIMIT);
+	}
+	if (d < -PM_LADDER_TURN_LIMIT)
+	{
+		return yaw - (d + PM_LADDER_TURN_LIMIT);
+	}
+	return yaw;
+}
 
 /* this structure needs to be communicated bit-accurate/
  * from the server to the client to guarantee that
@@ -1208,6 +1264,7 @@ typedef enum
 #define LAYOUT_JEEP_BOARD 256
 #define LAYOUT_JEEP_DRIVER 512
 #define LAYOUT_DEATHMATCH 1024
+#define LAYOUT_LADDER_GRAB 2048 /* Use would grab a ladder */
 #define DM_AWARDS_DURATION 12
 #define DM_AWARD_COUNT 6
 #define DM_WINNER_LAYOUT "\n// dmwinner "

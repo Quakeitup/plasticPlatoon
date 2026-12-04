@@ -399,6 +399,7 @@ set(Game-Source
 	${GAME_SRC_DIR}/monster/tank/tank.c
 	${GAME_SRC_DIR}/player/client.c
 	${GAME_SRC_DIR}/player/coop_rescue.c
+	${GAME_SRC_DIR}/player/ladder.c
 	${GAME_SRC_DIR}/player/aim_assist.c
 	${GAME_SRC_DIR}/player/deathmatch.c
 	${GAME_SRC_DIR}/player/mission_log.c

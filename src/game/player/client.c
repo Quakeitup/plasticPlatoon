@@ -2672,6 +2672,12 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 		return;
 	}
 
+	/* Use grabs or lets go of a ladder; nothing below sees that press. */
+	if (PP_Ladder_Use(ent, ucmd))
+	{
+		client->buttons |= BUTTON_USE;
+	}
+
 	if (ClientThinkHelicopter(ent, ucmd))
 	{
 		return;

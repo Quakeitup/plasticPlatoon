@@ -673,6 +673,8 @@ void PP_Jeep_ReleaseDriver(edict_t *player);
 void PP_Jeep_Think(edict_t *jeep);
 void PP_Jeep_Die(edict_t *jeep, edict_t *inflictor, edict_t *attacker, int damage, vec3_t point);
 int PP_GroundVehicleBoardingHint(edict_t *player);
+qboolean PP_Ladder_CanGrab(edict_t *ent);
+qboolean PP_Ladder_Use(edict_t *ent, const usercmd_t *ucmd);
 edict_t *PP_HelicopterForPilot(const edict_t *pilot);
 edict_t *PP_HelicopterBoardingTarget(edict_t *pilot);
 qboolean PP_HelicopterTryBoard(edict_t *pilot);

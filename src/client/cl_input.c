@@ -38,6 +38,9 @@ static cvar_t *cl_zoom_sensitivity;
 static cvar_t *cl_scope_sensitivity;
 static cvar_t *cl_gamebird_autolevel;
 static cvar_t *cl_gamebird_autolevel_time;
+static cvar_t *cl_ladder_tilt;
+static cvar_t *cl_ladder_aim_box;
+static pp_ladder_aim_t cl_ladder_aim;
 static pp_ads_level_t gb_autolevel;
 
 static unsigned frame_msec;
@@ -688,6 +691,66 @@ CL_GameBirdMove(usercmd_t *cmd)
 	}
 }
 
+const pp_ladder_aim_t *
+CL_LadderAim(void)
+{
+	return &cl_ladder_aim;
+}
+
+/* The ladder aim of a local player: split-screen slot `local_index`, or the
+ * main player for 0 and below. */
+const pp_ladder_aim_t *
+CL_ViewLadderAim(int local_index)
+{
+	const ss_local_player_t *slot;
+
+	if ((local_index <= 0) || !SS_IsSessionActive())
+	{
+		return &cl_ladder_aim;
+	}
+
+	slot = SS_GetSlot(local_index);
+	return slot ? &slot->ladder_aim : NULL;
+}
+
+/* Fills the ladder aim settings for one local player from their predicted
+ * pmove flags and time and their last snapshot. */
+void
+CL_LadderAimInput(pp_ladder_aim_input_t *in, unsigned short pm_flags, int pm_time,
+	const pmove_state_t *frame, float seconds, float fov_x, float fov_y, qboolean ads)
+{
+	memset(in, 0, sizeof(*in));
+	in->on_ladder = (pm_flags & PMF_ON_LADDER) && frame && (frame->pm_type == PM_NORMAL);
+	in->ladder_yaw = PM_LadderTimeToYaw(pm_time);
+	in->delta_pitch = frame ? SHORT2ANGLE(frame->delta_angles[PITCH]) : 0;
+	in->delta_yaw = frame ? SHORT2ANGLE(frame->delta_angles[YAW]) : 0;
+	in->seconds = seconds;
+	in->fov_x = fov_x;
+	in->fov_y = fov_y;
+	in->box = cl_ladder_aim_box ? cl_ladder_aim_box->value : 0.6f;
+	in->tilt = cl_ladder_tilt ? Q_clamp(cl_ladder_tilt->value, 0.0f, 89.0f) : 60.0f;
+	in->yaw_speed = cl_yawspeed->value;
+	in->pitch_speed = cl_pitchspeed->value;
+	in->side_speed = cl_sidespeed->value;
+	in->ads = ads;
+}
+
+static void
+CL_UpdateLadderAim(usercmd_t *cmd, const vec3_t devices_from)
+{
+	pp_ladder_aim_input_t in;
+
+	if ((cls.state != ca_active) || (cls.key_dest != key_game))
+	{
+		return;
+	}
+
+	CL_LadderAimInput(&in, cl.predicted_pm_flags, cl.predicted_pm_time,
+		&cl.frame.playerstate.pmove, frame_msec * 0.001f, cl.refdef.fov_x,
+		cl.refdef.fov_y, CL_IsADSHeld());
+	PP_LadderAimUpdate(&cl_ladder_aim, cl.viewangles, devices_from, cmd, &in);
+}
+
 static void
 CL_UpdateGameBirdLevel(const vec3_t before)
 {
@@ -695,7 +758,7 @@ CL_UpdateGameBirdLevel(const vec3_t before)
 	PP_UpdateADSLevel(&gb_autolevel, cl.viewangles, (in_ads.state & 1) != 0,
 		cl_gamebird_autolevel && cl_gamebird_autolevel->value > 0 &&
 		cls.state == ca_active && cls.key_dest == key_game &&
-		cl.frame.playerstate.pmove.pm_type < PM_DEAD,
+		cl.frame.playerstate.pmove.pm_type < PM_DEAD && !cl_ladder_aim.active,
 		fabsf(cl.viewangles[PITCH] - before[PITCH]) > 0.0001f,
 		SHORT2ANGLE(cl.frame.playerstate.pmove.delta_angles[PITCH]),
 		frame_msec * 0.001f,
@@ -872,6 +935,10 @@ CL_InitInput(void)
 	cl_scope_sensitivity = Cvar_Get("cl_scope_sensitivity", "1", CVAR_ARCHIVE);
 	cl_gamebird_autolevel = Cvar_Get("cl_gamebird_autolevel", "0", CVAR_ARCHIVE);
 	cl_gamebird_autolevel_time = Cvar_Get("cl_gamebird_autolevel_time", "0.25", CVAR_ARCHIVE);
+	/* Ladders: how far climbing tilts the camera (0: never) and the size of
+	   the free-aim box as a fraction of the view (0: crosshair centred). */
+	cl_ladder_tilt = Cvar_Get("cl_ladder_tilt", "60", CVAR_ARCHIVE);
+	cl_ladder_aim_box = Cvar_Get("cl_ladder_aim_box", "0.6", CVAR_ARCHIVE);
 
 	if (!keybindings[K_MOUSE2] || !keybindings[K_MOUSE2][0])
 	{
@@ -976,7 +1043,7 @@ void
 CL_RefreshCmd(void)
 {
 	usercmd_t *cmd;
-	vec3_t before_look;
+	vec3_t before_look, before_devices;
 	const ss_local_player_t *primary = SS_IsSessionActive() ? SS_GetSlot(0) : NULL;
 	qboolean menu_open = primary && primary->menu_open;
 
@@ -1007,6 +1074,7 @@ CL_RefreshCmd(void)
 	{
 		CL_BaseMove(cmd);
 	}
+	VectorCopy(cl.viewangles, before_devices);
 	IN_Move(cmd);
 	if (!menu_open)
 	{
@@ -1015,6 +1083,7 @@ CL_RefreshCmd(void)
 			Cvar_VariableValue("cl_aimassist_strength"), Cvar_VariableValue("cl_aimassist_speed"),
 			cls.state == ca_active && cls.key_dest == key_game && CL_IsADSHeld() &&
 			Key_UsingGamepad() && Cvar_VariableValue("cl_aimassist") > 0);
+		CL_UpdateLadderAim(cmd, before_devices);
 	}
 
 	// Clamp angels for prediction
@@ -1116,7 +1185,9 @@ CL_FinalizeCmd(void)
 	/* Game Bird's modifier plus Jump maps to Use for revives and boarding. */
 	if ((in_gb_modifier.state & 1) && (in_up.state & 1) &&
 		(ps->pmove.pm_type == PM_VEHICLE || ps->stats[STAT_COOP_RESCUE] == COOP_RESCUE_IN_REACH ||
-		(layouts & (LAYOUT_HELICOPTER_BOARD | LAYOUT_HELICOPTER_PILOT | LAYOUT_TANK_BOARD | LAYOUT_JEEP_BOARD))))
+		(ps->pmove.pm_flags & PMF_ON_LADDER) ||
+		(layouts & (LAYOUT_HELICOPTER_BOARD | LAYOUT_HELICOPTER_PILOT | LAYOUT_TANK_BOARD |
+			LAYOUT_JEEP_BOARD | LAYOUT_LADDER_GRAB))))
 	{
 		cmd->upmove = Q_min(0, cmd->upmove);
 		cmd->buttons |= BUTTON_USE;

@@ -69,6 +69,7 @@ button to slash. Use the console to launch a test mission.
 | `exec helicopter_test.cfg` | [Flyable helicopter range](maps/README-helicopter-test.md) |
 | `exec ant_test.cfg` | Giant ant range |
 | `exec spider_test.cfg` | Giant spider range |
+| `exec ladder_test.cfg` | [Ladder range](maps/README-ladder-test.md) |
 
 The Bedroom, Sandstorm briefing, Sandkeep and Sandwatch missions also have `_coop.cfg` launch
 configs. See each mission's guide under `maps/` for details. Weapons and muzzle

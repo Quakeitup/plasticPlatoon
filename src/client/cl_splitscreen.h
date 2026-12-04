@@ -90,6 +90,8 @@ typedef struct
 	unsigned int step_time;
 	short origins[CMD_BACKUP][3];
 	int sequences[CMD_BACKUP];
+	unsigned short pm_flags; /* the predicted ladder state */
+	byte pm_time;
 } ss_prediction_t;
 
 typedef struct
@@ -158,6 +160,7 @@ typedef struct
 	qboolean gb_grenade_down;
 	qboolean gb_crouched;
 	pp_ads_level_t gb_autolevel;
+	pp_ladder_aim_t ladder_aim;
 	qboolean ads_active;
 	pp_model_ads_state_t model_ads;
 	int last_gunindex;

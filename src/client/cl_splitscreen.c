@@ -30,6 +30,10 @@ static ss_state_t ss_state =
 	.requested_players = 2
 };
 
+/* The field of view each slot last rendered with; the free crosshair on a
+ * ladder is measured against it, as the main view's is against cl.refdef. */
+static float ss_view_fov[SS_MAX_LOCAL_PLAYERS][2];
+
 typedef struct
 {
 	int serverframe;
@@ -1139,6 +1143,9 @@ SS_ParseLocalSlotMuzzleFlash(ss_local_player_t *slot, int entnum, int weapon,
 			cl.refdef.vieworg[i] = ps->pmove.origin[i] * 0.125f + ps->viewoffset[i];
 			cl.refdef.viewangles[i] = entity_angles[i] + ps->kick_angles[i];
 		}
+
+		/* the camera, as everywhere else; the flash adds a climber's aim back */
+		PP_LadderAimCamera(CL_ViewLadderAim(slot->local_index), cl.refdef.viewangles);
 	}
 
 	VectorCopy(entity_origin, flash_entity->current.origin);
@@ -2060,6 +2067,11 @@ SS_DrawViewportCrosshair(const ss_viewport_t *viewport, const ss_local_player_t 
 		CL_TankReticleOffset(&view, frame, SS_GetPreviousPlayerState(slot), entities,
 			SS_GetSlotViewLerp(slot), &assist_x, &assist_y);
 	}
+	else if (CL_ViewLadderAim(slot->local_index) && CL_ViewLadderAim(slot->local_index)->active)
+	{
+		PP_LadderAimReticle(CL_ViewLadderAim(slot->local_index), view.viewangles, view.width,
+			view.height, view.fov_x, view.fov_y, &assist_x, &assist_y);
+	}
 	else
 	{
 		PP_AimAssistReticle(ps, view.viewangles, view.width, view.height, view.fov_x, view.fov_y,
@@ -2609,6 +2621,7 @@ SS_AddSlotViewWeapon(int slot_index, const refdef_t *refdef,
 		 * Matching origins also enables the rigid weapons' static cache. */
 		VectorCopy(gun.origin, gun.oldorigin);
 	}
+	CL_AimViewWeapon(&gun, refdef, CL_ViewLadderAim(slot_index));
 	gun.flags = RF_MINLIGHT | RF_DEPTHHACK | RF_WEAPONMODEL;
 	*view_weapon = gun;
 	V_AddEntity(&gun);
@@ -2817,10 +2830,28 @@ SS_PollSlotPackets(ss_local_player_t *slot)
 	NET_SetLoopbackSlot(NS_CLIENT, previous_slot);
 }
 
+/* Ladder aiming for a split-screen player, as CL_UpdateLadderAim does for
+ * the main one. */
+static void
+SS_UpdateSlotLadderAim(ss_local_player_t *slot, usercmd_t *cmd,
+	const vec3_t devices_from, float input_time, qboolean ads)
+{
+	const player_state_t *ps = slot->snapshot_valid ? &slot->frame.playerstate : NULL;
+	const float *fov = ss_view_fov[slot->local_index];
+	qboolean predicted = ps && slot->prediction.valid;
+	pp_ladder_aim_input_t in;
+
+	CL_LadderAimInput(&in, ps ? (predicted ? slot->prediction.pm_flags : ps->pmove.pm_flags) : 0,
+		ps ? (predicted ? slot->prediction.pm_time : ps->pmove.pm_time) : 0,
+		ps ? &ps->pmove : NULL, input_time, fov[0] > 1 ? fov[0] : 90.0f,
+		fov[1] > 1 ? fov[1] : 73.74f, ads);
+	PP_LadderAimUpdate(&slot->ladder_aim, slot->viewangles, devices_from, cmd, &in);
+}
+
 static void
 SS_BuildSlotCmd(ss_local_player_t *slot, float input_time)
 {
-	vec3_t before_look;
+	vec3_t before_look, before_devices;
 	float look_scale;
 	float flick_yaw = 0.0f;
 	float pitch_speed = Cvar_VariableValue("joy_pitchspeed");
@@ -2909,6 +2940,7 @@ SS_BuildSlotCmd(ss_local_player_t *slot, float input_time)
 		cmd->sidemove *= 2;
 	}
 
+	VectorCopy(slot->viewangles, before_devices);
 	if (slot->device_index >= 2)
 	{
 		const int axes[] = {slot->axis_left_x, slot->axis_left_y,
@@ -2920,7 +2952,7 @@ SS_BuildSlotCmd(ss_local_player_t *slot, float input_time)
 	slot->viewangles[YAW] += flick_yaw;
 	PP_UpdateADSLevel(&slot->gb_autolevel, slot->viewangles, slot->ads_down,
 		Cvar_VariableValue("cl_gamebird_autolevel") > 0 &&
-		!slot->menu_open && cls.key_dest == key_game &&
+		!slot->menu_open && cls.key_dest == key_game && !slot->ladder_aim.active &&
 		(!slot->snapshot_valid || slot->frame.playerstate.pmove.pm_type < PM_DEAD),
 		fabsf(slot->viewangles[PITCH] - before_look[PITCH]) > 0.0001f,
 		slot->snapshot_valid ? SS_GetDeltaAngle(&slot->frame.playerstate, PITCH) : 0,
@@ -2930,6 +2962,7 @@ SS_BuildSlotCmd(ss_local_player_t *slot, float input_time)
 		Cvar_VariableValue("cl_aimassist_speed"), slot->device_index >= 2 &&
 		ads_held && !slot->menu_open && cls.key_dest == key_game &&
 		Cvar_VariableValue("cl_aimassist") > 0);
+	SS_UpdateSlotLadderAim(slot, cmd, before_devices, input_time, ads_held);
 	SS_ClampSlotPitch(slot, slot->snapshot_valid ? &slot->frame.playerstate : NULL);
 
 	cmd->angles[PITCH] = ANGLE2SHORT(slot->viewangles[PITCH]);
@@ -2943,7 +2976,9 @@ SS_BuildSlotCmd(ss_local_player_t *slot, float input_time)
 
 	modifier_use = slot->gb_modifier_down && slot->jump_down && slot->snapshot_valid &&
 		(driving_ground_vehicle || slot->frame.playerstate.stats[STAT_COOP_RESCUE] == COOP_RESCUE_IN_REACH ||
-		(layouts & (LAYOUT_HELICOPTER_BOARD | LAYOUT_HELICOPTER_PILOT | LAYOUT_TANK_BOARD | LAYOUT_JEEP_BOARD)));
+		(slot->frame.playerstate.pmove.pm_flags & PMF_ON_LADDER) ||
+		(layouts & (LAYOUT_HELICOPTER_BOARD | LAYOUT_HELICOPTER_PILOT | LAYOUT_TANK_BOARD |
+			LAYOUT_JEEP_BOARD | LAYOUT_LADDER_GRAB)));
 	if (slot->jump_down && !modifier_use)
 	{
 		cmd->upmove += cl_upspeed->value;
@@ -3124,6 +3159,8 @@ SS_ApplyPlayerView(refdef_t *refdef, const ss_local_player_t *slot,
 	{
 		refdef->fov_x = Q_clamp(refdef->fov_x, 1.0f, 179.0f);
 		refdef->fov_y = CalcFov(refdef->fov_x, (float)refdef->width, (float)refdef->height);
+		ss_view_fov[0][0] = refdef->fov_x;
+		ss_view_fov[0][1] = refdef->fov_y;
 		return;
 	}
 
@@ -3159,6 +3196,12 @@ SS_ApplyPlayerView(refdef_t *refdef, const ss_local_player_t *slot,
 		}
 	}
 
+	/* a climber's camera trails the free crosshair */
+	if (ps->pmove.pm_type < PM_DEAD)
+	{
+		PP_LadderAimCamera(&slot->ladder_aim, refdef->viewangles);
+	}
+
 	int step_age = cls.realtime - prediction->step_time;
 	if (predicted && step_age < 100)
 	{
@@ -3178,6 +3221,8 @@ SS_ApplyPlayerView(refdef_t *refdef, const ss_local_player_t *slot,
 	float fov = ops->fov + lerp * (ps->fov - ops->fov);
 	refdef->fov_x = Q_clamp(CL_AdaptFov(fov, viewport->w, viewport->h), 1.0f, 179.0f);
 	refdef->fov_y = CalcFov(refdef->fov_x, (float)refdef->width, (float)refdef->height);
+	ss_view_fov[slot->local_index][0] = refdef->fov_x;
+	ss_view_fov[slot->local_index][1] = refdef->fov_y;
 }
 
 /* Audio uses the same interpolated eye position and orientation as rendering.
