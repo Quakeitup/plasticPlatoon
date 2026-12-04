@@ -40,7 +40,7 @@ def main():
     parser.add_argument('--save-resume', action='store_true',
                         help='save from the host pause menu, restart and continue')
     parser.add_argument('--deathmatch', action='store_true',
-                        help='check the curated Deathmatch map and adjust match limits')
+                        help='launch the curated Deathmatch map with bots and custom match limits')
     parser.add_argument('--input-parity', action='store_true',
                         help='compare two controllers with render and packet rates separated')
     parser.add_argument('--profiles', action='store_true',
@@ -136,6 +136,10 @@ def main():
         for _ in range(2):
             action('axis', 0, 0, 32767, delay=100)
             action('axis', 0, 0, 0)
+        button(0, 12)  # Bot Count.
+        button(0, 14); button(0, 14)  # Two bots.
+        button(0, 12)  # Bot Difficulty.
+        button(0, 14); button(0, 14)  # Normal -> Hard -> Brutal.
         button(0, 12); button(0, 12)  # Deathmatch Flags -> Next.
     else:
         key('Down')  # Difficulty.
@@ -411,8 +415,12 @@ def main():
     if args.deathmatch:
         check(state('started').get('timelimit') == 5 and state('started').get('fraglimit') == 10,
               'controller-adjusted time and frag limits did not reach the server')
+        check(state('started').get('bots') == 2, 'two bots did not join the match')
+        check(state('started').get('bot_difficulty') == 'brutal',
+              'menu-selected bot difficulty did not reach the server')
     slots = state('moving')['slots']
-    check(len(slots) > 1 and slots[1]['snapshot'], 'player 2 never received gameplay snapshot')
+    check(len(slots) == args.players and all(s['snapshot'] for s in slots[1:]),
+          'a split-screen guest never received a gameplay snapshot')
     check(len(slots) > 1 and slots[0]['forward'] > 0 and slots[1]['side'] > 0,
           'independent sticks did not produce movement for both players')
     expected = [1, 2] if args.profiles else [1, 1]

@@ -410,6 +410,19 @@ CL_GetModelADSBlend(int slot_index)
 	return PP_ModelADSAmount(&pp_model_ads);
 }
 
+int
+CL_CameraClientNum(const player_state_t *ps)
+{
+	int target = ps->stats[STAT_CHASE] - CS_PLAYERSKINS;
+	if ((ps->stats[STAT_SPECTATOR] == SPECTATOR_FIRST_PERSON ||
+		ps->stats[STAT_SPECTATOR] == SPECTATOR_FIRST_PERSON_ADS) &&
+		target >= 0 && target < MAX_CLIENTS)
+	{
+		return target;
+	}
+	return cl.playernum;
+}
+
 qboolean
 CL_IsADSActive(void)
 {
@@ -421,6 +434,11 @@ CL_IsADSActive(void)
 	if (cls.key_dest != key_game)
 	{
 		return false;
+	}
+
+	if (cl.frame.playerstate.stats[STAT_SPECTATOR])
+	{
+		return cl.frame.playerstate.stats[STAT_SPECTATOR] == SPECTATOR_FIRST_PERSON_ADS;
 	}
 
 	if (!(cl.cmd.buttons & BUTTON_ADS))
@@ -1091,6 +1109,7 @@ CL_AddPacketEntities(frame_t *frame)
 	int pnum;
 	centity_t *cent;
 	int autoanim;
+	int camera_entity = CL_CameraClientNum(&frame->playerstate) + 1;
 	clientinfo_t *ci;
 	unsigned int effects, renderfx;
 
@@ -1370,7 +1389,7 @@ CL_AddPacketEntities(frame_t *frame)
 			PP_ApplyBoss2HelicopterTransform(s1, cent, &ent);
 		}
 
-		if (s1->number == cl.playernum + 1)
+		if (s1->number == camera_entity)
 		{
 			if (!CL_MFlashTuneCameraActive())
 			{
@@ -1669,7 +1688,7 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops)
 	}
 	if (ps->gunindex > 0 && ps->gunindex < MAX_MODELS)
 	{
-		gun.skin = CL_PlayerWeaponSkin(CL_ColorClientinfo(cl.playernum),
+		gun.skin = CL_PlayerWeaponSkin(CL_ColorClientinfo(CL_CameraClientNum(ps)),
 			cl.configstrings[CS_MODELS + ps->gunindex]);
 	}
 
@@ -1924,6 +1943,12 @@ CL_PreviousPlayerState(const frame_t *frame, const frame_t *frames)
 	const player_state_t *ops = &previous->playerstate;
 
 	if (!previous->valid || previous->serverframe != frame->serverframe - 1)
+	{
+		return ps;
+	}
+
+	if (ops->stats[STAT_CHASE] != ps->stats[STAT_CHASE] ||
+		CL_CameraClientNum(ops) != CL_CameraClientNum(ps))
 	{
 		return ps;
 	}

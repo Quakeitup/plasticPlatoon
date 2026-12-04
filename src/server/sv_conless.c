@@ -281,7 +281,7 @@ SVC_DirectConnect(void)
 	/* if there is already a slot for this ip, reuse it */
 	for (i = 0, cl = svs.clients; i < maxclients->value; i++, cl++)
 	{
-		if (cl->state < cs_connected)
+		if (cl->state < cs_connected || cl->bot)
 		{
 			continue;
 		}

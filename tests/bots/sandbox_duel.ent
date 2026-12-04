@@ -1,0 +1,10 @@
+{
+"classname" "info_player_deathmatch"
+"origin" "-2312 130 -977"
+"angle" "90"
+}
+{
+"classname" "info_player_deathmatch"
+"origin" "-2312 480 -977"
+"angle" "270"
+}

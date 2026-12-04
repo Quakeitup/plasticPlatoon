@@ -991,6 +991,9 @@ GAME_OBJS_ = \
 	src/common/shared/rand.o \
 	src/common/shared/shared.o \
 	src/game/g_ai.o \
+	src/game/g_bot.o \
+	src/game/g_bot_combat.o \
+	src/game/g_bot_nav.o \
 	src/game/g_chase.o \
 	src/game/g_cmds.o \
 	src/game/g_combat.o \

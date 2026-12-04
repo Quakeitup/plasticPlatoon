@@ -357,6 +357,10 @@ ServerCommand(void)
 	{
 		PP_Cmd_WeaponProfile();
 	}
+	else if (!Q_stricmp(cmd, "bot_verify") || !Q_stricmp(cmd, "bot_vantage"))
+	{
+		Bot_ServerCommand(cmd);
+	}
 	else
 	{
 		gi.cprintf(NULL, PRINT_HIGH, "Unknown server command \"%s\"\n", cmd);

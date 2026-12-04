@@ -1207,6 +1207,7 @@ typedef enum
 #define LAYOUT_TANK_BOARD 128
 #define LAYOUT_JEEP_BOARD 256
 #define LAYOUT_JEEP_DRIVER 512
+#define LAYOUT_DEATHMATCH 1024
 #define DM_AWARDS_DURATION 12
 #define DM_AWARD_COUNT 6
 #define DM_WINNER_LAYOUT "\n// dmwinner "
@@ -1224,6 +1225,14 @@ typedef enum
 #define STAT_FLASHES 15                 /* cleared each frame, 1 = health, 2 = armor */
 #define STAT_CHASE 16
 #define STAT_SPECTATOR 17
+
+enum
+{
+	SPECTATOR_STANDARD = 1,
+	SPECTATOR_FIRST_PERSON,
+	SPECTATOR_FIRST_PERSON_ADS
+};
+
 #define STAT_GRENADE_ICON 18
 #define STAT_GRENADES 19
 #define STAT_AIMASSIST_FLAGS 20

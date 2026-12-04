@@ -675,6 +675,7 @@ void CM_WritePortalState(FILE *f);
 extern float pm_airaccelerate;
 
 void Pmove(pmove_t *pmove);
+void PM_ServerPmove(pmove_t *pmove);
 
 /* FILESYSTEM */
 

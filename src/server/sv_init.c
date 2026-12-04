@@ -255,6 +255,7 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
 
 	Com_Printf("------- server initialization ------\n");
 	Com_DPrintf("SpawnServer: %s\n", server);
+	SV_RemoveBots();
 
 	if (sv.demofile)
 	{

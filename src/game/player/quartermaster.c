@@ -965,7 +965,7 @@ QM_Frame(void)
 		if (QM_IsPlayer(player))
 		{
 			++players;
-			ready += player->client->quartermaster.ready;
+			ready += (player->svflags & SVF_BOT) || player->client->quartermaster.ready;
 		}
 	}
 

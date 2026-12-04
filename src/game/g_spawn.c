@@ -194,6 +194,7 @@ static spawn_t spawns[] = {
 
 	{"info_player_start", SP_info_player_start},
 	{"info_player_deathmatch", SP_info_player_deathmatch},
+	{"info_bot_vantage", SP_info_bot_vantage},
 	{"info_player_coop", SP_info_player_coop},
 	{"info_player_intermission", SP_info_player_intermission},
 
@@ -672,6 +673,7 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 		}
 	}
 
+	Bot_ResetLevel();
 	gi.FreeTags(TAG_LEVEL);
 
 	memset(&level, 0, sizeof(level));
@@ -902,22 +904,6 @@ static char *dm_statusbar =
 	"xr	-50 "
 	"yt 2 "
 	"num 3 14 "
-
-/* spectator */
-	"if 17 "
-	"xv 0 "
-	"yb -58 "
-	"string2 \"SPECTATOR MODE\" "
-	"endif "
-
-/* chase camera */
-	"if 16 "
-	"xv 0 "
-	"yb -68 "
-	"string \"Chasing\" "
-	"xv 64 "
-	"stat_string 16 "
-	"endif "
 ;
 
 /*QUAKED worldspawn (0 0 0) ?

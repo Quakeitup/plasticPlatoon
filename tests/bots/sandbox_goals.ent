@@ -1,0 +1,40 @@
+{
+"classname" "info_player_deathmatch"
+"origin" "-2312 128 -968"
+"angle" "90"
+}
+{
+"classname" "ammo_light_bullets"
+"origin" "-2312 128 -968"
+"count" "999"
+"target" "block_launcher"
+}
+{
+"classname" "ammo_light_bullets"
+"origin" "-2295 191 -968"
+}
+{
+"classname" "weapon_rocketlauncher"
+"origin" "-2312 253 -968"
+}
+{
+"classname" "target_spawner"
+"targetname" "block_launcher"
+"target" "misc_eastertank"
+"origin" "-2312 253 -977"
+}
+{
+"classname" "weapon_machinegun"
+"origin" "-2312 411 -968"
+"target" "wound_bot"
+}
+{
+"classname" "target_splash"
+"targetname" "wound_bot"
+"origin" "-2312 399 -960"
+"dmg" "164"
+}
+{
+"classname" "item_health_large"
+"origin" "-2312 185 -968"
+}

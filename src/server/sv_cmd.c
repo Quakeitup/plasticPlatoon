@@ -28,6 +28,8 @@
 
 #include "header/server.h"
 
+static qboolean SV_AddBot(const char *requested_name);
+
 /*
  * Specify a list of master servers
  */
@@ -173,26 +175,17 @@ SV_DemoMap_f(void)
  * goes to map jail.bsp.
  */
 static void
-SV_GameMap_f(void)
+SV_GameMap(char *map)
 {
-	char *map;
 	int i;
 	edict_t *clent;
 	bitlist_t savedInuse[BITLIST_SIZE(MAX_CLIENTS)];
 
-	if (Cmd_Argc() != 2)
-	{
-		Com_Printf("USAGE: gamemap <map>\n");
-		return;
-	}
-
-	Com_DPrintf("SV_GameMap(%s)\n", Cmd_Argv(1));
+	Com_DPrintf("SV_GameMap(%s)\n", map);
 
 	FS_CreatePath(va("%s/save/current/", FS_Gamedir()));
 
 	/* check for clearing the current savegame */
-	map = Cmd_Argv(1);
-
 	if (map[0] == '*')
 	{
 		/* wipe all the *.sav files */
@@ -284,6 +277,18 @@ SV_GameMap_f(void)
 	}
 }
 
+static void
+SV_GameMap_f(void)
+{
+	if (Cmd_Argc() != 2)
+	{
+		Com_Printf("USAGE: gamemap <map>\n");
+		return;
+	}
+
+	SV_GameMap(Cmd_Argv(1));
+}
+
 /*
  * Goes directly to a given map without any savegame archiving.
  * For development work
@@ -293,11 +298,23 @@ SV_Map_f(void)
 {
 	char *map;
 	char expanded[MAX_QPATH];
+	long bot_count = 0;
 
-	if (Cmd_Argc() != 2)
+	if (Cmd_Argc() < 2 || Cmd_Argc() > 3)
 	{
-		Com_Printf("USAGE: map <mapname>\n");
+		Com_Printf("USAGE: map <mapname> [bot_count]\n");
 		return;
+	}
+	if (Cmd_Argc() == 3)
+	{
+		const char *arg = Cmd_Argv(2);
+		char *end;
+		bot_count = strtol(arg, &end, 10);
+		if (arg == end || *end || bot_count < 0 || bot_count >= MAX_CLIENTS)
+		{
+			Com_Printf("Bot count must be between 0 and %d.\n", MAX_CLIENTS - 1);
+			return;
+		}
 	}
 
 	/* if not a pcx, demo, or cinematic, check to make sure the level exists */
@@ -316,7 +333,12 @@ SV_Map_f(void)
 
 	sv.state = ss_dead; /* don't save current level when changing */
 	SV_WipeSavegame("current");
-	SV_GameMap_f();
+	SV_GameMap(map);
+	for (int i = 0; i < bot_count; i++)
+	{
+		if (!SV_AddBot(""))
+			break;
+	}
 }
 
 /*
@@ -419,7 +441,11 @@ SV_Status_f(void)
 		Com_Printf("%2i ", i);
 		Com_Printf("%5i ", CL_EDICT(cl)->client->ps.stats[STAT_FRAGS]);
 
-		if (cl->state == cs_connected)
+		if (cl->bot)
+		{
+			Com_Printf(" BOT ");
+		}
+		else if (cl->state == cs_connected)
 		{
 			Com_Printf("CNCT ");
 		}
@@ -443,7 +469,7 @@ SV_Status_f(void)
 
 		Com_Printf("%7i ", svs.realtime - cl->lastmessage);
 
-		s = NET_AdrToString(cl->netchan.remote_address);
+		s = cl->bot ? "-" : NET_AdrToString(cl->netchan.remote_address);
 		Com_Printf("%s", s);
 		l = 22 - strlen(s);
 
@@ -761,6 +787,94 @@ SV_Gamemode_f(void)
 	}
 }
 
+static qboolean
+SV_AddBot(const char *requested_name)
+{
+	client_t *cl;
+	edict_t *ent;
+	int slot;
+	char name[16], requested[16];
+
+	if (sv.state != ss_game || !Cvar_VariableValue("deathmatch"))
+	{
+		Com_Printf("Bots require an active deathmatch map.\n");
+		return false;
+	}
+
+	/* Leave room for the primary local client to finish connecting. */
+	for (slot = maxclients->value - 1; slot > 0; slot--)
+	{
+		if (svs.clients[slot].state == cs_free)
+			break;
+	}
+	if (slot <= 0)
+	{
+		Com_Printf("No free bot slot.\n");
+		return false;
+	}
+
+	cl = &svs.clients[slot];
+	ent = CL_EDICT(cl);
+	memset(cl, 0, sizeof(*cl));
+	Com_sprintf(name, sizeof(name), "Bot %d", slot);
+	Q_strlcpy(requested, requested_name, sizeof(requested));
+	Info_SetValueForKey(cl->userinfo, "name", requested);
+	if (!*Info_ValueForKey(cl->userinfo, "name"))
+		Info_SetValueForKey(cl->userinfo, "name", name);
+	Info_SetValueForKey(cl->userinfo, "skin", "soldier/green");
+	cl->bot = true;
+	ent->svflags |= SVF_BOT;
+	if (!ge->ClientConnect(ent, cl->userinfo))
+	{
+		ent->svflags &= ~SVF_BOT;
+		memset(cl, 0, sizeof(*cl));
+		Com_Printf("Game rejected the bot.\n");
+		return false;
+	}
+
+	SV_UserinfoChanged(cl);
+	cl->state = cs_spawned;
+	ge->ClientBegin(ent);
+	Com_Printf("Added bot in slot %d.\n", slot);
+	return true;
+}
+
+static void
+SV_AddBot_f(void)
+{
+	SV_AddBot(Cmd_Argv(1));
+}
+
+void
+SV_RemoveBots(void)
+{
+	int i;
+
+	for (i = 0; svs.clients && i < maxclients->value; i++)
+	{
+		if (svs.clients[i].bot)
+			SV_DropClient(&svs.clients[i]);
+	}
+}
+
+static void
+SV_RemoveBot_f(void)
+{
+	if (sv.state != ss_game)
+		return;
+	if (Cmd_Argc() == 2 && !strcmp(Cmd_Argv(1), "all"))
+	{
+		SV_RemoveBots();
+		return;
+	}
+	if (!SV_SetPlayer())
+		return;
+	if (sv_client->bot)
+		SV_DropClient(sv_client);
+	else
+		Com_Printf("That player is not a bot.\n");
+}
+
 void
 SV_InitOperatorCommands(void)
 {
@@ -769,6 +883,8 @@ SV_InitOperatorCommands(void)
 	Cmd_AddCommand("heartbeat", SV_Heartbeat_f);
 	Cmd_AddCommand("kick", SV_Kick_f);
 	Cmd_AddCommand("status", SV_Status_f);
+	Cmd_AddCommand("addbot", SV_AddBot_f);
+	Cmd_AddCommand("removebot", SV_RemoveBot_f);
 	Cmd_AddCommand("serverinfo", SV_Serverinfo_f);
 	Cmd_AddCommand("dumpuser", SV_DumpUser_f);
 

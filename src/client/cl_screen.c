@@ -3217,7 +3217,8 @@ SCR_DrawGameBirdStats(void)
 	{
 		Draw_PicScaled(margin, margin + (int)(36 * scale), icon, scale);
 	}
-	if (ps->stats[STAT_FRAGS] || ps->stats[STAT_SPECTATOR])
+	if (!(ps->stats[STAT_SPECTATOR] && (ps->stats[STAT_LAYOUTS] & LAYOUT_DEATHMATCH)) &&
+		(ps->stats[STAT_FRAGS] || ps->stats[STAT_SPECTATOR]))
 	{
 		DrawStringScaled(margin, viddef.height - margin - (int)(68 * scale),
 			ps->stats[STAT_SPECTATOR] ? "SPECTATOR" : va("FRAGS %d", ps->stats[STAT_FRAGS]), scale);
@@ -3289,7 +3290,8 @@ SCR_DrawADSOverlay(void)
 		return;
 	}
 
-	overlay_pic = CL_PlayerADSPic(CL_ColorClientinfo(cl.playernum), CL_GetADSOverlayPicName());
+	overlay_pic = CL_PlayerADSPic(CL_ColorClientinfo(CL_CameraClientNum(&cl.frame.playerstate)),
+		CL_GetADSOverlayPicName());
 	if (!overlay_pic)
 	{
 		ads_kick_offset = 0.0f;
@@ -3463,6 +3465,13 @@ static const char *
 SCR_TipKeyName(int key)
 {
 	static char letter[2];
+	static const char *face_buttons[] = {"South button", "East button", "West button", "North button"};
+
+	if (key >= K_BTN_SOUTH && key <= K_BTN_NORTH)
+	{
+		const char *name = Key_KeynumToString_Joy(key);
+		return strncmp(name, "BTN_", 4) ? name : face_buttons[key - K_BTN_SOUTH];
+	}
 
 	switch (key)
 	{
@@ -3485,6 +3494,70 @@ SCR_TipKeyName(int key)
 				return letter;
 			}
 			return key >= K_JOY_FIRST_BTN ? Key_KeynumToString_Joy(key) : Key_KeynumToString(key);
+	}
+}
+
+static void
+SCR_DrawSpectatorHUD(void)
+{
+	const player_state_t *ps = &cl.frame.playerstate;
+	int chase = ps->stats[STAT_CHASE];
+	qboolean gamepad = Key_UsingGamepad();
+	char title[40], follow_hint[40], next_hint[40], view_hint[40];
+	const char *lines[4] = {title, follow_hint, next_hint, view_hint};
+	int count = 2, width = 0;
+	float scale;
+	int x, y, row;
+
+	if (cls.state != ca_active || !cl.refresh_prepped || cls.key_dest != key_game ||
+		!ps->stats[STAT_SPECTATOR] || !(ps->stats[STAT_LAYOUTS] & LAYOUT_DEATHMATCH) ||
+		(ps->stats[STAT_LAYOUTS] & 3))
+	{
+		return;
+	}
+	scale = fminf(fmaxf(1.25f, SCR_GetHUDScale()),
+		fminf(viddef.width / 248.0f, viddef.height / 240.0f));
+	if (scale <= 0)
+	{
+		return;
+	}
+
+	if (chase >= CS_PLAYERSKINS && chase < CS_PLAYERSKINS + MAX_CLIENTS)
+	{
+		const char *skin = cl.configstrings[chase];
+		int length = (int)strcspn(skin, "\\");
+		Com_sprintf(title, sizeof(title), "%.*s | %s", Q_min(length, 13), skin,
+			ps->stats[STAT_SPECTATOR] == SPECTATOR_STANDARD ? "Third person" : "First person");
+		count = 4;
+	}
+	else
+	{
+		Q_strlcpy(title, "Free camera", sizeof(title));
+	}
+
+	int key = SCR_TipBindingKey(NULL, gamepad, "+attack", gamepad ? K_TRIG_RIGHT : K_MOUSE1);
+	Com_sprintf(follow_hint, sizeof(follow_hint), "%s  %s", key < 0 ? "Fire" : SCR_TipKeyName(key),
+		count == 4 ? "Free camera" : "Follow target");
+	if (count == 4)
+	{
+		key = SCR_TipBindingKey(NULL, gamepad, "+moveup", gamepad ? K_BTN_SOUTH : K_SPACE);
+		Com_sprintf(next_hint, sizeof(next_hint), "%s  Next target", key < 0 ? "Jump" : SCR_TipKeyName(key));
+		key = SCR_TipBindingKey(NULL, gamepad, "+use", gamepad ? K_BTN_WEST : 'e');
+		Com_sprintf(view_hint, sizeof(view_hint), "%s  Change view", key < 0 ? "Use" : SCR_TipKeyName(key));
+	}
+
+	for (int i = 0; i < count; i++)
+	{
+		width = Q_max(width, (int)strlen(lines[i]));
+	}
+	x = (int)(6 * scale);
+	row = (int)(10 * scale);
+	y = viddef.height - (int)(96 * scale) - count * row;
+	Draw_Fill(x, y, (int)((width * 8 + 12) * scale), count * row + (int)(8 * scale), PP_UI_SURFACE);
+	DrawAltStringScaled(x + 6 * scale, y + 4 * scale, title, scale);
+	for (int i = 1; i < count; i++)
+	{
+		DrawStringScaled(x + 6 * scale, y + 4 * scale + i * row, lines[i], scale);
 	}
 }
 
@@ -4248,6 +4321,7 @@ SCR_UpdateScreen(void)
 				{
 					SCR_DrawADSOverlay();
 					SCR_DrawStats();
+					SCR_DrawSpectatorHUD();
 					SCR_DrawSpeed();
 
 					if (cl.frame.playerstate.stats[STAT_LAYOUTS] & 1)
@@ -4356,6 +4430,8 @@ SCR_DrawCrosshair(void)
 	float assist_x, assist_y;
 
 	if (!crosshair->value || (cl.frame.playerstate.pmove.pm_flags & PMF_COOP_DOWNED) ||
+		(cl.frame.playerstate.stats[STAT_SPECTATOR] == SPECTATOR_STANDARD &&
+		(cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_DEATHMATCH)) ||
 		(cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_JEEP_DRIVER) ||
 		cl.frame.playerstate.stats[STAT_COOP_RESCUE] == COOP_RESCUE_WAITING ||
 		(CL_UsesModelADS(&cl.frame.playerstate) && CL_IsADSActive()))

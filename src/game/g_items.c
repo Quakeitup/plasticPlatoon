@@ -26,7 +26,7 @@
 
 #include "header/local.h"
 
-#define HEALTH_IGNORE_MAX 1
+
 #define HEALTH_TIMED 2
 
 qboolean Pickup_Weapon(edict_t *ent, edict_t *other);
@@ -335,18 +335,32 @@ Pickup_AncientHead(edict_t *ent, edict_t *other)
 	return true;
 }
 
+static const char *const pack_supplies[] = {
+	"Heavy Bullets", "Shells", "Napalm", "Grenades", "Rockets", "Sniper Rounds"
+};
+
+qboolean
+AmmoPackHasRoom(const edict_t *player, qboolean backpack)
+{
+	int count = backpack ? ARRLEN(pack_supplies) : 2;
+	for (int i = 0; i < count; i++)
+	{
+		const gitem_t *ammo = FindItem(pack_supplies[i]);
+		if (ammo && player->client->pers.inventory[ITEM_INDEX(ammo)] < AmmoCapacity(player->client, ammo))
+			return true;
+	}
+	return false;
+}
+
 static qboolean
 Pickup_StockAmmoPack(edict_t *ent, edict_t *player, qboolean backpack)
 {
-	static const char *const supplies[] = {
-		"Heavy Bullets", "Shells", "Napalm", "Grenades", "Rockets", "Sniper Rounds"
-	};
-	int i, count = backpack ? ARRLEN(supplies) : 2;
+	int i, count = backpack ? ARRLEN(pack_supplies) : 2;
 	qboolean added = false;
 
 	for (i = 0; i < count; ++i)
 	{
-		gitem_t *item = FindItem(supplies[i]);
+		gitem_t *item = FindItem(pack_supplies[i]);
 		if (item && Pickup_AddAmmo(ent, player, item, item->quantity))
 		{
 			added = true;
@@ -944,6 +958,13 @@ LegacyAmmoCap(const gclient_t *client, int tag)
 	}
 }
 
+int
+AmmoCapacity(const gclient_t *client, const gitem_t *item)
+{
+	int cap = QM_AmmoCap(client, item->tag);
+	return cap ? cap : LegacyAmmoCap(client, item->tag);
+}
+
 qboolean
 Add_Ammo(edict_t *ent, gitem_t *item, int count)
 {
@@ -955,11 +976,7 @@ Add_Ammo(edict_t *ent, gitem_t *item, int count)
 		return false;
 	}
 
-	max = QM_AmmoCap(ent->client, item->tag);
-	if (!max)
-	{
-		max = LegacyAmmoCap(ent->client, item->tag);
-	}
+	max = AmmoCapacity(ent->client, item);
 	index = ITEM_INDEX(item);
 
 	if (ent->client->pers.inventory[index] >= max)
@@ -1466,6 +1483,8 @@ Touch_Item(edict_t *ent, edict_t *other, cplane_t *plane /* unused */, csurface_
 	}
 
 	taken = ent->item->pickup(ent, other);
+	if (other->svflags & SVF_BOT)
+		Bot_PickupTouch(ent, other, taken);
 
 	if (taken)
 	{

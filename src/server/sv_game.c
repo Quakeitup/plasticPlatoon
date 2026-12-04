@@ -54,6 +54,11 @@ PF_Unicast(edict_t *ent, qboolean reliable)
 	}
 
 	client = svs.clients + (p - 1);
+	if (client->bot)
+	{
+		SZ_Clear(&sv.multicast);
+		return;
+	}
 
 	if (reliable)
 	{
@@ -408,7 +413,7 @@ SV_InitGameProgs(void)
 	import.setmodel = PF_setmodel;
 	import.inPVS = PF_inPVS;
 	import.inPHS = PF_inPHS;
-	import.Pmove = Pmove;
+	import.Pmove = PM_ServerPmove;
 
 	import.modelindex = SV_ModelIndex;
 	import.soundindex = SV_SoundIndex;

@@ -1,0 +1,10 @@
+{
+"classname" "info_player_deathmatch"
+"origin" "-2312 128 -968"
+"angle" "90"
+}
+{
+"classname" "weapon_shotgun"
+"origin" "-2360 238 -968"
+"targetname" "defensive_weapon"
+}

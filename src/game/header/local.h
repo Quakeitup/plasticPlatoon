@@ -226,6 +226,8 @@ typedef struct
 	int armor;
 } gitem_armor_t;
 
+#define HEALTH_IGNORE_MAX 1
+
 #define IT_WEAPON 1  /* use makes active weapon */
 #define IT_AMMO 2
 #define IT_ARMOR 4
@@ -645,6 +647,17 @@ void ClientDisconnect(edict_t *ent);
 void ClientUserinfoChanged(edict_t *ent, char *userinfo);
 qboolean ClientConnect(edict_t *ent, char *userinfo);
 void ClientThink(edict_t *ent, usercmd_t *cmd);
+void Bot_RunFrame(void);
+float Bot_MovementSpeed(const edict_t *ent);
+qboolean Bot_CanFire(edict_t *ent);
+void Bot_ResetLevel(void);
+void Bot_ClientRemoved(edict_t *ent);
+void Bot_PickupTouch(edict_t *item, edict_t *bot, qboolean taken);
+void Bot_CombatDamage(edict_t *bot, edict_t *victim, int mod, int damage);
+void Bot_ServerCommand(const char *command);
+
+#define KNIFE_REACH 56.0f
+void SP_info_bot_vantage(edict_t *ent);
 void ClientUpdateWeaponFov(gclient_t *client);
 void SP_pp_vehicle_tank(edict_t *tank);
 edict_t *PP_Tank_BoardingTarget(edict_t *player);
@@ -705,6 +718,8 @@ void Think_Weapon(edict_t *ent);
 int ArmorIndex(edict_t *ent);
 int PowerArmorType(edict_t *ent);
 gitem_t *GetItemByIndex(int index);
+qboolean AmmoPackHasRoom(const edict_t *player, qboolean backpack);
+int AmmoCapacity(const gclient_t *client, const gitem_t *item);
 qboolean Add_Ammo(edict_t *ent, gitem_t *item, int count);
 qboolean Pickup_AddAmmo(edict_t *pickup, edict_t *player, gitem_t *ammo, int amount);
 void Touch_Item(edict_t *ent, edict_t *other, cplane_t *plane, csurface_t *surf);
@@ -1195,6 +1210,7 @@ struct gclient_s
 	unsigned int tips_seen;
 	edict_t *tank; /* Rebuilt from the reciprocal edict links when loading. */
 	edict_t *jeep; /* Rebuilt from the reciprocal edict links when loading. */
+	qboolean chase_first_person;
 };
 
 struct edict_s

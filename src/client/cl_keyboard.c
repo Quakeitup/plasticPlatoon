@@ -1595,10 +1595,13 @@ Key_Event(int key, qboolean down, qboolean special)
 			return;
 		}
 
-		/* Close the help computer */
-		if ((cl.frame.playerstate.stats[STAT_LAYOUTS] &
-			(3 | LAYOUT_QUARTERMASTER | LAYOUT_DM_AWARDS)) &&
-			(cls.key_dest == key_game))
+		/* A dead player's scoreboard reopens every frame, so allow the match menu. */
+		const player_state_t *ps = &cl.frame.playerstate;
+		int layouts = ps->stats[STAT_LAYOUTS];
+		qboolean death_scoreboard = (layouts & LAYOUT_DEATHMATCH) && !ps->stats[STAT_SPECTATOR] &&
+			(ps->pmove.pm_type == PM_DEAD || ps->pmove.pm_type == PM_GIB);
+		if (cls.key_dest == key_game && ((layouts & (LAYOUT_QUARTERMASTER | LAYOUT_DM_AWARDS)) ||
+			((layouts & 3) && !death_scoreboard)))
 		{
 			Cbuf_AddText("cmd putaway\n");
 			return;

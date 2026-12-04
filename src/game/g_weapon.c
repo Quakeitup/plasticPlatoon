@@ -25,6 +25,7 @@
  */
 
 #include "header/local.h"
+#include "header/bot_combat.h"
 
 /*
  * This is a support routine used when a client is firing
@@ -272,6 +273,9 @@ fire_lead_from(edict_t *self, edict_t *attacker, vec3_t start, vec3_t aimdir, in
 		}
 	}
 
+	if (attacker->svflags & SVF_BOT)
+		BotCombat_RecordHitscan(attacker, mod, &tr);
+
 	/* send gun puff / flash */
 	if (!((tr.surface) && (tr.surface->flags & SURF_SKY)))
 	{
@@ -460,6 +464,9 @@ fire_bullet_precise(edict_t *self, vec3_t start, vec3_t forward, vec3_t right,
 			tr = gi.trace(water_start, NULL, NULL, end, self, MASK_SHOT);
 		}
 	}
+
+	if (self->svflags & SVF_BOT)
+		BotCombat_RecordHitscan(self, mod, &tr);
 
 	/* send gun puff / flash */
 	if (!((tr.surface) && (tr.surface->flags & SURF_SKY)))

@@ -192,6 +192,8 @@ typedef struct
 	int deathmatch;
 	int coop;
 	int difficulty;
+	int bot_count;
+	int bot_difficulty;
 	qboolean use_spot;
 	qboolean has_capturelimit;
 	qboolean pending;

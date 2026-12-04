@@ -1421,7 +1421,7 @@ ClientEndServerFrame(edict_t *ent)
 
 	/* calculate speed and cycle to be used for
 	   all cyclic walking effects */
-	xyspeed = sqrt(
+	xyspeed = (ent->svflags & SVF_BOT) ? Bot_MovementSpeed(ent) : sqrt(
 			ent->velocity[0] * ent->velocity[0] + ent->velocity[1] *
 			ent->velocity[1]);
 
