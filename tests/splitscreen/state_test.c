@@ -63,6 +63,7 @@ int Key_GetEventGamepadIndex(void) { return event_gamepad; }
 const char *Key_QuartermasterCommand(int key, qboolean gamepad) { return NULL; }
 void SCR_QuartermasterInput(int slot, const player_state_t *ps, usercmd_t *cmd) {}
 int CL_UserCommandMsec(void) { return 16; }
+void CL_LadderAimInput(pp_ladder_aim_input_t *in, unsigned short pm_flags, int pm_time, const pmove_state_t *frame, float seconds, float fov_x, float fov_y, qboolean ads) { memset(in, 0, sizeof(*in)); }
 qboolean NET_CompareAdr(netadr_t a, netadr_t b) { return false; }
 int NET_GetLoopbackSlot(netsrc_t sock) { return loopback_slot; }
 void NET_SetLoopbackSlot(netsrc_t sock, int slot) { loopback_slot = slot; }

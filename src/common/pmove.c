@@ -48,7 +48,6 @@ typedef struct
 	int groundcontents;
 
 	vec3_t previous_origin;
-	qboolean ladder;
 } pml_t;
 
 pmove_t *pm;
@@ -216,7 +215,8 @@ PM_StepSlideMove_(void)
 		}
 	}
 
-	if (pm->s.pm_time)
+	/* pm_time is the ladder's facing while climbing, not a timer */
+	if (pm->s.pm_time && !(pm->s.pm_flags & PMF_ON_LADDER))
 	{
 		VectorCopy(primal_velocity, pml.velocity);
 	}
@@ -308,8 +308,8 @@ PM_Friction(void)
 	drop = 0;
 
 	/* apply ground friction */
-	if ((pm->groundentity && pml.groundsurface &&
-		 !(pml.groundsurface->flags & SURF_SLICK)) || (pml.ladder))
+	if (pm->groundentity && pml.groundsurface &&
+		 !(pml.groundsurface->flags & SURF_SLICK))
 	{
 		friction = pm_friction;
 		control = speed < pm_stopspeed ? pm_stopspeed : speed;
@@ -317,7 +317,7 @@ PM_Friction(void)
 	}
 
 	/* apply water friction */
-	if (pm->waterlevel && !pml.ladder)
+	if (pm->waterlevel)
 	{
 		drop += speed * pm_waterfriction * pm->waterlevel * pml.frametime;
 	}
@@ -409,50 +409,6 @@ PM_AirAccelerate(vec3_t wishdir, float wishspeed, float accel)
 static void
 PM_AddCurrents(vec3_t wishvel)
 {
-	/* account for ladders */
-	if (pml.ladder && (fabs(pml.velocity[2]) <= 200))
-	{
-		if ((pm->viewangles[PITCH] <= -15) && (pm->cmd.forwardmove > 0))
-		{
-			wishvel[2] = 200;
-		}
-		else if ((pm->viewangles[PITCH] >= 15) && (pm->cmd.forwardmove > 0))
-		{
-			wishvel[2] = -200;
-		}
-		else if (pm->cmd.upmove > 0)
-		{
-			wishvel[2] = 200;
-		}
-		else if (pm->cmd.upmove < 0)
-		{
-			wishvel[2] = -200;
-		}
-		else
-		{
-			wishvel[2] = 0;
-		}
-
-		/* limit horizontal speed when on a ladder */
-		if (wishvel[0] < -25)
-		{
-			wishvel[0] = -25;
-		}
-		else if (wishvel[0] > 25)
-		{
-			wishvel[0] = 25;
-		}
-
-		if (wishvel[1] < -25)
-		{
-			wishvel[1] = -25;
-		}
-		else if (wishvel[1] > 25)
-		{
-			wishvel[1] = 25;
-		}
-	}
-
 	/* add water currents */
 	if (pm->watertype & MASK_CURRENT)
 	{
@@ -622,35 +578,7 @@ PM_AirMove(void)
 		wishspeed = maxspeed;
 	}
 
-	if (pml.ladder)
-	{
-		PM_Accelerate(wishdir, wishspeed, pm_accelerate);
-
-		if (!wishvel[2])
-		{
-			if (pml.velocity[2] > 0)
-			{
-				pml.velocity[2] -= pm->s.gravity * pml.frametime;
-
-				if (pml.velocity[2] < 0)
-				{
-					pml.velocity[2] = 0;
-				}
-			}
-			else
-			{
-				pml.velocity[2] += pm->s.gravity * pml.frametime;
-
-				if (pml.velocity[2] > 0)
-				{
-					pml.velocity[2] = 0;
-				}
-			}
-		}
-
-		PM_StepSlideMove();
-	}
-	else if (pm->groundentity)
+	if (pm->groundentity)
 	{
 		/* walking on ground */
 		pml.velocity[2] = 0;
@@ -741,8 +669,9 @@ PM_CatagorizePosition(void)
 				/* just hit the ground */
 				pm->s.pm_flags |= PMF_ON_GROUND;
 
-				/* don't do landing time if we were just going down a slope */
-				if (pml.velocity[2] < -200)
+				/* don't do landing time if we were just going down a slope;
+				   a climber's pm_time is the ladder's facing */
+				if ((pml.velocity[2] < -200) && !(pm->s.pm_flags & PMF_ON_LADDER))
 				{
 					pm->s.pm_flags |= PMF_TIME_LAND;
 
@@ -872,28 +801,18 @@ PM_CheckSpecialMovement(void)
 	vec3_t spot;
 	int cont;
 	vec3_t flatforward;
-	trace_t trace;
 
 	if (pm->s.pm_time)
 	{
 		return;
 	}
 
-	pml.ladder = false;
-
-	/* check for ladder */
+	/* Plastic Platoon: walking into a ladder no longer climbs it; Use grabs
+	   one (PM_LadderMove) */
 	flatforward[0] = pml.forward[0];
 	flatforward[1] = pml.forward[1];
 	flatforward[2] = 0;
 	VectorNormalize(flatforward);
-
-	VectorMA(pml.origin, 1, flatforward, spot);
-	trace = pm->trace(pml.origin, pm->mins, pm->maxs, spot);
-
-	if ((trace.fraction < 1) && (trace.contents & CONTENTS_LADDER))
-	{
-		pml.ladder = true;
-	}
 
 	/* check for water jump */
 	if (pm->waterlevel != 2)
@@ -924,6 +843,234 @@ PM_CheckSpecialMovement(void)
 
 	pm->s.pm_flags |= PMF_TIME_WATERJUMP;
 	pm->s.pm_time = 255;
+}
+
+/*
+ * Ladders. Use (game code) sets PMF_ON_LADDER and the facing; from then on
+ * the climber holds on. Forward and back climb, jump leaps off, and the ends
+ * of the ladder let go by themselves. A ladder is a brush with
+ * CONTENTS_LADDER: a solid one, held while it is within reach in front, or a
+ * non-solid volume (mappers add CONTENTS_MIST, which keeps the BSP compiler
+ * from making it solid), held while the climber's body is inside it.
+ */
+#define PM_LADDER_PULL_SPEED 200.0f
+#define PM_LADDER_LEAP_SPEED 200.0f
+#define PM_LADDER_LEAP_UP 220.0f
+#define PM_LADDER_MANTLE_SPEED 150.0f
+#define PM_LADDER_MANTLE_UP 200.0f
+
+static void
+PM_LadderRelease(void)
+{
+	pm->s.pm_flags &= ~PMF_ON_LADDER;
+	pm->s.pm_time = 0;
+}
+
+static void
+PM_LadderFacing(vec3_t facing)
+{
+	float yaw = PM_LadderTimeToYaw(pm->s.pm_time) * (float)(M_PI / 180.0);
+
+	facing[0] = cosf(yaw);
+	facing[1] = sinf(yaw);
+	facing[2] = 0;
+}
+
+/* Feet, middle or head inside a ladder volume. */
+static qboolean
+PM_LadderInVolume(const vec3_t origin)
+{
+	float heights[3] = {pm->mins[2] + 1, 0, pm->maxs[2] - 1};
+	vec3_t point;
+
+	for (int i = 0; i < 3; i++)
+	{
+		VectorCopy(origin, point);
+		point[2] += heights[i];
+
+		if (pm->pointcontents(point) & CONTENTS_LADDER)
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
+static qboolean
+PM_LadderHeld(const vec3_t origin, const vec3_t facing)
+{
+	vec3_t start, end;
+	trace_t trace;
+
+	if (PM_LadderInVolume(origin))
+	{
+		return true;
+	}
+
+	VectorCopy(origin, start);
+	VectorMA(start, PM_LADDER_HOLD_REACH, facing, end);
+	trace = pm->trace(start, pm->mins, pm->maxs, end);
+
+	return (trace.fraction < 1) && (trace.contents & CONTENTS_LADDER);
+}
+
+/* Pull in until touching something in front or, in a volume, until the
+   climber's chest reaches its far side. */
+static qboolean
+PM_LadderShouldPull(const vec3_t facing)
+{
+	vec3_t end, chest;
+	trace_t trace;
+
+	VectorMA(pml.origin, 1, facing, end);
+	trace = pm->trace(pml.origin, pm->mins, pm->maxs, end);
+
+	if (trace.fraction < 1)
+	{
+		return false;
+	}
+
+	VectorMA(pml.origin, 17, facing, chest);
+
+	return !PM_LadderInVolume(pml.origin) ||
+		(pm->pointcontents(chest) & CONTENTS_LADDER);
+}
+
+/* The ladder ended under a climber going up: hop onto a floor that way. */
+static qboolean
+PM_LadderMantle(const vec3_t dir)
+{
+	vec3_t up, ahead, down;
+	trace_t trace;
+
+	VectorCopy(pml.origin, up);
+	up[2] += STEPSIZE;
+	trace = pm->trace(pml.origin, pm->mins, pm->maxs, up);
+
+	if (trace.allsolid)
+	{
+		return false;
+	}
+
+	VectorCopy(trace.endpos, up);
+	VectorMA(up, 24, dir, ahead);
+	trace = pm->trace(up, pm->mins, pm->maxs, ahead);
+
+	if (trace.allsolid || (trace.fraction < 0.5f))
+	{
+		return false;
+	}
+
+	VectorCopy(trace.endpos, ahead);
+	VectorCopy(ahead, down);
+	down[2] -= STEPSIZE * 2 + 8;
+	trace = pm->trace(ahead, pm->mins, pm->maxs, down);
+
+	if ((trace.fraction == 1) || trace.allsolid ||
+		(trace.plane.normal[2] < MIN_STEP_NORMAL))
+	{
+		return false;
+	}
+
+	PM_LadderRelease();
+	VectorScale(dir, PM_LADDER_MANTLE_SPEED, pml.velocity);
+	pml.velocity[2] = PM_LADDER_MANTLE_UP;
+
+	return true;
+}
+
+static void
+PM_LadderMove(void)
+{
+	vec3_t facing, start, end, dir;
+	float climb;
+	trace_t trace;
+
+	PM_LadderFacing(facing);
+
+	/* jump leaps off, away from the ladder and toward where the climber looks */
+	if (pm->cmd.upmove >= 10)
+	{
+		if (!(pm->s.pm_flags & PMF_JUMP_HELD))
+		{
+			pm->s.pm_flags |= PMF_JUMP_HELD;
+			PM_LadderRelease();
+
+			dir[0] = pml.forward[0];
+			dir[1] = pml.forward[1];
+			dir[2] = 0;
+
+			if ((VectorNormalize(dir) < 0.01f) ||
+				(DotProduct(dir, facing) > -0.25f))
+			{
+				VectorScale(facing, -1, dir);
+			}
+
+			VectorScale(dir, PM_LADDER_LEAP_SPEED, pml.velocity);
+			pml.velocity[2] = PM_LADDER_LEAP_UP;
+			PM_StepSlideMove();
+			return;
+		}
+	}
+	else
+	{
+		pm->s.pm_flags &= ~PMF_JUMP_HELD;
+	}
+
+	climb = pm->cmd.forwardmove / 200.0f;
+	climb = Q_clamp(climb, -1.0f, 1.0f);
+
+	VectorClear(pml.velocity);
+	if (PM_LadderShouldPull(facing))
+	{
+		VectorScale(facing, PM_LADDER_PULL_SPEED, pml.velocity);
+	}
+	pml.velocity[2] = climb * PM_LADDER_CLIMB_SPEED;
+
+	VectorCopy(pml.origin, start);
+	PM_StepSlideMove_();
+
+	if (!PM_LadderHeld(pml.origin, facing))
+	{
+		if (climb > 0)
+		{
+			/* the top: climb over onto a floor in front or, out of a hatch,
+			   onto one the climber looks at; otherwise stay */
+			dir[0] = pml.forward[0];
+			dir[1] = pml.forward[1];
+			dir[2] = 0;
+
+			if (!PM_LadderMantle(facing) &&
+				!((VectorNormalize(dir) > 0.01f) && (DotProduct(dir, facing) < 0.5f) &&
+					PM_LadderMantle(dir)))
+			{
+				VectorCopy(start, pml.origin);
+				VectorClear(pml.velocity);
+			}
+		}
+		else
+		{
+			/* the bottom of a ladder that ends in the air: drop */
+			PM_LadderRelease();
+		}
+
+		return;
+	}
+
+	/* back down on the floor: step off */
+	if (climb < 0)
+	{
+		VectorCopy(pml.origin, end);
+		end[2] -= 0.25f;
+		trace = pm->trace(pml.origin, pm->mins, pm->maxs, end);
+
+		if ((trace.fraction < 1) && (trace.plane.normal[2] >= MIN_STEP_NORMAL))
+		{
+			PM_LadderRelease();
+			VectorClear(pml.velocity);
+		}
+	}
 }
 
 static void
@@ -1059,7 +1206,8 @@ PM_CheckDuck(void)
 	{
 		pm->s.pm_flags |= PMF_DUCKED;
 	}
-	else if ((pm->cmd.upmove < 0) && (pm->s.pm_flags & PMF_ON_GROUND))
+	else if ((pm->cmd.upmove < 0) && (pm->s.pm_flags & PMF_ON_GROUND) &&
+			 !(pm->s.pm_flags & PMF_ON_LADDER))
 	{
 		/* duck */
 		pm->s.pm_flags |= PMF_DUCKED;
@@ -1270,6 +1418,13 @@ PM_ClampAngles(void)
 		{
 			pm->viewangles[PITCH] = 271;
 		}
+
+		/* a climber can't turn their back on the ladder */
+		if (pm->s.pm_flags & PMF_ON_LADDER)
+		{
+			pm->viewangles[YAW] = PM_LadderClampYaw(pm->viewangles[YAW],
+					PM_LadderTimeToYaw(pm->s.pm_time));
+		}
 	}
 
 	AngleVectors(pm->viewangles, pml.forward, pml.right, pml.up);
@@ -1370,6 +1525,20 @@ PM_Move(pmove_t *pmove, qboolean presentation)
 
 	pml.frametime = pm->cmd.msec * 0.001f;
 
+	/* death, a vehicle, being downed or a teleport let go of a ladder; a
+	   PMF_TIME flag set over a climb owns pm_time from then on */
+	if ((pm->s.pm_flags & PMF_ON_LADDER) &&
+		((pm->s.pm_type != PM_NORMAL) || (pm->s.pm_flags & (PMF_COOP_DOWNED |
+			PMF_TIME_WATERJUMP | PMF_TIME_LAND | PMF_TIME_TELEPORT))))
+	{
+		pm->s.pm_flags &= ~PMF_ON_LADDER;
+
+		if (!(pm->s.pm_flags & (PMF_TIME_WATERJUMP | PMF_TIME_LAND | PMF_TIME_TELEPORT)))
+		{
+			pm->s.pm_time = 0;
+		}
+	}
+
 	PM_ClampAngles();
 
 	if (pm->s.pm_type == PM_SPECTATOR)
@@ -1418,6 +1587,18 @@ PM_Move(pmove_t *pmove, qboolean presentation)
 	if (pm->s.pm_type == PM_DEAD)
 	{
 		PM_DeadMove();
+	}
+
+	if (pm->s.pm_flags & PMF_ON_LADDER)
+	{
+		PM_LadderMove();
+		PM_CatagorizePosition();
+#if !defined(DEDICATED_ONLY)
+		if (presentation)
+			PM_UpdateUnderwaterSfx();
+#endif
+		PM_SnapPosition();
+		return;
 	}
 
 	if (pm->s.pm_flags & PMF_COOP_DOWNED)

@@ -613,7 +613,12 @@ V_Render3dCrosshair(void)
 
 
 	if(crosshair_3d->value || crosshair_3d_glow->value){
-		VectorMA(cl.refdef.vieworg, 8192, cl.v_forward,end);
+		vec3_t aim_angles, aim_forward;
+
+		/* a climber aims off the camera's centre */
+		PP_LadderAimAim(CL_LadderAim(), cl.refdef.viewangles, aim_angles);
+		AngleVectors(aim_angles, aim_forward, NULL, NULL);
+		VectorMA(cl.refdef.vieworg, 8192, aim_forward, end);
 		crosshair_trace = CL_PMTrace(cl.refdef.vieworg, vec3_origin, vec3_origin, end);
 
 		if(crosshair_3d_glow->value){

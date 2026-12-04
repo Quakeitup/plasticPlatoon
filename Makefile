@@ -1039,6 +1039,7 @@ GAME_OBJS_ = \
 	src/game/monster/tank/tank.o \
 	src/game/player/client.o \
 	src/game/player/coop_rescue.o \
+	src/game/player/ladder.o \
 	src/game/player/aim_assist.o \
 	src/game/player/deathmatch.o \
 	src/game/player/hud.o \

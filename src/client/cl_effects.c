@@ -1264,8 +1264,13 @@ CL_AddMuzzleFlash(void)
 			float ads_center_right = 8.0f;
 			const float ads_down = 0.0f;
 
+			vec3_t mflash_angles;
+
 			VectorCopy(cl.refdef.vieworg, mflash_origin);
-			AngleVectors(cl.refdef.viewangles, mflash_fv, mflash_rv, mflash_uv);
+			/* a climber's gun points at the free crosshair, not the camera */
+			PP_LadderAimAim(CL_ViewLadderAim(cl_effect_only_slot - 1),
+				cl.refdef.viewangles, mflash_angles);
+			AngleVectors(mflash_angles, mflash_fv, mflash_rv, mflash_uv);
 			mflash_velocity[0] = (float)cl.frame.playerstate.pmove.velocity[0] * vel_scale;
 			mflash_velocity[1] = (float)cl.frame.playerstate.pmove.velocity[1] * vel_scale;
 			mflash_velocity[2] = (float)cl.frame.playerstate.pmove.velocity[2] * vel_scale;

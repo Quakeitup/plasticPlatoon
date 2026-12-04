@@ -1965,10 +1965,47 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops)
 		pp_recoil_configs[pp_current_weapon].push_back, cl.v_forward, cl.v_right, cl.v_up,
 		base_origin, base_angles, gun.origin, gun.angles);
 
+	CL_AimViewWeapon(&gun, &cl.refdef, CL_LadderAim());
+
 	gun.flags = RF_MINLIGHT | RF_DEPTHHACK | RF_WEAPONMODEL;
 	gun.backlerp = 1.0f - cl.lerpfrac;
 	VectorCopy(gun.origin, gun.oldorigin); /* don't lerp at all */
 	V_AddEntity(&gun);
+}
+
+/* Swings a view weapon built around the camera onto the aim of a climber
+ * whose crosshair is off centre, so the gun points at the crosshair. */
+void
+CL_AimViewWeapon(entity_t *gun, const refdef_t *view, const pp_ladder_aim_t *aim)
+{
+	vec3_t camera[3], aimed[3], aim_angles, delta, local;
+	int i;
+
+	if (!gun || !view || !aim || !aim->active || (!aim->offset[0] && !aim->offset[1]))
+	{
+		return;
+	}
+
+	AngleVectors(view->viewangles, camera[0], camera[1], camera[2]);
+	PP_LadderAimAim(aim, view->viewangles, aim_angles);
+	AngleVectors(aim_angles, aimed[0], aimed[1], aimed[2]);
+	VectorSubtract(gun->origin, view->vieworg, delta);
+
+	for (i = 0; i < 3; ++i)
+	{
+		local[i] = DotProduct(delta, camera[i]);
+	}
+
+	VectorCopy(view->vieworg, gun->origin);
+
+	for (i = 0; i < 3; ++i)
+	{
+		VectorMA(gun->origin, local[i], aimed[i], gun->origin);
+	}
+
+	VectorCopy(gun->origin, gun->oldorigin);
+	gun->angles[PITCH] += aim->offset[0];
+	gun->angles[YAW] += aim->offset[1];
 }
 
 /*
@@ -2156,8 +2193,11 @@ CL_CalcViewValues(void)
 		for (i = 0; i < 3; i++)
 		{
 			cl.refdef.viewangles[i] = cl.predicted_angles[i];
-			base_viewangles[i] = cl.predicted_angles[i];
 		}
+
+		/* a climber's camera trails the free crosshair */
+		PP_LadderAimCamera(CL_LadderAim(), cl.refdef.viewangles);
+		VectorCopy(cl.refdef.viewangles, base_viewangles);
 	}
 	else
 	{

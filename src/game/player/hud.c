@@ -722,6 +722,12 @@ G_SetStats(edict_t *ent)
 	{
 		stats[STAT_LAYOUTS] |= PP_HelicopterBoardingTarget(ent) ? LAYOUT_HELICOPTER_BOARD :
 			PP_GroundVehicleBoardingHint(ent);
+
+		if (!(stats[STAT_LAYOUTS] & (LAYOUT_HELICOPTER_BOARD | LAYOUT_TANK_BOARD |
+			LAYOUT_JEEP_BOARD)) && PP_Ladder_CanGrab(ent))
+		{
+			stats[STAT_LAYOUTS] |= LAYOUT_LADDER_GRAB;
+		}
 	}
 }
 
