@@ -3607,9 +3607,8 @@ SS_DrawViewportHUD(int slot_index)
 		refdef_t view = cl.refdef;
 
 		SS_ApplyPlayerView(&view, slot, ps, NULL, viewport);
-		CL_Feedback_Draw(slot_index, ps, view.viewangles[YAW], viewport->x, viewport->y,
-			viewport->w, viewport->h, viewport->x + viewport->w / 2,
-			viewport->y + viewport->h / 2, scale);
+		CL_Feedback_Draw(slot_index, frame, &view, slot_index == 0 ? cl_entities : slot->entities,
+			slot_index == 0 ? cl_numentities : slot->entity_count, SS_GetSlotViewLerp(slot), scale);
 	}
 
 	if (inventory_open)

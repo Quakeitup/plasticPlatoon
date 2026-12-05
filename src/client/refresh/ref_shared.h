@@ -77,6 +77,9 @@ typedef enum
 
 extern void R_Printf(int level, const char* msg, ...) PRINTF_ATTR(2, 3);
 
+/* Positions for a rotated HUD picture, clockwise from the top-left corner. */
+void R_RotatedPicCorners(float x, float y, float size, float angle, float corners[8]);
+
 /* Shared images load */
 typedef struct image_s* (*loadimage_t)(const char *name, byte *pic, int width, int realwidth,
 	int height, int realheight, size_t data_size, imagetype_t type, int bits);

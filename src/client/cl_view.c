@@ -792,10 +792,8 @@ V_RenderView(float stereo_separation)
 			scr_vrect.y + scr_vrect.height - 1);
 
 	SCR_DrawCrosshair();
-	CL_Feedback_Draw(0, &cl.frame.playerstate, cl.refdef.viewangles[YAW],
-		scr_vrect.x, scr_vrect.y, scr_vrect.width, scr_vrect.height,
-		scr_vrect.x + scr_vrect.width / 2, scr_vrect.y + scr_vrect.height / 2,
-		SCR_GetHUDScale());
+	CL_Feedback_Draw(0, &cl.frame, &cl.refdef, cl_entities, cl_numentities,
+		cl.lerpfrac, SCR_GetHUDScale());
 }
 
 static void

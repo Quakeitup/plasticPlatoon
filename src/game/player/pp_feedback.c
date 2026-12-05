@@ -70,10 +70,15 @@ PP_Feedback_DamageSource(edict_t *target, const edict_t *attacker, const vec3_t 
 		return;
 	}
 
+	fb->damage_attacker = 0;
 	if (attacker && attacker != target && attacker != g_edicts)
 	{
 		VectorCopy(attacker->s.origin, fb->damage_source);
 		fb->damage_source_valid = true;
+		if (attacker->client || (attacker->svflags & SVF_MONSTER))
+		{
+			fb->damage_attacker = attacker - g_edicts;
+		}
 	}
 	else if (attacker == target && point)
 	{
@@ -113,18 +118,23 @@ PP_Feedback_Damage(edict_t *ent, int amount)
 
 	stats = ent->client->ps.stats;
 	stats[STAT_FB_DAMAGE_YAW] = PP_FB_NO_DIRECTION;
+	stats[STAT_FB_DAMAGE_ATTACKER] = fb->damage_attacker;
 	if (fb->damage_source_valid)
 	{
 		VectorSubtract(fb->damage_source, ent->s.origin, v);
 		if (v[0] || v[1])
 		{
-			stats[STAT_FB_DAMAGE_YAW] = ANGLE2SHORT(vectoyaw(v));
+			short yaw = (short)ANGLE2SHORT(atan2f(v[1], v[0]) * (180.0 / M_PI));
+
+			/* Exactly behind the player shares the wire value for no direction. */
+			stats[STAT_FB_DAMAGE_YAW] = yaw == PP_FB_NO_DIRECTION ? yaw + 1 : yaw;
 		}
 	}
 
 	fb->damage_seq = PP_FeedbackNextSeq(fb->damage_seq);
 	stats[STAT_FB_DAMAGE_EVENT] = PP_FeedbackPack(fb->damage_seq, Q_clamp(amount, 1, 255));
 	fb->damage_source_valid = false;
+	fb->damage_attacker = 0;
 }
 
 /* Publish this frame's events. Stats keep their last values between events,

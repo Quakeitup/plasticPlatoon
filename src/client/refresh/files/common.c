@@ -28,6 +28,22 @@
 
 #define MAXPRINTMSG 4096
 
+void
+R_RotatedPicCorners(float x, float y, float size, float angle, float corners[8])
+{
+	float a = cosf(angle) * size * 0.5f;
+	float b = sinf(angle) * size * 0.5f;
+
+	corners[0] = x - a + b;
+	corners[1] = y - b - a;
+	corners[2] = x + a + b;
+	corners[3] = y + b - a;
+	corners[4] = x + a - b;
+	corners[5] = y + b + a;
+	corners[6] = x - a - b;
+	corners[7] = y - b + a;
+}
+
 /*
  * this is only here so the functions in shared source files
  * (shared.c, rand.c, flash.c, mem.c/hunk.c) can link

@@ -205,16 +205,15 @@ static const char* fragmentSrc2D = MULTILINE_STRING(
 
 		uniform sampler2D tex;
 		uniform float uiFade;
+		uniform bool blendTexture;
 
 		out vec4 outColor;
 
 		void main()
 		{
 			vec4 texel = texture(tex, passTexCoord);
-			// the gl1 renderer used glAlphaFunc(GL_GREATER, 0.666);
-			// and glEnable(GL_ALPHA_TEST); for 2D rendering
-			// this should do the same
-			if(texel.a <= 0.666)
+			// Keep the traditional cutout for HUD art that uses alpha testing.
+			if(!blendTexture && texel.a <= 0.666)
 				discard;
 
 			// apply gamma correction and intensity
@@ -938,6 +937,7 @@ initShader2D(gl3ShaderInfo_t* shaderInfo, const char* vertSrc, const char* fragS
 
 	shaderInfo->shaderProgram = prog;
 	GL3_UseProgram(prog);
+	shaderInfo->uniBlendTexture = glGetUniformLocation(prog, "blendTexture");
 
 	// Bind the buffer object to the uniform blocks
 	GLuint blockIndex = glGetUniformBlockIndex(prog, "uniCommon");

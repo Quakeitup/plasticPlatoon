@@ -103,6 +103,7 @@ main(void)
 	assert(PP_FeedbackSeq(hurt[STAT_FB_DAMAGE_EVENT]) == 1);
 	assert(PP_FeedbackData(hurt[STAT_FB_DAMAGE_EVENT]) == 20);
 	assert(hurt[STAT_FB_DAMAGE_YAW] == (short)ANGLE2SHORT(270));
+	assert(hurt[STAT_FB_DAMAGE_ATTACKER] == 1);
 
 	/* A quiet frame keeps the last values and the same sequence. */
 	PP_Feedback_SetStats(shooter);
@@ -136,10 +137,19 @@ main(void)
 	PP_Feedback_SetStats(shooter);
 	assert(PP_FeedbackSeq(shot[STAT_FB_SPRUES_EVENT]) == 1 && shot[STAT_FB_SPRUES_AMOUNT] == 25);
 
-	/* Damage from the world (falling) has no direction. */
+	/* A shot straight behind the player still has a direction. */
+	shooter->s.origin[0] = target->s.origin[0] - 200;
+	shooter->s.origin[1] = target->s.origin[1];
+	PP_Feedback_DamageSource(target, shooter, target->s.origin);
+	PP_Feedback_Damage(target, 5);
+	assert(hurt[STAT_FB_DAMAGE_YAW] == PP_FB_NO_DIRECTION + 1);
+	assert(hurt[STAT_FB_DAMAGE_ATTACKER] == 1);
+
+	/* Damage from the world (falling) has no direction or attacker to track. */
 	PP_Feedback_DamageSource(target, &g_edicts[0], target->s.origin);
 	PP_Feedback_Damage(target, 5);
 	assert(hurt[STAT_FB_DAMAGE_YAW] == PP_FB_NO_DIRECTION);
+	assert(hurt[STAT_FB_DAMAGE_ATTACKER] == 0);
 
 	/* Sequences skip 0, which means "never sent". */
 	assert(PP_FeedbackNextSeq(255) == 1 && PP_FeedbackNextSeq(0) == 1);

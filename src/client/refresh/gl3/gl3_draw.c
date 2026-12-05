@@ -87,7 +87,18 @@ GL3_Draw_ShutdownLocal(void)
 	vao2Dcolor = 0;
 }
 
-// bind the texture before calling this
+/* Draw a textured triangle strip after binding its texture and shader. */
+static void
+drawTexturedQuad(const GLfloat vertices[16])
+{
+	GL3_BindVAO(vao2D);
+	GL3_BindVBO(vbo2D);
+	glBufferData(GL_ARRAY_BUFFER, 16 * sizeof(*vertices), vertices, GL_STREAM_DRAW);
+	PP_PERF(dynamic_vertex_bytes, 16 * sizeof(*vertices));
+
+	PP_DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+}
+
 static void
 drawTexturedRectangle(float x, float y, float w, float h,
                       float sl, float tl, float sh, float th)
@@ -110,17 +121,7 @@ drawTexturedRectangle(float x, float y, float w, float h,
 		x+w, y,   sh, tl
 	};
 
-	GL3_BindVAO(vao2D);
-
-	// Note: while vao2D "remembers" its vbo for drawing, binding the vao does *not*
-	//       implicitly bind the vbo, so I need to explicitly bind it before glBufferData()
-	GL3_BindVBO(vbo2D);
-	glBufferData(GL_ARRAY_BUFFER, sizeof(vBuf), vBuf, GL_STREAM_DRAW);
-	PP_PERF(dynamic_vertex_bytes, sizeof(vBuf));
-
-	PP_DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-
-	//glMultiDrawArrays(mode, first, count, drawcount) ??
+	drawTexturedQuad(vBuf);
 }
 
 /*
@@ -260,6 +261,59 @@ GL3_DrawFrameBufferObject(int x, int y, int w, int h, GLuint fboTexture, const f
 }
 
 static float ui_opacity = 1.0f;
+
+static void
+GL3_SetTextureBlending(qboolean enabled)
+{
+	const gl3ShaderInfo_t *shader = &gl3state.si2D;
+
+	GL3_UseProgram(shader->shaderProgram);
+	glUniform1i(shader->uniBlendTexture, enabled);
+	if (ui_opacity == 1.0f)
+	{
+		if (enabled)
+		{
+			glEnable(GL_BLEND);
+		}
+		else
+		{
+			glDisable(GL_BLEND);
+		}
+	}
+}
+
+Q2_DLL_EXPORTED void
+R_DrawStretchPicBlended(int x, int y, int w, int h, const char *pic)
+{
+	GL3_SetTextureBlending(true);
+	GL3_Draw_StretchPic(x, y, w, h, pic);
+	GL3_SetTextureBlending(false);
+}
+
+Q2_DLL_EXPORTED void
+R_DrawRotatedPic(float x, float y, float size, float angle, const char *pic)
+{
+	gl3image_t *image = GL3_Draw_FindPic(pic);
+	GLfloat corners[8];
+
+	if (!image)
+	{
+		return;
+	}
+
+	R_RotatedPicCorners(x, y, size, angle, corners);
+	const GLfloat vertices[16] = {
+		corners[6], corners[7], image->sl, image->th,
+		corners[0], corners[1], image->sl, image->tl,
+		corners[4], corners[5], image->sh, image->th,
+		corners[2], corners[3], image->sh, image->tl
+	};
+
+	GL3_SetTextureBlending(true);
+	GL3_Bind(image->texnum);
+	drawTexturedQuad(vertices);
+	GL3_SetTextureBlending(false);
+}
 
 Q2_DLL_EXPORTED void
 R_SetUIOpacity(float opacity)

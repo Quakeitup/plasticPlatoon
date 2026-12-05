@@ -286,6 +286,9 @@ void R_RenderFrame(refdef_t *fd);
 void Draw_GetPicSize(int *w, int *h, const char *name);
 
 void Draw_StretchPic(int x, int y, int w, int h, const char *name);
+void Draw_StretchPicBlended(int x, int y, int w, int h, const char *name);
+/* Draw a square centered at (x, y), rotated clockwise by angle radians. */
+void Draw_RotatedPic(float x, float y, float size, float angle, const char *name);
 void Draw_PicScaled(int x, int y, const char *pic, float factor);
 
 void Draw_CharScaled(int x, int y, int num, float scale);

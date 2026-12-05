@@ -7,6 +7,7 @@ placeholders in the style of the other generated interface art, meant to be
 replaced by authored artwork with the same names and sizes.
 
 Outputs: baseq2/pics/fb/*.png (RGBA) and baseq2/sound/fb/*.wav (22050 Hz mono).
+The authored damage indicator and low-health vignette are maintained separately.
 --verify compares decoded pixels and samples, so a different zlib build cannot
 fail it. Code and generated output: SPDX-License-Identifier: GPL-2.0-or-later.
 """
@@ -124,54 +125,6 @@ def hit_marks(color, inner, outer, width):
         ticks.append(segment(16 + sx * inner * d, 16 + sy * inner * d,
                              16 + sx * outer * d, 16 + sy * outer * d, width))
     outlined(canvas, union(*ticks), color, 1.0)
-    return canvas
-
-
-def damage_arc(direction):
-    """Red arc + chevron at `direction` sixteenths clockwise from straight up."""
-    size, cx = 96, 48
-    angle = direction * 2 * math.pi / 16
-    canvas = Canvas(size, 2)
-
-    def arc(x, y):
-        dx, dy = x - cx, y - cx
-        r = math.hypot(dx, dy)
-        a = math.atan2(dx, -dy) - angle
-        a = (a + math.pi) % (2 * math.pi) - math.pi
-        span = math.radians(20)
-        if abs(a) > span:
-            return False
-        thickness = 4.5 * (1 - (abs(a) / span) ** 2) + 1
-        return abs(r - 38) <= thickness / 2
-
-    tip_r, base_r, half = 46, 41, math.radians(6)
-
-    def chevron(x, y):
-        dx, dy = x - cx, y - cx
-        r = math.hypot(dx, dy)
-        a = math.atan2(dx, -dy) - angle
-        a = (a + math.pi) % (2 * math.pi) - math.pi
-        if r < base_r or r > tip_r:
-            return False
-        return abs(a) <= half * (tip_r - r) / (tip_r - base_r)
-
-    shape = union(arc, chevron)
-    px, py = cx + 40 * math.sin(angle), cx - 40 * math.cos(angle)
-    bounds = (px - 18, py - 18, px + 18, py + 18)
-    canvas.paint(grow(shape, 1.0), OUTLINE, .6, bounds)
-    canvas.paint(shape, RED, 1.0, bounds)
-    return canvas
-
-
-def vignette():
-    size = 64
-    canvas = Canvas(size, 1)
-    for y in range(size):
-        for x in range(size):
-            dx, dy = (x + .5) / size * 2 - 1, (y + .5) / size * 2 - 1
-            d = (dx ** 4 + dy ** 4) ** .25  # rounded square: every edge reaches 1
-            a = max(0.0, min(1.0, (d - .5) / .5)) ** 1.3 * .95
-            canvas.pixels[y * size + x] = [150 / 255, 8 / 255, 6 / 255, a]
     return canvas
 
 
@@ -337,14 +290,11 @@ def build_assets():
         'hit': hit_marks(WHITE, 6, 12, 2.2),
         'hit_armor': hit_marks(AMBER, 6, 12, 2.2),
         'hit_kill': hit_marks(RED, 5, 15, 3.0),
-        'vignette': vignette(),
         'kill_monster': monster_icon(),
         'sprue': sprue_icon(),
         'streak': streak_icon(),
         'low_ammo': low_ammo_icon(),
     }
-    for direction in range(16):
-        pics[f'damage_{direction:02d}'] = damage_arc(direction)
     for name, color in PLAYER_COLORS.items():
         pics[f'kill_{name}'] = kill_icon(color)
     assets = {f'pics/fb/{name}.png': png(canvas) for name, canvas in pics.items()}

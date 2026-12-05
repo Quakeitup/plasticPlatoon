@@ -10,9 +10,8 @@
 
 void CL_Feedback_Init(void);
 void CL_Feedback_Reset(void);
-/* view_index: 0 for the main view, else the split-screen slot. (x, y, w, h)
- * is the view rectangle and (cx, cy) the crosshair centre in it. */
-void CL_Feedback_Draw(int view_index, const player_state_t *ps, float view_yaw,
-	int x, int y, int w, int h, int cx, int cy, float scale);
+/* view_index is 0 for the main view, otherwise the split-screen slot. */
+void CL_Feedback_Draw(int view_index, const frame_t *frame, const refdef_t *camera,
+	const centity_t *entities, int entity_count, float lerp, float scale);
 
 #endif

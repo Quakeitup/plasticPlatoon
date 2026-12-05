@@ -1140,6 +1140,7 @@ typedef struct
 	qboolean hit, kill;
 	vec3_t damage_source;
 	qboolean damage_source_valid;
+	int damage_attacker;
 	/* last sequence numbers sent */
 	int hit_seq, damage_seq, kill_seq, sprues_seq;
 } pp_feedback_t;

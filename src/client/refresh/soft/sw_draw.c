@@ -82,6 +82,63 @@ Draw_UIPixelVisible(int x, int y)
 	return ui_opacity > bayer[y & 3][x & 3];
 }
 
+Q2_DLL_EXPORTED void
+R_DrawRotatedPic(float x, float y, float size, float angle, const char *name)
+{
+	const image_t *image = RE_Draw_FindPic(name);
+	int width, height, left, right, top, bottom;
+	float cosine, sine, extent;
+	const byte *pixels;
+
+	if (!image || size <= 0.0f || !ui_opacity)
+	{
+		return;
+	}
+
+	cosine = cosf(angle);
+	sine = sinf(angle);
+	extent = (fabsf(cosine) + fabsf(sine)) * size * 0.5f;
+	left = Q_max(0, (int)floorf(x - extent));
+	right = Q_min(vid_buffer_width, (int)ceilf(x + extent));
+	top = Q_max(0, (int)floorf(y - extent));
+	bottom = Q_min(vid_buffer_height, (int)ceilf(y + extent));
+	if (left >= right || top >= bottom)
+	{
+		return;
+	}
+
+	width = height = Q_max(1, (int)size);
+	pixels = Get_BestImageSize(image, &width, &height);
+	cosine /= size;
+	sine /= size;
+	VID_DamageBuffer(left, top);
+	VID_DamageBuffer(right, bottom);
+
+	for (int row = top; row < bottom; row++)
+	{
+		float dy = row + 0.5f - y;
+		pixel_t *dest = vid_buffer + row * vid_buffer_width;
+
+		for (int col = left; col < right; col++)
+		{
+			float dx = col + 0.5f - x;
+			float u = 0.5f + dx * cosine + dy * sine;
+			float v = 0.5f - dx * sine + dy * cosine;
+
+			if (u >= 0.0f && u < 1.0f && v >= 0.0f && v < 1.0f &&
+				Draw_UIPixelVisible(col, row))
+			{
+				byte pixel = pixels[(int)(v * height) * width + (int)(u * width)];
+
+				if (!image->transparent || pixel != TRANSPARENT_COLOR)
+				{
+					dest[col] = pixel;
+				}
+			}
+		}
+	}
+}
+
 void
 RE_Draw_CharScaled(int x, int y, int c, float scale)
 {

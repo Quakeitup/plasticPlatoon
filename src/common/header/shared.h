@@ -1326,6 +1326,7 @@ enum
 #define STAT_FB_SPRUES_AMOUNT 40     /* Sprues credited in that frame */
 #define STAT_AMMO_MAX 41             /* current weapon's ammo limit, 0 when it uses none */
 #define STAT_WEAPON_READY 42         /* 1 when a trigger press would fire this tick */
+#define STAT_FB_DAMAGE_ATTACKER 43   /* attacker entity number, 0 for a fixed bearing */
 
 #define PP_FB_HIT_ARMOR 1            /* armor or power armor absorbed part of it */
 #define PP_FB_HIT_KILL 2

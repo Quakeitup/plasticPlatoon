@@ -133,6 +133,7 @@ typedef struct
 	GLuint shaderProgram;
 	GLint uniVblend;
 	GLint uniLmScalesOrTime; // for 3D it's lmScales, for 2D underwater PP it's time
+	GLint uniBlendTexture;
 	hmm_vec4 lmScales[4];
 } gl3ShaderInfo_t;
 

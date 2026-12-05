@@ -155,12 +155,30 @@ RDraw_StretchPic(int x, int y, int w, int h, const char *pic)
 		gl->sl, gl->tl, gl->sh, gl->th);
 }
 
+static void
+RDraw_TexturedQuad(const image_t *image, const GLfloat vertices[8])
+{
+	const GLfloat tex[] = {
+		image->sl, image->tl,
+		image->sh, image->tl,
+		image->sh, image->th,
+		image->sl, image->th
+	};
+
+	R_Bind(image->texnum);
+	glEnableClientState(GL_VERTEX_ARRAY);
+	glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+	glVertexPointer(2, GL_FLOAT, 0, vertices);
+	glTexCoordPointer(2, GL_FLOAT, 0, tex);
+	PP_DrawArrays(GL_TRIANGLE_FAN, 0, 4);
+	glDisableClientState(GL_VERTEX_ARRAY);
+	glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+}
+
 void
 RDraw_PicScaled(int x, int y, const char *pic, float factor)
 {
-	image_t *gl;
-
-	gl = R_FindPic(pic, (findimage_t)R_FindImage);
+	image_t *gl = RDraw_FindPic(pic);
 
 	if (!gl)
 	{
@@ -181,31 +199,42 @@ RDraw_PicScaled(int x, int y, const char *pic, float factor)
 		return;
 	}
 
-	R_Bind(gl->texnum);
-
-	GLfloat vtx[] = {
+	const GLfloat vertices[] = {
 		x, y,
 		x + gl->width * factor, y,
 		x + gl->width * factor, y + gl->height * factor,
 		x, y + gl->height * factor
 	};
+	RDraw_TexturedQuad(gl, vertices);
+}
 
-	GLfloat tex[] = {
-		gl->sl, gl->tl,
-		gl->sh, gl->tl,
-		gl->sh, gl->th,
-		gl->sl, gl->th
-	};
+Q2_DLL_EXPORTED void
+R_DrawRotatedPic(float x, float y, float size, float angle, const char *pic)
+{
+	image_t *image = RDraw_FindPic(pic);
+	GLfloat vertices[8];
 
-	glEnableClientState( GL_VERTEX_ARRAY );
-	glEnableClientState( GL_TEXTURE_COORD_ARRAY );
-
-	glVertexPointer( 2, GL_FLOAT, 0, vtx );
-	glTexCoordPointer( 2, GL_FLOAT, 0, tex );
-	PP_DrawArrays( GL_TRIANGLE_FAN, 0, 4 );
-
-	glDisableClientState( GL_VERTEX_ARRAY );
-	glDisableClientState( GL_TEXTURE_COORD_ARRAY );
+	if (!image)
+	{
+		return;
+	}
+	if (scrap_dirty)
+	{
+		Scrap_Upload();
+	}
+	R_RotatedPicCorners(x, y, size, angle, vertices);
+	R_ApplyGLBuffer();
+	if (ui_opacity == 1.0f)
+	{
+		glDisable(GL_ALPHA_TEST);
+		glEnable(GL_BLEND);
+	}
+	RDraw_TexturedQuad(image, vertices);
+	if (ui_opacity == 1.0f)
+	{
+		glDisable(GL_BLEND);
+		glEnable(GL_ALPHA_TEST);
+	}
 }
 
 /*

@@ -298,6 +298,8 @@ refexport_t	re;
 // Handle / pointer the the loaded renderer DLL.
 void *reflib_handle = NULL;
 static void (*draw_ui_opacity)(float opacity);
+static void (*draw_stretch_pic_blended)(int x, int y, int w, int h, const char *name);
+static void (*draw_rotated_pic)(float x, float y, float size, float angle, const char *name);
 
 // Is a renderer loaded and active?
 qboolean ref_active = false;
@@ -380,6 +382,8 @@ VID_ShutdownRenderer(void)
 		Sys_FreeLibrary(reflib_handle);
 		reflib_handle = NULL;
 		draw_ui_opacity = NULL;
+		draw_stretch_pic_blended = NULL;
+		draw_rotated_pic = NULL;
 		memset(&re, 0, sizeof(re));
 
 		CL_ClearTEntModels();
@@ -491,6 +495,10 @@ VID_LoadRenderer(void)
 
 	/* Older renderer modules can still draw the UI without its animated fade. */
 	draw_ui_opacity = (void (*)(float))Sys_GetProcAddress(reflib_handle, "R_SetUIOpacity");
+	draw_stretch_pic_blended = (void (*)(int, int, int, int, const char *))
+		Sys_GetProcAddress(reflib_handle, "R_DrawStretchPicBlended");
+	draw_rotated_pic = (void (*)(float, float, float, float, const char *))
+		Sys_GetProcAddress(reflib_handle, "R_DrawRotatedPic");
 
 	/* Ensure that all key states are cleared */
 	Key_MarkAllUp();
@@ -721,6 +729,33 @@ Draw_StretchPic(int x, int y, int w, int h, const char *name)
 	if (ref_active)
 	{
 		re.DrawStretchPic(x, y, w, h, name);
+	}
+}
+
+void
+Draw_StretchPicBlended(int x, int y, int w, int h, const char *name)
+{
+	if (ref_active && draw_stretch_pic_blended)
+	{
+		draw_stretch_pic_blended(x, y, w, h, name);
+	}
+	else
+	{
+		Draw_StretchPic(x, y, w, h, name);
+	}
+}
+
+void
+Draw_RotatedPic(float x, float y, float size, float angle, const char *name)
+{
+	if (ref_active && draw_rotated_pic)
+	{
+		draw_rotated_pic(x, y, size, angle, name);
+	}
+	else
+	{
+		Draw_StretchPicBlended((int)(x - size / 2), (int)(y - size / 2),
+			(int)size, (int)size, name);
 	}
 }
 

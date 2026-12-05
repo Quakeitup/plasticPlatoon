@@ -20,14 +20,12 @@
 #define FB_HIT_MS 260
 #define FB_KILL_MARK_MS 420
 #define FB_DAMAGE_MS 1100
-#define FB_DAMAGE_SLOTS 4
 #define FB_KILL_MS 2200
 #define FB_SPRUES_MS 1300
 #define FB_SAME_EVENT_MS 250
 #define FB_HEARTBEAT_MS 900
 #define FB_LOW_HEALTH 25
 #define FB_LOW_AMMO_FRACTION 0.15f
-#define FB_DIRECTIONS 16
 
 typedef struct
 {
@@ -35,9 +33,8 @@ typedef struct
 	int hit_seq, damage_seq, kill_seq, sprues_seq;
 
 	int hit_time, hit_flags;
-	int damage_time[FB_DAMAGE_SLOTS];
-	int damage_yaw[FB_DAMAGE_SLOTS];
-	int damage_next;
+	int damage_time, damage_attacker;
+	float damage_bearing;
 	int kill_time, kill_victim, kill_streak;
 	int sprues_time, sprues_amount;
 	int heartbeat_time;
@@ -154,10 +151,9 @@ FB_Update(fb_view_t *view, const player_state_t *ps)
 		view->damage_seq = seq;
 		if (ps->stats[STAT_FB_DAMAGE_YAW] != PP_FB_NO_DIRECTION)
 		{
-			int slot = view->damage_next++ % FB_DAMAGE_SLOTS;
-
-			view->damage_time[slot] = cls.realtime;
-			view->damage_yaw[slot] = ps->stats[STAT_FB_DAMAGE_YAW];
+			view->damage_time = cls.realtime;
+			view->damage_bearing = SHORT2ANGLE(ps->stats[STAT_FB_DAMAGE_YAW]) * (M_PI / 180.0);
+			view->damage_attacker = ps->stats[STAT_FB_DAMAGE_ATTACKER];
 		}
 	}
 
@@ -255,31 +251,46 @@ FB_DrawLowHealth(const fb_view_t *view, const player_state_t *ps,
 	strength = 0.6f + 0.4f * (FB_LOW_HEALTH - health) / FB_LOW_HEALTH;
 	beat = FB_Remaining(view->heartbeat_time, FB_HEARTBEAT_MS);
 	Draw_SetUIOpacity(Q_min(1.0f, strength * (0.75f + 0.25f * beat)));
-	Draw_StretchPic(x, y, w, h, "fb/vignette.png");
+	Draw_StretchPicBlended(x, y, w, h, "fb/vignette.png");
 }
 
 static void
-FB_DrawDamage(const fb_view_t *view, int cx, int cy, float view_yaw, float scale)
+FB_DrawDamage(fb_view_t *view, int cx, int cy, const refdef_t *camera,
+	const centity_t *entities, int entity_count, int serverframe, float lerp, float scale)
 {
-	int i;
+	float alpha = FB_Envelope(view->damage_time, FB_DAMAGE_MS);
+	float angle, radius;
 
-	for (i = 0; i < FB_DAMAGE_SLOTS; i++)
+	if (alpha <= 0.0f)
 	{
-		float alpha = FB_Envelope(view->damage_time[i], FB_DAMAGE_MS);
-		float relative;
-		int direction;
-
-		if (alpha <= 0.0f)
-		{
-			continue;
-		}
-
-		/* Yaw grows counter-clockwise; screen angles here grow clockwise
-		 * from straight up, so a source on the left points left. */
-		relative = anglemod(view_yaw - SHORT2ANGLE(view->damage_yaw[i]));
-		direction = (int)(relative / (360.0f / FB_DIRECTIONS) + 0.5f) % FB_DIRECTIONS;
-		FB_DrawCentered(cx, cy, va("fb/damage_%02d.png", direction), scale, alpha);
+		return;
 	}
+
+	/* Follow the same interpolated position the view uses for the attacker.
+	 * Keep the last bearing when the attacker is absent from the snapshot. */
+	if (view->damage_attacker > 0 && view->damage_attacker < entity_count)
+	{
+		const centity_t *attacker = &entities[view->damage_attacker];
+
+		if (attacker->serverframe == serverframe && attacker->current.modelindex)
+		{
+			vec3_t origin, delta;
+
+			VectorLerp(attacker->prev.origin, attacker->current.origin, lerp, origin);
+			VectorSubtract(origin, camera->vieworg, delta);
+			if (delta[0] || delta[1])
+			{
+				view->damage_bearing = atan2f(delta[1], delta[0]);
+			}
+		}
+	}
+
+	/* The screen angle increases clockwise while world yaw increases leftward. */
+	angle = camera->viewangles[YAW] * (M_PI / 180.0) - view->damage_bearing;
+	radius = 43.0f * scale;
+	Draw_SetUIOpacity(alpha);
+	Draw_RotatedPic(cx + sinf(angle) * radius, cy - cosf(angle) * radius,
+		54.0f * scale, angle, "fb/damage_indicator.png");
 }
 
 static void
@@ -417,12 +428,14 @@ FB_DrawLowAmmo(const fb_view_t *view, int cx, int y, float scale)
 }
 
 void
-CL_Feedback_Draw(int view_index, const player_state_t *ps, float view_yaw,
-	int x, int y, int w, int h, int cx, int cy, float scale)
+CL_Feedback_Draw(int view_index, const frame_t *frame, const refdef_t *camera,
+	const centity_t *entities, int entity_count, float lerp, float scale)
 {
+	const player_state_t *ps = &frame->playerstate;
+	int cx = camera->x + camera->width / 2, cy = camera->y + camera->height / 2;
 	fb_view_t *view;
 
-	if (view_index < 0 || view_index >= FB_VIEWS || !ps)
+	if (view_index < 0 || view_index >= FB_VIEWS)
 	{
 		return;
 	}
@@ -437,14 +450,14 @@ CL_Feedback_Draw(int view_index, const player_state_t *ps, float view_yaw,
 
 	if (FB_Enabled(cl_lowcues))
 	{
-		FB_DrawLowHealth(view, ps, x, y, w, h);
+		FB_DrawLowHealth(view, ps, camera->x, camera->y, camera->width, camera->height);
 	}
 
 	if (ps->stats[STAT_HEALTH] > 0)
 	{
 		if (FB_Enabled(cl_damagedir))
 		{
-			FB_DrawDamage(view, cx, cy, view_yaw, scale);
+			FB_DrawDamage(view, cx, cy, camera, entities, entity_count, frame->serverframe, lerp, scale);
 		}
 		if (FB_Enabled(cl_hitmarker))
 		{
@@ -456,6 +469,6 @@ CL_Feedback_Draw(int view_index, const player_state_t *ps, float view_yaw,
 		}
 	}
 
-	FB_DrawNotices(view, cx, cy + (int)(44 * scale), w - (int)(16 * scale), scale);
+	FB_DrawNotices(view, cx, cy + (int)(44 * scale), camera->width - (int)(16 * scale), scale);
 	Draw_SetUIOpacity(1.0f);
 }
