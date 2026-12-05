@@ -603,7 +603,7 @@ Bot_EndGoal(edict_t *ent, bot_actor_t *actor, qboolean arrived)
 }
 
 static void
-Bot_Idle(edict_t *ent, float yaw, qboolean respawn)
+Bot_Idle(edict_t *ent, float yaw, byte buttons)
 {
 	usercmd_t cmd = {0};
 	short *delta = ent->client->ps.pmove.delta_angles;
@@ -611,7 +611,7 @@ Bot_Idle(edict_t *ent, float yaw, qboolean respawn)
 	cmd.angles[YAW] = (short)(ANGLE2SHORT(yaw) - delta[YAW]);
 	cmd.angles[PITCH] = (short)-delta[PITCH];
 	cmd.angles[ROLL] = (short)-delta[ROLL];
-	cmd.buttons = respawn ? BUTTON_ATTACK : 0;
+	cmd.buttons = buttons;
 	ClientThink(ent, &cmd);
 }
 
@@ -619,21 +619,18 @@ static void
 Bot_Fall(edict_t *ent)
 {
 	float yaw = ent->client->v_angle[YAW];
-	float radians = yaw * (M_PI / 180);
-	vec3_t ahead;
-	trace_t contact;
-	int i;
-
-	/* Idle input while facing a ladder still holds the player on it. */
-	VectorSet(ahead, ent->s.origin[0] + cosf(radians), ent->s.origin[1] + sinf(radians), ent->s.origin[2]);
-	contact = gi.trace(ent->s.origin, ent->mins, ent->maxs, ahead, ent, MASK_PLAYERSOLID);
-	if (contact.fraction < 1 && (contact.contents & CONTENTS_LADDER))
-		yaw += 180;
+	if (ent->client->ps.pmove.pm_flags & PMF_ON_LADDER)
+		yaw = PM_LadderTimeToYaw(ent->client->ps.pmove.pm_time) + 180;
 
 	/* A search rooted in the old position is stale once gravity moves us. */
 	BotNav_Stop(ent);
-	for (i = 0; i < BOT_MOVES_PER_FRAME && !ent->deadflag; i++)
-		Bot_Idle(ent, yaw, false);
+	for (int i = 0; i < BOT_MOVES_PER_FRAME && !ent->deadflag; i++)
+	{
+		byte buttons = 0;
+		if ((ent->client->ps.pmove.pm_flags & PMF_ON_LADDER) && !(ent->client->buttons & BUTTON_USE))
+			buttons = BUTTON_USE;
+		Bot_Idle(ent, yaw, buttons);
+	}
 }
 
 static void
@@ -652,7 +649,7 @@ Bot_TrackTraversal(edict_t *ent, const bot_route_step_t *step, int old_water,
 		verification.submerged = false;
 	}
 	if (step->kind == BOT_MOVE_LADDER && ent->waterlevel < 2
-		&& !ent->groundentity && ent->s.origin[2] - old_z > 3)
+		&& (ent->client->ps.pmove.pm_flags & PMF_ON_LADDER) && ent->s.origin[2] - old_z > 3)
 		verification.ladder++;
 	if (step->kind == BOT_MOVE_JUMP && step->cmd.upmove && was_grounded
 		&& !ent->groundentity && ent->waterlevel == 0 && ent->s.origin[2] - old_z > 3)
@@ -732,7 +729,7 @@ Bot_HoldVantage(edict_t *ent, bot_actor_t *actor)
 		else
 		{
 			for (i = 0; i < BOT_MOVES_PER_FRAME; i++)
-				Bot_Idle(ent, target->s.angles[YAW], false);
+				Bot_Idle(ent, target->s.angles[YAW], 0);
 		}
 		return;
 	}
@@ -901,7 +898,7 @@ Bot_Move(edict_t *ent, bot_actor_t *actor)
 			}
 		}
 		else if (vantage)
-			Bot_Idle(ent, target->s.angles[YAW], false);
+			Bot_Idle(ent, target->s.angles[YAW], 0);
 	}
 	if (actor->cursor == actor->length)
 	{
@@ -1391,7 +1388,7 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 			}
 			Bot_EndGoal(ent, actor, false);
 		}
-		Bot_Idle(ent, ent->s.angles[YAW], level.time > ent->client->respawn_time);
+		Bot_Idle(ent, ent->s.angles[YAW], level.time > ent->client->respawn_time ? BUTTON_ATTACK : 0);
 		return;
 	}
 	if (!verify)
@@ -1411,7 +1408,8 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 	}
 	if (verification.bot == ent && verification.finished)
 		return;
-	if (!actor->length && !ent->groundentity && ent->waterlevel < 2)
+	if (actor->cursor == actor->length && ((ent->client->ps.pmove.pm_flags & PMF_ON_LADDER) ||
+		(!actor->length && !ent->groundentity && ent->waterlevel < 2)))
 	{
 		Bot_Fall(ent);
 		return;
@@ -1511,7 +1509,7 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 		else
 		{
 			for (i = 0; i < BOT_MOVES_PER_FRAME; i++)
-				Bot_Idle(ent, ent->s.angles[YAW], false);
+				Bot_Idle(ent, ent->s.angles[YAW], 0);
 		}
 		return;
 	}

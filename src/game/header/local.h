@@ -675,6 +675,8 @@ void PP_Jeep_Die(edict_t *jeep, edict_t *inflictor, edict_t *attacker, int damag
 int PP_GroundVehicleBoardingHint(edict_t *player);
 qboolean PP_Ladder_CanGrab(edict_t *ent);
 qboolean PP_Ladder_Use(edict_t *ent, const usercmd_t *ucmd);
+qboolean PP_Ladder_NavFacing(edict_t *ent, const pmove_state_t *state, float view_yaw, float *facing);
+qboolean PP_Ladder_NavUse(edict_t *ent, pmove_t *pm);
 edict_t *PP_HelicopterForPilot(const edict_t *pilot);
 edict_t *PP_HelicopterBoardingTarget(edict_t *pilot);
 qboolean PP_HelicopterTryBoard(edict_t *pilot);

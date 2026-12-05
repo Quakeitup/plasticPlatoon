@@ -1,6 +1,7 @@
 /* Ladders: Use grabs and lets go, Pmove climbs, the ends let go by themselves.
  * The world is a few boxes traced like Quake II brushes. */
 #include "../../src/game/header/local.h"
+#include "../../src/game/header/bot_nav.h"
 #include <assert.h>
 
 extern void Pmove(pmove_t *pm);
@@ -67,6 +68,7 @@ static void Sound(edict_t *ent, int channel, int index, float volume, float atte
 static char *Arg(int index) { return ""; }
 static void QueueCommand(char *text) {}
 static int BoxEdicts(vec3_t mins, vec3_t maxs, edict_t **list, int count, int type) { return 0; }
+static void *TagMalloc(int size, int tag) { return calloc(1, size); }
 
 static int
 Contents(vec3_t point)
@@ -463,6 +465,53 @@ CheckReleases(void)
 	assert((pm.s.pm_flags & PMF_ON_LADDER) && pm.s.pm_time == 64);
 }
 
+static void
+CheckBotLadderRoute(void)
+{
+	bot_nav_goal_t goal = {.origin = {-70, 192, 216}, .kind = BOT_NAV_VANTAGE};
+	bot_route_step_t route[BOT_ROUTE_LIMIT];
+	bot_nav_start_t end;
+	qboolean partial, climbed = false, released = false;
+
+	Start();
+	Place(40, 192, 24.125f);
+	BotNav_Begin(player, &goal, false, NULL);
+	int length = BotNav_Search(player, 4096, BotNav_TimeUS() + 1000000,
+		0, 0, route, &partial, &end, NULL);
+	BotNav_Stop(player);
+	assert(length > 0 && !partial);
+	for (int i = 0; i < length; i++)
+	{
+		qboolean held = OnLadder();
+		float old_z = player->s.origin[2];
+		ClientThink(player, &route[i].cmd);
+		climbed |= OnLadder() && player->s.origin[2] > old_z;
+		released |= held && !OnLadder() && (route[i].cmd.buttons & BUTTON_USE);
+		for (int axis = 0; axis < 3; axis++)
+			assert(fabsf(player->s.origin[axis] - route[i].end[axis] * 0.125f) <= 0.125f);
+	}
+	assert(climbed && released && !OnLadder() && player->groundentity);
+	assert(BotNav_MatchesStart(player, &end));
+}
+
+static void
+CheckBotInterruptedClimb(void)
+{
+	Start();
+	Place(20, -192, 84.125f);
+	Think(0, 200, 0, BUTTON_USE, BOT_MOVE_MSEC);
+	assert(OnLadder() && !player->groundentity && (player->client->buttons & BUTTON_USE));
+	float z = player->s.origin[2];
+
+	player->svflags |= SVF_BOT;
+	deathmatch->value = 1;
+	Bot_RunFrame();
+	assert(!OnLadder() && player->s.origin[2] < z);
+	assert(!BotNav_Searching(player));
+	Bot_ClientRemoved(player);
+	deathmatch->value = 0;
+}
+
 int
 main(void)
 {
@@ -473,7 +522,7 @@ main(void)
 		.WritePosition = WriteVector, .WriteDir = WriteVector,
 		.unicast = Unicast, .multicast = Multicast, .linkentity = Link, .unlinkentity = Unlink,
 		.trace = Trace, .pointcontents = Contents, .BoxEdicts = BoxEdicts, .Pmove = Pmove,
-		.cvar = Cvar, .AddCommandString = QueueCommand
+		.cvar = Cvar, .AddCommandString = QueueCommand, .TagMalloc = TagMalloc, .TagFree = free
 	};
 	GetGameAPI(&imports);
 	maxclients = Cvar("maxclients", "1", 0);
@@ -493,7 +542,10 @@ main(void)
 	CheckLadderVolume();
 	CheckNothingToGrab();
 	CheckReleases();
+	CheckBotLadderRoute();
+	CheckBotInterruptedClimb();
 	puts("Ladder grab, climb, turn limit, top, bottom, jump, let go, step-off and release passed");
+	puts("Bot ladder route replay and interrupted climb passed");
 	free(game.clients);
 	free(g_edicts);
 	return 0;

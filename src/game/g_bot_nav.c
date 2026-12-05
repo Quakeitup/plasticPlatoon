@@ -25,6 +25,7 @@ typedef struct
 	byte length;
 	byte jump_at;
 	bot_move_kind_t kind;
+	byte use_at; /* One-based step for a single press of Use. */
 } nav_action_t;
 
 typedef struct
@@ -163,19 +164,24 @@ Nav_Command(const pmove_state_t *state, const nav_action_t *action, int step)
 	cmd.angles[ROLL] = (short)-state->delta_angles[ROLL];
 	cmd.forwardmove = action->forward;
 	cmd.upmove = action->up;
+	if (step + 1 == action->use_at)
+		cmd.buttons |= BUTTON_USE;
 	if (action->kind == BOT_MOVE_JUMP)
 		cmd.upmove = step == action->jump_at ? 300 : 0;
 	return cmd;
 }
 
-static void
+static qboolean
 Nav_Move(pmove_t *pm, const nav_action_t *action, int step)
 {
 	if (profile)
 		profile->pmoves++;
 	pm->cmd = Nav_Command(&pm->s, action, step);
+	if ((pm->cmd.buttons & BUTTON_USE) && !PP_Ladder_NavUse(trace_passent, pm))
+		return false;
 	gi.Pmove(pm);
 	pm->snapinitial = false;
+	return true;
 }
 
 static qboolean
@@ -189,6 +195,8 @@ Nav_AtGoal(const pmove_t *pm, const bot_nav_goal_t *destination)
 	if (destination->kind != BOT_NAV_PICKUP)
 	{
 		vec3_t delta;
+		if (pm->s.pm_flags & PMF_ON_LADDER)
+			return false;
 		VectorSubtract(position, destination->origin, delta);
 		if (destination->kind == BOT_NAV_PURSUIT)
 			return pm->groundentity && fabsf(delta[2]) <= 40 &&
@@ -216,6 +224,11 @@ Nav_CellKey(const pmove_state_t *state, int water)
 	unsigned y = (state->origin[1] + 32768) / (size * 8);
 	unsigned z = (state->origin[2] + 32768) / (16 * 8);
 	unsigned mode = (state->pm_flags & PMF_ON_GROUND) ? 0 : state->velocity[2] > 0 ? 1 : 2;
+
+	/* Bit 9 is spare even at the finest grid size. Keep suspended states
+	 * separate from falls and distinguish the side of the ladder we hold. */
+	if (state->pm_flags & PMF_ON_LADDER)
+		return x | (1u << 9) | (y << 10) | (z << 20) | ((unsigned)(state->pm_time >> 5) << 29);
 
 	if (water >= 2)
 		mode = 3;
@@ -323,6 +336,7 @@ Nav_Add(const pmove_state_t *state, int water, int parent, const nav_action_t *a
 		search->workspace->visited[cell] = index + 1;
 		Nav_Push(index);
 		if (ticks >= 12 && ((state->pm_flags & PMF_ON_GROUND) || water >= 2) &&
+			!(state->pm_flags & PMF_ON_LADDER) &&
 			distance + 72 < search->root_distance && (!search->advance_node || distance < search->advance_distance))
 		{
 			search->advance_node = index;
@@ -348,7 +362,8 @@ Nav_Try(int parent, nav_action_t action)
 	{
 		pmove_state_t before = pm.s;
 		qboolean snapping = pm.snapinitial;
-		Nav_Move(&pm, &action, i);
+		if (!Nav_Move(&pm, &action, i))
+			return -1;
 		if (pm.watertype & (CONTENTS_LAVA | CONTENTS_SLIME))
 			return -1;
 		if (Nav_AtGoal(&pm, &search->goal))
@@ -358,36 +373,12 @@ Nav_Try(int parent, nav_action_t action)
 		}
 		/* Repeating the same input from an identical state cannot unblock it. */
 		if (!snapping && (action.kind != BOT_MOVE_JUMP || i > action.jump_at) &&
+			i + 1 >= action.use_at &&
 			memcmp(&before, &pm.s, sizeof(before)) == 0)
 			break;
 	}
 	Nav_Add(&pm.s, pm.waterlevel, parent, &action, false);
 	return -1;
-}
-
-static qboolean
-Nav_FindLadder(const nav_node_t *node, short *yaw)
-{
-	vec3_t start, end;
-	vec3_t mins = {-16, -16, -24}, maxs = {16, 16, 32};
-	int i;
-	float nearest = 1;
-
-	for (i = 0; i < 3; i++)
-		start[i] = node->state.origin[i] * 0.125f;
-	for (i = 0; i < NAV_HEADINGS; i++)
-	{
-		float angle = i * (2 * M_PI / NAV_HEADINGS);
-		trace_t hit;
-		VectorSet(end, start[0] + 24 * cosf(angle), start[1] + 24 * sinf(angle), start[2]);
-		hit = Nav_Trace(start, mins, maxs, end);
-		if ((hit.contents & CONTENTS_LADDER) && hit.fraction < nearest)
-		{
-			nearest = hit.fraction;
-			*yaw = ANGLE2SHORT(atan2f(-hit.plane.normal[1], -hit.plane.normal[0]) * 180 / M_PI);
-		}
-	}
-	return nearest < 1;
 }
 
 static void
@@ -404,23 +395,37 @@ Nav_Expand(int parent)
 	qboolean swimming = node->water >= 2;
 	float dx = search->goal.origin[0] - node->state.origin[0] * 0.125f;
 	float dy = search->goal.origin[1] - node->state.origin[1] * 0.125f;
-	short direct = ANGLE2SHORT(atan2f(dy, dx) * 180 / M_PI);
-	short ladder = 0;
+	float goal_yaw = atan2f(dy, dx) * 180 / M_PI;
+	short direct = ANGLE2SHORT(goal_yaw);
+	float facing;
+	byte use_at = parent == 0 && (search->owner->client->buttons & BUTTON_USE) ? 2 : 1;
 	int dir;
 	bot_move_kind_t move = swimming ? BOT_MOVE_SWIM : BOT_MOVE_WALK;
 
 	search->expansion.parent = parent;
 	search->expansion.count = search->expansion.cursor = 0;
+	if (node->state.pm_flags & PMF_ON_LADDER)
+	{
+		facing = PM_LadderTimeToYaw(node->state.pm_time);
+		short ladder = ANGLE2SHORT(facing);
+		Nav_QueueAction((nav_action_t){ladder, 0, 200, 0, 12, 0, BOT_MOVE_LADDER});
+		Nav_QueueAction((nav_action_t){ladder, 0, -200, 0, 12, 0, BOT_MOVE_LADDER});
+		if (ladder != direct)
+			Nav_QueueAction((nav_action_t){direct, 0, 200, 0, 12, 0, BOT_MOVE_LADDER});
+		Nav_QueueAction((nav_action_t){direct, 0, 200, 0, 12, 0, BOT_MOVE_LADDER, use_at});
+		return;
+	}
 	if (search->goal.kind == BOT_NAV_VANTAGE && ground && Nav_Distance(node->state.origin) < 64)
 	{
 		Nav_QueueAction((nav_action_t){direct, 0, 0, 0, 16, 0, BOT_MOVE_WALK});
 		Nav_QueueAction((nav_action_t){direct, 0, 65, 0, 12, 0, BOT_MOVE_WALK});
 	}
 
-	if (!swimming && Nav_FindLadder(node, &ladder))
+	if (!swimming && PP_Ladder_NavFacing(search->owner, &node->state, goal_yaw, &facing))
 	{
-		Nav_QueueAction((nav_action_t){ladder, 0, 200, 300, 12, 0, BOT_MOVE_LADDER});
-		Nav_QueueAction((nav_action_t){ladder, 0, 150, -300, 12, 0, BOT_MOVE_LADDER});
+		short ladder = ANGLE2SHORT(facing);
+		Nav_QueueAction((nav_action_t){ladder, 0, 200, 0, 12, 0, BOT_MOVE_LADDER, use_at});
+		Nav_QueueAction((nav_action_t){ladder, 0, -200, 0, 12, 0, BOT_MOVE_LADDER, use_at});
 	}
 
 	for (dir = -1; dir < NAV_HEADINGS; dir++)
@@ -452,7 +457,7 @@ Nav_Expand(int parent)
 		Nav_QueueAction((nav_action_t){direct, 0, 0, 0, 8, 0, move});
 }
 
-static void
+static qboolean
 Nav_BuildEdge(bot_route_step_t *route)
 {
 	const nav_node_t *node = &search->workspace->nodes[search->rebuild_node];
@@ -469,12 +474,14 @@ Nav_BuildEdge(bot_route_step_t *route)
 		bot_route_step_t *step = &route[parent->ticks + i];
 		step->cmd = Nav_Command(&pm.s, &node->action, i);
 		step->kind = node->action.kind;
-		Nav_Move(&pm, &node->action, i);
+		if (!Nav_Move(&pm, &node->action, i))
+			return false;
 		memcpy(step->end, pm.s.origin, sizeof(step->end));
 	}
 	if (parent->ticks + node->action.length == search->route_length)
 		search->route_end = (bot_nav_start_t){pm.s, pm.waterlevel};
 	search->rebuild_node = node->parent;
+	return true;
 }
 
 static nav_search_t *
@@ -615,7 +622,11 @@ BotNav_Search(edict_t *ent, int budget, long long deadline, float age, float ret
 		if (search->rebuild_node)
 		{
 			long long rebuilding = metrics ? BotNav_TimeUS() : 0;
-			Nav_BuildEdge(route);
+			if (!Nav_BuildEdge(route))
+			{
+				result = -1;
+				break;
+			}
 			if (metrics)
 				metrics->rebuild_us += BotNav_TimeUS() - rebuilding;
 			if (!search->rebuild_node)
@@ -988,7 +999,7 @@ BotNav_Escape(edict_t *ent, const bot_route_step_t *blocked, bot_route_step_t *r
 	qboolean swimming = ent->waterlevel >= 2;
 	/* A bot already falling can back away and land on a lower surface. */
 	float drop_limit = ent->groundentity ? 24 : 64;
-	qboolean on_ladder = blocked->kind == BOT_MOVE_LADDER && !ent->groundentity && !swimming;
+	qboolean on_ladder = (start.s.pm_flags & PMF_ON_LADDER) != 0;
 	int direction, result = 0;
 
 	Nav_BeginTraces(ent);
@@ -1003,37 +1014,30 @@ BotNav_Escape(edict_t *ent, const bot_route_step_t *blocked, bot_route_step_t *r
 
 		if (ladder)
 		{
-			action.up = blocked->cmd.upmove > 0 ? -220 : 220;
+			action.yaw = ANGLE2SHORT(PM_LadderTimeToYaw(start.s.pm_time));
+			action.forward = blocked->cmd.forwardmove > 0 ? -200 : 200;
+			action.up = 0;
 			action.kind = BOT_MOVE_LADDER;
 		}
 		else
+		{
 			action.yaw = (short)(yaw + ANGLE2SHORT(turns[direction]));
+			if (on_ladder)
+				action.use_at = ent->client->buttons & BUTTON_USE ? 2 : 1;
+		}
 		for (i = 0; i < BOT_ESCAPE_STEPS; i++)
 		{
 			bot_route_step_t *step = &route[i];
 			step->cmd = Nav_Command(&pm.s, &action, i);
 			step->kind = action.kind;
-			Nav_Move(&pm, &action, i);
-			if (pm.watertype & (CONTENTS_LAVA | CONTENTS_SLIME))
+			if (!Nav_Move(&pm, &action, i) || (pm.watertype & (CONTENTS_LAVA | CONTENTS_SLIME)))
 				break;
 			memcpy(step->end, pm.s.origin, sizeof(step->end));
 		}
 		if (i != BOT_ESCAPE_STEPS)
 			continue;
-		if (!pm.groundentity && pm.waterlevel < 2)
-		{
-			vec3_t position, ahead;
-			trace_t contact;
-			if (!ladder)
-				continue;
-			for (i = 0; i < 3; i++)
-				position[i] = pm.s.origin[i] * 0.125f;
-			float angle = SHORT2ANGLE(yaw) * M_PI / 180;
-			VectorSet(ahead, position[0] + cosf(angle), position[1] + sinf(angle), position[2]);
-			contact = Nav_Trace(position, pm.mins, pm.maxs, ahead);
-			if (contact.fraction == 1 || !(contact.contents & CONTENTS_LADDER))
-				continue;
-		}
+		if (!pm.groundentity && pm.waterlevel < 2 && !(ladder && (pm.s.pm_flags & PMF_ON_LADDER)))
+			continue;
 		for (i = 0; i < 3; i++)
 			movement[i] = (pm.s.origin[i] - start.s.origin[i]) * 0.125f;
 		if (DotProduct(movement, movement) < 14 * 14 ||
