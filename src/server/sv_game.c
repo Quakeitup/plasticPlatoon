@@ -210,6 +210,15 @@ PF_Configstring(int index, char *val)
 		val = "";
 	}
 
+	/* A player's name and skin is re-set on every userinfo change, which any
+	 * client can trigger at will. Every client already holds an unchanged
+	 * string, so do not broadcast it again over the reliable channel. */
+	if ((index >= CS_PLAYERSKINS) && (index < CS_PLAYERSKINS + MAX_CLIENTS) &&
+		!strcmp(sv.configstrings[index], val))
+	{
+		return;
+	}
+
 	/* change the string in sv */
 	strcpy(sv.configstrings[index], val);
 

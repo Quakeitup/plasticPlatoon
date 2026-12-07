@@ -2134,6 +2134,78 @@ ClientBegin(edict_t *ent)
  * The game can override any of the settings in place
  * (forcing skins or names, etc) before copying it off.
  */
+/*
+ * A player's name appears in chat, kill messages, the scoreboard and the
+ * match awards, so it must be readable and tell players apart: control
+ * characters are dropped, an empty name becomes "Player", and a name another
+ * connected client already uses gets " (2)", " (3)", ... Bots keep the name
+ * they were added with (the bot service finds them by it), so a human never
+ * shares a bot's name.
+ */
+static void
+PP_MakeNameUnique(edict_t *ent)
+{
+	char *name = ent->client->pers.netname;
+	char base[sizeof(ent->client->pers.netname)];
+	char *src, *dst;
+	int suffix = 1;
+	int i;
+
+	for (src = dst = name; *src; src++)
+	{
+		if ((unsigned char)*src >= ' ' && *src != 127)
+		{
+			*dst++ = *src;
+		}
+	}
+	*dst = '\0';
+
+	while (name[0] == ' ')
+	{
+		memmove(name, name + 1, strlen(name));
+	}
+	for (i = (int)strlen(name); i > 0 && name[i - 1] == ' '; i--)
+	{
+		name[i - 1] = '\0';
+	}
+	if (!name[0])
+	{
+		Q_strlcpy(name, "Player", sizeof(ent->client->pers.netname));
+	}
+	Q_strlcpy(base, name, sizeof(base));
+
+	for (;;)
+	{
+		qboolean taken = false;
+
+		for (i = 1; i <= game.maxclients; i++)
+		{
+			const edict_t *other = &g_edicts[i];
+
+			if (other != ent && other->client && other->client->pers.connected &&
+				!Q_stricmp(other->client->pers.netname, name))
+			{
+				taken = true;
+				break;
+			}
+		}
+		if (!taken || ++suffix > 99)
+		{
+			return;
+		}
+
+		{
+			char tail[8];
+			size_t keep;
+
+			Com_sprintf(tail, sizeof(tail), " (%d)", suffix);
+			keep = sizeof(ent->client->pers.netname) - 1 - strlen(tail);
+			Q_strlcpy(name, base, (int)keep + 1);
+			Q_strlcat(name, tail, sizeof(ent->client->pers.netname));
+		}
+	}
+}
+
 void
 ClientUserinfoChanged(edict_t *ent, char *userinfo)
 {
@@ -2154,6 +2226,10 @@ ClientUserinfoChanged(edict_t *ent, char *userinfo)
 	/* set name */
 	s = Info_ValueForKey(userinfo, "name");
 	Q_strlcpy(ent->client->pers.netname, s, sizeof(ent->client->pers.netname));
+	if (!(ent->svflags & SVF_BOT))
+	{
+		PP_MakeNameUnique(ent);
+	}
 
 	/* set spectator */
 	s = Info_ValueForKey(userinfo, "spectator");
@@ -2173,9 +2249,15 @@ ClientUserinfoChanged(edict_t *ent, char *userinfo)
 
 	playernum = ent - g_edicts - 1;
 
-	/* combine name and skin into a configstring */
-	gi.configstring(CS_PLAYERSKINS + playernum,
-			va("%s\\%s", ent->client->pers.netname, s));
+	/* combine name and skin into a configstring; a player slot is only
+	 * MAX_QPATH bytes, so a long skin value must not run into the next one */
+	{
+		char skinstring[MAX_QPATH];
+
+		Com_sprintf(skinstring, sizeof(skinstring), "%s\\%s",
+				ent->client->pers.netname, s);
+		gi.configstring(CS_PLAYERSKINS + playernum, skinstring);
+	}
 
 	/* fov */
 	if (deathmatch->value && ((int)dmflags->value & DF_FIXED_FOV))
