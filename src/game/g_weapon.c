@@ -210,7 +210,7 @@ fire_lead_from(edict_t *self, edict_t *attacker, vec3_t start, vec3_t aimdir, in
 			content_mask &= ~MASK_WATER;
 		}
 
-		tr = gi.trace(start, NULL, NULL, end, self, content_mask);
+		tr = LagComp_Trace(self, start, NULL, NULL, end, self, content_mask);
 
 		/* see if we hit water */
 		if (tr.contents & MASK_WATER)
@@ -405,7 +405,7 @@ fire_bullet_precise(edict_t *self, vec3_t start, vec3_t forward, vec3_t right,
 			content_mask &= ~MASK_WATER;
 		}
 
-		tr = gi.trace(start, NULL, NULL, end, self, content_mask);
+		tr = LagComp_Trace(self, start, NULL, NULL, end, self, content_mask);
 
 		/* see if we hit water */
 		if (tr.contents & MASK_WATER)
@@ -1644,7 +1644,7 @@ fire_rail(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick)
 
 	while (ignore)
 	{
-		tr = gi.trace(from, NULL, NULL, end, ignore, mask);
+		tr = LagComp_Trace(self, from, NULL, NULL, end, ignore, mask);
 
 		if (tr.contents & (CONTENTS_SLIME | CONTENTS_LAVA))
 		{

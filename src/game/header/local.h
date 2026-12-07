@@ -945,6 +945,16 @@ int QM_DeathmatchArmorBonus(const gclient_t *client);
 void QM_CreditSprues(edict_t *player, int amount, qboolean discovery);
 qboolean DM_SpawnProtected(const edict_t *ent);
 
+/* lagcomp.c */
+void LagComp_Reset(void);
+void LagComp_Store(void);
+float LagComp_Delay(const edict_t *shooter);
+qboolean LagComp_Begin(const edict_t *shooter, float back);
+void LagComp_End(void);
+trace_t LagComp_Trace(const edict_t *shooter, vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end,
+	edict_t *passent, int contentmask);
+void LagComp_Stats(int *traces, int *gained, int *lost, int *swapped);
+
 /* player/mission_log.c */
 void MissionLog_LevelStart(void);
 void MissionLog_LevelEnd(void);

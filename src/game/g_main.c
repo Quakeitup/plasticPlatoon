@@ -600,4 +600,7 @@ G_RunFrame(void)
 
 	/* build the playerstate_t structures for all players */
 	ClientEndServerFrames();
+
+	/* what this frame's snapshots show, for lag compensation */
+	LagComp_Store();
 }
