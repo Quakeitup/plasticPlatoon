@@ -127,6 +127,9 @@ static vec3_t pp_viewmodel_smoothed_origin;
 static vec3_t pp_viewmodel_smoothed_angles;
 static qboolean pp_viewmodel_smoothed_valid = false;
 static pp_model_ads_state_t pp_model_ads;
+static pp_scope_t pp_scope;
+static float pp_scoped_fov; /* fov through the sights before the screen shape, 0 = none yet */
+static float pp_plain_fov;  /* the player's fov without zoom, 0 = none yet (PP_ScopePlainFov) */
 
 static float
 PP_ViewmodelAngleOffset(float angle, float base)
@@ -414,6 +417,12 @@ CL_GetADSOverlayPicName(void)
 
 	weapon = PP_DetectWeaponType(&cl.frame.playerstate);
 	return PP_ADSOverlayPicForWeapon(weapon);
+}
+
+qboolean
+CL_IsSniperEquipped(const player_state_t *ps)
+{
+	return PP_DetectWeaponType(ps) == PP_WEAPON_SNIPER;
 }
 
 qboolean
@@ -1709,6 +1718,12 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops)
 		return;
 	}
 
+	/* Looking through the scope picture, not past a 3D scope tube. */
+	if (CL_ScopeMaskProgress() > PP_SCOPE_MODEL_HIDDEN_PROGRESS)
+	{
+		return;
+	}
+
 	/* don't draw gun if in wide angle view and drawing not forced */
 	if (ps->fov > 90)
 	{
@@ -2130,6 +2145,94 @@ CL_TankReticleOffset(const refdef_t *view, const frame_t *frame, const player_st
 /*
  * Sets cl.refdef view values
  */
+/* The aim key is down and the view should zoom. Spectators follow the
+ * player they watch. */
+static qboolean
+CL_ScopeWanted(const player_state_t *ps)
+{
+	if (cls.state != ca_active || cls.key_dest != key_game)
+	{
+		return false;
+	}
+
+	if (ps->stats[STAT_SPECTATOR])
+	{
+		return ps->stats[STAT_SPECTATOR] == SPECTATOR_FIRST_PERSON_ADS;
+	}
+
+	return ps->pmove.pm_type < PM_DEAD && CL_IsADSHeld();
+}
+
+/* The sniper's chosen step, kept in the cl_scope_level setting. */
+int
+CL_ScopeLevel(void)
+{
+	return PP_ScopeClampLevel((int)Cvar_VariableValue("cl_scope_level"));
+}
+
+/* A scope with steps is up: the aim key is down on the sniper rifle. */
+qboolean
+CL_ScopeAvailable(void)
+{
+	const player_state_t *ps = &cl.frame.playerstate;
+
+	return CL_ScopeWanted(ps) && !ps->stats[STAT_SPECTATOR] &&
+		CL_IsSniperEquipped(ps);
+}
+
+/* Steps the scope in (+1) or out (-1) and keeps the choice. */
+void
+CL_ScopeStep(int direction)
+{
+	int level = CL_ScopeLevel();
+	int stepped = PP_ScopeClampLevel(level + direction);
+
+	if (stepped != level)
+	{
+		Cvar_SetValue("cl_scope_level", (float)stepped);
+	}
+}
+
+/* How far the sniper's scope picture is up, 0 when it is not the weapon in hand. */
+float
+CL_ScopeMaskProgress(void)
+{
+	return CL_IsSniperEquipped(&cl.frame.playerstate) ? PP_ScopeProgress(&pp_scope) : 0.0f;
+}
+
+/* fov before the screen shape adapts it; the player's fov when not aiming. */
+float
+CL_ScopedFov(void)
+{
+	return pp_scoped_fov > 0.0f ? pp_scoped_fov : cl.frame.playerstate.fov;
+}
+
+/* The fov the zoom works from: the player's own, even from a server that
+ * narrows it while aiming. */
+float
+CL_PlainFov(void)
+{
+	return pp_plain_fov > 0.0f ? pp_plain_fov : cl.frame.playerstate.fov;
+}
+
+static float
+CL_ScopeUpdate(const player_state_t *ps, float base_fov)
+{
+	float dt = cls.rframetime;
+	const qboolean wanted = CL_ScopeWanted(ps);
+
+	if (cl_paused->value)
+	{
+		dt = 0.0f;
+	}
+
+	base_fov = PP_ScopePlainFov(&pp_plain_fov, base_fov, wanted);
+	pp_scoped_fov = PP_ScopeUpdate(&pp_scope, ps->gunindex,
+		CL_IsSniperEquipped(ps), wanted,
+		CL_ScopeLevel(), base_fov, dt);
+	return pp_scoped_fov;
+}
+
 void
 CL_CalcViewValues(void)
 {
@@ -2278,6 +2381,7 @@ CL_CalcViewValues(void)
 
 	/* interpolate field of view */
 	ifov = ops->fov + lerp * (ps->fov - ops->fov);
+	ifov = CL_ScopeUpdate(ps, ifov);
 	cl.refdef.fov_x = CL_AdaptFov(ifov, cl.refdef.width, cl.refdef.height);
 
 	/* don't interpolate blend color */
