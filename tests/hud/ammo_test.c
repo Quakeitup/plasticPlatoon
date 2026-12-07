@@ -3,6 +3,7 @@
 #include <assert.h>
 
 static cvar_t zero;
+static int last_byte, last_tip;
 static int image_index(char *name)
 {
     assert(name && name[0]);
@@ -11,10 +12,42 @@ static int image_index(char *name)
     return 1;
 }
 static int sound_index(char *name) { assert(name && name[0]); return 1; }
-static void write_byte(int value) { (void)value; }
+static void write_byte(int value) { last_byte = value; }
 static void write_string(char *value) { (void)value; }
 static void unicast(edict_t *ent, qboolean reliable) { (void)ent; (void)reliable; }
 static void config_string(int index, char *value) { (void)index; (void)value; }
+static void record_tip(edict_t *ent, qboolean reliable) { last_tip = last_byte; }
+
+static void test_throwable_pickups(edict_t *player)
+{
+    static cvar_t multiplayer = {.value = 1};
+    gitem_t *mines = FindItemByClassname("ammo_prox_mines");
+    gitem_t *grenades = FindItemByClassname("ammo_grenades");
+    gclient_t *client = player->client;
+    edict_t pickup = {.spawnflags = DROPPED_ITEM, .item = mines};
+
+    player->inuse = true;
+    Info_SetValueForKey(client->pers.userinfo, "pp_tips", "1");
+    gi.unicast = record_tip;
+    coop = &multiplayer;
+    assert(mines->pickup(&pickup, player));
+    assert(PP_SelectedThrowable(client) == mines && !last_tip);
+
+    pickup.item = grenades;
+    coop = &zero;
+    deathmatch = &multiplayer;
+    assert(grenades->pickup(&pickup, player));
+    assert(PP_SelectedThrowable(client) == mines && !last_tip);
+
+    client->pers.inventory[ITEM_INDEX(mines)] = 0;
+    deathmatch = &zero;
+    assert(grenades->pickup(&pickup, player));
+    assert(PP_SelectedThrowable(client) == grenades && last_tip == PP_TIP_QUICK_GRENADE);
+    client->pers.inventory[ITEM_INDEX(grenades)] = 0;
+    client->weapon_state.selected_throwable = AMMO_THROWABLE_GRENADE;
+    gi.unicast = unicast;
+    puts("Empty throwable switches on pickup, stocked selection stays selected, and tips stay solo");
+}
 
 static void test_mine_resupply(edict_t *player)
 {
@@ -123,6 +156,7 @@ int main(void)
     assert(!client.ps.stats[STAT_SPRUES_ICON] && !client.ps.stats[STAT_SPRUES_LOW] &&
         !client.ps.stats[STAT_SPRUES_HIGH]);
     puts("Sprues HUD displays zero and full wallet balances on campaign maps");
+    test_throwable_pickups(&player);
     test_mine_resupply(&player);
     return 0;
 }

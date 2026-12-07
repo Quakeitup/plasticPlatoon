@@ -621,43 +621,34 @@ SV_Loadgame_f(void)
 	SV_Map(false, svs.mapcmd, true, isautosave);
 }
 
-void
-SV_Savegame_f(void)
+qboolean
+SV_SaveGame(const char *dir)
 {
-	const char *dir;
-
 	if (sv.state != ss_game)
 	{
 		Com_Printf("You must be in a game to save.\n");
-		return;
-	}
-
-	if (Cmd_Argc() != 2)
-	{
-		Com_Printf("USAGE: savegame <directory>\n");
-		return;
+		return false;
 	}
 
 	if (Cvar_VariableValue("deathmatch"))
 	{
 		Com_Printf("Can't savegame in a deathmatch\n");
-		return;
+		return false;
 	}
 
-	if (!strcmp(Cmd_Argv(1), "current"))
+	if (!strcmp(dir, "current"))
 	{
 		Com_Printf("Can't save to 'current'\n");
-		return;
+		return false;
 	}
 
 	if ((maxclients->value == 1) &&
 		(CL_EDICT(&svs.clients[0])->client->ps.stats[STAT_HEALTH] <= 0))
 	{
 		Com_Printf("\nCan't savegame while dead!\n");
-		return;
+		return false;
 	}
 
-	dir = Cmd_Argv(1);
 	if (svs.gamemode == GAMEMODE_COOP && !strcmp(dir, "quick"))
 	{
 		dir = "coopquick";
@@ -666,7 +657,7 @@ SV_Savegame_f(void)
 	if (!SV_ValidSaveSlot(dir))
 	{
 		Com_Printf("Bad savedir.\n");
-		return;
+		return false;
 	}
 
 	Com_Printf("Saving game...\n");
@@ -677,8 +668,20 @@ SV_Savegame_f(void)
 	if (!SV_WriteLevelFile(true) || !SV_WriteServerFile(false) || !SV_CopySaveGame("current", dir))
 	{
 		Com_Printf("Could not write savegame %s.\n", dir);
-		return;
+		return false;
 	}
 
 	Com_Printf("Game saved.\n");
+	return true;
+}
+
+void
+SV_Savegame_f(void)
+{
+	if (Cmd_Argc() != 2)
+	{
+		Com_Printf("USAGE: savegame <directory>\n");
+		return;
+	}
+	SV_SaveGame(Cmd_Argv(1));
 }

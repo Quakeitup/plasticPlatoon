@@ -396,7 +396,7 @@ SS_ActivateMenuSelection(ss_local_player_t *slot)
 
 		case SS_SESSION_ACTION_SAVE:
 			SS_CloseSlotMenu(slot);
-			Cbuf_AddText("save coopquick\n");
+			SCR_CenterPrint(SV_SaveGame("coopquick") ? "Campaign saved" : "Campaign save failed");
 			break;
 	}
 }
@@ -2622,7 +2622,7 @@ SS_AddSlotViewWeapon(int slot_index, const refdef_t *refdef,
 		 * Matching origins also enables the rigid weapons' static cache. */
 		VectorCopy(gun.origin, gun.oldorigin);
 	}
-	CL_AimViewWeapon(&gun, refdef, CL_ViewLadderAim(slot_index));
+	CL_AimViewWeapon(&gun, refdef, CL_ViewLadderAim(slot_index), ads_blend);
 	gun.flags = RF_MINLIGHT | RF_DEPTHHACK | RF_WEAPONMODEL;
 	*view_weapon = gun;
 	V_AddEntity(&gun);
@@ -2655,7 +2655,14 @@ SS_BuildSlotUserinfo(ss_local_player_t *slot)
 		Info_SetValueForKey(slot->userinfo, "name", name);
 	}
 
-	if (slot->model[0] && slot->skin[0])
+	if (slot->team != PP_TEAM_AUTO)
+	{
+		const char *color = PP_TeamColor(slot->team);
+		Com_sprintf(skin, sizeof(skin), "soldier/%s", color);
+		Info_SetValueForKey(slot->userinfo, "skin", skin);
+		Info_SetValueForKey(slot->userinfo, "pp_team", color);
+	}
+	else if (slot->model[0] && slot->skin[0])
 	{
 		Com_sprintf(skin, sizeof(skin), "%s/%s", slot->model, slot->skin);
 		Info_SetValueForKey(slot->userinfo, "skin", skin);
@@ -2857,7 +2864,7 @@ SS_BuildSlotCmd(ss_local_player_t *slot, float input_time)
 	float flick_yaw = 0.0f;
 	float pitch_speed = Cvar_VariableValue("joy_pitchspeed");
 	qboolean ads_held;
-	qboolean modifier_use;
+	qboolean use_needs_jump, vehicle_exit;
 	qboolean gamebird_flight;
 	qboolean gamebird_rockets;
 	qboolean driving_ground_vehicle;
@@ -2975,12 +2982,9 @@ SS_BuildSlotCmd(ss_local_player_t *slot, float input_time)
 		cmd->buttons |= BUTTON_GAMEPAD;
 	}
 
-	modifier_use = slot->gb_modifier_down && slot->jump_down && slot->snapshot_valid &&
-		(driving_ground_vehicle || slot->frame.playerstate.stats[STAT_COOP_RESCUE] == COOP_RESCUE_IN_REACH ||
-		(slot->frame.playerstate.pmove.pm_flags & PMF_ON_LADDER) ||
-		(layouts & (LAYOUT_HELICOPTER_BOARD | LAYOUT_HELICOPTER_PILOT | LAYOUT_TANK_BOARD |
-			LAYOUT_JEEP_BOARD | LAYOUT_LADDER_GRAB)));
-	if (slot->jump_down && !modifier_use)
+	use_needs_jump = slot->snapshot_valid && CL_GameBirdUseNeedsJump(&slot->frame.playerstate);
+	vehicle_exit = use_needs_jump && slot->gb_modifier_down && slot->jump_down;
+	if (slot->jump_down && !vehicle_exit)
 	{
 		cmd->upmove += cl_upspeed->value;
 	}
@@ -3001,7 +3005,7 @@ SS_BuildSlotCmd(ss_local_player_t *slot, float input_time)
 		cmd->buttons |= BUTTON_ATTACK;
 	}
 
-	if (slot->use_down || modifier_use)
+	if (slot->use_down || vehicle_exit || (!use_needs_jump && slot->gb_modifier_down))
 	{
 		cmd->buttons |= BUTTON_USE;
 	}
@@ -3595,6 +3599,8 @@ SS_DrawViewportHUD(int slot_index)
 		SS_DrawViewportStringAtBottom(viewport,
 			va("FRAGS %d", ps->stats[STAT_FRAGS]), 1, false, scale);
 	}
+	SCR_DrawTeamScores(ps, viewport->x, viewport->y + viewport->h - Q_max(26, (int)(40 * scale)),
+		viewport->w, scale);
 
 	if (!ads_active && !inventory_open &&
 		!(ps->pmove.pm_flags & PMF_COOP_DOWNED) &&
@@ -3616,7 +3622,7 @@ SS_DrawViewportHUD(int slot_index)
 		SS_DrawViewportInventory(slot_index, viewport, scale);
 	}
 
-	SCR_DrawRescueHUD(ps, viewport->x, viewport->y, viewport->w, viewport->h, scale);
+	SCR_DrawRescueHUD(ps, slot_index, viewport->x, viewport->y, viewport->w, viewport->h, scale);
 	SCR_DrawVehicleHint(ps, slot_index, viewport->x, viewport->y, viewport->w, viewport->h, scale);
 	SCR_DrawTankHeatHUD(ps, viewport->x, viewport->y, viewport->w, viewport->h, scale);
 
@@ -3884,9 +3890,14 @@ SS_ResetLobbySlots(void)
 	for (int i = 0; i < SS_MAX_LOCAL_PLAYERS; ++i)
 	{
 		ss_local_player_t *slot = &ss_state.slots[i];
+		ss_player_profile_t profile = slot->profile;
+		char skin[MAX_QPATH];
 
+		Q_strlcpy(skin, slot->skin, sizeof(skin));
 		SS_FreeSlotEntities(slot);
 		memset(slot, 0, sizeof(*slot));
+		slot->profile = profile;
+		Q_strlcpy(slot->skin, skin, sizeof(slot->skin));
 		slot->local_index = i;
 		slot->loopback_slot = i;
 		slot->connection_state = ca_disconnected;
@@ -4619,6 +4630,25 @@ SS_HandleSessionKey(int key, qboolean down, qboolean text)
 
 	if (key == K_BTN_START || key == K_ESCAPE)
 	{
+		const frame_t *frame = SS_GetViewFrame(slot);
+
+		if (key == K_BTN_START && !slot->menu_open && frame &&
+			(frame->playerstate.stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER))
+		{
+			const char *shop = Key_QuartermasterCommand(key, true);
+			if (shop[0])
+			{
+				if (slot->local_index == 0)
+				{
+					Cbuf_AddText(va("cmd %s\n", shop));
+				}
+				else
+				{
+					SS_SendSlotStringCmdNow(slot, shop);
+				}
+			}
+			return true;
+		}
 		if (slot->menu_open)
 		{
 			SS_CloseSlotMenu(slot);
@@ -4786,7 +4816,7 @@ SS_HandleGameplayKey(int key, qboolean down)
 	{ \
 		if (down && !slot->field) \
 		{ \
-			slot->pressed_buttons |= bit; \
+			slot->pressed_buttons |= (bit); \
 			cls.forcePacket = true; \
 		} \
 		slot->field = down; \
@@ -4795,11 +4825,12 @@ SS_HandleGameplayKey(int key, qboolean down)
 	SS_ACTION_BINDING("+attack", attack_down, BUTTON_ATTACK)
 	SS_ACTION_BINDING("+ads", ads_down, BUTTON_ADS)
 	SS_ACTION_BINDING("+use", use_down, BUTTON_USE)
+	SS_ACTION_BINDING("+gb_modifier", gb_modifier_down,
+		slot->snapshot_valid && CL_GameBirdUseNeedsJump(&slot->frame.playerstate) ? 0 : BUTTON_USE)
 #undef SS_ACTION_BINDING
 
 #define SS_HELD_BINDING(command, field) \
 	if (!strcmp(binding, command)) { slot->field = down; return true; }
-	SS_HELD_BINDING("+gb_modifier", gb_modifier_down)
 	SS_HELD_BINDING("+speed", speed_down)
 	SS_HELD_BINDING("+walk", walk_down)
 	SS_HELD_BINDING("+movedown", crouch_down)

@@ -180,6 +180,7 @@ typedef struct
 	char userinfo[MAX_INFO_STRING];
 	char model[MAX_QPATH];
 	char skin[MAX_QPATH];
+	pp_team_t team;
 	ss_player_profile_t profile;
 	ss_profile_menu_t profile_menu;
 } ss_local_player_t;
@@ -201,6 +202,8 @@ typedef struct
 	int difficulty;
 	int bot_count;
 	int bot_difficulty;
+	qboolean team_deathmatch;
+	pp_team_t host_team;
 	qboolean use_spot;
 	qboolean has_capturelimit;
 	qboolean pending;

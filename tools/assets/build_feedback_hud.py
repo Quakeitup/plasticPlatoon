@@ -243,9 +243,9 @@ def synthesize(kind):
         sample = lambda t: tone(t, ((1380, .38), (2090, .22), (2950, .1)), 55) + \
             noise() * .18 * math.exp(-t * 90)
     elif kind == 'kill':
-        length = .2
-        sample = lambda t: (tone(t, ((1760, .4), (2640, .18)), 40) if t < .07 else 0) + \
-            (tone(t - .06, ((2640, .42), (3960, .16)), 28) if t >= .06 else 0)
+        length = .095
+        sample = lambda t: tone(t, ((155, .26), (435, .22)), 57) + \
+            tone(t, ((780, .17), (1680, .10)), 105) + noise() * .38 * math.exp(-t * 200)
     elif kind == 'heartbeat':
         length = .42
         sample = lambda t: tone(t, ((58, .7), (116, .15)), 22) + \
