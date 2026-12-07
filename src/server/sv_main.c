@@ -158,6 +158,8 @@ SV_CalcPings(void)
 			continue;
 		}
 
+		SV_ClientHousekeeping(cl);
+
 		total = 0;
 		count = 0;
 

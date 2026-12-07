@@ -77,6 +77,7 @@ jobs:
         TEST_CFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" sh tests/fire_predict/run_tests.sh
         sh tests/ant/run_tests.sh
         sh tests/spider/run_tests.sh
+        TEST_CFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" sh tests/stringcmd/run_tests.sh
         TEST_CFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" sh tests/projectiles/run_tests.sh
         TEST_CFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" sh tests/ladders/run_tests.sh
         TEST_CFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" sh tests/insect_sounds/run_wave_tests.sh
