@@ -1686,6 +1686,8 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops, entity_t *view_w
 	vec3_t base_origin;
 	vec3_t base_angles;
 	float ads_blend;
+	float gun_lerp = cl.lerpfrac;
+	int predicted_frame, predicted_oldframe;
 	qboolean knife = CL_IsKnifeEquipped(ps);
 	qboolean model_ads = CL_UsesModelADS(ps);
 	pp_model_ads_config_t ads_config = CL_GetModelADSConfig(ps);
@@ -1759,13 +1761,23 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops, entity_t *view_w
 	VectorCopy(gun.origin, base_origin);
 	VectorCopy(gun.angles, base_angles);
 
-	/* Use server frames for weapons with authored poses. */
-	gun.frame = knife ? ps->gunframe : PP_ModelADSFrame(ads_config, ps->gunframe);
-	gun.oldframe = gun.frame;
-	if (ps->gunindex == ops->gunindex)
+	/* Use server frames for weapons with authored poses, or the frames of a
+	 * shot already shown at the trigger press. */
+	if (!knife && CL_FirePredict_GunFrame(ps->gunindex, &predicted_frame,
+		&predicted_oldframe, &gun_lerp))
 	{
-		gun.oldframe = knife ? ops->gunframe :
-			PP_ModelADSPreviousFrame(ads_config, ops->gunframe, gun.frame);
+		gun.frame = PP_ModelADSFrame(ads_config, predicted_frame);
+		gun.oldframe = PP_ModelADSPreviousFrame(ads_config, predicted_oldframe, gun.frame);
+	}
+	else
+	{
+		gun.frame = knife ? ps->gunframe : PP_ModelADSFrame(ads_config, ps->gunframe);
+		gun.oldframe = gun.frame;
+		if (ps->gunindex == ops->gunindex)
+		{
+			gun.oldframe = knife ? ops->gunframe :
+				PP_ModelADSPreviousFrame(ads_config, ops->gunframe, gun.frame);
+		}
 	}
 
 	/* Procedural viewmodel animation for all weapons */
@@ -1974,7 +1986,7 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops, entity_t *view_w
 	CL_AimViewWeapon(&gun, &cl.refdef, CL_LadderAim(), ads_blend);
 
 	gun.flags = RF_MINLIGHT | RF_DEPTHHACK | RF_WEAPONMODEL;
-	gun.backlerp = 1.0f - cl.lerpfrac;
+	gun.backlerp = 1.0f - gun_lerp;
 	VectorCopy(gun.origin, gun.oldorigin); /* don't lerp at all */
 	V_AddEntity(&gun);
 	if (view_weapon)

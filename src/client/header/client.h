@@ -565,6 +565,8 @@ void CL_FirePredict_Reset(void);
 void CL_FirePredict_Press(void);
 void CL_FirePredict_Frame(void);
 int CL_FirePredict_Confirm(int entnum, int weapon);
+/* The view weapon's frames while a predicted shot plays; false otherwise. */
+qboolean CL_FirePredict_GunFrame(int gunindex, int *frame, int *oldframe, float *lerp);
 void CL_AddMuzzleFlash2 (void);
 void CL_ParseMuzzleFlash(qboolean monster_flash, qboolean silent);
 void CL_SetEffectScope(int only_slot, int exclude_slot,
