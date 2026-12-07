@@ -34,6 +34,9 @@
 #define LATENCY_COUNTS 16
 #define RATE_MESSAGES 10
 
+/* String commands each run game code: a refilling budget per client */
+#include "sv_budget.h"
+
 /* MAX_CHALLENGES is made large to prevent a denial
    of service attack that could cycle all of them
    out before legitimate users connected */
@@ -124,6 +127,11 @@ typedef struct client_s
 
 	int frame_latency[LATENCY_COUNTS];
 	int ping;
+
+	int userinfo_time;                  /* svs.realtime of the last applied userinfo */
+	qboolean userinfo_pending;          /* a change arrived inside the cooldown */
+	char userinfo_new[MAX_INFO_STRING]; /* the newest such change; it replaces older ones */
+	int stringcmd_tokens;               /* string commands a spawned client may still send */
 
 	int message_size[RATE_MESSAGES];    /* used to rate drop packets */
 	int rate;
@@ -252,6 +260,7 @@ void SV_BroadcastCommand(const char *fmt, ...);
 
 void SV_Nextserver(void);
 void SV_ExecuteClientMessage(client_t *cl);
+void SV_ClientHousekeeping(client_t *cl);
 
 void SV_ReadLevelFile(void);
 
