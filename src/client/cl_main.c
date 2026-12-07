@@ -630,6 +630,7 @@ CL_InitLocal(void)
 	/* userinfo */
 	name = Cvar_Get("name", "unnamed", CVAR_USERINFO | CVAR_ARCHIVE);
 	skin = Cvar_Get("skin", "soldier/green", CVAR_USERINFO | CVAR_ARCHIVE);
+	Cvar_Get("pp_team", "", CVAR_USERINFO | CVAR_ARCHIVE);
 	rate = Cvar_Get("rate", "8000", CVAR_USERINFO | CVAR_ARCHIVE);
 	/* snapshots a second wanted from a server that runs faster than 10 Hz;
 	   its presence in userinfo says this client can read that stream */

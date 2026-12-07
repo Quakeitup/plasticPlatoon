@@ -99,11 +99,12 @@ shell's exclusive controller grab before executing the game.
 | SDL A | Fire |
 | SDL B | Jump |
 | Physical north (SDL X / west) | Hold to aim down sights |
-| Physical east (SDL Y / north) | Modifier |
+| Physical east (SDL Y / north) | Modifier / Use (grab or release a ladder, board a vehicle) |
 | Modifier + D-pad left/right | Previous/next weapon |
 | Modifier + D-pad down | Toggle crouch |
 | Modifier + D-pad up | Toggle help/objectives (F1) |
-| Hold Modifier + B | Revive a teammate when the co-op prompt appears |
+| Hold Modifier | Revive a teammate when the co-op prompt appears |
+| Modifier + B | Exit a vehicle |
 | Modifier + Select | Cycle through carried throwables |
 | Select | Throw the selected item |
 | Start | Game menu; use Quit to return to Game Bird |

@@ -828,6 +828,29 @@ SV_Gamemode_f(void)
 	}
 }
 
+static void
+SV_BeginBot(client_t *cl)
+{
+	edict_t *ent = CL_EDICT(cl);
+
+	ent->svflags |= SVF_BOT;
+	SV_UserinfoChanged(cl);
+	cl->state = cs_spawned;
+	ge->ClientBegin(ent);
+}
+
+void
+SV_BeginBots(void)
+{
+	for (int i = 0; i < maxclients->value; i++)
+	{
+		if (svs.clients[i].bot)
+		{
+			SV_BeginBot(&svs.clients[i]);
+		}
+	}
+}
+
 static qboolean
 SV_AddBot(const char *requested_name)
 {
@@ -873,9 +896,7 @@ SV_AddBot(const char *requested_name)
 		return false;
 	}
 
-	SV_UserinfoChanged(cl);
-	cl->state = cs_spawned;
-	ge->ClientBegin(ent);
+	SV_BeginBot(cl);
 	Com_Printf("Added bot in slot %d.\n", slot);
 	return true;
 }

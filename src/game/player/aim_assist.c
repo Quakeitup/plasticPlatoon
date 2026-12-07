@@ -91,10 +91,21 @@ PP_AimAssist_Target(edict_t *player, edict_t *target, float cone, float margin, 
 	trace_t trace;
 	float distance, horizontal, p, y, pitch_cone, candidate_score;
 	qboolean close;
-	if (cone <= 0 || !target->inuse || target == player || target->client ||
-		!(target->svflags & SVF_MONSTER) || (target->svflags & (SVF_DEADMONSTER | SVF_NOCLIENT)) ||
-		target->health <= 0 || target->deadflag || target->takedamage == DAMAGE_NO ||
-		(target->monsterinfo.aiflags & AI_GOOD_GUY))
+	if (cone <= 0 || !target->inuse || target == player ||
+		(target->svflags & (SVF_DEADMONSTER | SVF_NOCLIENT)) ||
+		target->health <= 0 || target->deadflag || target->takedamage == DAMAGE_NO)
+	{
+		return false;
+	}
+	if (target->client)
+	{
+		if (!deathmatch->value || target->client->resp.spectator ||
+			target->solid == SOLID_NOT || (target->flags & FL_NOTARGET) || OnSameTeam(player, target))
+		{
+			return false;
+		}
+	}
+	else if (!(target->svflags & SVF_MONSTER) || (target->monsterinfo.aiflags & AI_GOOD_GUY))
 	{
 		return false;
 	}
@@ -103,7 +114,7 @@ PP_AimAssist_Target(edict_t *player, edict_t *target, float cone, float margin, 
 	point[0] = target->s.origin[0] + (target->mins[0] + target->maxs[0]) * 0.5f;
 	point[1] = target->s.origin[1] + (target->mins[1] + target->maxs[1]) * 0.5f;
 	point[2] = target->s.origin[2] + target->mins[2] +
-		(target->maxs[2] - target->mins[2]) * 0.6f;
+		(target->maxs[2] - target->mins[2]) * (target->client ? 0.75f : 0.6f);
 	VectorSubtract(point, eye, direction);
 	distance = VectorLength(direction);
 	if (distance < 1.0f || distance > range) return false;
@@ -114,7 +125,7 @@ PP_AimAssist_Target(edict_t *player, edict_t *target, float cone, float margin, 
 	angles[PITCH] = -atan2f(direction[2], horizontal) * (180.0f / M_PI);
 	p = PP_AimAssist_AngleDelta(angles[PITCH] - player->client->v_angle[PITCH]);
 	y = PP_AimAssist_AngleDelta(angles[YAW] - player->client->v_angle[YAW]);
-	close = horizontal <= AIMASSIST_CLOSE_RANGE && direction[2] < 0 &&
+	close = !target->client && horizontal <= AIMASSIST_CLOSE_RANGE && direction[2] < 0 &&
 		target->s.origin[2] + target->maxs[2] < eye[2];
 	pitch_cone = close && p > 0 ? Q_max(cone, AIMASSIST_CLOSE_PITCH) : cone;
 	/* Only the downward axis opens up for short enemies directly ahead. */
@@ -142,7 +153,7 @@ PP_AimAssist_Update(edict_t *ent, const usercmd_t *cmd)
 	if (!state || !cmd) return;
 	PP_AimAssist_Init();
 	client = ent->client;
-	if (!assist_enabled->value || deathmatch->value || !(cmd->buttons & BUTTON_GAMEPAD) ||
+	if (!assist_enabled->value || !(cmd->buttons & BUTTON_GAMEPAD) ||
 		ent->health <= 0 || ent->deadflag || client->resp.spectator || client->chase_target ||
 		(client->pers.weapon && client->pers.weapon->weapmodel == WEAP_KNIFE) ||
 		client->ps.pmove.pm_type != PM_NORMAL || level.intermissiontime ||

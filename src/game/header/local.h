@@ -604,6 +604,7 @@ extern cvar_t *flood_persecond;
 extern cvar_t *flood_waitdelay;
 
 extern cvar_t *sv_maplist;
+extern cvar_t *sv_team_deathmatch;
 
 extern cvar_t *aimfix;
 extern cvar_t *g_machinegun_norecoil;
@@ -712,6 +713,7 @@ void Soldier_RefreshDimensions(edict_t *ent);
 void Cmd_Help_f(edict_t *ent);
 void ClientCommand(edict_t *ent);
 gitem_t *PP_SelectedThrowable(const gclient_t *client);
+void PP_SelectPickedUpThrowable(gclient_t *client, const gitem_t *item);
 void PP_ThrowQuickGrenade(edict_t *ent, const gitem_t *item);
 void PP_ShowTip(edict_t *player, pp_tip_t tip, qboolean once);
 
@@ -994,6 +996,10 @@ enum
 };
 
 void DM_RecordDeath(edict_t *player);
+qboolean DM_IsTeamMatch(void);
+int DM_TeamScore(pp_team_t team);
+void DM_ResetTeamScores(void);
+void DM_ChangeScore(edict_t *player, int delta);
 void DM_RewardFrag(edict_t *player, const edict_t *victim);
 void DM_RecordPickup(edict_t *player, int metric, int amount);
 void DM_AwardMatchSprues(void);

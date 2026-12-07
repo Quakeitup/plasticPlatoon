@@ -131,6 +131,7 @@ typedef struct client_s
 {
 	client_state_t state;
 	qboolean bot;
+	pp_team_t team;
 
 	char userinfo[MAX_INFO_STRING];     /* name, etc */
 
@@ -287,6 +288,7 @@ void SV_WriteClientdataToMessage(client_t *client, sizebuf_t *msg);
 void SV_ExecuteUserCommand(char *s);
 void SV_InitOperatorCommands(void);
 void SV_RemoveBots(void);
+void SV_BeginBots(void);
 
 void SV_SendServerinfo(client_t *client);
 void SV_UserinfoChanged(client_t *cl);

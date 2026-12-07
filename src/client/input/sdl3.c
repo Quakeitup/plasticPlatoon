@@ -1143,9 +1143,7 @@ IN_Update(void)
 				qboolean down = (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN);
 				unsigned char btn = event.gbutton.button;
 				int gamepad_index = IN_FindGamepadIndexByInstanceId(event.gbutton.which);
-				int q2_key = (btn == joy_escbutton && !SS_IsLobbyActive() &&
-					(!SS_IsSessionActive() || btn != SDL_GAMEPAD_BUTTON_START)) ?
-					K_ESCAPE : K_JOY_FIRST_BTN + btn;
+				int q2_key = K_JOY_FIRST_BTN + btn;
 
 				if (gamepad_index < 0 ||
 					(!IN_IsPrimaryGamepad(gamepad_index) && cls.key_dest != key_menu &&
@@ -1154,7 +1152,10 @@ IN_Update(void)
 					break;
 				}
 
-				// Handle Esc button first, to override its original key
+				if (btn == joy_escbutton && Key_UseGamepadEscape(q2_key, down, gamepad_index))
+				{
+					q2_key = K_ESCAPE;
+				}
 				IN_DispatchKeyEvent(q2_key, down, true, gamepad_index);
 				break;
 			}

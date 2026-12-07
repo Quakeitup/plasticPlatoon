@@ -247,6 +247,7 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
 {
 	int i;
 	unsigned checksum;
+	qboolean keep_bots = serverstate == ss_game && svs.gamemode == GAMEMODE_DM && !attractloop;
 
 	if (attractloop)
 	{
@@ -255,7 +256,10 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
 
 	Com_Printf("------- server initialization ------\n");
 	Com_DPrintf("SpawnServer: %s\n", server);
-	SV_RemoveBots();
+	if (!keep_bots)
+	{
+		SV_RemoveBots();
+	}
 
 	if (sv.demofile)
 	{
@@ -368,6 +372,12 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
 		(int)strtol(sv.configstrings[CS_MAPCHECKSUM], (char **)NULL, 10))
 	{
 		Com_Error(ERR_DROP, "Game DLL corrupted server configstrings");
+	}
+
+	/* Bots have no network client to send begin after the map change. */
+	if (keep_bots)
+	{
+		SV_BeginBots();
 	}
 
 	/* all precaches are complete */
@@ -490,6 +500,11 @@ SV_InitGame(void)
 	/* init clients */
 	if (gamemode == GAMEMODE_DM)
 	{
+		if (Cvar_VariableValue("sv_team_deathmatch"))
+		{
+			int flags = Cvar_VariableValue("dmflags");
+			Cvar_SetValue("dmflags", (flags & ~DF_MODELTEAMS) | DF_SKINTEAMS);
+		}
 		if (maxclients->value <= 1)
 		{
 			Cvar_FullSet("maxclients", "8", CVAR_SERVERINFO | CVAR_LATCH);

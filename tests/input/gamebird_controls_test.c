@@ -5,6 +5,7 @@
 client_static_t cls;
 client_state_t cl;
 int sys_frame_time;
+int anykeydown;
 
 static char key_arg[24], time_arg[24];
 static char commands[1024];
@@ -12,7 +13,9 @@ static float joy_pitch = 120.0f;
 static cvar_t forward_speed, side_speed, up_speed, yaw_speed, pitch_speed;
 static cvar_t run, angle_speed, center_time;
 static cvar_t ads_toggle_setting, zoom_sensitivity, scope_sensitivity, fov_setting, autolevel, autolevel_time;
+static cvar_t lightlevel = {.value = 128};
 cvar_t *fov;
+cvar_t *cl_lightlevel = &lightlevel;
 
 char *Cmd_Argv(int index)
 {
@@ -21,6 +24,7 @@ char *Cmd_Argv(int index)
 
 float Cvar_VariableValue(const char *name)
 {
+    if (!strcmp(name, "scr_gamebird_hud")) return 1;
     assert(!strcmp(name, "joy_pitchspeed"));
     return joy_pitch;
 }
@@ -45,6 +49,8 @@ float CL_PlainFov(void) { return cl.frame.playerstate.fov; }
 qboolean CL_ScopeAvailable(void) { return false; }
 void CL_ScopeStep(int direction) { (void)direction; }
 void Cmd_ForwardToServer(void) {}
+qboolean Key_UsingGamepad(void) { return false; }
+void SCR_QuartermasterInput(int slot, const player_state_t *ps, usercmd_t *cmd) {}
 
 qboolean SS_IsSessionActive(void) { return false; }
 ss_local_player_t *SS_GetSlot(int index) { (void)index; return NULL; }
@@ -74,6 +80,14 @@ static usercmd_t frame(void)
     CL_BaseMove(&cmd);
     CL_UpdateGameBirdLevel(before);
     return cmd;
+}
+
+static usercmd_t command_frame(void)
+{
+    usercmd_t *cmd = &cl.cmds[cls.netchan.outgoing_sequence & (CMD_BACKUP - 1)];
+    *cmd = frame();
+    CL_FinalizeCmd();
+    return *cmd;
 }
 
 static void reset(void)
@@ -135,6 +149,45 @@ static void test_throwable_chord(void)
     CL_ReleaseGameBirdKeys();
     key(IN_GameBirdGrenadeDown, 121);
     assert(!strcmp(commands, "quickgrenade\ncyclegrenade\nquickgrenade\n"));
+}
+
+static void test_modifier_use(void)
+{
+    usercmd_t cmd;
+    reset();
+    cl.frame.playerstate.stats[STAT_LAYOUTS] = LAYOUT_LADDER_GRAB;
+    key(IN_GameBirdModifierDown, 120);
+    key(IN_GameBirdModifierUp, 120);
+    cmd = command_frame();
+    assert((cmd.buttons & BUTTON_USE) && cmd.upmove == 0);
+    assert(!(command_frame().buttons & BUTTON_USE));
+
+    cl.frame.playerstate.stats[STAT_LAYOUTS] = 0;
+    cl.frame.playerstate.pmove.pm_flags = PMF_ON_LADDER;
+    key(IN_GameBirdModifierDown, 120);
+    assert(command_frame().buttons & BUTTON_USE);
+    assert(command_frame().buttons & BUTTON_USE);
+    key(IN_GameBirdModifierUp, 120);
+    assert(!(command_frame().buttons & BUTTON_USE));
+    key(IN_UpDown, 130);
+    cmd = command_frame();
+    assert(!(cmd.buttons & BUTTON_USE) && cmd.upmove > 0);
+
+    reset();
+    cl.frame.playerstate.pmove.pm_type = PM_VEHICLE;
+    key(IN_GameBirdModifierDown, 120);
+    assert(!(command_frame().buttons & BUTTON_USE));
+    key(IN_UpDown, 130);
+    cmd = command_frame();
+    assert((cmd.buttons & BUTTON_USE) && cmd.upmove == 0);
+
+    reset();
+    cl.frame.playerstate.stats[STAT_LAYOUTS] = LAYOUT_HELICOPTER_PILOT;
+    key(IN_GameBirdModifierDown, 120);
+    key(IN_AttackDown, 140);
+    cmd = command_frame();
+    assert((cmd.buttons & (BUTTON_ADS | BUTTON_ATTACK | BUTTON_USE)) == BUTTON_ADS);
+    key(IN_AttackUp, 140);
 }
 
 static void test_movement_and_aim(void)
@@ -524,10 +577,11 @@ int main(void)
     test_zoom_look_scale();
     test_movement_and_aim();
     test_modifier_and_crouch();
+    test_modifier_use();
     test_throwable_chord();
     test_held_direction_and_reset();
     test_death_and_keyboard();
     test_ads_slowdown_and_linear_return();
-    puts("Game Bird movement, ADS inversion, modifier, throwable chord, crouch, jump and reset passed");
+    puts("Game Bird movement, ADS inversion, modifier Use, throwable chord, crouch, jump and reset passed");
     return 0;
 }

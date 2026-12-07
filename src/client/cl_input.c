@@ -762,7 +762,6 @@ CL_GameBirdMove(usercmd_t *cmd)
 	qboolean in_tank = cl.frame.playerstate.pmove.pm_type == PM_VEHICLE && !driving_jeep;
 	qboolean modifier = (in_gb_modifier.state & 1) != 0;
 	qboolean pitch_held = in_tank ? modifier : (in_ads.state & 1) != 0;
-	CL_KeyState(&in_gb_modifier);
 
 	if (cl.frame.playerstate.pmove.pm_type >= PM_DEAD)
 	{
@@ -1216,7 +1215,8 @@ CL_RefreshCmd(void)
 	old_sys_frame_time = sys_frame_time;
 
 	// Important events are send immediately
-	if (((in_attack.state & 2)) || (in_use.state & 2) || (in_ads.state & 2))
+	if ((in_attack.state & 2) || (in_use.state & 2) || (in_ads.state & 2) ||
+		((in_gb_modifier.state & 2) && !CL_GameBirdUseNeedsJump(&cl.frame.playerstate)))
 	{
 		cls.forcePacket = true;
 	}
@@ -1263,6 +1263,8 @@ CL_FinalizeCmd(void)
 	usercmd_t *cmd;
 	const player_state_t *ps = &cl.frame.playerstate;
 	int layouts = ps->stats[STAT_LAYOUTS];
+	qboolean use_needs_jump = CL_GameBirdUseNeedsJump(ps);
+	qboolean vehicle_exit = use_needs_jump && (in_gb_modifier.state & 1) && (in_up.state & 1);
 	qboolean gamebird_flight = (layouts & LAYOUT_HELICOPTER_PILOT) &&
 		Cvar_VariableValue("scr_gamebird_hud") > 0;
 	qboolean gamebird_rockets = gamebird_flight && (in_gb_modifier.state & 1) &&
@@ -1296,22 +1298,18 @@ CL_FinalizeCmd(void)
 
 	in_attack.state &= ~2;
 
-	if (in_use.state & 3)
+	if ((in_use.state & 3) || vehicle_exit || (!use_needs_jump && (in_gb_modifier.state & 3)))
 	{
 		cmd->buttons |= BUTTON_USE;
 	}
 
 	in_use.state &= ~2;
+	in_gb_modifier.state &= 1;
+	in_gb_modifier.msec = 0;
 
-	/* Game Bird's modifier plus Jump maps to Use for revives and boarding. */
-	if ((in_gb_modifier.state & 1) && (in_up.state & 1) &&
-		(ps->pmove.pm_type == PM_VEHICLE || ps->stats[STAT_COOP_RESCUE] == COOP_RESCUE_IN_REACH ||
-		(ps->pmove.pm_flags & PMF_ON_LADDER) ||
-		(layouts & (LAYOUT_HELICOPTER_BOARD | LAYOUT_HELICOPTER_PILOT | LAYOUT_TANK_BOARD |
-			LAYOUT_JEEP_BOARD | LAYOUT_LADDER_GRAB))))
+	if (vehicle_exit)
 	{
 		cmd->upmove = Q_min(0, cmd->upmove);
-		cmd->buttons |= BUTTON_USE;
 	}
 
 	if (gamebird_rockets || (!gamebird_flight && (in_ads.state & 3)))

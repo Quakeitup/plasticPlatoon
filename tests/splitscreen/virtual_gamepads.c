@@ -124,7 +124,7 @@ static void snapshot(const char *label)
     int connected_pads = 0;
     int skill = -1;
     int timelimit = -1, fraglimit = -1, paused = -1;
-    int bots = 0;
+    int bots = 0, green_bots = 0, red_bots = 0, dmflags = 0, team_deathmatch = 0;
     const char *bot_difficulty = "";
     for (const cvar_t *var = cvars ? *cvars : NULL; var; var = var->next) {
         if (!strcmp(var->name, "skill")) {
@@ -137,10 +137,21 @@ static void snapshot(const char *label)
             paused = var->value;
         } else if (!strcmp(var->name, "bot_difficulty")) {
             bot_difficulty = var->string;
+        } else if (!strcmp(var->name, "dmflags")) {
+            dmflags = var->value;
+        } else if (!strcmp(var->name, "sv_team_deathmatch")) {
+            team_deathmatch = var->value;
         }
     }
-    for (int i = 0; i < MAX_CLIENTS; i++)
-        if (!strncmp(primary->configstrings[CS_PLAYERSKINS + i], "Bot ", 4)) bots++;
+    for (int i = 0; i < MAX_CLIENTS; i++) {
+        const char *info = primary->configstrings[CS_PLAYERSKINS + i];
+        if (!strncmp(info, "Bot ", 4)) {
+            const char *skin = strchr(info, '\\');
+            ++bots;
+            green_bots += skin && !strcmp(skin + 1, "soldier/green");
+            red_bots += skin && !strcmp(skin + 1, "soldier/red");
+        }
+    }
     for (int i = 2; i < SS_MAX_INPUT_DEVICES; i++)
         if (state->device_connected[i]) connected_pads++;
     const char *model = primary->configstrings[CS_MODELS + 1];
@@ -150,10 +161,10 @@ static void snapshot(const char *label)
         char *extension = strrchr(map, '.');
         if (extension) *extension = 0;
     }
-    fprintf(stderr, "PP_SMOKE_STATE {\"label\":\"%s\",\"lobby\":%d,\"session\":%d,\"players\":%d,\"primary_connection\":%d,\"menu_depth\":%d,\"connected_pads\":%d,\"map\":\"%s\",\"skill\":%d,\"timelimit\":%d,\"fraglimit\":%d,\"paused\":%d,\"bots\":%d,\"bot_difficulty\":\"%s\",\"slots\":[",
+    fprintf(stderr, "PP_SMOKE_STATE {\"label\":\"%s\",\"lobby\":%d,\"session\":%d,\"players\":%d,\"primary_connection\":%d,\"menu_depth\":%d,\"connected_pads\":%d,\"map\":\"%s\",\"skill\":%d,\"timelimit\":%d,\"fraglimit\":%d,\"paused\":%d,\"bots\":%d,\"green_bots\":%d,\"red_bots\":%d,\"bot_difficulty\":\"%s\",\"dmflags\":%d,\"team_deathmatch\":%d,\"slots\":[",
             label, state->lobby_active, state->session_active, state->requested_players, client_static->state,
             menu_depth ? *menu_depth : -1, connected_pads, map, skill, timelimit, fraglimit, paused,
-            bots, bot_difficulty);
+            bots, green_bots, red_bots, bot_difficulty, dmflags, team_deathmatch);
     for (int i = 0; i < state->requested_players; i++) {
         ss_local_player_t *slot = &state->slots[i];
         const player_state_t *ps = i ? &slot->frame.playerstate : &primary->frame.playerstate;
@@ -180,11 +191,14 @@ static void snapshot(const char *label)
         int name_length = strcspn(info, "\\\"");
         const char *skin = info[name_length] == '\\' ? info + name_length + 1 : "";
         fprintf(stderr, ",\"pitch\":%.3f,\"name\":\"%s\",\"wire_name\":\"%.*s\",\"wire_skin\":\"%.*s\","
-                "\"invert_y\":%d,\"look_speed\":%d,\"west\":%d,\"menu_open\":%d,\"options_open\":%d}",
+                "\"team\":\"%s\",\"invert_y\":%d,\"look_speed\":%d,\"west\":%d,\"menu_open\":%d,\"options_open\":%d,"
+                "\"team_hud\":%d,\"green_score\":%d,\"red_score\":%d}",
                 i ? slot->viewangles[PITCH] : primary->viewangles[PITCH],
                 slot->profile.name, name_length, info, (int)strcspn(skin, "\\\""), skin,
-                slot->profile.invert_y, slot->profile.look_speed,
-                slot->profile.buttons[K_BTN_WEST - K_JOY_FIRST_BTN], slot->menu_open, slot->profile_menu.open);
+                PP_TeamColor(slot->team), slot->profile.invert_y, slot->profile.look_speed,
+                slot->profile.buttons[K_BTN_WEST - K_JOY_FIRST_BTN], slot->menu_open, slot->profile_menu.open,
+                !!(stats[STAT_LAYOUTS] & LAYOUT_TEAM_DEATHMATCH),
+                stats[STAT_TEAM_GREEN_SCORE], stats[STAT_TEAM_RED_SCORE]);
     }
     fprintf(stderr, "]}\n");
     fflush(stderr);

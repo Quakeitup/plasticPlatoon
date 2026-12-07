@@ -68,6 +68,8 @@ PP_ShowTip(edict_t *player, pp_tip_t tip, qboolean once)
 {
 	if (!player || !player->inuse || !player->client || player->client->resp.spectator ||
 		tip <= PP_TIP_NONE || tip >= PP_TIP_COUNT ||
+		((tip == PP_TIP_QUICK_GRENADE || tip == PP_TIP_CYCLE_GRENADE) &&
+		 (deathmatch->value || coop->value)) ||
 		strcmp(Info_ValueForKey(player->client->pers.userinfo, "pp_tips"), "1"))
 	{
 		return;

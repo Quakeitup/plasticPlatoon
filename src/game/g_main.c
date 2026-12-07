@@ -407,6 +407,15 @@ CheckDMRules(void)
 
 	if (fraglimit->value)
 	{
+		if (DM_IsTeamMatch())
+		{
+			if (DM_TeamScore(PP_TEAM_GREEN) >= fraglimit->value || DM_TeamScore(PP_TEAM_RED) >= fraglimit->value)
+			{
+				gi.bprintf(PRINT_HIGH, "Team fraglimit hit.\n");
+				EndDMLevel();
+			}
+			return;
+		}
 		for (i = 0; i < maxclients->value; i++)
 		{
 			cl = game.clients + i;

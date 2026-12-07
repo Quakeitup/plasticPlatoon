@@ -519,7 +519,7 @@ ClientObituary(edict_t *self, edict_t *inflictor /* unused */,
 
 			if (deathmatch->value)
 			{
-				self->client->resp.score--;
+				DM_ChangeScore(self, -1);
 			}
 
 			self->enemy = NULL;
@@ -643,13 +643,13 @@ ClientObituary(edict_t *self, edict_t *inflictor /* unused */,
 
 				if (deathmatch->value)
 				{
-					if (ff)
+					if (ff || (DM_IsTeamMatch() && OnSameTeam(self, attacker)))
 					{
-						attacker->client->resp.score--;
+						DM_ChangeScore(attacker, -1);
 					}
 					else
 					{
-						attacker->client->resp.score++;
+						DM_ChangeScore(attacker, 1);
 						DM_RewardFrag(attacker, self);
 					}
 				}
@@ -663,7 +663,7 @@ ClientObituary(edict_t *self, edict_t *inflictor /* unused */,
 
 	if (deathmatch->value)
 	{
-		self->client->resp.score--;
+		DM_ChangeScore(self, -1);
 	}
 }
 

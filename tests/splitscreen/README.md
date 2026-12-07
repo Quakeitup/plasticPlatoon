@@ -66,7 +66,7 @@ For a manual playtest, start a new co-op game and enter `gamemap pp_quartermaste
 in the host console.
 Use `kill` in the host console after five seconds to down the host in the
 staging area. An adjacent teammate can hold Use with E, controller West, or
-Game Bird Modifier + B. Release partway through, then hold for a full revive.
+Game Bird Modifier. Release partway through, then hold for a full revive.
 Down the host again and let the timer expire. The remaining player can touch
 the west wall just beyond the armor in the southwest staging area to redeploy
 the host. Repeat the bleed-out and take the green Backyard Exit to test the

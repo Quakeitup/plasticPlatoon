@@ -247,6 +247,7 @@ InitGame(void)
 	maxclients = gi.cvar("maxclients", "4", CVAR_SERVERINFO | CVAR_LATCH);
 	maxspectators = gi.cvar("maxspectators", "4", CVAR_SERVERINFO);
 	deathmatch = gi.cvar("deathmatch", "0", CVAR_LATCH);
+	sv_team_deathmatch = gi.cvar("sv_team_deathmatch", "0", CVAR_SERVERINFO | CVAR_LATCH);
 	coop = gi.cvar("coop", "0", CVAR_LATCH);
 	save_player_bodies = gi.cvar("sv_save_player_bodies", "0", 0);
 	Coop_RescueInit();
