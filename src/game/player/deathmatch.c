@@ -4,6 +4,11 @@
 
 #include "../header/local.h"
 
+cvar_t *sv_team_deathmatch;
+/* Match totals keep frags with the team that earned them even when a player
+ * switches teams or leaves. Deathmatch rounds are never saved. */
+static int team_scores[PP_TEAM_COUNT];
+
 static const struct
 {
 	const char *name;
@@ -58,6 +63,42 @@ static void
 DM_AddStat(int *stat, int amount)
 {
 	*stat += Q_min(amount, INT_MAX - *stat);
+}
+
+qboolean
+DM_IsTeamMatch(void)
+{
+	return deathmatch->value && sv_team_deathmatch && sv_team_deathmatch->value;
+}
+
+int
+DM_TeamScore(pp_team_t team)
+{
+	return team_scores[team];
+}
+
+void
+DM_ResetTeamScores(void)
+{
+	memset(team_scores, 0, sizeof(team_scores));
+}
+
+void
+DM_ChangeScore(edict_t *player, int delta)
+{
+	player->client->resp.score += delta;
+	if (!DM_IsTeamMatch() || level.intermissiontime || !DM_IsPlayer(player))
+	{
+		return;
+	}
+
+	const char *skin = Info_ValueForKey(player->client->pers.userinfo, "skin");
+	const char *color = strchr(skin, '/');
+	pp_team_t team = color ? PP_TeamFromColor(color + 1) : PP_TEAM_AUTO;
+	if (team != PP_TEAM_AUTO)
+	{
+		team_scores[team] += delta;
+	}
 }
 
 void
@@ -122,8 +163,21 @@ DM_RecordPickup(edict_t *player, int metric, int amount)
 void
 DM_AwardMatchSprues(void)
 {
+	qboolean teams = DM_IsTeamMatch();
 	memset(results, 0, sizeof(results));
 	memset(&match_winner, 0, sizeof(match_winner));
+	if (teams)
+	{
+		int green = DM_TeamScore(PP_TEAM_GREEN), red = DM_TeamScore(PP_TEAM_RED);
+		match_winner.count = green == red ? 2 : 1;
+		match_winner.score = Q_max(green, red);
+		match_winner.playernums[0] = match_winner.playernums[1] = -1;
+		Q_strlcpy(match_winner.names[0], green >= red ? "Green Team" : "Red Team", sizeof(match_winner.names[0]));
+		if (green == red)
+		{
+			Q_strlcpy(match_winner.names[1], "Red Team", sizeof(match_winner.names[1]));
+		}
+	}
 	for (int i = 1; i <= game.maxclients; i++)
 	{
 		edict_t *player = &g_edicts[i];
@@ -133,6 +187,10 @@ DM_AwardMatchSprues(void)
 			continue;
 		}
 		client->deathmatch_round.sprues_before_awards = client->quartermaster.progress.sprues;
+		if (teams)
+		{
+			continue;
+		}
 		if (!match_winner.count || client->resp.score > match_winner.score)
 		{
 			match_winner.score = client->resp.score;

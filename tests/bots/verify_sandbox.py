@@ -156,12 +156,14 @@ def check_run(runtime, override, roster, perch, timeout, output, port, dmflags, 
         for movement in ("ladder", "swim", "water_exit", "jump", "step_up"):
             assert counts[movement] > 0, f"No live {movement} traversal: {result}"
 
-        # Remove the tested bot, reuse its slot, then exercise map-change cleanup.
+        # Removed bots stay gone, and the replacement begins the next map in its slot.
         deadline = time.monotonic() + 5
         send(process, "removebot all", "addbot Replacement", f"gamemap {MAP}")
         for marker in ("Coverage disconnected", "Added bot in slot 3.",
-                       "Replacement disconnected", "0 entities inhibited."):
+                       "0 entities inhibited.", "Replacement entered the game"):
             wait_for(process, reader, lambda line: line == marker, deadline)
+        send(process, "status")
+        wait_for(process, reader, lambda line: bool(re.match(r"^\s*3\s+0\s+BOT\s+Replacement\b", line)), deadline)
         print(f"Spawn {spawned}, perch {vantage}\n{result}")
 
 

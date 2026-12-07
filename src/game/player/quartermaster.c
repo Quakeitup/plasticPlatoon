@@ -751,8 +751,8 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 		QM_LayoutLine(layout, 206, shop->feedback[0] ? shop->feedback :
 			"* Need more Sprues", false);
 	}
-	QM_LayoutLine(layout, 220, deathmatch->value ? "D-PAD ROW  A/RT SELECT" :
-		"LB/LT PREV  RB NEXT  A/RT SELECT", false);
+	QM_LayoutLine(layout, 220, deathmatch->value ? "D-PAD  A/RT SELECT  START READY" :
+		"LB/LT RB TABS  A/RT SELECT  START READY", false);
 	Q_strlcat(layout, deathmatch->value ? "qmdm " : "qmweapons ", sizeof(layout));
 	if (resupply && focus < rows)
 	{
@@ -870,12 +870,21 @@ QM_Shortcut(edict_t *ent, const char *action)
 		return;
 	}
 
-	if (!strcmp(action, "select"))
+	if (!strcmp(action, "select") || !strcmp(action, "ready"))
 	{
+		qboolean ready = !strcmp(action, "ready");
+		if (ready && shop->ready)
+		{
+			return;
+		}
 		gitem_t *offers[MAX_ITEMS];
 		int refills[QM_RESUPPLY_COUNT];
 		int rows = QM_ShopRows(ent, offers, refills);
 
+		if (ready)
+		{
+			shop->row = rows;
+		}
 		QM_Select(ent, offers, refills, rows);
 	}
 	else if (!strcmp(action, "prev") || !strcmp(action, "next"))

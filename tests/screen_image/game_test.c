@@ -115,6 +115,14 @@ static void test_player_tips(const char *path)
     assert(tip_count[1][PP_TIP_AIM] == 1);
 
     assert(grenade.item->pickup(&grenade, host));
+    assert(mine.item->pickup(&mine, guest));
+    assert(!tip_count[1][PP_TIP_QUICK_GRENADE]);
+    assert(!tip_count[2][PP_TIP_CYCLE_GRENADE]);
+
+    coop->value = 0;
+    host->client->pers.inventory[frag_index] = 0;
+    guest->client->pers.inventory[ITEM_INDEX(mine.item)] = 0;
+    assert(grenade.item->pickup(&grenade, host));
     assert(!grenade.item->pickup(&grenade, host));
     assert(tip_count[1][PP_TIP_QUICK_GRENADE] == 1 && !tip_count[2][PP_TIP_QUICK_GRENADE]);
     host->client->pers.inventory[frag_index] = 0;
@@ -126,9 +134,6 @@ static void test_player_tips(const char *path)
     guest->client->pers.inventory[ITEM_INDEX(mine.item)] = 0;
     assert(mine.item->pickup(&mine, guest));
     assert(tip_count[2][PP_TIP_CYCLE_GRENADE] == 1);
-    coop->value = 0;
-    assert(mine.item->pickup(&mine, host));
-    assert(!tip_count[1][PP_TIP_CYCLE_GRENADE]);
     coop->value = 1;
 
     WriteLevel(path);

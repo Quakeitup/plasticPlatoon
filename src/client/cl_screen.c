@@ -1687,7 +1687,58 @@ SCR_DrawSpruesHUD(const player_state_t *ps, int right, int y, float scale, qbool
 }
 
 void
-SCR_DrawRescueHUD(const player_state_t *ps, int x, int y, int w, int h, float scale)
+SCR_DrawTeamScores(const player_state_t *ps, int x, int y, int width, float scale)
+{
+	static const int colors[] = {61, 194}; /* Green and red in the Plastic Platoon palette. */
+	char labels[2][16];
+	int card_widths[2], glyph, padding, gap, height;
+
+	if (!(ps->stats[STAT_LAYOUTS] & LAYOUT_TEAM_DEATHMATCH) || scale <= 0)
+	{
+		return;
+	}
+	Com_sprintf(labels[0], sizeof(labels[0]), "GREEN %d", ps->stats[STAT_TEAM_GREEN_SCORE]);
+	Com_sprintf(labels[1], sizeof(labels[1]), "RED %d", ps->stats[STAT_TEAM_RED_SCORE]);
+	int columns = (int)(strlen(labels[0]) + strlen(labels[1]));
+	if (width < (columns + 2) * 8)
+	{
+		Com_sprintf(labels[0], sizeof(labels[0]), "G %d", ps->stats[STAT_TEAM_GREEN_SCORE]);
+		Com_sprintf(labels[1], sizeof(labels[1]), "R %d", ps->stats[STAT_TEAM_RED_SCORE]);
+		columns = (int)(strlen(labels[0]) + strlen(labels[1]));
+	}
+	/* At native size the small bitmap letters keep all their strokes. */
+	int fit = width / (columns + 2);
+	glyph = fit < 8 ? fit : 8 * Q_min(fit / 8, Q_max(1, (int)scale));
+	if (glyph < 4)
+	{
+		return;
+	}
+	padding = Q_max(1, glyph * 3 / 8);
+	gap = Q_max(1, glyph / 3);
+	height = glyph + padding * 2;
+	for (int i = 0; i < ARRLEN(labels); ++i)
+	{
+		card_widths[i] = strlen(labels[i]) * glyph + 2 * padding;
+	}
+	x += (width - card_widths[0] - card_widths[1] - gap) / 2;
+	for (int i = 0; i < ARRLEN(labels); ++i)
+	{
+		Draw_Fill(x, y, card_widths[i], height, PP_UI_SURFACE);
+		Draw_Fill(x, y + height - 1, card_widths[i], 1, colors[i]);
+		DrawStringScaled(x + padding, y + padding - 1, labels[i], glyph / 8.0f);
+		x += card_widths[i] + gap;
+	}
+}
+
+static qboolean
+SCR_UsingGameBirdControls(qboolean gamepad)
+{
+	return gamepad && scr_gamebird_hud && scr_gamebird_hud->value;
+}
+
+void
+SCR_DrawRescueHUD(const player_state_t *ps, int local_player,
+	int x, int y, int w, int h, float scale)
 {
 	int state = ps->stats[STAT_COOP_RESCUE];
 	int seconds = ps->stats[STAT_COOP_BLEEDOUT];
@@ -1730,8 +1781,10 @@ SCR_DrawRescueHUD(const player_state_t *ps, int x, int y, int w, int h, float sc
 			Com_sprintf(title, sizeof(title), "+ %s %d", name[0] ? name : "ALLY", seconds);
 			if (state == COOP_RESCUE_IN_REACH)
 			{
+				const ss_local_player_t *slot = local_player < 0 ? NULL : SS_GetSlot(local_player);
+				qboolean gamepad = slot ? slot->device_index >= 2 : Key_UsingGamepad();
 				hint = progress ? "REVIVING" :
-					(scr_gamebird_hud && scr_gamebird_hud->value ? "HOLD MOD + B" : "HOLD USE");
+					(SCR_UsingGameBirdControls(gamepad) ? "HOLD MOD" : "HOLD USE");
 			}
 			break;
 		default:
@@ -2644,8 +2697,9 @@ static qboolean
 SCR_DrawDeathmatchWinner(void)
 {
 	dm_match_winner_t winner;
+	const short *stats = cl.frame.playerstate.stats;
 
-	if (cls.state != ca_active || !(cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_DM_AWARDS))
+	if (cls.state != ca_active || !(stats[STAT_LAYOUTS] & LAYOUT_DM_AWARDS))
 	{
 		return false;
 	}
@@ -2712,8 +2766,16 @@ SCR_DrawDeathmatchWinner(void)
 				va("+%d MORE", winner.count - (int)ARRLEN(winner.names)), 0.875f, false);
 		}
 	}
-	SCR_DMCenterText(&canvas, 160, portraits ? 205 : 169,
-		va("%d %s", winner.score, winner.score == 1 ? "FRAG" : "FRAGS"), 1.5f, true);
+	if (stats[STAT_LAYOUTS] & LAYOUT_TEAM_DEATHMATCH)
+	{
+		SCR_DrawTeamScores(&cl.frame.playerstate, canvas.x, canvas.y + (int)(165 * canvas.scale),
+			(int)(320 * canvas.scale), 1.5f * canvas.scale);
+	}
+	else
+	{
+		SCR_DMCenterText(&canvas, 160, portraits ? 205 : 169,
+			va("%d %s", winner.score, winner.score == 1 ? "FRAG" : "FRAGS"), 1.5f, true);
+	}
 	Draw_SetUIOpacity(1.0f);
 	return true;
 }
@@ -3235,8 +3297,9 @@ SCR_DrawStats(void)
 	if (cls.state == ca_active && cl.refresh_prepped)
 	{
 		float scale = SCR_GetHUDScale();
+		SCR_DrawTeamScores(&cl.frame.playerstate, 0, (int)(6 * scale), viddef.width, scale);
 		SCR_DrawTankHeatHUD(&cl.frame.playerstate, 0, 0, viddef.width, viddef.height, scale);
-		SCR_DrawRescueHUD(&cl.frame.playerstate, 0, 0, viddef.width, viddef.height,
+		SCR_DrawRescueHUD(&cl.frame.playerstate, -1, 0, 0, viddef.width, viddef.height,
 			scale);
 		SCR_DrawVehicleHint(&cl.frame.playerstate, -1, 0, 0, viddef.width, viddef.height,
 			scale);
@@ -3598,7 +3661,9 @@ SCR_DrawSpectatorHUD(void)
 		key = SCR_TipBindingKey(NULL, gamepad, "+moveup", gamepad ? K_BTN_SOUTH : K_SPACE);
 		Com_sprintf(next_hint, sizeof(next_hint), "%s  Next target", key < 0 ? "Jump" : SCR_TipKeyName(key));
 		key = SCR_TipBindingKey(NULL, gamepad, "+use", gamepad ? K_BTN_WEST : 'e');
-		Com_sprintf(view_hint, sizeof(view_hint), "%s  Change view", key < 0 ? "Use" : SCR_TipKeyName(key));
+		const char *use = SCR_UsingGameBirdControls(gamepad) ? "Mod" :
+			(key < 0 ? "Use" : SCR_TipKeyName(key));
+		Com_sprintf(view_hint, sizeof(view_hint), "%s  Change view", use);
 	}
 
 	for (int i = 0; i < count; i++)
@@ -3672,9 +3737,9 @@ SCR_DrawVehicleHint(const player_state_t *ps, int local_player,
 	{
 		slot = local_player < 0 ? NULL : SS_GetSlot(local_player);
 		qboolean gamepad = slot ? slot->device_index >= 2 : Key_UsingGamepad();
-		if (gamepad && scr_gamebird_hud && scr_gamebird_hud->value)
+		if (SCR_UsingGameBirdControls(gamepad))
 		{
-			hint = va("Mod + B to %s", action);
+			hint = va("%s to %s", CL_GameBirdUseNeedsJump(ps) ? "Mod + B" : "Mod", action);
 		}
 		else
 		{
@@ -3698,7 +3763,7 @@ static const char *
 SCR_TipText(pp_tip_t tip, const ss_local_player_t *slot)
 {
 	qboolean gamepad = slot ? slot->device_index >= 2 : Key_UsingGamepad();
-	qboolean handheld = gamepad && scr_gamebird_hud && scr_gamebird_hud->value;
+	qboolean handheld = SCR_UsingGameBirdControls(gamepad);
 	int key, quick, modifier;
 
 	switch (tip)

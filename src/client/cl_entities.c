@@ -1980,7 +1980,7 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops)
 		pp_recoil_configs[pp_current_weapon].push_back, cl.v_forward, cl.v_right, cl.v_up,
 		base_origin, base_angles, gun.origin, gun.angles);
 
-	CL_AimViewWeapon(&gun, &cl.refdef, CL_LadderAim());
+	CL_AimViewWeapon(&gun, &cl.refdef, CL_LadderAim(), ads_blend);
 
 	gun.flags = RF_MINLIGHT | RF_DEPTHHACK | RF_WEAPONMODEL;
 	gun.backlerp = 1.0f - cl.lerpfrac;
@@ -1991,7 +1991,7 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops)
 /* Swings a view weapon built around the camera onto the aim of a climber
  * whose crosshair is off centre, so the gun points at the crosshair. */
 void
-CL_AimViewWeapon(entity_t *gun, const refdef_t *view, const pp_ladder_aim_t *aim)
+CL_AimViewWeapon(entity_t *gun, const refdef_t *view, const pp_ladder_aim_t *aim, float ads_blend)
 {
 	vec3_t camera[3], aimed[3], aim_angles, delta, local;
 	int i;
@@ -2012,6 +2012,12 @@ CL_AimViewWeapon(entity_t *gun, const refdef_t *view, const pp_ladder_aim_t *aim
 	}
 
 	VectorCopy(view->vieworg, gun->origin);
+
+	/* Keep the sleeve near the lower edge while the gun swings up toward
+	 * the reticle. Blend back to the eye pivot as the sights come up. */
+	float pivot_drop = 18.0f * (1.0f - ads_blend);
+	local[2] += pivot_drop;
+	VectorMA(gun->origin, -pivot_drop, camera[2], gun->origin);
 
 	for (i = 0; i < 3; ++i)
 	{

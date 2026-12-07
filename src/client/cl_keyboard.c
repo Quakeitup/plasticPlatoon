@@ -1340,11 +1340,23 @@ Char_Event(int key)
 	}
 }
 
-/*
- * Called every frame for every detected keypress.
- * This is only for movement and special characters,
- * anything else is handled by Char_Event().
- */
+qboolean
+Key_UseGamepadEscape(int key, qboolean down, int gamepad_index)
+{
+	/* Release the same key even if Start changed the current screen. */
+	if (!down && gamepad_index >= 0 && gamepad_index < SS_MAX_LOCAL_PLAYERS)
+	{
+		return gamepad_keydown[gamepad_index][K_ESCAPE];
+	}
+	if (SS_IsLobbyActive())
+	{
+		return false;
+	}
+	return key != K_BTN_START || (!SS_IsSessionActive() &&
+		!(cls.key_dest == key_game && cls.state == ca_active &&
+		  (cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER)));
+}
+
 const char *
 Key_QuartermasterCommand(int key, qboolean gamepad)
 {
@@ -1364,6 +1376,7 @@ Key_QuartermasterCommand(int key, qboolean gamepad)
 			case K_DPAD_RIGHT:
 			case K_RIGHTARROW: return "qm_nav next";
 			/* An empty command consumes confirm while the intro is showing. */
+			case K_BTN_START: return SCR_QuartermasterConfirm() ? "qm_nav ready" : "";
 			case K_BTN_SOUTH:
 			case K_TRIG_RIGHT: return SCR_QuartermasterConfirm() ? "qm_nav select" : "";
 			default: return NULL;
@@ -1385,6 +1398,7 @@ Key_QuartermasterCommand(int key, qboolean gamepad)
 	}
 }
 
+/* Movement and special keys. Char_Event handles text input. */
 void
 Key_Event(int key, qboolean down, qboolean special)
 {
@@ -1565,6 +1579,21 @@ Key_Event(int key, qboolean down, qboolean special)
 		return;
 	}
 
+	if (down && cls.key_dest == key_game && cls.state == ca_active &&
+		(cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER))
+	{
+		const char *shop = Key_QuartermasterCommand(event_key, key_event_gamepad_index >= 0);
+
+		if (shop)
+		{
+			if (shop[0])
+			{
+				Cbuf_AddText(va("cmd %s\n", shop));
+			}
+			return;
+		}
+	}
+
 	/* Key is unbound */
 	if ((key >= K_MOUSE1) && !profile_binding && !keybindings[key] && (cls.key_dest != key_console) &&
 		(cls.state == ca_active))
@@ -1688,20 +1717,6 @@ Key_Event(int key, qboolean down, qboolean special)
 			((cls.key_dest == key_game) && ((cls.state == ca_active) ||
 			  !consolekeys[key])))
 	{
-		if (cls.key_dest == key_game && cls.state == ca_active &&
-			(cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER))
-		{
-			const char *shop = Key_QuartermasterCommand(event_key, key_event_gamepad_index >= 0);
-
-			if (shop)
-			{
-				if (shop[0])
-				{
-					Cbuf_AddText(va("cmd %s\n", shop));
-				}
-				return;
-			}
-		}
 		kb = profile_binding ? profile_binding : keybindings[key];
 
 		if (kb && kb[0])

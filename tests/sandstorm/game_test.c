@@ -13,13 +13,15 @@ extern void SP_target_changelevel(edict_t *self);
 extern void SP_target_platoon_intermission(edict_t *self);
 extern void Killed(edict_t *target, edict_t *inflictor, edict_t *attacker,
                    int damage, vec3_t point);
+extern void CheckDMRules(void);
 
 static cvar_t clients, entities, zero, cooperative;
-static int center_calls[3];
-static char center_text[3][128];
-static char layouts[3][1024], layout_message[1024];
+enum { TEST_CLIENT_CAPACITY = 3 };
+static int center_calls[TEST_CLIENT_CAPACITY + 1];
+static char center_text[TEST_CLIENT_CAPACITY + 1][128];
+static char layouts[TEST_CLIENT_CAPACITY + 1][1024], layout_message[1024];
 static int message_bytes[4], message_count;
-static int purchase_sounds[3], purchase_sound_index[3];
+static int purchase_sounds[TEST_CLIENT_CAPACITY + 1], purchase_sound_index[TEST_CLIENT_CAPACITY + 1];
 static char model_names[64][MAX_QPATH];
 static int model_count;
 static int capture_media_rebind, capture_ship_index, media_rebind_calls;
@@ -109,7 +111,7 @@ static void multicast(vec3_t origin, multicast_t to) { (void)origin; (void)to; m
 static void unicast(edict_t *ent, qboolean reliable)
 {
     int index = ent - g_edicts;
-    assert(index > 0 && index <= 2);
+    assert(index > 0 && index <= TEST_CLIENT_CAPACITY);
     if (message_count && message_bytes[0] == svc_sound)
     {
         assert(reliable && message_count == ARRLEN(message_bytes));
@@ -125,13 +127,28 @@ static void center_print(edict_t *ent, const char *format, ...)
 {
     int index = ent - g_edicts;
     va_list args;
-    assert(index > 0 && index <= 2);
+    assert(index > 0 && index <= TEST_CLIENT_CAPACITY);
     ++center_calls[index];
     va_start(args, format);
     vsnprintf(center_text[index], sizeof(center_text[index]), format, args);
     va_end(args);
 }
 static void print(const char *fmt, ...) { (void)fmt; }
+static cvar_t *cvar(const char *name, const char *value, int flags)
+{
+    static cvar_t defaults[16];
+    static int count;
+
+    if (!strcmp(name, "sv_mission_log"))
+        return &zero;
+    for (int i = 0; i < count; ++i)
+        if (!strcmp(defaults[i].name, name))
+            return &defaults[i];
+    assert(count < ARRLEN(defaults));
+    defaults[count] = (cvar_t){.name = (char *)name, .string = (char *)value,
+        .flags = flags, .value = strtof(value, NULL)};
+    return &defaults[count++];
+}
 static void broadcast(int level, const char *fmt, ...) { (void)level; (void)fmt; }
 static void client_print(edict_t *ent, int level, const char *fmt, ...) { (void)fmt; }
 static YQ2_ATTR_NORETURN void error(const char *fmt, ...)
@@ -707,8 +724,8 @@ static void test_quartermaster(const char *path)
     assert(first->health == 200 && first->client->quartermaster.progress.sprues == 67);
     shop_input(first, 0, 0, BUTTON_ATTACK);
     assert(first->client->quartermaster.progress.sprues == 67);
-    shop_input(first, 200, 0, 0); /* Up wraps from Health to Ready. */
-    shop_input(first, 0, 0, BUTTON_ATTACK);
+    QM_Shortcut(first, "ready"); /* Start jumps directly from Health to Ready. */
+    QM_Shortcut(first, "ready"); /* Start never unreadies. */
     shop_input(second, 0, 0, BUTTON_ANY); /* Any-key exit must stay disabled. */
     assert(!QM_Frame() && strstr(layouts[2], "Squad ready 1/2"));
     assert(strstr(layouts[1], "67 Sprues") && strstr(layouts[2], "940 Sprues"));
@@ -1079,6 +1096,76 @@ static void test_deathmatch_rewards(void)
     deathmatch = &zero;
 }
 
+static void test_round_kill(edict_t *victim, edict_t *attacker, int mod)
+{
+    meansOfDeath = mod;
+    victim->health = 0;
+    player_die(victim, attacker, attacker, 10, vec3_origin);
+    victim->deadflag = DEAD_NO;
+    victim->health = 100;
+}
+
+static void test_team_match_scores(void)
+{
+    static cvar_t enabled = {.value = 1}, limit = {.value = 2};
+    static cvar_t flags = {.value = DF_SKINTEAMS}, no_maps = {.string = ""};
+    edict_t *first = &g_edicts[1], *second = &g_edicts[2], *red = &g_edicts[3];
+
+    game.maxclients = clients.value = TEST_CLIENT_CAPACITY;
+    reset();
+    deathmatch = sv_team_deathmatch = &enabled;
+    fraglimit = &limit;
+    dmflags = &flags;
+    timelimit = coop = &zero;
+    sv_maplist = &no_maps;
+    DM_ResetTeamScores();
+    for (int i = 1; i <= game.maxclients; ++i)
+    {
+        InitClientPersistant(g_edicts[i].client);
+        Info_SetValueForKey(g_edicts[i].client->pers.userinfo, "skin", i < 3 ? "soldier/green" : "soldier/red");
+    }
+    second->svflags |= SVF_BOT;
+
+    G_SetStats(first);
+    assert(first->client->ps.stats[STAT_LAYOUTS] & LAYOUT_TEAM_DEATHMATCH);
+    assert(!first->client->ps.stats[STAT_TEAM_GREEN_SCORE] && !first->client->ps.stats[STAT_TEAM_RED_SCORE]);
+    DM_AwardMatchSprues();
+    DM_SendAwards(first);
+    assert(strstr(layout_message, DM_WINNER_LAYOUT "2 0 \"Green Team\" \"Red Team\" -1 -1\n"));
+
+    test_round_kill(red, first, MOD_BLASTER);
+    test_round_kill(second, red, MOD_BLASTER);
+    assert(DM_TeamScore(PP_TEAM_GREEN) == 1 && DM_TeamScore(PP_TEAM_RED) == 1);
+    test_round_kill(red, red, MOD_SUICIDE);
+    test_round_kill(second, first, MOD_BLASTER | MOD_FRIENDLY_FIRE);
+    assert(!DM_TeamScore(PP_TEAM_GREEN) && !DM_TeamScore(PP_TEAM_RED));
+
+    test_round_kill(red, first, MOD_BLASTER);
+    Info_SetValueForKey(first->client->pers.userinfo, "skin", "soldier/red");
+    red->client->resp.score = 99;
+    CheckDMRules();
+    assert(!level.intermissiontime && DM_TeamScore(PP_TEAM_GREEN) == 1 && !DM_TeamScore(PP_TEAM_RED));
+
+    red->client->chase_target = first;
+    G_SetSpectatorStats(red);
+    assert(red->client->ps.stats[STAT_LAYOUTS] & LAYOUT_TEAM_DEATHMATCH);
+    assert(red->client->ps.stats[STAT_TEAM_GREEN_SCORE] == 1 && red->client->ps.stats[STAT_TEAM_RED_SCORE] == 0);
+    red->client->chase_target = NULL;
+
+    G_Spawn()->classname = "info_player_intermission";
+    edict_t *exit = G_Spawn();
+    exit->classname = "target_changelevel";
+    exit->map = "pp_sandbox2";
+    test_round_kill(red, second, MOD_BLASTER);
+    assert(first->client->resp.score == 1 && second->client->resp.score == 1);
+    CheckDMRules();
+    assert(level.intermission_state == INTERMISSION_DM_AWARDS);
+    assert(strstr(layouts[1], DM_WINNER_LAYOUT "1 2 \"Green Team\" \"\" -1 -1\n"));
+    DM_ResetTeamScores();
+    assert(!DM_TeamScore(PP_TEAM_GREEN) && !DM_TeamScore(PP_TEAM_RED));
+    puts("Team frags, penalties, HUD stats, ties and team frag limit passed");
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2);
@@ -1089,6 +1176,7 @@ int main(int argc, char **argv)
     gi.configstring = config_string;
     gi.TagMalloc = allocate; gi.FreeTags = no_free;
     gi.dprintf = print; gi.error = error;
+    gi.cvar = cvar;
     gi.WriteByte = write_byte; gi.WriteString = write_string; gi.unicast = unicast;
     gi.centerprintf = center_print;
     gi.cprintf = client_print;
@@ -1098,7 +1186,7 @@ int main(int argc, char **argv)
     deathmatch = &zero; coop = &cooperative;
     static cvar_t velocity = {.value = 2000};
     sv_maxvelocity = &velocity;
-    game.clients = calloc(game.maxclients, sizeof(*game.clients));
+    game.clients = calloc(TEST_CLIENT_CAPACITY, sizeof(*game.clients));
     g_edicts = calloc(game.maxentities, sizeof(*g_edicts));
     InitItems();
     SetItemNames();
@@ -1113,6 +1201,7 @@ int main(int argc, char **argv)
     test_quartermaster_resupply();
     test_solo_purchase_sounds();
     test_deathmatch_rewards();
+    test_team_match_scores();
     puts("Sandstorm extraction, cinematic camera, Quartermaster purchases, co-op ready and save/load passed");
     puts("Deathmatch frags, pickups, tied awards and Quartermaster purchases passed");
     return 0;

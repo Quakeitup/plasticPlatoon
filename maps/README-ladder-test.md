@@ -28,8 +28,8 @@ In an existing single-player session, use `exec ladder_test.cfg` or
 
 Until you aim, climbing tilts the view toward the way you go, up to 60°, and
 the view stays there when you stop. Once you move the crosshair or aim, the
-view is yours until you let go. On Game Bird, **Modifier + Jump** grabs and
-lets go, and the D-pad climbs and turns.
+view is yours until you let go. On Game Bird, tap **Modifier** to grab or
+let go. The D-pad climbs and turns.
 
 `cl_ladder_tilt` sets the tilt in degrees (0 never tilts) and
 `cl_ladder_aim_box` the share of the view the crosshair moves in (0 keeps it

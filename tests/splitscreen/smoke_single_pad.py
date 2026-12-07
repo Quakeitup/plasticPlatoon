@@ -60,6 +60,7 @@ def main():
     # Navigate exclusively with the physical pad into a two-player lobby.
     button(12); button(0)  # Main -> Multiplayer.
     button(12); button(0)
+    button(14); button(14)  # Mode -> Co-op.
     button(12); button(12); button(0)  # Match settings -> New Game.
     snapshot('one-pad-lobby')
     button(0); snapshot('host-ready')
@@ -70,7 +71,7 @@ def main():
     button(0); button(0); button(6); snapshot('start-blocked')
     button(1); button(1); button(1); button(1); snapshot('main-menu')
     # Reenter and confirm an unassigned pad cannot back out the host.
-    button(0); button(0); button(12); button(12); button(0)
+    button(0); button(0); button(14); button(14); button(12); button(12); button(0)
     snapshot('reopened-unassigned')
     # SDL debounces hotplug for 30 input updates; allow the 30-FPS Pi preset
     # to finish registration before pressing the new controller's button.

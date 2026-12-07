@@ -137,10 +137,21 @@ button, **Jump** is **Space** or the south face button, and **Fire** is the left
 mouse button or right trigger. The weapon cycle bindings also switch targets
 while following.
 
-## Deathmatch bots
+## Deathmatch modes and bots
 
-In Multiplayer match settings, select **Deathmatch** and set **Bot Count**
-and **Bot Difficulty** before starting. A count of 0 starts without bots.
+**Mode** defaults to **Deathmatch** in Multiplayer match settings. Choose
+**Team Deathmatch** to play on the Green and Red teams. Split-screen assigns
+each local player a team as they join. Use left or right on the team row in
+your lobby card to change it, then ready up. Each team supplies its own uniform
+for the match. For network play, you can set your team in **Player Setup** or
+leave it on **Auto**. The host can also choose a team in match settings.
+The HUD shows both team scores. Enemy frags add to your team's total, while
+suicides and team kills subtract from it. The frag limit applies to the team
+total, and already-earned frags stay with their original team.
+
+Set **Bot Count** and **Bot Difficulty** before starting. A count of 0 starts
+without bots. Team Deathmatch splits bots as evenly as possible between Green
+and Red.
 A hosted match adds as many bots as **Max Players** allows after reserving a
 slot for the host. Split-screen reserves a slot for each local player and
 adds the selected bots to the match.
@@ -150,8 +161,9 @@ an active deathmatch map. Bots use player slots, collect supplies, and fight
 opponents they can see. They choose from loaded weapons based on distance and
 can follow an opponent's last known position. They release the trigger when
 they lose sight and start knife swings only within melee reach. Use
-`removebot <slot or name>` or `removebot all` to remove them. Changing maps
-clears the bots. Use `status` to see their slot numbers.
+`removebot <slot or name>` or `removebot all` to remove them. Bots keep their
+slots, names, and teams between rounds and through `gamemap` transitions in
+deathmatch. Use `status` to see their slot numbers.
 
 Use `set bot_difficulty easy`, `set bot_difficulty normal`,
 `set bot_difficulty hard`, or `set bot_difficulty brutal` in the host console.

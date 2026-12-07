@@ -624,6 +624,7 @@ CL_InitLocal(void)
 	/* userinfo */
 	name = Cvar_Get("name", "unnamed", CVAR_USERINFO | CVAR_ARCHIVE);
 	skin = Cvar_Get("skin", "soldier/green", CVAR_USERINFO | CVAR_ARCHIVE);
+	Cvar_Get("pp_team", "", CVAR_USERINFO | CVAR_ARCHIVE);
 	rate = Cvar_Get("rate", "8000", CVAR_USERINFO | CVAR_ARCHIVE);
 	hand = Cvar_FullSet("hand", "0", CVAR_USERINFO | CVAR_ARCHIVE | CVAR_NOSET);
 	fov = Cvar_Get("fov", "90", CVAR_USERINFO | CVAR_ARCHIVE);
