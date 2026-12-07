@@ -638,7 +638,7 @@ qboolean CL_IsADSHeld(void);
 float CL_ADSLookScale(void);
 const pp_ladder_aim_t *CL_LadderAim(void);
 const pp_ladder_aim_t *CL_ViewLadderAim(int local_index);
-void CL_AimViewWeapon(entity_t *gun, const refdef_t *view, const pp_ladder_aim_t *aim);
+void CL_AimViewWeapon(entity_t *gun, const refdef_t *view, const pp_ladder_aim_t *aim, float ads_blend);
 void CL_LadderAimInput(pp_ladder_aim_input_t *in, unsigned short pm_flags, int pm_time,
 	const pmove_state_t *frame, float seconds, float fov_x, float fov_y, qboolean ads);
 void CL_RefreshCmd(void);
@@ -648,6 +648,13 @@ void CL_RefreshMove(void);
 void CL_ClearState (void);
 void CL_ClearGameBirdInput(void);
 void CL_ReleaseGameBirdKeys(void);
+
+/* Driving and flying already use the modifier for vehicle controls. */
+static inline qboolean
+CL_GameBirdUseNeedsJump(const player_state_t *ps)
+{
+	return ps->pmove.pm_type == PM_VEHICLE || (ps->stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_PILOT);
+}
 
 void CL_ReadPackets (void);
 

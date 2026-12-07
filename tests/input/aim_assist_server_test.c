@@ -6,13 +6,18 @@ game_import_t gi;
 game_export_t globals;
 level_locals_t level;
 edict_t *g_edicts;
-cvar_t *deathmatch;
+cvar_t *deathmatch, *dmflags;
 
 static edict_t entities[12];
 static gclient_t clients[2];
-static cvar_t dm, vars[8];
+static cvar_t dm, dm_options, vars[8];
 static int var_count, blocked, trace_calls;
 static edict_t *trace_target;
+
+void Com_Printf(const char *format, ...)
+{
+	(void)format;
+}
 
 static cvar_t *cvar(const char *name, const char *value, int flags)
 {
@@ -60,9 +65,11 @@ static void reset(void)
 	memset(clients, 0, sizeof(clients));
 	memset(&level, 0, sizeof(level));
 	memset(&dm, 0, sizeof(dm));
+	memset(&dm_options, 0, sizeof(dm_options));
 	g_edicts = entities;
 	globals.num_edicts = 6;
 	deathmatch = &dm;
+	dmflags = &dm_options;
 	gi.cvar = cvar;
 	gi.trace = trace_world;
 	entities[1].client = &clients[0];
@@ -136,10 +143,47 @@ static void test_filtering(void)
 	enemy(2, 512, 100); update(BUTTON_GAMEPAD, 100); assert(!targeted());
 	enemy(2, 512, 20); blocked = 1; update(BUTTON_GAMEPAD, 100); assert(!targeted());
 	blocked = 2; update(BUTTON_GAMEPAD, 100); assert(!targeted()); /* Head visible, chest behind cover. */
-	dm.value = 1; update(BUTTON_GAMEPAD, 100); assert(!targeted());
-	dm.value = 0; clients[0].showhelp = true; update(BUTTON_GAMEPAD, 100); assert(!targeted());
+	blocked = 0; clients[0].showhelp = true; update(BUTTON_GAMEPAD, 100); assert(!targeted());
 	clients[0].showhelp = false; entities[1].health = 0; update(BUTTON_GAMEPAD, 100); assert(!targeted());
 	entities[1].health = 100; assist_enabled->value = 0; update(BUTTON_GAMEPAD, 100); assert(!targeted());
+}
+
+static void test_deathmatch_players(void)
+{
+	reset();
+	dm.value = 1;
+	enemy(2, 256, 12);
+	entities[2].client = &clients[1];
+	entities[2].solid = SOLID_BBOX;
+	entities[2].svflags = 0;
+	Info_SetValueForKey(clients[0].pers.userinfo, "skin", "soldier/green");
+	Info_SetValueForKey(clients[1].pers.userinfo, "skin", "soldier/green");
+	update(0, 100);
+	assert(!targeted());
+	update(BUTTON_GAMEPAD, 100);
+	assert(targeted() && clients[0].ps.stats[STAT_AIMASSIST_HIP_YAW] > 0);
+	dm_options.value = DF_SKINTEAMS;
+	update(BUTTON_GAMEPAD, 100);
+	assert(!targeted());
+	Info_SetValueForKey(clients[1].pers.userinfo, "skin", "soldier/tan");
+	update(BUTTON_GAMEPAD | BUTTON_ADS, 100);
+	assert(targeted() && clients[0].ps.stats[STAT_AIMASSIST_YAW] > 0);
+	assert(!clients[0].ps.stats[STAT_AIMASSIST_HIP_YAW]);
+	dm_options.value = DF_MODELTEAMS;
+	update(BUTTON_GAMEPAD | BUTTON_ADS, 100);
+	assert(!targeted());
+	dm_options.value = DF_SKINTEAMS;
+	blocked = 1;
+	update(BUTTON_GAMEPAD, 100);
+	assert(!targeted());
+	blocked = 0;
+	clients[1].resp.spectator = true;
+	update(BUTTON_GAMEPAD, 100);
+	assert(!targeted());
+	clients[1].resp.spectator = false;
+	entities[2].health = 0;
+	update(BUTTON_GAMEPAD, 100);
+	assert(!targeted());
 }
 
 static void test_chest_target_for_both_modes(void)
@@ -305,6 +349,7 @@ int main(void)
 	test_controller_and_real_shot();
 	test_chest_target_for_both_modes();
 	test_filtering();
+	test_deathmatch_players();
 	test_stability_and_time();
 	test_nearby_body_aim();
 	test_nearby_priority();

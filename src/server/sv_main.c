@@ -590,16 +590,61 @@ Master_Shutdown(void)
 	}
 }
 
-/*
- * Pull specific info from a newly changed userinfo string
- * into a more C freindly form.
- */
+static void
+SV_SetTeamSkin(client_t *cl)
+{
+	if (svs.gamemode != GAMEMODE_DM || !Cvar_VariableValue("sv_team_deathmatch"))
+	{
+		return;
+	}
+
+	if (!cl->bot)
+	{
+		pp_team_t preference = PP_TeamFromColor(Info_ValueForKey(cl->userinfo, "pp_team"));
+		if (preference != PP_TEAM_AUTO)
+		{
+			cl->team = preference;
+		}
+	}
+	if (cl->team == PP_TEAM_AUTO)
+	{
+		int players[PP_TEAM_COUNT] = {0};
+		int bots[PP_TEAM_COUNT] = {0};
+		for (int i = 0; i < maxclients->value; ++i)
+		{
+			const client_t *other = &svs.clients[i];
+			if (other->state < cs_connected || other->team == PP_TEAM_AUTO)
+			{
+				continue;
+			}
+			const char *spectator = Info_ValueForKey(other->userinfo, "spectator");
+			if (*spectator && strcmp(spectator, "0"))
+			{
+				continue;
+			}
+			++players[other->team];
+			bots[other->team] += other->bot;
+		}
+		if (cl->bot && bots[PP_TEAM_GREEN] != bots[PP_TEAM_RED])
+		{
+			cl->team = bots[PP_TEAM_GREEN] < bots[PP_TEAM_RED] ? PP_TEAM_GREEN : PP_TEAM_RED;
+		}
+		else
+		{
+			cl->team = players[PP_TEAM_GREEN] < players[PP_TEAM_RED] ? PP_TEAM_GREEN : PP_TEAM_RED;
+		}
+	}
+	Info_SetValueForKey(cl->userinfo, "skin", va("soldier/%s", PP_TeamColor(cl->team)));
+}
+
+/* Pull common fields from the changed userinfo after applying server rules. */
 void
 SV_UserinfoChanged(client_t *cl)
 {
 	char *val;
 	int i;
 
+	SV_SetTeamSkin(cl);
 	/* call prog code to allow overrides */
 	ge->ClientUserinfoChanged(CL_EDICT(cl), cl->userinfo);
 
@@ -652,6 +697,7 @@ SV_Init(void)
 	Cvar_Get("skill", "1", 0);
 	Cvar_Get("singleplayer", "0", CVAR_SERVERINFO | CVAR_LATCH);
 	Cvar_Get("deathmatch", "0", CVAR_SERVERINFO | CVAR_LATCH);
+	Cvar_Get("sv_team_deathmatch", "0", CVAR_SERVERINFO | CVAR_LATCH);
 	Cvar_Get("coop", "0", CVAR_SERVERINFO | CVAR_LATCH);
 	Cvar_Get("dmflags", va("%i", DF_INSTANT_ITEMS), CVAR_SERVERINFO);
 	Cvar_Get("fraglimit", "0", CVAR_SERVERINFO);
