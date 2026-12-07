@@ -99,11 +99,12 @@ shell's exclusive controller grab before executing the game.
 | SDL A | Fire |
 | SDL B | Jump |
 | Physical north (SDL X / west) | Hold to aim down sights |
-| Physical east (SDL Y / north) | Modifier |
+| Physical east (SDL Y / north) | Modifier / Use (grab or release a ladder, board a vehicle) |
 | Modifier + D-pad left/right | Previous/next weapon |
 | Modifier + D-pad down | Toggle crouch |
 | Modifier + D-pad up | Toggle help/objectives (F1) |
-| Hold Modifier + B | Revive a teammate when the co-op prompt appears |
+| Hold Modifier | Revive a teammate when the co-op prompt appears |
+| Modifier + B | Exit a vehicle |
 | Modifier + Select | Cycle through carried throwables |
 | Select | Throw the selected item |
 | Start | Game menu; use Quit to return to Game Bird |
@@ -124,17 +125,30 @@ throwables. On a keyboard, use **H** to cycle and **G** to throw.
 While zoomed, look speed for mouse, sticks, gyro and digital controls follows
 the zoom, so the same input moves the crosshair the same distance on screen as
 at the hip. `cl_zoom_sensitivity` (sights) and `cl_scope_sensitivity` (sniper
-scope) multiply it, 1 by default; Options has both as sliders. The handheld profile enables
+scope) multiply it, 1 by default; Options has both as sliders. The aim key is a toggle by default: press to aim, press again to stop (it
+also ends when you switch weapon, open a menu, climb into a vehicle or die).
+`cl_ads_toggle 0` makes it hold-to-aim; Options has it as "aim mode". The zoom
+starts on the client the moment the key goes down (a 0.1 s ease, no wait for the
+server). The sniper scope has two steps, 2x and 5x. Options "sniper zoom"
+(`cl_scope_level`, 0 or 1, default 5x) sets which one aiming opens at, and
+while the scope is up the weapon keys (mouse wheel, d-pad) switch between the
+two instead of switching weapons, in toggle and in hold mode alike;
+`cl_scope_wheel 0` turns that off. The scope shows as a circle with black around it, closing in like
+an iris as the zoom comes on; `cl_scope_size` (30-100, default 65) is its share of the screen's shorter
+side, the largest that stays clear of the HUD. The handheld profile enables
 `cl_gamebird_autolevel 1`: releasing ADS linearly returns pitch to level over
 `cl_gamebird_autolevel_time 0.25` seconds. New pitch input, re-aiming, a menu,
 death or a level transition cancels that return.
 
 `cl_aimassist 1` enables controller assistance against visible, living hostile
-monsters in single-player/co-op. ADS smoothly attracts the view; hip fire
-leaves the camera steady and moves the reticle to match the assisted shot.
+monsters in single-player and co-op, and against opposing players and bots in
+deathmatch. Team deathmatch uses the match's model or skin team rules. ADS
+smoothly attracts the view. Hip fire leaves the camera steady and moves the
+reticle to match the assisted shot. In deathmatch, the first hip shot can
+correct toward a nearby opponent's chest even before the reticle settles.
 Both modes target the same chest/body center. Assistance requires visibility
 of that body point and does not switch to an exposed head above cover.
-Mouse/keyboard input disables the controller signal. Friendlies, players,
+Mouse/keyboard input disables the controller signal. Teammates, spectators,
 dead enemies and occluded targets are excluded. `cl_aimassist_strength 8`
 and `cl_aimassist_speed 30` control ADS attraction; the speed cap remains
 below full handheld ADS turn speed so the player can pull away. Server

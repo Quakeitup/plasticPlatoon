@@ -247,6 +247,7 @@ InitGame(void)
 	maxclients = gi.cvar("maxclients", "4", CVAR_SERVERINFO | CVAR_LATCH);
 	maxspectators = gi.cvar("maxspectators", "4", CVAR_SERVERINFO);
 	deathmatch = gi.cvar("deathmatch", "0", CVAR_LATCH);
+	sv_team_deathmatch = gi.cvar("sv_team_deathmatch", "0", CVAR_SERVERINFO | CVAR_LATCH);
 	coop = gi.cvar("coop", "0", CVAR_LATCH);
 	save_player_bodies = gi.cvar("sv_save_player_bodies", "0", 0);
 	Coop_RescueInit();
@@ -256,6 +257,8 @@ InitGame(void)
 	maxentities = gi.cvar("maxentities", "1024", CVAR_LATCH);
 	g_footsteps = gi.cvar("g_footsteps", "1", CVAR_ARCHIVE);
 	g_monsterfootsteps = gi.cvar("g_monsterfootsteps", "0", CVAR_ARCHIVE);
+	g_jump_volume = gi.cvar("g_jump_volume", "0.15", CVAR_ARCHIVE);
+	g_jump_interval = gi.cvar("g_jump_interval", "1.5", CVAR_ARCHIVE);
 	g_fix_triggered = gi.cvar ("g_fix_triggered", "0", 0);
 	g_commanderbody_nogod = gi.cvar("g_commanderbody_nogod", "0", CVAR_ARCHIVE);
 

@@ -3,6 +3,7 @@
 
 #include "header/client.h"
 #include "input/header/ads.h"
+#include "input/header/scope.h"
 #include "input/header/input.h"
 #include "header/weapon_model_ads.h"
 
@@ -139,6 +140,7 @@ typedef struct
 	qboolean scoreboard_down;
 	qboolean use_down;
 	qboolean ads_down;
+	qboolean ads_key_down; /* the aim key itself, for toggling on its press */
 	qboolean speed_down;
 	qboolean walk_down;
 	int pressed_buttons;
@@ -163,6 +165,9 @@ typedef struct
 	pp_ladder_aim_t ladder_aim;
 	qboolean ads_active;
 	pp_model_ads_state_t model_ads;
+	pp_scope_t scope;
+	float scope_fov; /* fov drawn through the sights, 0 until first updated */
+	float plain_fov; /* the slot's fov without zoom (PP_ScopePlainFov), 0 = none yet */
 	int last_gunindex;
 	int muzzle_flash_seq;
 	int last_muzzle_flash_seq;
@@ -180,6 +185,7 @@ typedef struct
 	char userinfo[MAX_INFO_STRING];
 	char model[MAX_QPATH];
 	char skin[MAX_QPATH];
+	pp_team_t team;
 	ss_player_profile_t profile;
 	ss_profile_menu_t profile_menu;
 } ss_local_player_t;
@@ -201,6 +207,8 @@ typedef struct
 	int difficulty;
 	int bot_count;
 	int bot_difficulty;
+	qboolean team_deathmatch;
+	pp_team_t host_team;
 	qboolean use_spot;
 	qboolean has_capturelimit;
 	qboolean pending;

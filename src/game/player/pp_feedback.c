@@ -56,6 +56,26 @@ PP_Feedback_Kill(edict_t *attacker, const edict_t *victim)
 	fb->hit = fb->kill = true;
 	fb->hit_flags |= PP_FB_HIT_KILL;
 	fb->kill_victim = victim->client ? (int)(victim - g_edicts) : 0;
+	fb->kill_kind = PP_FB_KILL_GENERIC;
+	if (victim->client || !victim->classname)
+	{
+		return;
+	}
+
+	if (!strcmp(victim->classname, "monster_ant"))
+	{
+		fb->kill_kind = PP_FB_KILL_ANT;
+	}
+	else if (!strcmp(victim->classname, "monster_spider"))
+	{
+		fb->kill_kind = PP_FB_KILL_SPIDER;
+	}
+	else if (!strcmp(victim->classname, "monster_soldier") ||
+		!strncmp(victim->classname, "monster_soldier_", sizeof("monster_soldier_") - 1) ||
+		!strcmp(victim->classname, "monster_infantry"))
+	{
+		fb->kill_kind = PP_FB_KILL_SOLDIER;
+	}
 }
 
 /* Remember where this frame's damage came from: the attacker, or the impact
@@ -160,7 +180,7 @@ PP_Feedback_SetStats(edict_t *ent)
 	if (fb->kill)
 	{
 		fb->kill_seq = PP_FeedbackNextSeq(fb->kill_seq);
-		stats[STAT_FB_KILL_EVENT] = PP_FeedbackPack(fb->kill_seq, fb->kill_flags);
+		stats[STAT_FB_KILL_EVENT] = PP_FeedbackPack(fb->kill_seq, fb->kill_kind);
 		stats[STAT_FB_KILL_VICTIM] = fb->kill_victim;
 		stats[STAT_FB_KILL_STREAK] = deathmatch->value ?
 			Q_min(ent->client->deathmatch_round.streak, SHRT_MAX) : 0;
@@ -174,5 +194,6 @@ PP_Feedback_SetStats(edict_t *ent)
 	}
 
 	fb->hit = fb->kill = false;
-	fb->hit_flags = fb->kill_flags = fb->kill_victim = fb->sprues = 0;
+	fb->hit_flags = fb->kill_victim = fb->sprues = 0;
+	fb->kill_kind = PP_FB_KILL_GENERIC;
 }

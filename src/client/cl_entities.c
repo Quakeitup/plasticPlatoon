@@ -127,6 +127,9 @@ static vec3_t pp_viewmodel_smoothed_origin;
 static vec3_t pp_viewmodel_smoothed_angles;
 static qboolean pp_viewmodel_smoothed_valid = false;
 static pp_model_ads_state_t pp_model_ads;
+static pp_scope_t pp_scope;
+static float pp_scoped_fov; /* fov through the sights before the screen shape, 0 = none yet */
+static float pp_plain_fov;  /* the player's fov without zoom, 0 = none yet (PP_ScopePlainFov) */
 
 static float
 PP_ViewmodelAngleOffset(float angle, float base)
@@ -417,6 +420,12 @@ CL_GetADSOverlayPicName(void)
 }
 
 qboolean
+CL_IsSniperEquipped(const player_state_t *ps)
+{
+	return PP_DetectWeaponType(ps) == PP_WEAPON_SNIPER;
+}
+
+qboolean
 CL_UsesModelADS(const player_state_t *ps)
 {
 	pp_weapon_type_t weapon = PP_DetectWeaponType(ps);
@@ -425,6 +434,12 @@ CL_UsesModelADS(const player_state_t *ps)
 		weapon == PP_WEAPON_THUNDERHEAD || weapon == PP_WEAPON_M60 ||
 		weapon == PP_WEAPON_GRENADE_LAUNCHER || weapon == PP_WEAPON_ROCKET_LAUNCHER ||
 		weapon == PP_WEAPON_SNIPER || weapon == PP_WEAPON_FLAMETHROWER || weapon == PP_WEAPON_MORTAR;
+}
+
+qboolean
+CL_KeepsADSCrosshair(const player_state_t *ps)
+{
+	return PP_DetectWeaponType(ps) == PP_WEAPON_MORTAR;
 }
 
 pp_model_ads_config_t
@@ -1673,13 +1688,15 @@ CL_AddPacketEntities(frame_t *frame)
 	}
 }
 
-void
-CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops)
+static void
+CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops, entity_t *view_weapon)
 {
 	entity_t gun = {0}; /* view model */
 	vec3_t base_origin;
 	vec3_t base_angles;
 	float ads_blend;
+	float gun_lerp = cl.lerpfrac;
+	int predicted_frame, predicted_oldframe;
 	qboolean knife = CL_IsKnifeEquipped(ps);
 	qboolean model_ads = CL_UsesModelADS(ps);
 	pp_model_ads_config_t ads_config = CL_GetModelADSConfig(ps);
@@ -1705,6 +1722,12 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops)
 	ads_blend = PP_ModelADSUpdate(&pp_model_ads, model_ads, CL_IsADSActive(),
 		ps->gunindex, cl.servercount, cls.realtime * 0.001f, cls.rframetime);
 	if (CL_IsADSActive() && !model_ads)
+	{
+		return;
+	}
+
+	/* Looking through the scope picture, not past a 3D scope tube. */
+	if (CL_ScopeMaskProgress() > PP_SCOPE_MODEL_HIDDEN_PROGRESS)
 	{
 		return;
 	}
@@ -1753,13 +1776,23 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops)
 	VectorCopy(gun.origin, base_origin);
 	VectorCopy(gun.angles, base_angles);
 
-	/* Use server frames for weapons with authored poses. */
-	gun.frame = knife ? ps->gunframe : PP_ModelADSFrame(ads_config, ps->gunframe);
-	gun.oldframe = gun.frame;
-	if (ps->gunindex == ops->gunindex)
+	/* Use server frames for weapons with authored poses, or the frames of a
+	 * shot already shown at the trigger press. */
+	if (!knife && CL_FirePredict_GunFrame(ps->gunindex, &predicted_frame,
+		&predicted_oldframe, &gun_lerp))
 	{
-		gun.oldframe = knife ? ops->gunframe :
-			PP_ModelADSPreviousFrame(ads_config, ops->gunframe, gun.frame);
+		gun.frame = PP_ModelADSFrame(ads_config, predicted_frame);
+		gun.oldframe = PP_ModelADSPreviousFrame(ads_config, predicted_oldframe, gun.frame);
+	}
+	else
+	{
+		gun.frame = knife ? ps->gunframe : PP_ModelADSFrame(ads_config, ps->gunframe);
+		gun.oldframe = gun.frame;
+		if (ps->gunindex == ops->gunindex)
+		{
+			gun.oldframe = knife ? ops->gunframe :
+				PP_ModelADSPreviousFrame(ads_config, ops->gunframe, gun.frame);
+		}
 	}
 
 	/* Procedural viewmodel animation for all weapons */
@@ -1965,18 +1998,22 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops)
 		pp_recoil_configs[pp_current_weapon].push_back, cl.v_forward, cl.v_right, cl.v_up,
 		base_origin, base_angles, gun.origin, gun.angles);
 
-	CL_AimViewWeapon(&gun, &cl.refdef, CL_LadderAim());
+	CL_AimViewWeapon(&gun, &cl.refdef, CL_LadderAim(), ads_blend);
 
 	gun.flags = RF_MINLIGHT | RF_DEPTHHACK | RF_WEAPONMODEL;
-	gun.backlerp = 1.0f - cl.lerpfrac;
+	gun.backlerp = 1.0f - gun_lerp;
 	VectorCopy(gun.origin, gun.oldorigin); /* don't lerp at all */
 	V_AddEntity(&gun);
+	if (view_weapon)
+	{
+		*view_weapon = gun;
+	}
 }
 
 /* Swings a view weapon built around the camera onto the aim of a climber
  * whose crosshair is off centre, so the gun points at the crosshair. */
 void
-CL_AimViewWeapon(entity_t *gun, const refdef_t *view, const pp_ladder_aim_t *aim)
+CL_AimViewWeapon(entity_t *gun, const refdef_t *view, const pp_ladder_aim_t *aim, float ads_blend)
 {
 	vec3_t camera[3], aimed[3], aim_angles, delta, local;
 	int i;
@@ -1997,6 +2034,12 @@ CL_AimViewWeapon(entity_t *gun, const refdef_t *view, const pp_ladder_aim_t *aim
 	}
 
 	VectorCopy(view->vieworg, gun->origin);
+
+	/* Keep the sleeve near the lower edge while the gun swings up toward
+	 * the reticle. Blend back to the eye pivot as the sights come up. */
+	float pivot_drop = 18.0f * (1.0f - ads_blend);
+	local[2] += pivot_drop;
+	VectorMA(gun->origin, -pivot_drop, camera[2], gun->origin);
 
 	for (i = 0; i < 3; ++i)
 	{
@@ -2130,8 +2173,96 @@ CL_TankReticleOffset(const refdef_t *view, const frame_t *frame, const player_st
 /*
  * Sets cl.refdef view values
  */
+/* The aim key is down and the view should zoom. Spectators follow the
+ * player they watch. */
+static qboolean
+CL_ScopeWanted(const player_state_t *ps)
+{
+	if (cls.state != ca_active || cls.key_dest != key_game)
+	{
+		return false;
+	}
+
+	if (ps->stats[STAT_SPECTATOR])
+	{
+		return ps->stats[STAT_SPECTATOR] == SPECTATOR_FIRST_PERSON_ADS;
+	}
+
+	return ps->pmove.pm_type < PM_DEAD && CL_IsADSHeld();
+}
+
+/* The sniper's chosen step, kept in the cl_scope_level setting. */
+int
+CL_ScopeLevel(void)
+{
+	return PP_ScopeClampLevel((int)Cvar_VariableValue("cl_scope_level"));
+}
+
+/* A scope with steps is up: the aim key is down on the sniper rifle. */
+qboolean
+CL_ScopeAvailable(void)
+{
+	const player_state_t *ps = &cl.frame.playerstate;
+
+	return CL_ScopeWanted(ps) && !ps->stats[STAT_SPECTATOR] &&
+		CL_IsSniperEquipped(ps);
+}
+
+/* Steps the scope in (+1) or out (-1) and keeps the choice. */
 void
-CL_CalcViewValues(void)
+CL_ScopeStep(int direction)
+{
+	int level = CL_ScopeLevel();
+	int stepped = PP_ScopeClampLevel(level + direction);
+
+	if (stepped != level)
+	{
+		Cvar_SetValue("cl_scope_level", (float)stepped);
+	}
+}
+
+/* How far the sniper's scope picture is up, 0 when it is not the weapon in hand. */
+float
+CL_ScopeMaskProgress(void)
+{
+	return CL_IsSniperEquipped(&cl.frame.playerstate) ? PP_ScopeProgress(&pp_scope) : 0.0f;
+}
+
+/* fov before the screen shape adapts it; the player's fov when not aiming. */
+float
+CL_ScopedFov(void)
+{
+	return pp_scoped_fov > 0.0f ? pp_scoped_fov : cl.frame.playerstate.fov;
+}
+
+/* The fov the zoom works from: the player's own, even from a server that
+ * narrows it while aiming. */
+float
+CL_PlainFov(void)
+{
+	return pp_plain_fov > 0.0f ? pp_plain_fov : cl.frame.playerstate.fov;
+}
+
+static float
+CL_ScopeUpdate(const player_state_t *ps, float base_fov)
+{
+	float dt = cls.rframetime;
+	const qboolean wanted = CL_ScopeWanted(ps);
+
+	if (cl_paused->value)
+	{
+		dt = 0.0f;
+	}
+
+	base_fov = PP_ScopePlainFov(&pp_plain_fov, base_fov, wanted);
+	pp_scoped_fov = PP_ScopeUpdate(&pp_scope, ps->gunindex,
+		CL_IsSniperEquipped(ps), wanted,
+		CL_ScopeLevel(), base_fov, dt);
+	return pp_scoped_fov;
+}
+
+void
+CL_CalcViewValues(entity_t *view_weapon)
 {
 	int i;
 	float lerp, backlerp, ifov;
@@ -2278,6 +2409,7 @@ CL_CalcViewValues(void)
 
 	/* interpolate field of view */
 	ifov = ops->fov + lerp * (ps->fov - ops->fov);
+	ifov = CL_ScopeUpdate(ps, ifov);
 	cl.refdef.fov_x = CL_AdaptFov(ifov, cl.refdef.width, cl.refdef.height);
 
 	/* don't interpolate blend color */
@@ -2287,7 +2419,7 @@ CL_CalcViewValues(void)
 	}
 
 	/* add the weapon */
-	CL_AddViewWeapon(ps, ops);
+	CL_AddViewWeapon(ps, ops, view_weapon);
 }
 
 /*
@@ -2336,13 +2468,15 @@ CL_CalcRenderLerp(void)
 void
 CL_AddEntities(void)
 {
+	entity_t view_weapon = {0};
+
 	if (cls.state != ca_active)
 	{
 		return;
 	}
 	CL_PerfBeginPrepare();
 	CL_CalcRenderLerp();
-	CL_CalcViewValues();
+	CL_CalcViewValues(&view_weapon);
 	if (CL_BeginSharedEffects())
 	{
 		CL_QueueEntityEffects(&cl.frame, 0);
@@ -2352,7 +2486,7 @@ CL_AddEntities(void)
 		CL_PrepareParticles();
 	}
 	CL_AddPacketEntities(&cl.frame);
-	CL_AddTEnts();
+	CL_AddViewTEnts(view_weapon.model ? &view_weapon : NULL);
 	CL_AddParticles();
 	CL_AddDLights();
 	CL_AddLightStyles();

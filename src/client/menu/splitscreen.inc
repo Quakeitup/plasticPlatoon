@@ -8,7 +8,7 @@ enum
 {
 	SS_LOBBY_DEVICE,
 	SS_LOBBY_OPTIONS,
-	SS_LOBBY_SKIN,
+	SS_LOBBY_COLOR,
 	SS_LOBBY_READY,
 	SS_LOBBY_ROWS
 };
@@ -120,7 +120,12 @@ SplitScreenLobby_CycleChoice(int slot_index, int direction)
 			}
 			SplitProfile_Notice(slot, "No other input");
 			break;
-		case SS_LOBBY_SKIN:
+		case SS_LOBBY_COLOR:
+			if (slot->team != PP_TEAM_AUTO)
+			{
+				slot->team = slot->team == PP_TEAM_GREEN ? PP_TEAM_RED : PP_TEAM_GREEN;
+				break;
+			}
 			count = s_skinnames[slot->model_index].num;
 			if (count > 0)
 			{
@@ -135,17 +140,33 @@ static void
 SplitScreenLobby_InitPlayer(int slot_index)
 {
 	ss_local_player_t *slot = SS_GetSlot(slot_index);
+	int skin_index = SplitScreenLobby_FindSoldierSkin(slot->skin);
 
-	s_splitscreen_lobby_cursor[slot_index] = SS_LOBBY_READY;
-	if (!slot->model[0])
+	if (SS_GetPendingMatch()->team_deathmatch && slot->team == PP_TEAM_AUTO)
+	{
+		int teams[PP_TEAM_COUNT] = {0};
+		for (int i = 0; i < SS_GetPlayerCount(); ++i)
+		{
+			const ss_local_player_t *other = SS_GetSlot(i);
+			if (other->active)
+			{
+				++teams[other->team];
+			}
+		}
+		slot->team = teams[PP_TEAM_GREEN] <= teams[PP_TEAM_RED] ? PP_TEAM_GREEN : PP_TEAM_RED;
+	}
+	s_splitscreen_lobby_cursor[slot_index] = slot->team != PP_TEAM_AUTO ? SS_LOBBY_COLOR : SS_LOBBY_READY;
+	if (skin_index < 0)
 	{
 		int model = s_splitscreen_soldier;
-		PlayerConfig_GetDefaultSelection(&model, &slot->skin_index);
+		PlayerConfig_GetDefaultSelection(&model, &skin_index);
 		if (model != s_splitscreen_soldier)
 		{
-			slot->skin_index = Q_max(0, SplitScreenLobby_FindSoldierSkin("green"));
+			skin_index = Q_max(0, SplitScreenLobby_FindSoldierSkin("green"));
 		}
-		slot->model_index = s_splitscreen_soldier;
+	}
+	if (!slot->profile.name[0])
+	{
 		const char *name = slot_index == 0 ? Cvar_VariableString("name") : "";
 		for (size_t i = 0, j = 0; name[i] && j < sizeof(slot->profile.name) - 1; ++i)
 		{
@@ -159,8 +180,10 @@ SplitScreenLobby_InitPlayer(int slot_index)
 		{
 			Com_sprintf(slot->profile.name, sizeof(slot->profile.name), "Player %d", slot_index + 1);
 		}
-		SplitScreenLobby_SyncSlotModelSkin(slot_index);
 	}
+	slot->model_index = s_splitscreen_soldier;
+	slot->skin_index = skin_index;
+	SplitScreenLobby_SyncSlotModelSkin(slot_index);
 }
 
 static qboolean
@@ -237,7 +260,8 @@ SplitScreenLobby_DrawPreview(const ss_local_player_t *slot, int x, int y, int w,
 		.entities = &body, .num_entities = 1,
 	};
 
-	PlayerConfig_LoadPreviewBody(&body, &preview, slot->model, slot->skin);
+	PlayerConfig_LoadPreviewBody(&body, &preview, slot->model,
+		slot->team == PP_TEAM_AUTO ? slot->skin : PP_TeamColor(slot->team));
 	if (!body.model)
 	{
 		return;
@@ -321,7 +345,16 @@ SplitScreenLobby_DrawPanel(int slot_index, int x, int y, int w, int h,
 				}
 				break;
 			case SS_LOBBY_OPTIONS: label = "Options"; break;
-			case SS_LOBBY_SKIN: label = slot->skin; break;
+			case SS_LOBBY_COLOR:
+				if (slot->team != PP_TEAM_AUTO)
+				{
+					label = selected && !slot->ready ? va("<%s>", team_names[slot->team]) : team_names[slot->team];
+				}
+				else
+				{
+					label = slot->skin;
+				}
+				break;
 			default: label = slot->ready ? "[Ready]" : "Ready"; break;
 		}
 
@@ -364,7 +397,7 @@ SplitScreenLobby_MenuDraw(void)
 	const char *summary = match->coop && !match->save_slot[0] ?
 		va(scale < 1.0f ? "Co-op  |  %s" : "Co-op  |  New campaign  |  %s",
 			coop_difficulties[match->difficulty]) :
-		va("%s  |  %s", match->coop ? "Co-op" : "Deathmatch", title);
+		va("%s  |  %s", match->coop ? "Co-op" : match->team_deathmatch ? "Team Deathmatch" : "Deathmatch", title);
 	SplitScreenLobby_DrawText(x + (int)(8 * scale), y + (int)(22 * vertical), w,
 		summary, text_scale, false);
 
@@ -378,7 +411,7 @@ SplitScreenLobby_MenuDraw(void)
 	const ss_local_player_t *host = SS_GetSlot(0);
 	status = SS_AreAllSlotsReady() ?
 		(host->device_index == 1 ? "F10 to start" : "Player 1: Start") :
-		"Waiting for players to ready";
+		(match->team_deathmatch ? "Left / Right change team" : "Waiting for players to ready");
 	if (cls.realtime < s_splitscreen_notice_until)
 	{
 		status = s_splitscreen_notice;
@@ -459,6 +492,16 @@ SplitScreenLobby_MenuKey(int key)
 	}
 	if ((gamepad >= 0 && key == K_BTN_START) || (gamepad < 0 && key == K_F10))
 	{
+		if (gamepad >= 0 && slot && slot->active && !slot->ready)
+		{
+			if (!SS_SetSlotReady(slot_index, true))
+			{
+				SplitProfile_Notice(slot, "Reconnect");
+				return menu_move_sound;
+			}
+			s_splitscreen_lobby_cursor[slot_index] = SS_LOBBY_READY;
+			return menu_in_sound;
+		}
 		return SplitScreenLobby_Start(device);
 	}
 	if (slot_index < 0)

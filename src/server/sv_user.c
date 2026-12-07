@@ -288,9 +288,12 @@ SV_Begin_f(void)
 	}
 
 	sv_client->state = cs_spawned;
+	sv_client->stringcmd_tokens = STRINGCMD_BURST;
 
 	/* call the game begin function */
 	ge->ClientBegin(sv_player);
+	sv_client->commandMsec = CMD_CREDIT_MAX; /* a full bank on each map */
+	sv_client->msec_clock = 0;
 
 	Cbuf_InsertFromDefer();
 }
@@ -529,18 +532,95 @@ SV_ExecuteUserCommand(char *s)
 	}
 }
 
+/*
+ * With sv_enforcetime a client may run no more usercmd time than real time
+ * has passed (SV_SpendCommandTime). A command that costs more than the credit
+ * is shortened to it, and one with no credit is dropped; dropping every
+ * excess command would stall the player instead of correcting them. The
+ * local client is exempt.
+ */
 static void
 SV_ClientThink(client_t *cl, usercmd_t *cmd)
 {
-	cl->commandMsec -= cmd->msec;
+	usercmd_t limited;
 
-	if ((cl->commandMsec < 0) && sv_enforcetime->value)
+	if (sv_enforcetime->value && cl->netchan.remote_address.type != NA_LOOPBACK)
 	{
-		Com_DPrintf("commandMsec underflow from %s\n", cl->name);
-		return;
+		int now = Sys_Milliseconds();
+		int msec = SV_SpendCommandTime(&cl->commandMsec, &cl->msec_clock, now, cmd->msec);
+
+		if (msec < cmd->msec)
+		{
+			cl->msec_overage += cmd->msec - msec;
+
+			if (now - cl->msec_report > 10000)
+			{
+				Com_Printf("%s: usercmd time ran %d ms ahead of real time\n", cl->name,
+					cl->msec_overage);
+				cl->msec_overage = 0;
+				cl->msec_report = now;
+			}
+
+			if (!msec)
+			{
+				return;
+			}
+
+			limited = *cmd;
+			limited.msec = (byte)msec;
+			cmd = &limited;
+		}
 	}
 
 	ge->ClientThink(CL_EDICT(cl), cmd);
+}
+
+/* Every applied userinfo change runs game code and broadcasts to all clients,
+ * and a client can send one in every packet. A spawned client gets one change
+ * per second; faster ones are coalesced into the newest and applied once the
+ * second is up, so a quick legitimate edit is delayed, never lost. */
+#define USERINFO_COOLDOWN 1000
+
+static void
+SV_ApplyUserinfo(client_t *cl, const char *userinfo)
+{
+	Q_strlcpy(cl->userinfo, userinfo, sizeof(cl->userinfo));
+	cl->userinfo_time = svs.realtime;
+	cl->userinfo_pending = false;
+	SV_UserinfoChanged(cl);
+}
+
+static void
+SV_ReceiveUserinfo(client_t *cl, const char *userinfo)
+{
+	int elapsed = svs.realtime - cl->userinfo_time;
+
+	/* svs.realtime can be pulled back to the game clock; a negative gap has elapsed */
+	if (cl->state == cs_spawned && cl->userinfo_time && elapsed >= 0 &&
+		elapsed < USERINFO_COOLDOWN)
+	{
+		Q_strlcpy(cl->userinfo_new, userinfo, sizeof(cl->userinfo_new));
+		cl->userinfo_pending = true;
+		return;
+	}
+
+	SV_ApplyUserinfo(cl, userinfo);
+}
+
+/* Once per server frame: refills the string-command budget and applies a
+ * userinfo change held back by the cooldown. */
+void
+SV_ClientHousekeeping(client_t *cl)
+{
+	int elapsed = svs.realtime - cl->userinfo_time;
+
+	/* 60 string commands a second, 60 in a burst */
+	cl->stringcmd_tokens = SV_StringCmdTokens(cl->stringcmd_tokens, sv.framenum, 10);
+
+	if (cl->userinfo_pending && (elapsed >= USERINFO_COOLDOWN || elapsed < 0))
+	{
+		SV_ApplyUserinfo(cl, cl->userinfo_new);
+	}
 }
 
 /*
@@ -595,8 +675,7 @@ SV_ExecuteClientMessage(client_t *cl)
 				break;
 
 			case clc_userinfo:
-				Q_strlcpy(cl->userinfo, MSG_ReadString(&net_message), sizeof(cl->userinfo));
-				SV_UserinfoChanged(cl);
+				SV_ReceiveUserinfo(cl, MSG_ReadString(&net_message));
 				break;
 
 			case clc_move:
@@ -681,7 +760,11 @@ SV_ExecuteClientMessage(client_t *cl)
 				s = MSG_ReadString(&net_message);
 
 				/* malicious users may try using too many string commands */
-				if (++stringCmdCount < MAX_STRINGCMDS)
+				if (cl->state == cs_spawned && --cl->stringcmd_tokens < 0)
+				{
+					cl->stringcmd_tokens = 0; /* over budget; drop it */
+				}
+				else if (++stringCmdCount < MAX_STRINGCMDS)
 				{
 					SV_ExecuteUserCommand(s);
 				}

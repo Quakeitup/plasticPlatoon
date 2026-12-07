@@ -3,8 +3,8 @@
 The Mortar Cannon uses a deep wide tube, round baseplate and two-leg bipod
 with the established army-man plastic palette and molded mitten hands. The
 pickup is deployed at 55 degrees on its flat plate and extended legs. The
-first-person and player-held versions carry the plate low with the legs
-hanging below the tube, preserving the recognizable mortar equipment.
+first-person barrel is elevated 45 degrees in its carried pose, with the
+plate and legs attached below the tube.
 
 Hands and forearms stay in the first-person model and atlas, keeping one
 weapon draw per camera. First-person and pickup versions each use one static
@@ -12,13 +12,12 @@ pose; the held model follows all 198 original player attachment poses with
 maximum rigid-fit RMS error about 0.0464 model units. There is no separate enemy
 mortar attachment model.
 
-Aiming raises the actual model onto the camera's center ray through the shared
-0.18-second transition. Each local split-screen player has independent aiming
-state. `mortar_model_ads.h` supplies sight and muzzle offsets from the authored
-geometry, replacing the previous Mortar Cannon image overlay. Selectable
-player colors are regenerated from the new atlases, and the player muzzle
-table follows the reviewed front rim through every pose. Mortar ammunition,
-projectiles and gameplay tuning retain their existing behavior.
+Aiming settles the muzzle below the camera's center ray through the shared
+0.18-second transition and keeps the crosshair visible for selecting the strike
+target. Each local split-screen player has independent aiming state.
+`mortar_model_ads.h` supplies aim and muzzle offsets from the authored geometry.
+The first-person flash follows the raised rim during recoil. The held model's
+muzzle table follows its front rim through every pose.
 
 ## Asset budgets
 
@@ -91,7 +90,7 @@ Final captures use the mortar's 22-unit ADS eye relief, which leaves space for
 the existing 12-unit backward kick without moving the camera into the deep
 tube. The shared 0.18-second aiming transition and mortar recoil/ballistics are
 unchanged. The asset regression checks the production transform across aiming
-and recoil, including the previous alignment's failure case.
+and recoil.
 
 | Capture | Directory | Views |
 | --- | --- | ---: |

@@ -325,6 +325,7 @@ static void TestAuthoredWeaponADS(void)
             "models/weapons/%s/tris.md2",models[weapon]);
         cl.frame.playerstate.fov=configs[weapon]==PP_MODEL_ADS_SNIPER ? 90.f/8.f : 45.f;
         assert(CL_UsesModelADS(&cl.frame.playerstate));
+        assert(CL_KeepsADSCrosshair(&cl.frame.playerstate)==(configs[weapon]==PP_MODEL_ADS_MORTAR));
         assert(!CL_GetADSOverlayPicName());
         assert(!SS_GetADSOverlayPicName(&cl.frame.playerstate));
         actual=CL_GetModelADSConfig(&cl.frame.playerstate);
@@ -645,6 +646,21 @@ static void TestFlamethrowerAndMortarPresentation(void)
                     assert(fabsf(cl_explosions[0].ent.origin[0]-(pose.muzzle_forward+aimed*pose.forward))<.001f);
                     assert(fabsf(cl_explosions[0].ent.origin[1]+(pose.muzzle_right+aimed*pose.right))<.001f);
                     assert(fabsf(cl_explosions[0].ent.origin[2]-(pose.muzzle_up+aimed*pose.up))<.001f);
+                    if (events[weapon]==MZ_BFG) {
+                        entity_t gun={.origin={15,24,9}, .angles={-10,90,0}};
+                        vec3_t forward, right, up, muzzle;
+                        AngleVectors(gun.angles,forward,right,up);
+                        VectorMA(gun.origin,pose.muzzle_forward,forward,muzzle);
+                        VectorMA(muzzle,pose.muzzle_right,right,muzzle);
+                        VectorMA(muzzle,pose.muzzle_up,up,muzzle);
+                        cl.frame.playerstate.gunindex=1;
+                        cl_effect_render_slot=player;
+                        CL_PrepareTEnts(); CL_AddViewTEnts(&gun);
+                        assert(submitted_entities==2);
+                        for (int axis=0; axis<3; ++axis)
+                            assert(fabsf(entity_submissions[1].origin[axis]-muzzle[axis])<.001f);
+                        assert(fabsf(entity_submissions[1].angles[PITCH]+55.f)<.001f);
+                    }
                 }
             }
         }

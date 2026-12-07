@@ -39,13 +39,17 @@ def main():
                         help='exercise campaign rescue input and HUD after launch')
     parser.add_argument('--save-resume', action='store_true',
                         help='save from the host pause menu, restart and continue')
-    parser.add_argument('--deathmatch', action='store_true',
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--deathmatch', action='store_true',
                         help='launch the curated Deathmatch map with bots and custom match limits')
+    modes.add_argument('--team-deathmatch', action='store_true',
+                       help='choose and change teams in the lobby and verify player and bot colors')
     parser.add_argument('--input-parity', action='store_true',
                         help='compare two controllers with render and packet rates separated')
     parser.add_argument('--profiles', action='store_true',
                         help='check concurrent options, live profile edits and host-only exit')
     args = parser.parse_args()
+    args.deathmatch = args.deathmatch or args.team_deathmatch
     if args.save_resume and (args.from_match or args.players != 2):
         parser.error('--save-resume requires a fresh two-player session')
     if args.deathmatch and (args.rescue or args.save_resume):
@@ -72,6 +76,8 @@ def main():
         shutil.copy2(source, dest)
     (base/'maps.lst').write_text('pp_sandstorm_briefing "Briefing"\npp_sandbox_coop1 "Backyard test"\n')
     bindings = 'bind F12 "screenshot png 0"\nbind BTN_NORTH "screenshot png 0"\nbind F9 "menu_multiplayer"\n'
+    if args.team_deathmatch:
+        bindings += 'set skin soldier/purple\n'
     if use_test_range:
         shutil.copy2(ROOT/'baseq2/operation-quartermaster-test.pk3', base)
         bindings += ('bind SHOULDR_LEFT "gamemap pp_quartermaster_test"\n'
@@ -127,7 +133,9 @@ def main():
         key('F9')
     key('Down'); key('Return')
     if args.deathmatch:
-        button(0, 14); button(0, 12)  # Rules -> Level.
+        if args.team_deathmatch:
+            button(0, 14)  # Select Team Deathmatch from Mode.
+        button(0, 12)  # Mode -> Level.
         button(0, 14)  # Sandbox stays selected with other maps installed.
         button(0, 12)  # Time limit.
         button(0, 14); button(0, 14); button(0, 13)  # 0 -> 5 -> 10 -> 5.
@@ -138,10 +146,13 @@ def main():
             action('axis', 0, 0, 0)
         button(0, 12)  # Bot Count.
         button(0, 14); button(0, 14)  # Two bots.
+        if args.team_deathmatch:
+            button(0, 14)  # An odd count exercises the closest possible balance.
         button(0, 12)  # Bot Difficulty.
         button(0, 14); button(0, 14)  # Normal -> Hard -> Brutal.
         button(0, 12); button(0, 12)  # Deathmatch Flags -> Next.
     else:
+        key('Right'); key('Right')  # Mode -> Co-op.
         key('Down')  # Difficulty.
         if args.save_resume:
             key('Right'); key('Right')  # Start on Hard+ and verify it is restored on load.
@@ -164,7 +175,10 @@ def main():
         shot('reopened')
         for pad in range(1, args.players):
             button(pad, 0)
-    if args.players > 2:
+    if args.team_deathmatch:
+        button(1, 14)
+        shot('team_changed')
+    elif args.players > 2:
         button(1, 11); button(1, 14); button(1, 12)  # Skin -> next -> Ready.
         action('state', 'customized')
     if args.profiles:
@@ -194,13 +208,12 @@ def main():
         button(1, 0)  # Save profile in slot 2.
         button(1, 1); button(1, 12); button(1, 12)
         action('state', 'custom_profile')
-    # Each pad confirms its own slot; Start cannot launch until everyone is ready.
-    button(1, 0)
-    button(0, 6)
+    # Start readies an individual slot and cannot launch while anyone is unready.
+    button(0, 6); button(0, 6)
     shot('not_all_ready')
-    button(0, 0)
+    button(1, 6)
     for pad in range(2, args.players):
-        button(pad, 0)
+        button(pad, 6)
     button(1, 6)
     shot('guest_start')
     button(1, 1)
@@ -342,7 +355,8 @@ def main():
                '+set', 's_initsound', '0', '+set', 'r_vsync', '0',
                '+set', 'allow_download', '0',
                '+set', 'vid_maxfps', '120', '+set', 'logfile', '2',
-               *(['+set', 'timelimit', '0', '+set', 'fraglimit', '0'] if args.deathmatch else []),
+               *(['+set', 'timelimit', '0', '+set', 'fraglimit', '0',
+                  '+set', 'dmflags', '144'] if args.deathmatch else []),
                *(['+set', 'coop', '1', '+set', 'deathmatch', '0', '+set', 'pp_coop_bleedout_seconds', '8',
                   '+set', 'con_notifytime', '0'] if args.rescue else []),
                *(['+map', 'pp_sandstorm_briefing'] if args.from_match else ['+menu_multiplayer'])]
@@ -387,7 +401,16 @@ def main():
     check([s['device'] for s in state('joined')['slots']] == list(range(2, args.players+2)),
           'unassigned pads did not join successive seats')
     check(not any(s['ready'] for s in state('joined')['slots']), 'joining should not also ready a seat')
-    if args.players > 2:
+    if args.team_deathmatch:
+        joined = state('joined')['slots']
+        changed = state('team_changed')['slots']
+        defaults = ['green', 'red'] * 2
+        check([s['team'] for s in joined] == defaults[:args.players], 'new seats did not join balanced teams')
+        defaults[1] = 'green'
+        check([s['team'] for s in changed] == defaults[:args.players], 'guest could not change their own team')
+        check([s['skin_index'] for s in joined] == [s['skin_index'] for s in changed],
+              'changing team overwrote the profile colors')
+    elif args.players > 2:
         original = [s['skin_index'] for s in state('joined')['slots']]
         customized = [s['skin_index'] for s in state('customized')['slots']]
         check(len(original) == len(customized) == args.players and original[1] != customized[1]
@@ -400,8 +423,8 @@ def main():
     for label in ('not_all_ready', 'guest_start', 'unready', 'disconnected', 'reconnected', 'ready'):
         check(state(label)['lobby'] == 1 and state(label)['session'] == 0,
               f'{label}: launched prematurely or left lobby')
-    check([s['ready'] for s in state('not_all_ready')['slots'][:2]] == [0, 1],
-          'player 2 confirmation was not isolated')
+    check([s['ready'] for s in state('not_all_ready')['slots'][:2]] == [1, 0],
+          'repeated host Start did not keep just the host ready')
     check(all(s['ready'] for s in state('guest_start')['slots']),
           'guest Start changed readiness')
     for label in ('unready', 'disconnected', 'reconnected'):
@@ -413,11 +436,22 @@ def main():
           'pp_sandbox2' if args.deathmatch else 'pp_sandstorm_briefing'),
           'session did not launch the expected map')
     if args.deathmatch:
-        check(state('started').get('timelimit') == 5 and state('started').get('fraglimit') == 10,
+        match = state('started')
+        check(match.get('timelimit') == 5 and match.get('fraglimit') == 10,
               'controller-adjusted time and frag limits did not reach the server')
-        check(state('started').get('bots') == 2, 'two bots did not join the match')
-        check(state('started').get('bot_difficulty') == 'brutal',
+        check(match.get('bots') == (3 if args.team_deathmatch else 2), 'wrong bot count joined the match')
+        check(match.get('bot_difficulty') == 'brutal',
               'menu-selected bot difficulty did not reach the server')
+        check(match.get('dmflags') == (80 if args.team_deathmatch else 16),
+              'mode did not replace the old team flags while preserving the other flags')
+        check(match.get('team_deathmatch') == args.team_deathmatch, 'server did not select the lobby mode')
+        check(all(s['team_hud'] == args.team_deathmatch for s in match['slots']),
+              'wrong score HUD mode in a local viewport')
+        if args.team_deathmatch:
+            check(sorted((match.get('green_bots', 0), match.get('red_bots', 0))) == [1, 2],
+                  'bots were not balanced across the two teams')
+            check([s['wire_skin'] for s in match['slots']] == ['soldier/'+team for team in defaults[:args.players]],
+                  'lobby teams were not applied to the in-game team colors')
     slots = state('moving')['slots']
     check(len(slots) == args.players and all(s['snapshot'] for s in slots[1:]),
           'a split-screen guest never received a gameplay snapshot')
@@ -526,10 +560,13 @@ def main():
         check((base/'splitprofiles'/'profile2.txt').is_file(), 'guest profile was never saved')
         script.clear()
         now = 1300
-        key('Down'); key('Return'); key('Down'); key('Down'); button(0, 0)
+        key('Down'); key('Return'); key('Right'); key('Right'); key('Down'); key('Down'); button(0, 0)
         button(1, 0); button(1, 11); button(1, 11); button(1, 0)
         button(1, 11); button(1, 11); button(1, 0)  # Load profile.
         action('state', 'loaded_profile')
+        button(1, 1); button(0, 1)  # Leave Options and the lobby.
+        button(0, 0); button(1, 0)  # Reopen the lobby and rejoin as the guest.
+        action('state', 'retained_profile')
         action('quit', delay=0)
         profile_script = output/'profile-input.txt'
         profile_script.write_text('\n'.join(script)+'\n')
@@ -544,16 +581,22 @@ def main():
         for before, after in zip(profile, loaded):
             for setting in ('name', 'invert_y', 'look_speed', 'west', 'skin_index'):
                 check(before[setting] == after[setting], f'profile did not restore {setting}')
+        retained = state('retained_profile')
+        check(retained['lobby'] and len(retained['slots']) == 2, 'guest did not rejoin the reopened lobby')
+        for before, after in zip(loaded, retained['slots']):
+            for setting in ('name', 'invert_y', 'look_speed', 'west', 'skin_index'):
+                check(before[setting] == after[setting], f'reopened lobby lost {setting}')
     if args.save_resume:
         save = base/'save'/'coopquick'
         check('Game saved.' in log and (save/'game.ssv').is_file(), 'host pause menu did not save the campaign')
+        check(re.search(r'^ +Campaign saved$', log, re.M), 'campaign save confirmation was not displayed')
         if (save/'server.ssv').is_file():
             records = (save/'server.ssv').read_bytes()
             check(all(f'local{i}'.encode() + b'\0' in records for i in (1, 2)),
                   'co-op save did not record both local seats')
         script.clear()
         now = 1400
-        key('Up'); key('Return')  # Wrap from Rules to Continue Game.
+        key('Right'); key('Right'); key('Up'); key('Return')  # Co-op -> Continue Game.
         key('Down'); button(0, 0)  # Continue with the selected quick save.
         action('state', 'resume_lobby')
         button(1, 0); button(0, 0); button(1, 0); button(0, 6)

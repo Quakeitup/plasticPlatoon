@@ -620,6 +620,7 @@ SV_SendClientDatagram(client_t *client)
 
 	SZ_Init(&msg, msg_buf, sizeof(msg_buf));
 	msg.allowoverflow = true;
+	sv_snapshot_truncated = false;
 
 	/* send over all the relevant entity_state_t
 	   and the player_state_t */
@@ -640,11 +641,14 @@ SV_SendClientDatagram(client_t *client)
 
 	SZ_Clear(&client->datagram);
 
+	client->net_truncated += sv_snapshot_truncated;
+
 	if (msg.overflowed)
 	{
 		/* must have room left for the packet header */
 		Com_Printf("WARNING: msg overflowed for %s\n", client->name);
 		SZ_Clear(&msg);
+		client->net_overflowed++;
 	}
 
 	/* send the datagram */
@@ -652,6 +656,10 @@ SV_SendClientDatagram(client_t *client)
 
 	/* record the size for rate estimation */
 	client->message_size[sv.framenum % RATE_MESSAGES] = msg.cursize;
+
+	client->net_snapshots++;
+	client->net_bytes += msg.cursize;
+	client->net_max_bytes = Q_max(client->net_max_bytes, msg.cursize);
 
 	return true;
 }
@@ -694,6 +702,7 @@ SV_RateDrop(client_t *c)
 	if (total > c->rate)
 	{
 		c->surpressCount++;
+		c->net_rate_dropped++;
 		c->message_size[sv.framenum % RATE_MESSAGES] = 0;
 		return true;
 	}

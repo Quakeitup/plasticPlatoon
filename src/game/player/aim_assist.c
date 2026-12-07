@@ -17,6 +17,7 @@ static cvar_t *assist_hip_cone, *assist_hip_speed;
 /* Low enemies grow rapidly farther below the reticle as they approach. Keep
  * this extra reach local and vertical; turning toward a target is still manual. */
 #define AIMASSIST_CLOSE_RANGE 192.0f
+#define AIMASSIST_HIP_PLAYER_PITCH 20.0f
 #define AIMASSIST_RETAIN_BIAS 0.8f
 
 static pp_aimassist_state_t *
@@ -84,16 +85,28 @@ PP_AimAssist_ResetClient(edict_t *ent)
 /* Use one consistent chest/body point in both modes. Choosing whichever body
  * sample is nearest the reticle biases assistance toward heads at eye level. */
 static qboolean
-PP_AimAssist_Target(edict_t *player, edict_t *target, float cone, float margin, float range,
+PP_AimAssist_Target(edict_t *player, edict_t *target, qboolean ads, float cone, float margin, float range,
 	float *pitch, float *yaw, float *score, qboolean *close_target)
 {
 	vec3_t eye, point, direction, angles;
 	trace_t trace;
 	float distance, horizontal, p, y, pitch_cone, candidate_score;
 	qboolean close;
-	if (cone <= 0 || !target->inuse || target == player || target->client ||
-		!(target->svflags & SVF_MONSTER) || (target->svflags & (SVF_DEADMONSTER | SVF_NOCLIENT)) ||
-		target->health <= 0 || target->deadflag || target->takedamage == DAMAGE_NO ||
+	if (cone <= 0 || !target->inuse || target == player ||
+		(target->svflags & (SVF_DEADMONSTER | SVF_NOCLIENT)) ||
+		target->health <= 0 || target->deadflag || target->takedamage == DAMAGE_NO)
+	{
+		return false;
+	}
+	if (deathmatch->value)
+	{
+		if (!target->client || target->client->resp.spectator ||
+			target->solid == SOLID_NOT || (target->flags & FL_NOTARGET) || OnSameTeam(player, target))
+		{
+			return false;
+		}
+	}
+	else if (target->client || !(target->svflags & SVF_MONSTER) ||
 		(target->monsterinfo.aiflags & AI_GOOD_GUY))
 	{
 		return false;
@@ -115,9 +128,11 @@ PP_AimAssist_Target(edict_t *player, edict_t *target, float cone, float margin, 
 	p = PP_AimAssist_AngleDelta(angles[PITCH] - player->client->v_angle[PITCH]);
 	y = PP_AimAssist_AngleDelta(angles[YAW] - player->client->v_angle[YAW]);
 	close = horizontal <= AIMASSIST_CLOSE_RANGE && direction[2] < 0 &&
-		target->s.origin[2] + target->maxs[2] < eye[2];
-	pitch_cone = close && p > 0 ? Q_max(cone, AIMASSIST_CLOSE_PITCH) : cone;
-	/* Only the downward axis opens up for short enemies directly ahead. */
+		(target->client ? !ads : target->s.origin[2] + target->maxs[2] < eye[2]);
+	pitch_cone = close && p > 0 ?
+		Q_max(cone, target->client ? AIMASSIST_HIP_PLAYER_PITCH : AIMASSIST_CLOSE_PITCH) : cone;
+	/* At close range, a player's chest can drop below the narrow hip cone
+	 * even on level ground. The wider downward reach keeps yaw bounded. */
 	if (p * p / ((pitch_cone + margin) * (pitch_cone + margin)) +
 		y * y / ((cone + margin) * (cone + margin)) > 1.0f) return false;
 	trace = gi.trace(eye, NULL, NULL, point, player, MASK_SHOT);
@@ -138,11 +153,11 @@ PP_AimAssist_Update(edict_t *ent, const usercmd_t *cmd)
 	gclient_t *client;
 	float range, cone, pitch = 0, yaw = 0, score = 0, dt, step;
 	qboolean close_target = false;
-	int target = 0, i;
+	int target = 0, i, candidate_end;
 	if (!state || !cmd) return;
 	PP_AimAssist_Init();
 	client = ent->client;
-	if (!assist_enabled->value || deathmatch->value || !(cmd->buttons & BUTTON_GAMEPAD) ||
+	if (!assist_enabled->value || !(cmd->buttons & BUTTON_GAMEPAD) ||
 		ent->health <= 0 || ent->deadflag || client->resp.spectator || client->chase_target ||
 		(client->pers.weapon && client->pers.weapon->weapmodel == WEAP_KNIFE) ||
 		client->ps.pmove.pm_type != PM_NORMAL || level.intermissiontime ||
@@ -156,21 +171,22 @@ PP_AimAssist_Update(edict_t *ent, const usercmd_t *cmd)
 	range = PP_AimAssist_Value(assist_range, 1024, 64, 4096);
 	cone = PP_AimAssist_Value(state->ads ? assist_ads_cone : assist_hip_cone,
 		state->ads ? 8 : 6, 0, 20);
+	candidate_end = deathmatch->value ? Q_min(game.maxclients + 1, globals.num_edicts) : globals.num_edicts;
 	/* A retained target gets a release margin and a score advantage. Nearby
  * threats can still replace it when they become a clearly better target. */
-	if (state->target > 0 && state->target < globals.num_edicts &&
-		PP_AimAssist_Target(ent, &g_edicts[state->target], cone, 2, range,
+	if (state->target > 0 && state->target < candidate_end &&
+		PP_AimAssist_Target(ent, &g_edicts[state->target], state->ads, cone, 2, range,
 			&pitch, &yaw, &score, &close_target))
 	{
 		target = state->target;
 		score *= AIMASSIST_RETAIN_BIAS;
 	}
-	for (i = 1; i < globals.num_edicts; ++i)
+	for (i = 1; i < candidate_end; ++i)
 	{
 		float p, y, candidate_score = 0;
 		qboolean close;
 		if (i == target) continue;
-		if (PP_AimAssist_Target(ent, &g_edicts[i], cone, 0, range, &p, &y, &candidate_score, &close) &&
+		if (PP_AimAssist_Target(ent, &g_edicts[i], state->ads, cone, 0, range, &p, &y, &candidate_score, &close) &&
 			(!target || candidate_score < score))
 		{
 			target = i;
@@ -180,6 +196,12 @@ PP_AimAssist_Update(edict_t *ent, const usercmd_t *cmd)
 			close_target = close;
 		}
 	}
+	/* A PvP correction belongs to the current opponent. Drop it when that
+	 * opponent leaves sight, changes teams, or gives way to a new target. */
+	if (deathmatch->value && target != state->target)
+	{
+		state->hip_pitch = state->hip_yaw = 0;
+	}
 	state->target = target;
 	dt = Q_clamp(cmd->msec * 0.001f, 0, 0.2f);
 	step = PP_AimAssist_Value(assist_hip_speed, 40, 1, 180) * dt;
@@ -188,6 +210,14 @@ PP_AimAssist_Update(edict_t *ent, const usercmd_t *cmd)
 		/* The client moves the actual ADS view; hip offset is never also
  * applied to those shots, which would double the correction. */
 		state->hip_pitch = state->hip_yaw = 0;
+	}
+	else if (deathmatch->value && target &&
+		((cmd->buttons & BUTTON_ATTACK) || client->weaponstate == WEAPON_FIRING))
+	{
+		/* A quick trigger press can fire before the preview offset settles.
+		 * Use the current body correction for the shot and its reticle. */
+		state->hip_pitch = pitch;
+		state->hip_yaw = yaw;
 	}
 	else
 	{

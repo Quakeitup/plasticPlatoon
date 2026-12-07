@@ -6,12 +6,16 @@
 client_state_t cl;
 client_static_t cls;
 static cvar_t predict_cvar = {.value = 1};
+static void FrameAt(qboolean ready, int gunframe);
+static int frame_msec = 100;
 static int played, played_weapon;
+
+static cvar_t gun_cvar = {.value = 1};
 
 cvar_t *Cvar_Get(const char *name, const char *value, int flags)
 {
-	(void)name; (void)value; (void)flags;
-	return &predict_cvar;
+	(void)value; (void)flags;
+	return strcmp(name, "cl_predict_gun") ? &predict_cvar : &gun_cvar;
 }
 
 qboolean SS_IsSessionActive(void) { return false; }
@@ -27,10 +31,25 @@ void CL_PlayMuzzleFlash(int entnum, int weapon)
 static void
 Frame(qboolean ready)
 {
+	FrameAt(ready, cl.frame.playerstate.gunframe);
+}
+
+static void
+FrameSkip(qboolean ready, int gunframe)
+{
 	cl.frame.serverframe++;
+	FrameAt(ready, gunframe);
+}
+
+static void
+FrameAt(qboolean ready, int gunframe)
+{
+	cl.frame.playerstate.gunframe = gunframe;
+	cl.frame.serverframe++;
+	cl.frame.servertime = cl.frame.serverframe * frame_msec;
 	cl.frame.playerstate.stats[STAT_WEAPON_READY] = ready;
 	cls.netchan.incoming_acknowledged = cls.netchan.outgoing_sequence;
-	cls.realtime += 100;
+	cls.realtime += frame_msec;
 	CL_FirePredict_Frame();
 }
 
@@ -118,5 +137,143 @@ main(void)
 	Press();
 	assert(played == 4);
 	puts("cl_predict_fire 0 and a reset stop prediction");
+
+	{
+		const int shotgun = 20;
+		int frame, oldframe, last_step = -1;
+		float lerp;
+
+		cl.frame.playerstate.gunindex = shotgun;
+		/* Learn the flash and the frames: 8, 9, 10, then ready on 11. */
+		FrameAt(true, 12);
+		Press();
+		assert(!CL_FirePredict_GunFrame(shotgun, &frame, &oldframe, &lerp));
+		cls.netchan.outgoing_sequence++;
+		FrameAt(false, 8);
+		assert(CL_FirePredict_Confirm(local, MZ_SHOTGUN) == MZ_SHOTGUN);
+		FrameAt(false, 9);
+		FrameAt(false, 10);
+		FrameAt(true, 11);
+		assert(learned_seq[shotgun].len == 4);
+		puts("A shot's gun frames are learned from the server");
+
+		/* Played from the press, lerped like the server's frames. */
+		FrameAt(true, 12);
+		FrameAt(true, 12);
+		Press();
+		assert(played == 5);
+		assert(CL_FirePredict_GunFrame(shotgun, &frame, &oldframe, &lerp));
+		assert(frame == 8 && oldframe == 12 && lerp == 0.0f);
+		cls.realtime += 50;
+		assert(CL_FirePredict_GunFrame(shotgun, &frame, &oldframe, &lerp));
+		assert(frame == 8 && oldframe == 12 && lerp == 0.5f);
+		cls.realtime -= 50;
+		/* The server plays its copy a round trip later; the local frames
+		 * only move forward and hold the last one until it is done. */
+		{
+			static const int server[] = {8, 9, 10, 11};
+			int n;
+
+			for (n = 0; n < 4; n++)
+			{
+				FrameAt(n == 3, server[n]);
+				if (n == 0)
+				{
+					assert(CL_FirePredict_Confirm(local, MZ_SHOTGUN) == -1);
+				}
+				assert(CL_FirePredict_GunFrame(shotgun, &frame, &oldframe, &lerp));
+				assert(frame >= last_step);
+				last_step = frame;
+			}
+		}
+		assert(frame == 11 && oldframe == 11);
+		FrameAt(true, 12);
+		assert(!CL_FirePredict_GunFrame(shotgun, &frame, &oldframe, &lerp));
+		puts("Gun frames play from the press, never twice, never backwards");
+
+		/* A press the server never fires stops the local frames. */
+		FrameAt(true, 12);
+		Press();
+		assert(CL_FirePredict_GunFrame(shotgun, &frame, &oldframe, &lerp));
+		FrameAt(true, 12);
+		FrameAt(true, 12);
+		FrameAt(true, 12);
+		FrameAt(true, 12);
+		assert(!CL_FirePredict_GunFrame(shotgun, &frame, &oldframe, &lerp));
+		puts("Unfired presses stop the gun frames");
+
+		/* Fire held when the frames run out: the server's cycle takes over. */
+		FrameAt(true, 12);
+		FrameAt(true, 12);
+		Press();
+		cls.realtime += 400;
+		assert(CL_FirePredict_GunFrame(shotgun, &frame, &oldframe, &lerp) && frame == 11);
+		cl.cmds[(cls.netchan.outgoing_sequence - 1) & (CMD_BACKUP - 1)].buttons = BUTTON_ATTACK;
+		assert(!CL_FirePredict_GunFrame(shotgun, &frame, &oldframe, &lerp));
+		cl.cmds[(cls.netchan.outgoing_sequence - 1) & (CMD_BACKUP - 1)].buttons = 0;
+		FrameAt(false, 8);
+		assert(CL_FirePredict_Confirm(local, MZ_SHOTGUN) == -1);
+		FrameAt(false, 9);
+		FrameAt(false, 10);
+		FrameAt(true, 11);
+		FrameAt(true, 12);
+
+		/* A weapon change stops it; so does cl_predict_gun 0. */
+		FrameAt(true, 12);
+		Press();
+		assert(CL_FirePredict_GunFrame(shotgun, &frame, &oldframe, &lerp));
+		cl.frame.playerstate.gunindex = 7;
+		FrameAt(false, 0);
+		assert(!CL_FirePredict_GunFrame(shotgun, &frame, &oldframe, &lerp));
+		cl.frame.playerstate.gunindex = shotgun;
+		FrameAt(true, 12);
+		FrameAt(true, 12);
+		gun_cvar.value = 0;
+		Press();
+		assert(!CL_FirePredict_GunFrame(shotgun, &frame, &oldframe, &lerp));
+		gun_cvar.value = 1;
+		puts("Weapon changes and cl_predict_gun 0 stop the gun frames");
+
+		/* A dropped server frame mid-shot is not learned. */
+		CL_FirePredict_Reset();
+		assert(CL_FirePredict_Confirm(local, MZ_SHOTGUN) == MZ_SHOTGUN);
+		FrameAt(true, 12);
+		FrameAt(false, 8);
+		assert(CL_FirePredict_Confirm(local, MZ_SHOTGUN) == MZ_SHOTGUN);
+		FrameSkip(false, 10);
+		FrameAt(true, 11);
+		assert(learned_seq[shotgun].len == 0);
+		puts("Sequences with a missing server frame are not learned");
+
+		/* At 40 Hz the weapon still steps every 100 ms: four server frames
+		 * per gun frame, learned and played with the same timing. */
+		frame_msec = 25;
+		{
+			static const int steps[] = {8, 9, 10, 11};
+			int n, k;
+
+			FrameAt(true, 12);
+			for (n = 0; n < 4; n++)
+			{
+				for (k = 0; k < 4; k++)
+				{
+					FrameAt(n == 3, steps[n]);
+					if (n == 0 && k == 0)
+					{
+						CL_FirePredict_Confirm(local, MZ_SHOTGUN);
+					}
+				}
+			}
+			assert(learned_seq[shotgun].len == 4);
+			assert(learned_seq[shotgun].times[1] == 100 && learned_seq[shotgun].times[3] == 300);
+			FrameAt(true, 12);
+			FrameAt(true, 12);
+			Press();
+			cls.realtime += 150;
+			assert(CL_FirePredict_GunFrame(shotgun, &frame, &oldframe, &lerp));
+			assert(frame == 9 && oldframe == 8 && lerp == 0.5f);
+		}
+		puts("At 40 Hz the frames are learned and played at the weapon's own pace");
+	}
 	return 0;
 }

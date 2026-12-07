@@ -1829,6 +1829,19 @@ static const quick_throwable_t quick_throwables[] = {
 	{"ammo_prox_mines", AMMO_PROX_MINES, AMMO_THROWABLE_MINE, fire_proximity_mine}
 };
 
+static const quick_throwable_t *
+QuickThrowableForItem(const gitem_t *item)
+{
+	for (int i = 0; i < ARRLEN(quick_throwables); i++)
+	{
+		if (item->tag == quick_throwables[i].tag)
+		{
+			return &quick_throwables[i];
+		}
+	}
+	return NULL;
+}
+
 static int
 QuickThrowableIndex(const gclient_t *client)
 {
@@ -1846,6 +1859,20 @@ gitem_t *
 PP_SelectedThrowable(const gclient_t *client)
 {
 	return FindItemByClassname(quick_throwables[QuickThrowableIndex(client)].classname);
+}
+
+void
+PP_SelectPickedUpThrowable(gclient_t *client, const gitem_t *item)
+{
+	const quick_throwable_t *type = QuickThrowableForItem(item);
+	if (type)
+	{
+		gitem_t *selected = PP_SelectedThrowable(client);
+		if (!selected || client->pers.inventory[ITEM_INDEX(selected)] <= 0)
+		{
+			client->weapon_state.selected_throwable = type->ammo_id;
+		}
+	}
 }
 
 static void
@@ -1876,7 +1903,7 @@ Cmd_CycleGrenade_f(edict_t *ent)
 void
 PP_ThrowQuickGrenade(edict_t *ent, const gitem_t *item)
 {
-	const quick_throwable_t *type = NULL;
+	const quick_throwable_t *type;
 	const pp_throwable_params_t *params;
 	int index;
 	int damage;
@@ -1890,15 +1917,7 @@ PP_ThrowQuickGrenade(edict_t *ent, const gitem_t *item)
 		return;
 	}
 
-	for (int i = 0; i < ARRLEN(quick_throwables); i++)
-	{
-		if (item->tag == quick_throwables[i].tag)
-		{
-			type = &quick_throwables[i];
-			break;
-		}
-	}
-
+	type = QuickThrowableForItem(item);
 	if (!type)
 	{
 		return;

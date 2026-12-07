@@ -565,6 +565,8 @@ void CL_FirePredict_Reset(void);
 void CL_FirePredict_Press(void);
 void CL_FirePredict_Frame(void);
 int CL_FirePredict_Confirm(int entnum, int weapon);
+/* The view weapon's frames while a predicted shot plays; false otherwise. */
+qboolean CL_FirePredict_GunFrame(int gunindex, int *frame, int *oldframe, float *lerp);
 void CL_AddMuzzleFlash2 (void);
 void CL_ParseMuzzleFlash(qboolean monster_flash, qboolean silent);
 void CL_SetEffectScope(int only_slot, int exclude_slot,
@@ -581,7 +583,7 @@ void CL_SetLightstyle (int i);
 void CL_RunDLights (void);
 void CL_RunLightStyles (void);
 
-void CL_CalcViewValues(void);
+void CL_CalcViewValues(entity_t *view_weapon);
 float CL_AdaptFov(float fov, float width, float height);
 const player_state_t *CL_PreviousPlayerState(const frame_t *frame, const frame_t *frames);
 qboolean CL_WalkHeld(void);
@@ -597,6 +599,8 @@ qboolean CL_IsKnifeEquipped(const player_state_t *ps);
 qboolean CL_IsADSActive(void);
 int CL_CameraClientNum(const player_state_t *ps);
 qboolean CL_UsesModelADS(const player_state_t *ps);
+qboolean CL_KeepsADSCrosshair(const player_state_t *ps);
+qboolean CL_IsSniperEquipped(const player_state_t *ps);
 pp_model_ads_config_t CL_GetModelADSConfig(const player_state_t *ps);
 float CL_GetModelADSBlend(int slot_index);
 const char *CL_GetADSOverlayPicName(void);
@@ -636,9 +640,16 @@ extern 	kbutton_t 	in_strafe;
 void CL_InitInput (void);
 qboolean CL_IsADSHeld(void);
 float CL_ADSLookScale(void);
+float CL_ScopedFov(void);
+float CL_PlainFov(void);
+int CL_ScopeLevel(void);
+void CL_ScopeStep(int direction);
+qboolean CL_ScopeAvailable(void);
+float CL_ScopeMaskProgress(void);
+void SCR_DrawScopeMask(int x, int y, int w, int h, float progress);
 const pp_ladder_aim_t *CL_LadderAim(void);
 const pp_ladder_aim_t *CL_ViewLadderAim(int local_index);
-void CL_AimViewWeapon(entity_t *gun, const refdef_t *view, const pp_ladder_aim_t *aim);
+void CL_AimViewWeapon(entity_t *gun, const refdef_t *view, const pp_ladder_aim_t *aim, float ads_blend);
 void CL_LadderAimInput(pp_ladder_aim_input_t *in, unsigned short pm_flags, int pm_time,
 	const pmove_state_t *frame, float seconds, float fov_x, float fov_y, qboolean ads);
 void CL_RefreshCmd(void);
@@ -648,6 +659,13 @@ void CL_RefreshMove(void);
 void CL_ClearState (void);
 void CL_ClearGameBirdInput(void);
 void CL_ReleaseGameBirdKeys(void);
+
+/* Driving and flying already use the modifier for vehicle controls. */
+static inline qboolean
+CL_GameBirdUseNeedsJump(const player_state_t *ps)
+{
+	return ps->pmove.pm_type == PM_VEHICLE || (ps->stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_PILOT);
+}
 
 void CL_ReadPackets (void);
 

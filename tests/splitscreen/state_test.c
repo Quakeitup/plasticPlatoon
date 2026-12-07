@@ -45,8 +45,10 @@ const char *IN_GetDetectedGamepadName(int index) { return "Same controller model
 cvar_t *Cvar_Get(const char *name, const char *value, int flags) { return NULL; }
 void Cvar_SetValue(const char *name, float value) {}
 cvar_t *Cvar_Set(const char *name, const char *value) { return NULL; }
+static float ads_toggle_value; /* hold, unless a test turns the toggle on */
 float Cvar_VariableValue(const char *name)
 {
+	if (!strcmp(name, "cl_ads_toggle")) return ads_toggle_value;
 	if (!strcmp(name, "joy_pitchspeed")) return pad_pitch_speed;
 	if (!strcmp(name, "joy_yawspeed")) return pad_yaw_speed;
 	if (!strcmp(name, "fov")) return 90.0f;
@@ -330,7 +332,8 @@ static void test_secondary_motion_and_menu(void)
 	SS_SetDeviceAxis(3, SS_AXIS_LEFT_Y, -32768);
 	p2->attack_down = p2->ads_down = p2->jump_down = p2->use_down = true;
 	p2->snapshot_valid = true;
-	p2->frame.playerstate.fov = 45; /* the server's 2x sights zoom */
+	p2->frame.playerstate.fov = 90;
+	p2->scope_fov = 45; /* the client's 2x sights zoom */
 	SS_BuildSlotCmd(p2, cls.nframetime);
 	assert(fabsf(p2->viewangles[YAW] + 16 * tanf(22.5f * M_PI / 180)) < 0.001f);
 	assert(!p2->viewangles[PITCH]);
@@ -360,7 +363,7 @@ static void test_secondary_motion_and_menu(void)
 	assert(!p2->attack_down && !p2->ads_down && !p2->jump_down && !p2->use_down);
 	assert(!p2->axis_right_x && !p2->axis_right_y);
 	SS_CloseSlotMenu(p2);
-	p2->frame.playerstate.fov = 90; /* sights released: the server unzooms */
+	p2->scope_fov = 0; /* sights released: back to the plain fov */
 	assert(SS_AssignSlotDevice(1, 1));
 	assert(SS_AddDeviceMouseMotion(1, 4, -3));
 	assert(fabsf(p2->viewangles[YAW] - (4 - 16 * tanf(22.5f * M_PI / 180))) < 0.001f);
@@ -484,16 +487,38 @@ static void test_secondary_gamebird_controls(void)
 	assert(!p2->gb_crouched && p2->cmd.upmove > 0);
 	assert(SS_HandleGameplayKey(K_BTN_EAST, false));
 	p2->snapshot_valid = true;
+	p2->frame.playerstate.stats[STAT_LAYOUTS] = LAYOUT_LADDER_GRAB;
+	p2->pressed_buttons = 0;
+	assert(SS_HandleGameplayKey(K_BTN_WEST, true));
+	assert(SS_HandleGameplayKey(K_BTN_WEST, false));
+	assert(p2->pressed_buttons & BUTTON_USE);
+	assert(!(p1->pressed_buttons & BUTTON_USE));
+	p2->pressed_buttons = 0;
+	p2->frame.playerstate.stats[STAT_LAYOUTS] = 0;
 	p2->frame.playerstate.stats[STAT_COOP_RESCUE] = COOP_RESCUE_IN_REACH;
 	assert(SS_HandleGameplayKey(K_BTN_WEST, true));
-	assert(SS_HandleGameplayKey(K_BTN_EAST, true));
 	SS_BuildSlotCmd(p2, cls.nframetime);
 	assert((p2->cmd.buttons & BUTTON_USE) && p2->cmd.upmove == 0);
-	assert(!p1->use_down && !p1->jump_down);
+	assert(SS_HandleGameplayKey(K_BTN_EAST, true));
+	SS_BuildSlotCmd(p2, cls.nframetime);
+	assert(p2->cmd.upmove > 0);
+	assert(!p1->gb_modifier_down && !p1->jump_down);
 	assert(SS_HandleGameplayKey(K_BTN_EAST, false));
+	assert(SS_HandleGameplayKey(K_BTN_WEST, false));
 	SS_BuildSlotCmd(p2, cls.nframetime);
 	assert(!(p2->cmd.buttons & BUTTON_USE));
 	p2->frame.playerstate.stats[STAT_COOP_RESCUE] = COOP_RESCUE_NONE;
+	p2->pressed_buttons = 0;
+	p2->frame.playerstate.pmove.pm_type = PM_VEHICLE;
+	assert(SS_HandleGameplayKey(K_BTN_WEST, true));
+	SS_BuildSlotCmd(p2, cls.nframetime);
+	assert(!((p2->cmd.buttons | p2->pressed_buttons) & BUTTON_USE));
+	assert(SS_HandleGameplayKey(K_BTN_EAST, true));
+	SS_BuildSlotCmd(p2, cls.nframetime);
+	assert((p2->cmd.buttons & BUTTON_USE) && p2->cmd.upmove == 0);
+	assert(SS_HandleGameplayKey(K_BTN_EAST, false));
+	assert(SS_HandleGameplayKey(K_BTN_WEST, false));
+	p2->frame.playerstate.pmove.pm_type = PM_NORMAL;
 	assert(SS_HandleGameplayKey(K_BTN_WEST, true));
 	assert(SS_HandleGameplayKey(K_DPAD_DOWN, true));
 	assert(p2->gb_crouched);
@@ -539,12 +564,14 @@ static void test_secondary_ads_level_and_mouse(void)
 	assert(SS_AssignSlotDevice(1, 1));
 	p2->ads_down = true;
 	p2->snapshot_valid = true;
-	p2->frame.playerstate.fov = 11.25f; /* the sniper scope, 10.2x */
+	p2->frame.playerstate.fov = 90;
+	p2->scope_fov = 11.25f; /* the sniper scope, 10.2x */
 	assert(SS_AddDeviceMouseMotion(1, 20, 10));
 	assert(fabsf(p2->viewangles[YAW] - 20 * tanf(5.625f * M_PI / 180)) < 0.001f);
 	assert(fabsf(p2->viewangles[PITCH] - 10 * tanf(5.625f * M_PI / 180)) < 0.001f);
 	SS_BuildSlotCmd(p2, cls.nframetime);
 	p2->frame.playerstate.fov = 90;
+	p2->scope_fov = 0;
 	/* Mouse pitch on the release frame cancels the spring before it starts. */
 	p2->ads_down = false;
 	assert(SS_AddDeviceMouseMotion(1, 0, 3));
@@ -556,6 +583,47 @@ static void test_secondary_ads_level_and_mouse(void)
 	SS_OpenSlotMenu(p2);
 	assert(!p2->gb_autolevel.active);
 	auto_level = 0;
+}
+
+static void test_secondary_ads_toggle(void)
+{
+	ss_local_player_t *p2;
+	player_state_t ps;
+
+	begin(2, 100, 200, -1, -1);
+	p2 = SS_GetSlot(1);
+	SS_GetState()->session_active = true;
+	SS_EndLobby();
+	cls.key_dest = key_game;
+	event_gamepad = 1;
+	keybindings[K_TRIG_LEFT] = "+ads";
+	ads_toggle_value = 1;
+	/* A press turns the aim on, its release leaves it on, the next press ends it. */
+	assert(SS_HandleGameplayKey(K_TRIG_LEFT, true) && p2->ads_down);
+	assert(p2->pressed_buttons & BUTTON_ADS);
+	assert(SS_HandleGameplayKey(K_TRIG_LEFT, false) && p2->ads_down);
+	assert(SS_HandleGameplayKey(K_TRIG_LEFT, true) && !p2->ads_down);
+	assert(SS_HandleGameplayKey(K_TRIG_LEFT, false) && !p2->ads_down);
+	/* A repeated press event is one press. */
+	assert(SS_HandleGameplayKey(K_TRIG_LEFT, true) && p2->ads_down);
+	assert(SS_HandleGameplayKey(K_TRIG_LEFT, true) && p2->ads_down);
+	assert(SS_HandleGameplayKey(K_TRIG_LEFT, false) && p2->ads_down);
+	/* It ends with the weapon and with death. */
+	memset(&ps, 0, sizeof(ps));
+	ps.gunindex = 3;
+	SS_UpdateSlotCombatVisualState(1, &ps, true);
+	assert(!p2->ads_down);
+	assert(SS_HandleGameplayKey(K_TRIG_LEFT, true) && p2->ads_down);
+	SS_HandleGameplayKey(K_TRIG_LEFT, false);
+	SS_UpdateSlotCombatVisualState(1, &ps, true);
+	assert(p2->ads_down);
+	ps.pmove.pm_type = PM_DEAD;
+	SS_UpdateSlotCombatVisualState(1, &ps, true);
+	assert(!p2->ads_down);
+	/* Held again: down with the key, up with it. */
+	ads_toggle_value = 0;
+	assert(SS_HandleGameplayKey(K_TRIG_LEFT, true) && p2->ads_down);
+	assert(SS_HandleGameplayKey(K_TRIG_LEFT, false) && !p2->ads_down);
 }
 
 static void test_guest_camera_waits_for_new_level(void)
@@ -633,6 +701,7 @@ static void test_viewmodel_recoil_requires_shot(void)
 int main(void)
 {
 	test_two_gamepads();
+	test_secondary_ads_toggle();
 	test_assignment_and_join();
 	test_open_seats();
 	test_slot_display_names();

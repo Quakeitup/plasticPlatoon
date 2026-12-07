@@ -56,6 +56,8 @@ cvar_t *g_select_empty;
 cvar_t *dedicated;
 cvar_t *g_footsteps;
 cvar_t *g_monsterfootsteps;
+cvar_t *g_jump_volume;
+cvar_t *g_jump_interval;
 cvar_t *g_fix_triggered;
 cvar_t *g_commanderbody_nogod;
 
@@ -405,6 +407,15 @@ CheckDMRules(void)
 
 	if (fraglimit->value)
 	{
+		if (DM_IsTeamMatch())
+		{
+			if (DM_TeamScore(PP_TEAM_GREEN) >= fraglimit->value || DM_TeamScore(PP_TEAM_RED) >= fraglimit->value)
+			{
+				gi.bprintf(PRINT_HIGH, "Team fraglimit hit.\n");
+				EndDMLevel();
+			}
+			return;
+		}
 		for (i = 0; i < maxclients->value; i++)
 		{
 			cl = game.clients + i;

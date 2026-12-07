@@ -2645,6 +2645,8 @@ static menuslider_s s_options_zoom_sensitivity_slider;
 static menuslider_s s_options_scope_sensitivity_slider;
 static menulist_s s_options_freelook_box;
 static menulist_s s_options_alwaysrun_box;
+static menulist_s s_options_aimmode_box;
+static menulist_s s_options_scopezoom_box;
 static menulist_s s_options_invertmouse_box;
 static menulist_s s_options_lookstrafe_box;
 static menulist_s s_options_crosshair_box;
@@ -2688,6 +2690,18 @@ AlwaysRunFunc(void *unused)
 }
 
 static void
+AimModeFunc(void *unused)
+{
+	Cvar_SetValue("cl_ads_toggle", (float)s_options_aimmode_box.curvalue);
+}
+
+static void
+ScopeZoomFunc(void *unused)
+{
+	Cvar_SetValue("cl_scope_level", (float)s_options_scopezoom_box.curvalue);
+}
+
+static void
 FreeLookFunc(void *unused)
 {
 	Cvar_SetValue("freelook", (float)s_options_freelook_box.curvalue);
@@ -2700,6 +2714,8 @@ ControlsSetMenuItemValues(void)
 	s_options_oggenable_box.curvalue = (Cvar_VariableValue("ogg_enable") != 0);
 	s_options_quality_list.curvalue = (Cvar_VariableValue("s_openal") == 0);
 	s_options_alwaysrun_box.curvalue = (cl_run->value != 0);
+	s_options_aimmode_box.curvalue = (Cvar_VariableValue("cl_ads_toggle") != 0);
+	s_options_scopezoom_box.curvalue = ClampCvar(0, 1, Cvar_VariableValue("cl_scope_level"));
 	s_options_invertmouse_box.curvalue = (m_pitch->value < 0);
 	s_options_lookstrafe_box.curvalue = (lookstrafe->value != 0);
 	s_options_freelook_box.curvalue = (freelook->value != 0);
@@ -2839,6 +2855,20 @@ Options_MenuInit(void)
 		0
 	};
 
+	static const char *aimmode_names[] =
+	{
+		"hold",
+		"toggle",
+		0
+	};
+
+	static const char *scopezoom_names[] =
+	{
+		"2x",
+		"5x",
+		0
+	};
+
 	static const char* pause_names[] =
 	{
 		"yes",
@@ -2938,6 +2968,20 @@ Options_MenuInit(void)
 	s_options_scope_sensitivity_slider.maxvalue = 2;
 	s_options_scope_sensitivity_slider.slidestep = 0.1f;
 
+	s_options_aimmode_box.generic.type = MTYPE_SPINCONTROL;
+	s_options_aimmode_box.generic.x = 0;
+	s_options_aimmode_box.generic.y = (y += 10);
+	s_options_aimmode_box.generic.name = "aim mode";
+	s_options_aimmode_box.generic.callback = AimModeFunc;
+	s_options_aimmode_box.itemnames = aimmode_names;
+
+	s_options_scopezoom_box.generic.type = MTYPE_SPINCONTROL;
+	s_options_scopezoom_box.generic.x = 0;
+	s_options_scopezoom_box.generic.y = (y += 10);
+	s_options_scopezoom_box.generic.name = "sniper zoom";
+	s_options_scopezoom_box.generic.callback = ScopeZoomFunc;
+	s_options_scopezoom_box.itemnames = scopezoom_names;
+
 	s_options_alwaysrun_box.generic.type = MTYPE_SPINCONTROL;
 	s_options_alwaysrun_box.generic.x = 0;
 	s_options_alwaysrun_box.generic.y = (y += 10);
@@ -3019,6 +3063,8 @@ Options_MenuInit(void)
 	Menu_AddItem(&s_options_menu, (void *)&s_options_sensitivity_slider);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_zoom_sensitivity_slider);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_scope_sensitivity_slider);
+	Menu_AddItem(&s_options_menu, (void *)&s_options_aimmode_box);
+	Menu_AddItem(&s_options_menu, (void *)&s_options_scopezoom_box);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_alwaysrun_box);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_invertmouse_box);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_lookstrafe_box);
@@ -4428,10 +4474,11 @@ SaveGameCallback(void *self)
 		return;
 	}
 
-	char command[32];
-	Com_sprintf(command, sizeof(command), "save %s\n", M_SaveSlotName(a->generic.localdata[0]));
-	Cbuf_AddText(command);
+	char slot_name[32];
+	Q_strlcpy(slot_name, M_SaveSlotName(a->generic.localdata[0]), sizeof(slot_name));
+	qboolean saved = SV_SaveGame(slot_name);
 	M_ForceMenuOff();
+	SCR_CenterPrint(saved ? "Game saved" : "Game save failed");
 }
 
 static void
@@ -4793,10 +4840,13 @@ static menufield_s s_maxclients_field;
 static menufield_s s_hostname_field;
 static menulist_s s_startmap_list;
 static menulist_s s_rules_box;
+static menulist_s s_startserver_team_box;
 static menulist_s s_coop_difficulty_box;
 static menulist_s s_bot_difficulty_box;
 static const char *coop_difficulties[] = {"Easy", "Medium", "Hard", "Hard+", NULL};
 static const char *bot_difficulties[] = {"Easy", "Normal", "Hard", "Brutal", NULL};
+static const char *team_names[] = {"Auto", "Green", "Red", NULL};
+enum { MATCH_DEATHMATCH, MATCH_TEAM_DEATHMATCH, MATCH_COOP };
 
 static void
 DMOptionsFunc(void *self)
@@ -4876,12 +4926,19 @@ StartServer_AddRow(menucommon_s *item)
 	Menu_AddItem(&s_startserver_menu, item);
 }
 
+static qboolean
+StartServer_IsCoop(void)
+{
+	return !M_IsGame("ctf") && s_rules_box.curvalue == (M_IsGame(BASEDIRNAME) ? MATCH_COOP : 0);
+}
+
 static void
 RulesChangeFunc(void *self)
 {
 	qboolean ctf = M_IsGame("ctf");
-	qboolean coop = !ctf && s_rules_box.curvalue == 0;
+	qboolean coop = StartServer_IsCoop();
 	qboolean split = SS_IsSplitScreenSelected();
+	qboolean teams = M_IsGame(BASEDIRNAME) && s_rules_box.curvalue == MATCH_TEAM_DEATHMATCH;
 
 	s_startserver_menu.nitems = 0;
 	if (!ctf)
@@ -4901,6 +4958,7 @@ RulesChangeFunc(void *self)
 			StartServer_AddRow(&s_capturelimit_field.generic);
 		}
 		StartServer_AddRow(&s_timelimit_field.generic);
+		s_fraglimit_field.generic.name = teams ? "team frag limit" : "frag limit";
 		StartServer_AddRow(&s_fraglimit_field.generic);
 		if (M_IsGame(BASEDIRNAME))
 		{
@@ -4911,6 +4969,10 @@ RulesChangeFunc(void *self)
 
 	if (!split)
 	{
+		if (teams)
+		{
+			StartServer_AddRow(&s_startserver_team_box.generic);
+		}
 		StartServer_AddRow(&s_maxclients_field.generic);
 		StartServer_AddRow(&s_hostname_field.generic);
 	}
@@ -4951,6 +5013,16 @@ StartServer_ExecuteConfig(const ss_match_config_t *config, qboolean activate_spl
 	Cvar_SetValue("singleplayer", 0);
 	Cvar_SetValue("deathmatch", config->deathmatch);
 	Cvar_SetValue("coop", config->coop);
+	Cvar_SetValue("sv_team_deathmatch", config->team_deathmatch);
+	if (M_IsGame(BASEDIRNAME))
+	{
+		int flags = Cvar_VariableValue("dmflags");
+		Cvar_SetValue("dmflags", flags & ~(DF_SKINTEAMS | DF_MODELTEAMS));
+	}
+	if (config->team_deathmatch && !activate_split_session)
+	{
+		Cvar_Set("pp_team", PP_TeamColor(config->host_team));
+	}
 	if (config->coop && !config->save_slot[0])
 	{
 		Cvar_ForceSet("skill", va("%d", config->difficulty));
@@ -5000,8 +5072,10 @@ StartServer_Launch(int save_index)
 		SS_EndSession();
 	}
 
-	config.coop = !ctf && s_rules_box.curvalue == 0;
+	config.coop = StartServer_IsCoop();
 	config.deathmatch = !config.coop;
+	config.team_deathmatch = M_IsGame(BASEDIRNAME) && s_rules_box.curvalue == MATCH_TEAM_DEATHMATCH;
+	config.host_team = s_startserver_team_box.curvalue;
 	config.difficulty = s_coop_difficulty_box.curvalue;
 	config.maxclients = strtod(s_maxclients_field.buffer, NULL);
 	Q_strlcpy(config.hostname, s_hostname_field.buffer, sizeof(config.hostname));
@@ -5406,6 +5480,10 @@ StartServer_MenuInit(void)
 {
 	static const char *rules[] = {"Co-op", "Deathmatch", NULL};
 	static const char *rogue_rules[] = {"Co-op", "Deathmatch", "Tag", NULL};
+	static const char *platoon_modes[] = {
+		[MATCH_DEATHMATCH] = "Deathmatch", [MATCH_TEAM_DEATHMATCH] = "Team Deathmatch", [MATCH_COOP] = "Co-op", NULL
+	};
+	qboolean platoon = M_IsGame(BASEDIRNAME);
 	float scale = SCR_GetMenuScale();
 
 	StartServer_FindCoopSaves();
@@ -5414,10 +5492,14 @@ StartServer_MenuInit(void)
 	s_startserver_menu.cursor = 0;
 
 	s_rules_box.generic.type = MTYPE_SPINCONTROL;
-	s_rules_box.generic.name = "rules";
-	s_rules_box.itemnames = M_IsGame("rogue") ? rogue_rules : rules;
+	s_rules_box.generic.name = platoon ? "mode" : "rules";
+	s_rules_box.itemnames = platoon ? platoon_modes : M_IsGame("rogue") ? rogue_rules : rules;
 	s_rules_box.curvalue = 0;
 	s_rules_box.generic.callback = RulesChangeFunc;
+	s_startserver_team_box.generic.type = MTYPE_SPINCONTROL;
+	s_startserver_team_box.generic.name = "your team";
+	s_startserver_team_box.itemnames = team_names;
+	s_startserver_team_box.curvalue = PP_TeamFromColor(Cvar_VariableString("pp_team"));
 
 	s_coop_save_box.curvalue = 0;
 	s_coop_difficulty_box.generic.type = MTYPE_SPINCONTROL;
@@ -5867,7 +5949,7 @@ DMOptions_MenuInit(void)
 	s_force_respawn_box.itemnames = yes_no_names;
 	s_force_respawn_box.curvalue = (dmflags & DF_FORCE_RESPAWN) != 0;
 
-	if (!M_IsGame("ctf"))
+	if (!M_IsGame("ctf") && !M_IsGame(BASEDIRNAME))
 	{
 		s_teamplay_box.generic.type = MTYPE_SPINCONTROL;
 		s_teamplay_box.generic.x = 0;
@@ -5991,7 +6073,7 @@ DMOptions_MenuInit(void)
 	Menu_AddItem(&s_dmoptions_menu, &s_samelevel_box);
 	Menu_AddItem(&s_dmoptions_menu, &s_force_respawn_box);
 
-	if (!M_IsGame("ctf"))
+	if (!M_IsGame("ctf") && !M_IsGame(BASEDIRNAME))
 	{
 		Menu_AddItem(&s_dmoptions_menu, &s_teamplay_box);
 	}
@@ -6316,6 +6398,7 @@ static menufield_s s_player_name_field;
 static menubitmap_s s_player_icon_bitmap;
 static menulist_s s_player_model_box;
 static menulist_s s_player_skin_box;
+static menulist_s s_player_team_box;
 static menulist_s s_player_rate_box;
 static menuseparator_s s_player_skin_title;
 static menuseparator_s s_player_model_title;
@@ -7140,6 +7223,16 @@ PlayerConfig_MenuInit(void)
 		if (!Menu_IsCompact()) Menu_AddItem(&s_player_config_menu, &s_player_skin_title);
 		Menu_AddItem(&s_player_config_menu, &s_player_skin_box);
 	}
+	if (M_IsGame(BASEDIRNAME))
+	{
+		s_player_team_box.generic.type = MTYPE_SPINCONTROL;
+		s_player_team_box.generic.name = "team";
+		s_player_team_box.generic.y = 122;
+		s_player_team_box.generic.statusbar = "Team Deathmatch only";
+		s_player_team_box.curvalue = PP_TeamFromColor(Cvar_VariableString("pp_team"));
+		s_player_team_box.itemnames = team_names;
+		Menu_AddItem(&s_player_config_menu, &s_player_team_box);
+	}
 
 	if (!Menu_IsCompact()) Menu_AddItem(&s_player_config_menu, &s_player_rate_title);
 	Menu_AddItem(&s_player_config_menu, &s_player_rate_box);
@@ -7341,6 +7434,10 @@ PlayerConfig_MenuKey(int key)
 		// set <name> and <model dir>/<skin>
 		Cvar_Set("name", name);
 		Cvar_Set("skin", skin);
+		if (M_IsGame(BASEDIRNAME))
+		{
+			Cvar_Set("pp_team", PP_TeamColor(s_player_team_box.curvalue));
+		}
 
 		PlayerModelFree();          // free player skins, models and directories
 	}

@@ -528,6 +528,7 @@ extern int gibsthisframe;
 #define MOD_PROX_MINE 39
 #define MOD_TANK_DESTROYED 40
 #define MOD_JEEP_DESTROYED 41
+#define MOD_MORTAR 42
 #define MOD_FRIENDLY_FIRE 0x8000000
 
 /* Easier handling of AI skill levels */
@@ -563,6 +564,8 @@ extern cvar_t *needpass;
 extern cvar_t *g_select_empty;
 extern cvar_t *dedicated;
 extern cvar_t *g_footsteps;
+extern cvar_t *g_jump_volume;   /* jump grunt volume, 0-1 */
+extern cvar_t *g_jump_interval; /* seconds between jump grunts */
 extern cvar_t *g_monsterfootsteps;
 extern cvar_t *g_fix_triggered;
 extern cvar_t *g_commanderbody_nogod;
@@ -591,6 +594,7 @@ extern cvar_t *flood_persecond;
 extern cvar_t *flood_waitdelay;
 
 extern cvar_t *sv_maplist;
+extern cvar_t *sv_team_deathmatch;
 
 extern cvar_t *aimfix;
 extern cvar_t *g_machinegun_norecoil;
@@ -699,6 +703,7 @@ void Soldier_RefreshDimensions(edict_t *ent);
 void Cmd_Help_f(edict_t *ent);
 void ClientCommand(edict_t *ent);
 gitem_t *PP_SelectedThrowable(const gclient_t *client);
+void PP_SelectPickedUpThrowable(gclient_t *client, const gitem_t *item);
 void PP_ThrowQuickGrenade(edict_t *ent, const gitem_t *item);
 void PP_ShowTip(edict_t *player, pp_tip_t tip, qboolean once);
 
@@ -955,6 +960,9 @@ void MissionLog_LevelStart(void);
 void MissionLog_LevelEnd(void);
 void MissionLog_Death(const edict_t *player, const edict_t *attacker, int mod);
 void MissionLog_Event(const char *event, const edict_t *player, const char *detail);
+void MatchLog_Damage(const edict_t *victim, const edict_t *attacker, int damage);
+void MatchLog_Kill(const edict_t *victim, const edict_t *attacker, int mod);
+void MatchLog_MatchEnd(void);
 int Ammo_Cap(const gclient_t *client, const gitem_t *item);
 
 /* player/pp_feedback.c */
@@ -977,6 +985,10 @@ enum
 };
 
 void DM_RecordDeath(edict_t *player);
+qboolean DM_IsTeamMatch(void);
+int DM_TeamScore(pp_team_t team);
+void DM_ResetTeamScores(void);
+void DM_ChangeScore(edict_t *player, int delta);
 void DM_RewardFrag(edict_t *player, const edict_t *victim);
 void DM_RecordPickup(edict_t *player, int metric, int amount);
 void DM_AwardMatchSprues(void);
@@ -1146,7 +1158,8 @@ typedef struct
 typedef struct
 {
 	/* pending for the current frame */
-	int hit_flags, kill_flags, kill_victim, sprues;
+	int hit_flags, kill_victim, sprues;
+	pp_fb_kill_kind_t kill_kind;
 	qboolean hit, kill;
 	vec3_t damage_source;
 	qboolean damage_source_valid;
@@ -1230,6 +1243,7 @@ struct gclient_s
 	int weapon_sound;
 
 	float pickup_msg_time;
+	float jump_sound_time; /* the next time a jump may be heard */
 
 	float flood_locktill; /* locked from talking */
 	float flood_when[10]; /* when messages were said */

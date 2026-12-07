@@ -480,6 +480,21 @@ WeaponReadyToFire(const edict_t *ent)
 		client->pers.inventory[client->ammo_index] >= weapon->quantity;
 }
 
+static void
+G_SetTeamScores(short *stats)
+{
+	if (DM_IsTeamMatch())
+	{
+		stats[STAT_LAYOUTS] |= LAYOUT_TEAM_DEATHMATCH;
+		stats[STAT_TEAM_GREEN_SCORE] = Q_clamp(DM_TeamScore(PP_TEAM_GREEN), -32768, 32767);
+		stats[STAT_TEAM_RED_SCORE] = Q_clamp(DM_TeamScore(PP_TEAM_RED), -32768, 32767);
+	}
+	else
+	{
+		stats[STAT_TEAM_GREEN_SCORE] = stats[STAT_TEAM_RED_SCORE] = 0;
+	}
+}
+
 void
 G_SetStats(edict_t *ent)
 {
@@ -681,6 +696,7 @@ G_SetStats(edict_t *ent)
 
 	/* frags */
 	ent->client->ps.stats[STAT_FRAGS] = ent->client->resp.score;
+	G_SetTeamScores(stats);
 
 	/* help icon / current weapon if not shown */
 	if (ent->client->pers.helpchanged && (level.framenum & 8))
@@ -814,6 +830,7 @@ G_SetSpectatorStats(edict_t *ent)
 
 	/* layouts are independant in spectator */
 	cl->ps.stats[STAT_LAYOUTS] = deathmatch->value ? LAYOUT_DEATHMATCH : 0;
+	G_SetTeamScores(cl->ps.stats);
 	if (deathmatch->value)
 	{
 		cl->ps.stats[STAT_AIMASSIST_FLAGS] = 0;

@@ -61,6 +61,20 @@ static void SS_TriggerSlotViewmodelKick(ss_local_player_t *slot,
 	const pp_recoil_config_t *recoil_cfg, qboolean ads_active, float current_time);
 static void SS_ClearSlotDeviceInput(ss_local_player_t *slot);
 
+/* How far a slot's scope picture is up (the sniper's), 0 otherwise. */
+static float
+SS_SlotScopeProgress(int slot_index, const player_state_t *ps)
+{
+	ss_local_player_t *slot = SS_GetSlot(slot_index);
+
+	if (slot_index == 0)
+	{
+		return CL_ScopeMaskProgress();
+	}
+
+	return slot && ps && CL_IsSniperEquipped(ps) ? PP_ScopeProgress(&slot->scope) : 0.0f;
+}
+
 static qboolean
 SS_SlotADSHeld(const ss_local_player_t *slot)
 {
@@ -79,7 +93,8 @@ SS_SlotZoomLookScale(const ss_local_player_t *slot)
 		return 1.0f;
 	}
 
-	return PP_ZoomLookScale(slot->frame.playerstate.fov, Cvar_VariableValue("fov"),
+	return PP_ZoomLookScale(slot->scope_fov > 0.0f ? slot->scope_fov : slot->frame.playerstate.fov,
+		slot->plain_fov > 0.0f ? slot->plain_fov : slot->frame.playerstate.fov,
 		Cvar_VariableValue("cl_zoom_sensitivity"), Cvar_VariableValue("cl_scope_sensitivity"));
 }
 
@@ -396,7 +411,7 @@ SS_ActivateMenuSelection(ss_local_player_t *slot)
 
 		case SS_SESSION_ACTION_SAVE:
 			SS_CloseSlotMenu(slot);
-			Cbuf_AddText("save coopquick\n");
+			SCR_CenterPrint(SV_SaveGame("coopquick") ? "Campaign saved" : "Campaign save failed");
 			break;
 	}
 }
@@ -2316,6 +2331,12 @@ SS_UpdateSlotCombatVisualState(int slot_index, const player_state_t *ps,
 	recoil_cfg = SS_GetViewmodelRecoil(ps);
 	muzzle_seq = (slot_index == 0) ? pp_viewmodel_muzzle_seq : slot->muzzle_flash_seq;
 
+	if (Cvar_VariableValue("cl_ads_toggle") &&
+		(slot->last_gunindex != ps->gunindex || ps->pmove.pm_type >= PM_DEAD))
+	{
+		slot->ads_down = false; /* a toggled aim does not outlive its weapon */
+	}
+
 	if (slot->last_gunindex != ps->gunindex)
 	{
 		slot->viewmodel_raise = 0.0f;
@@ -2348,6 +2369,14 @@ SS_UpdateSlotCombatVisualState(int slot_index, const player_state_t *ps,
 
 	slot->last_muzzle_flash_seq = muzzle_seq;
 	slot->ads_active = ads_active;
+	if (slot_index > 0)
+	{
+		const qboolean aiming = SS_SlotADSHeld(slot) && ps->pmove.pm_type < PM_DEAD;
+
+		slot->scope_fov = PP_ScopeUpdate(&slot->scope, ps->gunindex,
+			CL_IsSniperEquipped(ps), aiming, CL_ScopeLevel(),
+			PP_ScopePlainFov(&slot->plain_fov, ps->fov, aiming), dt);
+	}
 	PP_ModelADSUpdate(&slot->model_ads, CL_UsesModelADS(ps), ads_active,
 		ps->gunindex, cl.servercount, current_time, dt);
 
@@ -2386,10 +2415,10 @@ SS_DrawViewportADSOverlay(int slot_index, const ss_viewport_t *viewport,
 	{
 		return false;
 	}
-	/* Keep the normal crosshair suppressed while drawing the actual sights. */
+	/* The mortar keeps the crosshair for targeting its overhead strike. */
 	if (CL_UsesModelADS(ps))
 	{
-		return true;
+		return !CL_KeepsADSCrosshair(ps);
 	}
 
 	overlay_pic = CL_PlayerADSPic(CL_ColorClientinfo(slot ? slot->playernum : cl.playernum),
@@ -2472,6 +2501,11 @@ SS_AddSlotViewWeapon(int slot_index, const refdef_t *refdef,
 	if (ps->gunindex <= 0 || ps->gunindex >= MAX_MODELS)
 	{
 		return false;
+	}
+
+	if (SS_SlotScopeProgress(slot_index, ps) > PP_SCOPE_MODEL_HIDDEN_PROGRESS)
+	{
+		return false; /* the scope picture, not a 3D scope tube */
 	}
 
 	if (ps->fov > 90.0f && cl_gun->value < 2.0f)
@@ -2622,7 +2656,7 @@ SS_AddSlotViewWeapon(int slot_index, const refdef_t *refdef,
 		 * Matching origins also enables the rigid weapons' static cache. */
 		VectorCopy(gun.origin, gun.oldorigin);
 	}
-	CL_AimViewWeapon(&gun, refdef, CL_ViewLadderAim(slot_index));
+	CL_AimViewWeapon(&gun, refdef, CL_ViewLadderAim(slot_index), ads_blend);
 	gun.flags = RF_MINLIGHT | RF_DEPTHHACK | RF_WEAPONMODEL;
 	*view_weapon = gun;
 	V_AddEntity(&gun);
@@ -2655,7 +2689,14 @@ SS_BuildSlotUserinfo(ss_local_player_t *slot)
 		Info_SetValueForKey(slot->userinfo, "name", name);
 	}
 
-	if (slot->model[0] && slot->skin[0])
+	if (slot->team != PP_TEAM_AUTO)
+	{
+		const char *color = PP_TeamColor(slot->team);
+		Com_sprintf(skin, sizeof(skin), "soldier/%s", color);
+		Info_SetValueForKey(slot->userinfo, "skin", skin);
+		Info_SetValueForKey(slot->userinfo, "pp_team", color);
+	}
+	else if (slot->model[0] && slot->skin[0])
 	{
 		Com_sprintf(skin, sizeof(skin), "%s/%s", slot->model, slot->skin);
 		Info_SetValueForKey(slot->userinfo, "skin", skin);
@@ -2857,7 +2898,7 @@ SS_BuildSlotCmd(ss_local_player_t *slot, float input_time)
 	float flick_yaw = 0.0f;
 	float pitch_speed = Cvar_VariableValue("joy_pitchspeed");
 	qboolean ads_held;
-	qboolean modifier_use;
+	qboolean use_needs_jump, vehicle_exit;
 	qboolean gamebird_flight;
 	qboolean gamebird_rockets;
 	qboolean driving_ground_vehicle;
@@ -2975,12 +3016,9 @@ SS_BuildSlotCmd(ss_local_player_t *slot, float input_time)
 		cmd->buttons |= BUTTON_GAMEPAD;
 	}
 
-	modifier_use = slot->gb_modifier_down && slot->jump_down && slot->snapshot_valid &&
-		(driving_ground_vehicle || slot->frame.playerstate.stats[STAT_COOP_RESCUE] == COOP_RESCUE_IN_REACH ||
-		(slot->frame.playerstate.pmove.pm_flags & PMF_ON_LADDER) ||
-		(layouts & (LAYOUT_HELICOPTER_BOARD | LAYOUT_HELICOPTER_PILOT | LAYOUT_TANK_BOARD |
-			LAYOUT_JEEP_BOARD | LAYOUT_LADDER_GRAB)));
-	if (slot->jump_down && !modifier_use)
+	use_needs_jump = slot->snapshot_valid && CL_GameBirdUseNeedsJump(&slot->frame.playerstate);
+	vehicle_exit = use_needs_jump && slot->gb_modifier_down && slot->jump_down;
+	if (slot->jump_down && !vehicle_exit)
 	{
 		cmd->upmove += cl_upspeed->value;
 	}
@@ -3001,7 +3039,7 @@ SS_BuildSlotCmd(ss_local_player_t *slot, float input_time)
 		cmd->buttons |= BUTTON_ATTACK;
 	}
 
-	if (slot->use_down || modifier_use)
+	if (slot->use_down || vehicle_exit || (!use_needs_jump && slot->gb_modifier_down))
 	{
 		cmd->buttons |= BUTTON_USE;
 	}
@@ -3220,6 +3258,10 @@ SS_ApplyPlayerView(refdef_t *refdef, const ss_local_player_t *slot,
 	}
 
 	float fov = ops->fov + lerp * (ps->fov - ops->fov);
+	if (slot->scope_fov > 0.0f)
+	{
+		fov = slot->scope_fov; /* from the plain fov, also against a server that zooms */
+	}
 	refdef->fov_x = Q_clamp(CL_AdaptFov(fov, viewport->w, viewport->h), 1.0f, 179.0f);
 	refdef->fov_y = CalcFov(refdef->fov_x, (float)refdef->width, (float)refdef->height);
 	ss_view_fov[slot->local_index][0] = refdef->fov_x;
@@ -3269,7 +3311,7 @@ SS_PrepareSharedEffects(void)
 	cl_skip_view_weapon = true;
 	cl.refdef.width = ss_state.viewports[0].w;
 	cl.refdef.height = ss_state.viewports[0].h;
-	CL_CalcViewValues();
+	CL_CalcViewValues(NULL);
 	primary_frame = cl.frame;
 	primary_refdef = cl.refdef;
 	primary_lerp = cl.lerpfrac;
@@ -3519,6 +3561,8 @@ SS_DrawViewportHUD(int slot_index)
 		return;
 	}
 
+	SCR_DrawScopeMask(viewport->x, viewport->y, viewport->w, viewport->h,
+		SS_SlotScopeProgress(slot_index, ps));
 	ads_active = SS_DrawViewportADSOverlay(slot_index, viewport, ps);
 	inventory_open = SS_IsSlotInventoryOpen(slot_index);
 	scale = SS_GetViewportScale(viewport, SCR_GetHUDScale());
@@ -3595,6 +3639,8 @@ SS_DrawViewportHUD(int slot_index)
 		SS_DrawViewportStringAtBottom(viewport,
 			va("FRAGS %d", ps->stats[STAT_FRAGS]), 1, false, scale);
 	}
+	SCR_DrawTeamScores(ps, viewport->x, viewport->y + viewport->h - Q_max(26, (int)(40 * scale)),
+		viewport->w, scale);
 
 	if (!ads_active && !inventory_open &&
 		!(ps->pmove.pm_flags & PMF_COOP_DOWNED) &&
@@ -3616,7 +3662,7 @@ SS_DrawViewportHUD(int slot_index)
 		SS_DrawViewportInventory(slot_index, viewport, scale);
 	}
 
-	SCR_DrawRescueHUD(ps, viewport->x, viewport->y, viewport->w, viewport->h, scale);
+	SCR_DrawRescueHUD(ps, slot_index, viewport->x, viewport->y, viewport->w, viewport->h, scale);
 	SCR_DrawVehicleHint(ps, slot_index, viewport->x, viewport->y, viewport->w, viewport->h, scale);
 	SCR_DrawTankHeatHUD(ps, viewport->x, viewport->y, viewport->w, viewport->h, scale);
 
@@ -3884,9 +3930,14 @@ SS_ResetLobbySlots(void)
 	for (int i = 0; i < SS_MAX_LOCAL_PLAYERS; ++i)
 	{
 		ss_local_player_t *slot = &ss_state.slots[i];
+		ss_player_profile_t profile = slot->profile;
+		char skin[MAX_QPATH];
 
+		Q_strlcpy(skin, slot->skin, sizeof(skin));
 		SS_FreeSlotEntities(slot);
 		memset(slot, 0, sizeof(*slot));
+		slot->profile = profile;
+		Q_strlcpy(slot->skin, skin, sizeof(slot->skin));
 		slot->local_index = i;
 		slot->loopback_slot = i;
 		slot->connection_state = ca_disconnected;
@@ -4619,6 +4670,25 @@ SS_HandleSessionKey(int key, qboolean down, qboolean text)
 
 	if (key == K_BTN_START || key == K_ESCAPE)
 	{
+		const frame_t *frame = SS_GetViewFrame(slot);
+
+		if (key == K_BTN_START && !slot->menu_open && frame &&
+			(frame->playerstate.stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER))
+		{
+			const char *shop = Key_QuartermasterCommand(key, true);
+			if (shop[0])
+			{
+				if (slot->local_index == 0)
+				{
+					Cbuf_AddText(va("cmd %s\n", shop));
+				}
+				else
+				{
+					SS_SendSlotStringCmdNow(slot, shop);
+				}
+			}
+			return true;
+		}
 		if (slot->menu_open)
 		{
 			SS_CloseSlotMenu(slot);
@@ -4786,20 +4856,36 @@ SS_HandleGameplayKey(int key, qboolean down)
 	{ \
 		if (down && !slot->field) \
 		{ \
-			slot->pressed_buttons |= bit; \
+			slot->pressed_buttons |= (bit); \
 			cls.forcePacket = true; \
 		} \
 		slot->field = down; \
 		return true; \
 	}
 	SS_ACTION_BINDING("+attack", attack_down, BUTTON_ATTACK)
+	if (!strcmp(binding, "+ads") && Cvar_VariableValue("cl_ads_toggle"))
+	{
+		/* Toggled aim: each press flips it, the release does nothing. */
+		if (down && !slot->ads_key_down)
+		{
+			slot->ads_down = !slot->ads_down;
+			if (slot->ads_down)
+			{
+				slot->pressed_buttons |= BUTTON_ADS;
+				cls.forcePacket = true;
+			}
+		}
+		slot->ads_key_down = down;
+		return true;
+	}
 	SS_ACTION_BINDING("+ads", ads_down, BUTTON_ADS)
 	SS_ACTION_BINDING("+use", use_down, BUTTON_USE)
+	SS_ACTION_BINDING("+gb_modifier", gb_modifier_down,
+		slot->snapshot_valid && CL_GameBirdUseNeedsJump(&slot->frame.playerstate) ? 0 : BUTTON_USE)
 #undef SS_ACTION_BINDING
 
 #define SS_HELD_BINDING(command, field) \
 	if (!strcmp(binding, command)) { slot->field = down; return true; }
-	SS_HELD_BINDING("+gb_modifier", gb_modifier_down)
 	SS_HELD_BINDING("+speed", speed_down)
 	SS_HELD_BINDING("+walk", walk_down)
 	SS_HELD_BINDING("+movedown", crouch_down)

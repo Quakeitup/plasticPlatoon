@@ -974,6 +974,10 @@ Pickup_AddAmmo(edict_t *pickup, edict_t *player, gitem_t *ammo, int amount)
 	{
 		return false;
 	}
+	if (*stock > before)
+	{
+		PP_SelectPickedUpThrowable(player->client, ammo);
+	}
 	if (deathmatch->value && !((int)dmflags->value & DF_INFINITE_AMMO) &&
 		!(pickup->spawnflags & (DROPPED_ITEM | DROPPED_PLAYER_ITEM)))
 	{
@@ -1020,7 +1024,7 @@ Pickup_Ammo(edict_t *ent, edict_t *other)
 	{
 		PP_ShowTip(other, PP_TIP_QUICK_GRENADE, false);
 	}
-	else if (coop->value && ent->item->tag == AMMO_PROX_MINES)
+	else if (ent->item->tag == AMMO_PROX_MINES)
 	{
 		PP_ShowTip(other, PP_TIP_CYCLE_GRENADE, true);
 	}

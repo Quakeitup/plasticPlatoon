@@ -1265,6 +1265,7 @@ typedef enum
 #define LAYOUT_JEEP_DRIVER 512
 #define LAYOUT_DEATHMATCH 1024
 #define LAYOUT_LADDER_GRAB 2048 /* Use would grab a ladder */
+#define LAYOUT_TEAM_DEATHMATCH 4096
 #define DM_AWARDS_DURATION 12
 #define DM_AWARD_COUNT 6
 #define DM_WINNER_LAYOUT "\n// dmwinner "
@@ -1319,18 +1320,28 @@ enum
 #define STAT_FB_HIT_EVENT 33         /* seq | PP_FB_HIT_* << 8 */
 #define STAT_FB_DAMAGE_EVENT 34      /* seq | damage (1-255) << 8 */
 #define STAT_FB_DAMAGE_YAW 35        /* world yaw toward the source, ANGLE2SHORT; PP_FB_NO_DIRECTION if none */
-#define STAT_FB_KILL_EVENT 36        /* seq | flags << 8 (none yet) */
-#define STAT_FB_KILL_VICTIM 37       /* victim player number + 1, 0 for monsters */
+#define STAT_FB_KILL_EVENT 36        /* seq | PP_FB_KILL_* << 8 */
+#define STAT_FB_KILL_VICTIM 37       /* victim player number + 1, 0 for NPCs */
 #define STAT_FB_KILL_STREAK 38       /* the killer's streak after this kill, 0 outside deathmatch */
 #define STAT_FB_SPRUES_EVENT 39      /* seq | 0 << 8 */
 #define STAT_FB_SPRUES_AMOUNT 40     /* Sprues credited in that frame */
 #define STAT_AMMO_MAX 41             /* current weapon's ammo limit, 0 when it uses none */
 #define STAT_WEAPON_READY 42         /* 1 when a trigger press would fire this tick */
 #define STAT_FB_DAMAGE_ATTACKER 43   /* attacker entity number, 0 for a fixed bearing */
+#define STAT_TEAM_GREEN_SCORE 44
+#define STAT_TEAM_RED_SCORE 45
 
 #define PP_FB_HIT_ARMOR 1            /* armor or power armor absorbed part of it */
 #define PP_FB_HIT_KILL 2
 #define PP_FB_NO_DIRECTION (-32768)
+
+typedef enum
+{
+	PP_FB_KILL_GENERIC = 0,
+	PP_FB_KILL_SOLDIER,
+	PP_FB_KILL_ANT,
+	PP_FB_KILL_SPIDER
+} pp_fb_kill_kind_t;
 
 static inline int
 PP_FeedbackSeq(int stat)
@@ -1397,6 +1408,28 @@ typedef enum
 	PP_TIP_CYCLE_GRENADE,
 	PP_TIP_COUNT
 } pp_tip_t;
+
+typedef enum
+{
+	PP_TEAM_AUTO,
+	PP_TEAM_GREEN,
+	PP_TEAM_RED,
+	PP_TEAM_COUNT
+} pp_team_t;
+
+static inline const char *
+PP_TeamColor(pp_team_t team)
+{
+	return team == PP_TEAM_GREEN ? "green" : team == PP_TEAM_RED ? "red" : "";
+}
+
+static inline pp_team_t
+PP_TeamFromColor(const char *color)
+{
+	if (!Q_stricmp(color, "green")) return PP_TEAM_GREEN;
+	if (!Q_stricmp(color, "red")) return PP_TEAM_RED;
+	return PP_TEAM_AUTO;
+}
 
 /* dmflags->value flags */
 #define DF_NO_HEALTH 0x00000001         /* 1 */

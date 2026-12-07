@@ -624,6 +624,7 @@ CL_InitLocal(void)
 	/* userinfo */
 	name = Cvar_Get("name", "unnamed", CVAR_USERINFO | CVAR_ARCHIVE);
 	skin = Cvar_Get("skin", "soldier/green", CVAR_USERINFO | CVAR_ARCHIVE);
+	Cvar_Get("pp_team", "", CVAR_USERINFO | CVAR_ARCHIVE);
 	rate = Cvar_Get("rate", "8000", CVAR_USERINFO | CVAR_ARCHIVE);
 	hand = Cvar_FullSet("hand", "0", CVAR_USERINFO | CVAR_ARCHIVE | CVAR_NOSET);
 	fov = Cvar_Get("fov", "90", CVAR_USERINFO | CVAR_ARCHIVE);
@@ -705,8 +706,6 @@ CL_InitLocal(void)
 	Cmd_AddCommand("invprev", NULL);
 	Cmd_AddCommand("invnext", NULL);
 	Cmd_AddCommand("invdrop", NULL);
-	Cmd_AddCommand("weapnext", NULL);
-	Cmd_AddCommand("weapprev", NULL);
 	Cmd_AddCommand("listentities", NULL);
 	Cmd_AddCommand("teleport", NULL);
 	Cmd_AddCommand("spawnentity", NULL);

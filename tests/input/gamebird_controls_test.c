@@ -5,14 +5,17 @@
 client_static_t cls;
 client_state_t cl;
 int sys_frame_time;
+int anykeydown;
 
 static char key_arg[24], time_arg[24];
 static char commands[1024];
 static float joy_pitch = 120.0f;
 static cvar_t forward_speed, side_speed, up_speed, yaw_speed, pitch_speed;
 static cvar_t run, angle_speed, center_time;
-static cvar_t zoom_sensitivity, scope_sensitivity, fov_setting, autolevel, autolevel_time;
+static cvar_t ads_toggle_setting, zoom_sensitivity, scope_sensitivity, fov_setting, autolevel, autolevel_time;
+static cvar_t lightlevel = {.value = 128};
 cvar_t *fov;
+cvar_t *cl_lightlevel = &lightlevel;
 
 char *Cmd_Argv(int index)
 {
@@ -21,6 +24,7 @@ char *Cmd_Argv(int index)
 
 float Cvar_VariableValue(const char *name)
 {
+    if (!strcmp(name, "scr_gamebird_hud")) return 1;
     assert(!strcmp(name, "joy_pitchspeed"));
     return joy_pitch;
 }
@@ -38,6 +42,15 @@ void Cbuf_AddText(char *text)
 void Com_Printf(const char *fmt, ...) {}
 
 qboolean CL_IsKnifeEquipped(const player_state_t *ps) { return false; }
+/* The zoom on screen; the playerstate holds the player's plain fov. */
+static float scoped_fov;
+float CL_ScopedFov(void) { return scoped_fov > 0 ? scoped_fov : cl.frame.playerstate.fov; }
+float CL_PlainFov(void) { return cl.frame.playerstate.fov; }
+qboolean CL_ScopeAvailable(void) { return false; }
+void CL_ScopeStep(int direction) { (void)direction; }
+void Cmd_ForwardToServer(void) {}
+qboolean Key_UsingGamepad(void) { return false; }
+void SCR_QuartermasterInput(int slot, const player_state_t *ps, usercmd_t *cmd) {}
 
 qboolean SS_IsSessionActive(void) { return false; }
 ss_local_player_t *SS_GetSlot(int index) { (void)index; return NULL; }
@@ -67,6 +80,14 @@ static usercmd_t frame(void)
     CL_BaseMove(&cmd);
     CL_UpdateGameBirdLevel(before);
     return cmd;
+}
+
+static usercmd_t command_frame(void)
+{
+    usercmd_t *cmd = &cl.cmds[cls.netchan.outgoing_sequence & (CMD_BACKUP - 1)];
+    *cmd = frame();
+    CL_FinalizeCmd();
+    return *cmd;
 }
 
 static void reset(void)
@@ -99,6 +120,9 @@ static void reset(void)
     cl_run = &run;
     cl_anglespeedkey = &angle_speed;
     cl_centertime = &center_time;
+    cl_ads_toggle = NULL; /* held, unless a test turns the toggle on */
+    ads_latched = false;
+    in_ads = (kbutton_t){0};
     cl_zoom_sensitivity = &zoom_sensitivity;
     cl_scope_sensitivity = &scope_sensitivity;
     fov = &fov_setting;
@@ -125,6 +149,45 @@ static void test_throwable_chord(void)
     CL_ReleaseGameBirdKeys();
     key(IN_GameBirdGrenadeDown, 121);
     assert(!strcmp(commands, "quickgrenade\ncyclegrenade\nquickgrenade\n"));
+}
+
+static void test_modifier_use(void)
+{
+    usercmd_t cmd;
+    reset();
+    cl.frame.playerstate.stats[STAT_LAYOUTS] = LAYOUT_LADDER_GRAB;
+    key(IN_GameBirdModifierDown, 120);
+    key(IN_GameBirdModifierUp, 120);
+    cmd = command_frame();
+    assert((cmd.buttons & BUTTON_USE) && cmd.upmove == 0);
+    assert(!(command_frame().buttons & BUTTON_USE));
+
+    cl.frame.playerstate.stats[STAT_LAYOUTS] = 0;
+    cl.frame.playerstate.pmove.pm_flags = PMF_ON_LADDER;
+    key(IN_GameBirdModifierDown, 120);
+    assert(command_frame().buttons & BUTTON_USE);
+    assert(command_frame().buttons & BUTTON_USE);
+    key(IN_GameBirdModifierUp, 120);
+    assert(!(command_frame().buttons & BUTTON_USE));
+    key(IN_UpDown, 130);
+    cmd = command_frame();
+    assert(!(cmd.buttons & BUTTON_USE) && cmd.upmove > 0);
+
+    reset();
+    cl.frame.playerstate.pmove.pm_type = PM_VEHICLE;
+    key(IN_GameBirdModifierDown, 120);
+    assert(!(command_frame().buttons & BUTTON_USE));
+    key(IN_UpDown, 130);
+    cmd = command_frame();
+    assert((cmd.buttons & BUTTON_USE) && cmd.upmove == 0);
+
+    reset();
+    cl.frame.playerstate.stats[STAT_LAYOUTS] = LAYOUT_HELICOPTER_PILOT;
+    key(IN_GameBirdModifierDown, 120);
+    key(IN_AttackDown, 140);
+    cmd = command_frame();
+    assert((cmd.buttons & (BUTTON_ADS | BUTTON_ATTACK | BUTTON_USE)) == BUTTON_ADS);
+    key(IN_AttackUp, 140);
 }
 
 static void test_movement_and_aim(void)
@@ -337,10 +400,11 @@ static void test_ads_slowdown_and_linear_return(void)
     normal_yaw = cl.viewangles[YAW];
     key(IN_ADSDown, 110);
     frame();
-    /* Held before the server's zoom arrives: the view is not magnified yet. */
+    /* Held before the client's zoom has started: the view is not magnified yet. */
     assert(fabsf((cl.viewangles[YAW] - normal_yaw) - normal_yaw) < 0.001f);
     normal_yaw = cl.viewangles[YAW] - normal_yaw;
-    cl.frame.playerstate.fov = 45;
+    cl.frame.playerstate.fov = 90;
+    scoped_fov = 45;
     before_yaw = cl.viewangles[YAW];
     frame();
     assert(fabsf((cl.viewangles[YAW] - before_yaw) - normal_yaw * tanf(22.5f * M_PI / 180)) < 0.001f);
@@ -349,7 +413,8 @@ static void test_ads_slowdown_and_linear_return(void)
     assert(fabsf(cl.viewangles[PITCH] + 12 * tanf(22.5f * M_PI / 180)) < 0.001f);
     /* The backend's boundary scales mouse/stick/gyro deltas, including yaw
      * crossing 360 degrees, while preserving the angle before input. */
-    cl.frame.playerstate.fov = 45;
+    cl.frame.playerstate.fov = 90;
+    scoped_fov = 45;
     scope_sensitivity.value = 0.25f; /* not a scope: no effect at 2.4x */
     PP_ScaleADSLook(before, angles, CL_ADSLookScale());
     assert(fabsf(angles[PITCH] - (20 + 10 * tanf(22.5f * M_PI / 180))) < 0.001f);
@@ -434,15 +499,89 @@ static void test_zoom_look_scale(void)
     assert(PP_ZoomLookScale(45, 90, NAN, 1) == PP_ZoomLookScale(45, 90, 1, 1));
 }
 
+/* The aim key as a toggle (the default setting) or held. */
+static void test_ads_toggle(void)
+{
+    reset();
+    cl.frame.playerstate.gunindex = 7;
+    cl.frame.playerstate.pmove.pm_type = PM_NORMAL;
+
+    /* Held: down while the key is down, up with it. */
+    key(IN_ADSDown, 110);
+    assert(in_ads.state & 1);
+    key(IN_ADSUp, 110);
+    assert(!(in_ads.state & 1));
+
+    /* Toggle: the press turns it on and the release leaves it on. */
+    ads_toggle_setting.value = 1;
+    cl_ads_toggle = &ads_toggle_setting;
+    key(IN_ADSDown, 110);
+    assert((in_ads.state & 1) && ads_latched);
+    key(IN_ADSDown, 110); /* key repeat */
+    assert(in_ads.state & 1);
+    key(IN_ADSUp, 110);
+    assert(in_ads.state & 1);
+    frame();
+    assert(in_ads.state & 1);
+    /* The next press turns it off, and its release does not turn it on. */
+    key(IN_ADSDown, 110);
+    assert(!(in_ads.state & 1) && !ads_latched);
+    key(IN_ADSUp, 110);
+    assert(!(in_ads.state & 1));
+    /* Either of two keys toggles it. */
+    key(IN_ADSDown, 110);
+    key(IN_ADSUp, 110);
+    key(IN_ADSDown, 111);
+    assert(!(in_ads.state & 1));
+    key(IN_ADSUp, 111);
+
+    /* It does not outlive the weapon, a menu, the vehicle or death. */
+    key(IN_ADSDown, 110);
+    key(IN_ADSUp, 110);
+    cl.frame.playerstate.gunindex = 8;
+    CL_ADSToggleCheck();
+    assert(!(in_ads.state & 1) && !ads_latched);
+    key(IN_ADSDown, 110);
+    key(IN_ADSUp, 110);
+    cls.key_dest = key_menu;
+    CL_ADSToggleCheck();
+    assert(!(in_ads.state & 1));
+    cls.key_dest = key_game;
+    key(IN_ADSDown, 110);
+    key(IN_ADSUp, 110);
+    cl.frame.playerstate.pmove.pm_type = PM_DEAD;
+    CL_ADSToggleCheck();
+    assert(!(in_ads.state & 1));
+    cl.frame.playerstate.pmove.pm_type = PM_NORMAL;
+    key(IN_ADSDown, 110);
+    key(IN_ADSUp, 110);
+    cl.frame.playerstate.pmove.pm_type = PM_VEHICLE;
+    CL_ADSToggleCheck();
+    assert(!(in_ads.state & 1));
+    cl.frame.playerstate.pmove.pm_type = PM_NORMAL;
+
+    /* Turning the toggle off while aim is on leaves nothing stuck. */
+    key(IN_ADSDown, 110);
+    key(IN_ADSUp, 110);
+    assert(in_ads.state & 1);
+    ads_toggle_setting.value = 0;
+    key(IN_ADSDown, 110);
+    key(IN_ADSUp, 110);
+    assert(!(in_ads.state & 1) && !ads_latched);
+    cl_ads_toggle = NULL;
+}
+
 int main(void)
 {
+    test_ads_toggle();
     test_zoom_look_scale();
     test_movement_and_aim();
     test_modifier_and_crouch();
+    test_modifier_use();
     test_throwable_chord();
     test_held_direction_and_reset();
     test_death_and_keyboard();
     test_ads_slowdown_and_linear_return();
-    puts("Game Bird movement, ADS inversion, modifier, throwable chord, crouch, jump and reset passed");
+    puts("Game Bird movement, ADS inversion, modifier Use, throwable chord, crouch, jump and reset passed");
     return 0;
 }

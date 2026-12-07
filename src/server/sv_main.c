@@ -54,6 +54,8 @@ cvar_t *sv_airaccelerate;
 cvar_t *sv_noreload; /* don't reload level state when reentering */
 cvar_t *maxclients; /* rename sv_maxclients */
 cvar_t *sv_showclamp;
+cvar_t *sv_minrate;
+cvar_t *sv_maxrate;
 cvar_t *hostname;
 cvar_t *public_server; /* should heartbeats be sent */
 cvar_t *sv_entfile; /* External entity files. */
@@ -156,6 +158,8 @@ SV_CalcPings(void)
 			continue;
 		}
 
+		SV_ClientHousekeeping(cl);
+
 		total = 0;
 		count = 0;
 
@@ -172,34 +176,6 @@ SV_CalcPings(void)
 
 		/* let the game dll know about the ping */
 		CL_EDICT(cl)->client->ping = cl->ping;
-	}
-}
-
-/*
- * Every few frames, gives all clients an allotment of milliseconds
- * for their command moves. If they exceed it, assume cheating.
- */
-static void
-SV_GiveMsec(void)
-{
-	int i;
-	client_t *cl;
-
-	if (sv.framenum & 15)
-	{
-		return;
-	}
-
-	for (i = 0; i < maxclients->value; i++)
-	{
-		cl = &svs.clients[i];
-
-		if (cl->state == cs_free)
-		{
-			continue;
-		}
-
-		cl->commandMsec = 1800; /* 1600 + some slop */
 	}
 }
 
@@ -461,9 +437,6 @@ SV_Frame(int usec)
 	/* update ping based on the last known frame from all clients */
 	SV_CalcPings();
 
-	/* give the clients some timeslices */
-	SV_GiveMsec();
-
 	/* let everything in the world think and move */
 #ifndef DEDICATED_ONLY
 	long long perf_begin = CL_PerfEnabled() ? Sys_Microseconds() : 0;
@@ -590,16 +563,60 @@ Master_Shutdown(void)
 	}
 }
 
-/*
- * Pull specific info from a newly changed userinfo string
- * into a more C freindly form.
- */
+static void
+SV_SetTeamSkin(client_t *cl)
+{
+	if (svs.gamemode != GAMEMODE_DM || !Cvar_VariableValue("sv_team_deathmatch"))
+	{
+		return;
+	}
+
+	if (!cl->bot)
+	{
+		pp_team_t preference = PP_TeamFromColor(Info_ValueForKey(cl->userinfo, "pp_team"));
+		if (preference != PP_TEAM_AUTO)
+		{
+			cl->team = preference;
+		}
+	}
+	if (cl->team == PP_TEAM_AUTO)
+	{
+		int players[PP_TEAM_COUNT] = {0};
+		int bots[PP_TEAM_COUNT] = {0};
+		for (int i = 0; i < maxclients->value; ++i)
+		{
+			const client_t *other = &svs.clients[i];
+			if (other->state < cs_connected || other->team == PP_TEAM_AUTO)
+			{
+				continue;
+			}
+			const char *spectator = Info_ValueForKey(other->userinfo, "spectator");
+			if (*spectator && strcmp(spectator, "0"))
+			{
+				continue;
+			}
+			++players[other->team];
+			bots[other->team] += other->bot;
+		}
+		if (cl->bot && bots[PP_TEAM_GREEN] != bots[PP_TEAM_RED])
+		{
+			cl->team = bots[PP_TEAM_GREEN] < bots[PP_TEAM_RED] ? PP_TEAM_GREEN : PP_TEAM_RED;
+		}
+		else
+		{
+			cl->team = players[PP_TEAM_GREEN] < players[PP_TEAM_RED] ? PP_TEAM_GREEN : PP_TEAM_RED;
+		}
+	}
+	Info_SetValueForKey(cl->userinfo, "skin", va("soldier/%s", PP_TeamColor(cl->team)));
+}
+
+/* Pull common fields from the changed userinfo after applying server rules. */
 void
 SV_UserinfoChanged(client_t *cl)
 {
-	char *val;
 	int i;
 
+	SV_SetTeamSkin(cl);
 	/* call prog code to allow overrides */
 	ge->ClientUserinfoChanged(CL_EDICT(cl), cl->userinfo);
 
@@ -612,28 +629,9 @@ SV_UserinfoChanged(client_t *cl)
 		cl->name[i] &= 127;
 	}
 
-	/* rate command */
-	val = Info_ValueForKey(cl->userinfo, "rate");
-
-	if (strlen(val))
-	{
-		i = (int)strtol(val, (char **)NULL, 10);
-		cl->rate = i;
-
-		if (cl->rate < 100)
-		{
-			cl->rate = 100;
-		}
-
-		if (cl->rate > 15000)
-		{
-			cl->rate = 15000;
-		}
-	}
-	else
-	{
-		cl->rate = 5000;
-	}
+	/* rate command: whatever the client asks for, inside the server's limits */
+	cl->rate = SV_ClientRate(Info_ValueForKey(cl->userinfo, "rate"),
+		(int)sv_minrate->value, (int)sv_maxrate->value);
 }
 
 /*
@@ -652,6 +650,7 @@ SV_Init(void)
 	Cvar_Get("skill", "1", 0);
 	Cvar_Get("singleplayer", "0", CVAR_SERVERINFO | CVAR_LATCH);
 	Cvar_Get("deathmatch", "0", CVAR_SERVERINFO | CVAR_LATCH);
+	Cvar_Get("sv_team_deathmatch", "0", CVAR_SERVERINFO | CVAR_LATCH);
 	Cvar_Get("coop", "0", CVAR_SERVERINFO | CVAR_LATCH);
 	Cvar_Get("dmflags", va("%i", DF_INSTANT_ITEMS), CVAR_SERVERINFO);
 	Cvar_Get("fraglimit", "0", CVAR_SERVERINFO);
@@ -663,9 +662,13 @@ SV_Init(void)
 	timeout = Cvar_Get("timeout", "125", 0);
 	zombietime = Cvar_Get("zombietime", "2", 0);
 	sv_showclamp = Cvar_Get("showclamp", "0", 0);
+	/* One snapshot is at most MAX_MSGLEN (4096) bytes, ten times a second: nothing above
+	   ~40000 can be used. Clients are raised to the floor and held to the ceiling. */
+	sv_minrate = Cvar_Get("sv_minrate", "20000", CVAR_ARCHIVE);
+	sv_maxrate = Cvar_Get("sv_maxrate", "40000", CVAR_ARCHIVE);
 	sv_paused = Cvar_Get("paused", "0", 0);
 	sv_timedemo = Cvar_Get("timedemo", "0", 0);
-	sv_enforcetime = Cvar_Get("sv_enforcetime", "0", 0);
+	sv_enforcetime = Cvar_Get("sv_enforcetime", "1", 0);
 	allow_download = Cvar_Get("allow_download", "1", CVAR_ARCHIVE);
 	allow_download_players = Cvar_Get("allow_download_players", "0", CVAR_ARCHIVE);
 	allow_download_models = Cvar_Get("allow_download_models", "1", CVAR_ARCHIVE);

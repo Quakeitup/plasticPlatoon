@@ -486,6 +486,44 @@ SV_Status_f(void)
 	Com_Printf("\n");
 }
 
+/*
+ * Per-client network load since each client connected: what the rate limit and
+ * the 4096-byte snapshot limit are doing to real play. "dropped" snapshots were
+ * skipped for being over rate; "cut" ones ran out of room and left entities out
+ * (the highest entity numbers, i.e. projectiles and effects, go first); "lost"
+ * ones overflowed and were replaced by an empty packet.
+ */
+static void
+SV_NetStats_f(void)
+{
+	int i;
+	client_t *cl;
+
+	if (!svs.clients)
+	{
+		Com_Printf("No server running.\n");
+		return;
+	}
+
+	Com_Printf("num name            rate   ping  snaps  avg  max dropped   cut  lost\n");
+	Com_Printf("--- --------------- ------ ---- ------ ---- ---- ------- ----- -----\n");
+
+	for (i = 0, cl = svs.clients; i < maxclients->value; i++, cl++)
+	{
+		if (cl->state != cs_spawned || cl->bot)
+		{
+			continue;
+		}
+
+		Com_Printf("%3i %-15s %6i %4i %6i %4i %4i %7i %5i %5i\n", i, cl->name, cl->rate,
+			cl->ping < 9999 ? cl->ping : 9999, cl->net_snapshots,
+			cl->net_snapshots ? cl->net_bytes / cl->net_snapshots : 0, cl->net_max_bytes,
+			cl->net_rate_dropped, cl->net_truncated, cl->net_overflowed);
+	}
+
+	Com_Printf("\n");
+}
+
 static void
 SV_ConSay_f(void)
 {
@@ -787,6 +825,29 @@ SV_Gamemode_f(void)
 	}
 }
 
+static void
+SV_BeginBot(client_t *cl)
+{
+	edict_t *ent = CL_EDICT(cl);
+
+	ent->svflags |= SVF_BOT;
+	SV_UserinfoChanged(cl);
+	cl->state = cs_spawned;
+	ge->ClientBegin(ent);
+}
+
+void
+SV_BeginBots(void)
+{
+	for (int i = 0; i < maxclients->value; i++)
+	{
+		if (svs.clients[i].bot)
+		{
+			SV_BeginBot(&svs.clients[i]);
+		}
+	}
+}
+
 static qboolean
 SV_AddBot(const char *requested_name)
 {
@@ -832,9 +893,7 @@ SV_AddBot(const char *requested_name)
 		return false;
 	}
 
-	SV_UserinfoChanged(cl);
-	cl->state = cs_spawned;
-	ge->ClientBegin(ent);
+	SV_BeginBot(cl);
 	Com_Printf("Added bot in slot %d.\n", slot);
 	return true;
 }
@@ -883,6 +942,7 @@ SV_InitOperatorCommands(void)
 	Cmd_AddCommand("heartbeat", SV_Heartbeat_f);
 	Cmd_AddCommand("kick", SV_Kick_f);
 	Cmd_AddCommand("status", SV_Status_f);
+	Cmd_AddCommand("netstats", SV_NetStats_f);
 	Cmd_AddCommand("addbot", SV_AddBot_f);
 	Cmd_AddCommand("removebot", SV_RemoveBot_f);
 	Cmd_AddCommand("serverinfo", SV_Serverinfo_f);
