@@ -1418,7 +1418,7 @@ Weapon_Blaster_Fire(edict_t *ent)
 	P_ProjectSource(ent, offset, muzzle_forward, muzzle_right, start);
 	VectorAdd(ent->s.origin, ent->client->ps.viewoffset, view_start);
 	VectorMA(view_start, 8192, forward, end);
-	tr = gi.trace(view_start, NULL, NULL, end, ent, MASK_SHOT);
+	tr = LagComp_Trace(ent, view_start, NULL, NULL, end, ent, MASK_SHOT);
 	if (tr.fraction < 1.0f)
 	{
 		VectorCopy(tr.endpos, end);
@@ -1771,7 +1771,7 @@ Machinegun_Fire(edict_t *ent)
 	P_ProjectSource(ent, offset, muzzle_forward, muzzle_right, start);
 	VectorAdd(ent->s.origin, ent->client->ps.viewoffset, view_start);
 	VectorMA(view_start, 8192, forward, end);
-	tr = gi.trace(view_start, NULL, NULL, end, ent, MASK_SHOT);
+	tr = LagComp_Trace(ent, view_start, NULL, NULL, end, ent, MASK_SHOT);
 	if (tr.fraction < 1.0f)
 	{
 		VectorCopy(tr.endpos, end);
@@ -1956,7 +1956,7 @@ Chaingun_Fire(edict_t *ent)
 				muzzle_forward, muzzle_right, start);
 		VectorAdd(ent->s.origin, ent->client->ps.viewoffset, view_start);
 		VectorMA(view_start, 8192, forward, end);
-		tr = gi.trace(view_start, NULL, NULL, end, ent, MASK_SHOT);
+		tr = LagComp_Trace(ent, view_start, NULL, NULL, end, ent, MASK_SHOT);
 		if (tr.fraction < 1.0f)
 		{
 			VectorCopy(tr.endpos, end);
@@ -2036,7 +2036,7 @@ FireShotgunShell(edict_t *ent, pp_weapon_id_t weapon, int pellets, int kick, int
 	P_ProjectSource(ent, offset, muzzle_forward, muzzle_right, start);
 	VectorAdd(ent->s.origin, ent->client->ps.viewoffset, view_start);
 	VectorMA(view_start, 8192, forward, end);
-	tr = gi.trace(view_start, NULL, NULL, end, ent, MASK_SHOT);
+	tr = LagComp_Trace(ent, view_start, NULL, NULL, end, ent, MASK_SHOT);
 	if (tr.fraction < 1.0f)
 	{
 		VectorCopy(tr.endpos, end);
@@ -2202,7 +2202,7 @@ weapon_supershotgun_fire(edict_t *ent)
 	P_ProjectSource(ent, offset, muzzle_forward, muzzle_right, start);
 	VectorAdd(ent->s.origin, ent->client->ps.viewoffset, view_start);
 	VectorMA(view_start, 8192, forward, end);
-	tr = gi.trace(view_start, NULL, NULL, end, ent, MASK_SHOT);
+	tr = LagComp_Trace(ent, view_start, NULL, NULL, end, ent, MASK_SHOT);
 	if (tr.fraction < 1.0f)
 	{
 		VectorCopy(tr.endpos, end);
@@ -2226,7 +2226,7 @@ weapon_supershotgun_fire(edict_t *ent)
 	P_ProjectSource(ent, offset, muzzle_forward, muzzle_right, start);
 	VectorAdd(ent->s.origin, ent->client->ps.viewoffset, view_start);
 	VectorMA(view_start, 8192, forward, end);
-	tr = gi.trace(view_start, NULL, NULL, end, ent, MASK_SHOT);
+	tr = LagComp_Trace(ent, view_start, NULL, NULL, end, ent, MASK_SHOT);
 	if (tr.fraction < 1.0f)
 	{
 		VectorCopy(tr.endpos, end);

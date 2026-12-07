@@ -197,6 +197,28 @@ PF_setmodel(edict_t *ent, char *name)
 	}
 }
 
+static int
+PF_GetClientLagFrames(edict_t *ent)
+{
+	int p = NUM_FOR_EDICT(ent);
+	client_t *client;
+
+	if ((p < 1) || (p > maxclients->value))
+	{
+		return -1;
+	}
+
+	client = svs.clients + (p - 1);
+
+	/* lastframe is 0 or -1 until the client has acknowledged a snapshot */
+	if ((client->state != cs_spawned) || client->bot || (client->lastframe <= 0))
+	{
+		return -1;
+	}
+
+	return Q_max(sv.framenum - client->lastframe, 0);
+}
+
 static void
 PF_Configstring(int index, char *val)
 {
@@ -445,6 +467,7 @@ SV_InitGameProgs(void)
 	import.argv = Cmd_Argv;
 	import.args = Cmd_Args;
 	import.AddCommandString = Cbuf_AddText;
+	import.GetClientLagFrames = PF_GetClientLagFrames;
 
 #ifndef DEDICATED_ONLY
 	import.DebugGraph = SCR_DebugGraph;

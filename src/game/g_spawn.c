@@ -786,6 +786,7 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 
 	PlayerTrail_Init();
 	MissionLog_LevelStart();
+	LagComp_Reset();
 }
 
 /* =================================================================== */
