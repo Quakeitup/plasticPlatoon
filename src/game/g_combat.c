@@ -755,6 +755,10 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 		if (!client || !client->coop_rescue.bleedout_frame)
 		{
 			qboolean bot_hit = (attacker->svflags & SVF_BOT) && client && targ->health > 0;
+			if (client && deathmatch->value && take > 0)
+			{
+				MatchLog_Damage(targ, attacker, take);
+			}
 			targ->health -= take;
 			if (bot_hit)
 				Bot_CombatDamage(attacker, targ, mod, take);

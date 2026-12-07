@@ -947,6 +947,9 @@ void MissionLog_LevelStart(void);
 void MissionLog_LevelEnd(void);
 void MissionLog_Death(const edict_t *player, const edict_t *attacker, int mod);
 void MissionLog_Event(const char *event, const edict_t *player, const char *detail);
+void MatchLog_Damage(const edict_t *victim, const edict_t *attacker, int damage);
+void MatchLog_Kill(const edict_t *victim, const edict_t *attacker, int mod);
+void MatchLog_MatchEnd(void);
 int Ammo_Cap(const gclient_t *client, const gitem_t *item);
 
 /* player/pp_feedback.c */

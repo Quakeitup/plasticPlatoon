@@ -142,6 +142,53 @@ TestSpawnProtection(edict_t *shooter, edict_t *target)
 	puts("Spawn protection passed");
 }
 
+/* Deathmatch kills and final scores go to match-events.log with the time
+ * to kill and the damage the killer did in that fight. */
+static void
+TestMatchLog(edict_t *killer, edict_t *victim)
+{
+	char line[512], kill[512] = "", score[512] = "";
+	FILE *f;
+
+	deathmatch = &one;
+	Cvar("fs_writedir", "", 0)->string = ""; /* the game directory */
+	Q_strlcpy(level.mapname, "pp_test", sizeof(level.mapname));
+	Q_strlcpy(killer->client->pers.netname, "Ace", sizeof(killer->client->pers.netname));
+	Q_strlcpy(victim->client->pers.netname, "Bo\"b", sizeof(victim->client->pers.netname));
+	killer->client->resp.score = 7;
+	level.time = 20.0f;
+	MatchLog_Damage(victim, killer, 40);
+	level.time = 20.5f;
+	MatchLog_Damage(victim, killer, 60);
+	MatchLog_Kill(victim, killer, MOD_MACHINEGUN);
+	/* a stale fight from an earlier map (a later level.time) is not this one */
+	level.time = 30.0f;
+	MatchLog_Damage(killer, victim, 10);
+	level.time = 2.0f;
+	MatchLog_Damage(killer, victim, 25);
+	MatchLog_Kill(killer, victim, MOD_MACHINEGUN);
+	game.maxclients = 2;
+	MatchLog_MatchEnd();
+	game.maxclients = 0;
+
+	f = fopen("baseq2/match-events.log", "rb");
+	assert(f);
+	while (fgets(line, sizeof(line), f))
+	{
+		if (strstr(line, " event=kill ") && strstr(line, "killer=\"Ace\""))
+			Q_strlcpy(kill, line, sizeof(kill));
+		if (strstr(line, " event=score ") && strstr(line, "player=\"Ace\""))
+			Q_strlcpy(score, line, sizeof(score));
+		if (strstr(line, " event=kill ") && strstr(line, "killer=\"Bo?b\""))
+			assert(strstr(line, " ttk=0.00 dmg=25 "));
+	}
+	fclose(f);
+	assert(strstr(kill, " map=pp_test ") && strstr(kill, " victim=\"Bo?b\" ") &&
+		strstr(kill, " ttk=0.50 dmg=100 "));
+	assert(strstr(score, " score=7 "));
+	puts("Match event log passed");
+}
+
 static void
 TestMissionLog(edict_t *player)
 {
@@ -204,6 +251,7 @@ main(void)
 	TestBounty(&edicts[1], &edicts[2]);
 	TestOneTierPerVisit(&edicts[1]);
 	TestSpawnProtection(&edicts[1], &edicts[2]);
+	TestMatchLog(&edicts[1], &edicts[2]);
 	TestMissionLog(&edicts[1]);
 	return 0;
 }

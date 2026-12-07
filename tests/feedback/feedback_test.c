@@ -6,6 +6,13 @@
 static cvar_t zero, one = {.value = 1};
 static int dies;
 
+/* every game cvar reads 0: the match log and lag compensation stay off */
+static cvar_t *cvar(const char *name, const char *value, int flags)
+{
+	(void)name; (void)value; (void)flags;
+	return &zero;
+}
+
 static int image_index(char *name) { (void)name; return 1; }
 static int sound_index(char *name) { (void)name; return 1; }
 static void config_string(int index, char *value) { (void)index; (void)value; }
@@ -67,6 +74,7 @@ main(void)
 	g_edicts = edicts;
 	deathmatch = &one;
 	coop = dmflags = skill = &zero;
+	gi.cvar = cvar;
 	gi.imageindex = image_index;
 	gi.soundindex = sound_index;
 	gi.WriteByte = write_byte;
