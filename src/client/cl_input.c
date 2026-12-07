@@ -36,6 +36,11 @@ static cvar_t *cl_centertime;
 extern cvar_t *fov;
 static cvar_t *cl_zoom_sensitivity;
 static cvar_t *cl_scope_sensitivity;
+static cvar_t *cl_scope_level;
+static cvar_t *cl_scope_wheel;
+static cvar_t *cl_ads_toggle;
+static qboolean ads_latched;  /* aim is on by toggle, not by a key held */
+static int ads_latched_gun;   /* the weapon it was switched on for */
 static cvar_t *cl_gamebird_autolevel;
 static cvar_t *cl_gamebird_autolevel_time;
 static cvar_t *cl_ladder_tilt;
@@ -389,16 +394,119 @@ IN_AttackUp(void)
 	KeyUp(&in_attack);
 }
 
+/* Aim is a toggle (the default) or held, by cl_ads_toggle. A toggle keeps
+ * the button down until the next press, so everything that reads the button
+ * (the command, ADS look scale, Game Bird's pitch modifier) sees no
+ * difference. */
+static qboolean
+IN_ADSToggleMode(void)
+{
+	return cl_ads_toggle && cl_ads_toggle->value;
+}
+
+static void
+IN_ADSRelease(void)
+{
+	in_ads.down[0] = in_ads.down[1] = 0;
+	if (in_ads.state & 1)
+	{
+		in_ads.msec += 10;
+		in_ads.state &= ~1;
+		in_ads.state |= 4;
+	}
+	ads_latched = false;
+}
+
 static void
 IN_ADSDown(void)
 {
+	char *c;
+	int k;
+
+	if (!IN_ADSToggleMode())
+	{
+		ads_latched = false; /* a latch from before the setting changed is held now */
+		KeyDown(&in_ads);
+		return;
+	}
+
+	c = Cmd_Argv(1);
+	k = c[0] ? (int)strtol(c, (char **)NULL, 10) : -1;
+	if (k == in_ads.down[0] || k == in_ads.down[1])
+	{
+		return; /* repeating key */
+	}
+
+	if (ads_latched)
+	{
+		IN_ADSRelease();
+		return;
+	}
+
 	KeyDown(&in_ads);
+	if (in_ads.state & 1)
+	{
+		ads_latched = true;
+		ads_latched_gun = cl.frame.playerstate.gunindex;
+	}
 }
 
 static void
 IN_ADSUp(void)
 {
+	if (ads_latched && IN_ADSToggleMode())
+	{
+		/* The release only ends the key; the aim stays on. */
+		in_ads.down[0] = in_ads.down[1] = 0;
+		return;
+	}
+
 	KeyUp(&in_ads);
+	if ((in_ads.state & 1) && !in_ads.down[0] && !in_ads.down[1])
+	{
+		IN_ADSRelease(); /* left on when the setting changed while it was */
+	}
+}
+
+/* Once a frame: a toggled aim does not outlive what it was for. */
+static void
+CL_ADSToggleCheck(void)
+{
+	if (!ads_latched)
+	{
+		return;
+	}
+
+	if (!IN_ADSToggleMode() || cls.state != ca_active || cls.key_dest != key_game ||
+		!CL_IsADSHeld() || cl.frame.playerstate.pmove.pm_type >= PM_DEAD ||
+		cl.frame.playerstate.gunindex != ads_latched_gun)
+	{
+		IN_ADSRelease();
+	}
+}
+
+/* Through the sniper's scope the weapon keys (the mouse wheel) step the zoom
+ * as in Urban Terror; otherwise they switch weapons on the server as before. */
+static void
+IN_WeapPrevDown(void)
+{
+	if (cl_scope_wheel && cl_scope_wheel->value && CL_ScopeAvailable())
+	{
+		CL_ScopeStep(1);
+		return;
+	}
+	Cmd_ForwardToServer();
+}
+
+static void
+IN_WeapNextDown(void)
+{
+	if (cl_scope_wheel && cl_scope_wheel->value && CL_ScopeAvailable())
+	{
+		CL_ScopeStep(-1);
+		return;
+	}
+	Cmd_ForwardToServer();
 }
 
 qboolean
@@ -412,7 +520,7 @@ CL_IsADSHeld(void)
 float
 CL_ADSLookScale(void)
 {
-	return PP_ZoomLookScale(cl.frame.playerstate.fov, fov ? fov->value : 90.0f,
+	return PP_ZoomLookScale(CL_ScopedFov(), CL_PlainFov(),
 		cl_zoom_sensitivity ? cl_zoom_sensitivity->value : 1.0f,
 		cl_scope_sensitivity ? cl_scope_sensitivity->value : 1.0f);
 }
@@ -904,6 +1012,8 @@ CL_InitInput(void)
 	Cmd_AddCommand("-walk", IN_WalkUp);
 	Cmd_AddCommand("+attack", IN_AttackDown);
 	Cmd_AddCommand("-attack", IN_AttackUp);
+	Cmd_AddCommand("weapprev", IN_WeapPrevDown);
+	Cmd_AddCommand("weapnext", IN_WeapNextDown);
 	Cmd_AddCommand("+ads", IN_ADSDown);
 	Cmd_AddCommand("-ads", IN_ADSUp);
 	Cmd_AddCommand("+use", IN_UseDown);
@@ -932,6 +1042,10 @@ CL_InitInput(void)
 	Cvar_Get("cl_aimassist_speed", "30", CVAR_ARCHIVE);
 	cl_zoom_sensitivity = Cvar_Get("cl_zoom_sensitivity", "1", CVAR_ARCHIVE);
 	cl_scope_sensitivity = Cvar_Get("cl_scope_sensitivity", "1", CVAR_ARCHIVE);
+	cl_scope_level = Cvar_Get("cl_scope_level", "1", CVAR_ARCHIVE);
+	cl_scope_wheel = Cvar_Get("cl_scope_wheel", "1", CVAR_ARCHIVE);
+	cl_ads_toggle = Cvar_Get("cl_ads_toggle", "1", CVAR_ARCHIVE);
+	Cvar_Get("cl_scope_size", "65", CVAR_ARCHIVE); /* scope circle, % of the view's shorter side */
 	cl_gamebird_autolevel = Cvar_Get("cl_gamebird_autolevel", "0", CVAR_ARCHIVE);
 	cl_gamebird_autolevel_time = Cvar_Get("cl_gamebird_autolevel_time", "0.25", CVAR_ARCHIVE);
 	/* Ladders: how far climbing tilts the camera (0: never) and the size of
@@ -1045,6 +1159,8 @@ CL_RefreshCmd(void)
 	vec3_t before_look, before_devices;
 	const ss_local_player_t *primary = SS_IsSessionActive() ? SS_GetSlot(0) : NULL;
 	qboolean menu_open = primary && primary->menu_open;
+
+	CL_ADSToggleCheck();
 
 	// CMD to fill
 	cmd = &cl.cmds[cls.netchan.outgoing_sequence & (CMD_BACKUP - 1)];

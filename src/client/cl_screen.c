@@ -3334,6 +3334,61 @@ SCR_DrawLayout(void)
 	SCR_ExecuteLayoutString(cl.layout);
 }
 
+/* The sniper's scope picture: the view is black outside a large circle, with a
+ * thin cross through it, the circle closing in as the zoom comes on. Built from
+ * strips of fills, so it needs no image. */
+void
+SCR_DrawScopeMask(int x, int y, int w, int h, float progress)
+{
+	const float radius = PP_ScopeIrisRadius(progress, w, h, Cvar_VariableValue("cl_scope_size"));
+	const int band = Q_max(1, h / 270);
+	int row;
+
+	if (radius <= 0.0f)
+	{
+		return;
+	}
+
+	for (row = 0; row < h; row += band)
+	{
+		const int bh = Q_min(band, h - row);
+		const float half = PP_ScopeRowHalfWidth(radius, row + bh * 0.5f - h * 0.5f);
+
+		if (half <= 0.0f)
+		{
+			Draw_Fill(x, y + row, w, bh, 0);
+		}
+		else
+		{
+			const int left = Q_clamp((int)(w * 0.5f - half + 0.5f), 0, w);
+			const int right = Q_clamp((int)(w * 0.5f + half + 0.5f), 0, w);
+
+			if (left > 0)
+			{
+				Draw_Fill(x, y + row, left, bh, 0);
+			}
+			if (right < w)
+			{
+				Draw_Fill(x + right, y + row, w - right, bh, 0);
+			}
+		}
+	}
+
+	if (progress >= 0.85f)
+	{
+		const int thickness = band;
+		const int span = Q_min((int)(radius * 2.0f), Q_max(w, h));
+		const int cx = x + w / 2;
+		const int cy = y + h / 2;
+
+		Draw_Fill(Q_max(x, cx - span / 2), cy - thickness / 2, Q_min(span, w), thickness, 0);
+		Draw_Fill(cx - thickness / 2, Q_max(y, cy - span / 2), thickness, Q_min(span, h), 0);
+	}
+
+	SCR_AddDirtyPoint(x, y);
+	SCR_AddDirtyPoint(x + w - 1, y + h - 1);
+}
+
 static void
 SCR_DrawADSOverlay(void)
 {
@@ -4409,6 +4464,8 @@ SCR_UpdateScreen(void)
 				}
 				else
 				{
+					SCR_DrawScopeMask(scr_vrect.x, scr_vrect.y, scr_vrect.width,
+						scr_vrect.height, CL_ScopeMaskProgress());
 					SCR_DrawADSOverlay();
 					SCR_DrawStats();
 					SCR_DrawSpectatorHUD();

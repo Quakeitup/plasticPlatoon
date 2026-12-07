@@ -2544,11 +2544,11 @@ ClientUpdateWeaponFov(gclient_t *client)
 	}
 
 	client->weapon_state.ads_active = (client->buttons & BUTTON_ADS) && weapon != WEAP_KNIFE;
+
+	/* Always the plain fov. The client zooms on its own the moment the aim key
+	 * goes down (src/client/input/header/scope.h); a zoom set here would only
+	 * reach it a round trip later. Shots follow the view angles, not the fov. */
 	client->ps.fov = base_fov;
-	if (client->weapon_state.ads_active)
-	{
-		client->ps.fov = Q_max(5.0f, base_fov / (weapon == WEAP_RAILGUN ? 8.0f : 2.0f));
-	}
 }
 
 void
