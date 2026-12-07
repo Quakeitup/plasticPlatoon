@@ -54,6 +54,8 @@ cvar_t *sv_airaccelerate;
 cvar_t *sv_noreload; /* don't reload level state when reentering */
 cvar_t *maxclients; /* rename sv_maxclients */
 cvar_t *sv_showclamp;
+cvar_t *sv_minrate;
+cvar_t *sv_maxrate;
 cvar_t *hostname;
 cvar_t *public_server; /* should heartbeats be sent */
 cvar_t *sv_entfile; /* External entity files. */
@@ -155,6 +157,8 @@ SV_CalcPings(void)
 		{
 			continue;
 		}
+
+		SV_ClientHousekeeping(cl);
 
 		total = 0;
 		count = 0;
@@ -641,7 +645,6 @@ SV_SetTeamSkin(client_t *cl)
 void
 SV_UserinfoChanged(client_t *cl)
 {
-	char *val;
 	int i;
 
 	SV_SetTeamSkin(cl);
@@ -657,28 +660,9 @@ SV_UserinfoChanged(client_t *cl)
 		cl->name[i] &= 127;
 	}
 
-	/* rate command */
-	val = Info_ValueForKey(cl->userinfo, "rate");
-
-	if (strlen(val))
-	{
-		i = (int)strtol(val, (char **)NULL, 10);
-		cl->rate = i;
-
-		if (cl->rate < 100)
-		{
-			cl->rate = 100;
-		}
-
-		if (cl->rate > 15000)
-		{
-			cl->rate = 15000;
-		}
-	}
-	else
-	{
-		cl->rate = 5000;
-	}
+	/* rate command: whatever the client asks for, inside the server's limits */
+	cl->rate = SV_ClientRate(Info_ValueForKey(cl->userinfo, "rate"),
+		(int)sv_minrate->value, (int)sv_maxrate->value);
 }
 
 /*
@@ -709,6 +693,10 @@ SV_Init(void)
 	timeout = Cvar_Get("timeout", "125", 0);
 	zombietime = Cvar_Get("zombietime", "2", 0);
 	sv_showclamp = Cvar_Get("showclamp", "0", 0);
+	/* One snapshot is at most MAX_MSGLEN (4096) bytes, ten times a second: nothing above
+	   ~40000 can be used. Clients are raised to the floor and held to the ceiling. */
+	sv_minrate = Cvar_Get("sv_minrate", "20000", CVAR_ARCHIVE);
+	sv_maxrate = Cvar_Get("sv_maxrate", "40000", CVAR_ARCHIVE);
 	sv_paused = Cvar_Get("paused", "0", 0);
 	sv_timedemo = Cvar_Get("timedemo", "0", 0);
 	sv_enforcetime = Cvar_Get("sv_enforcetime", "0", 0);

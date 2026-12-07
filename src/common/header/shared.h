@@ -1320,8 +1320,8 @@ enum
 #define STAT_FB_HIT_EVENT 33         /* seq | PP_FB_HIT_* << 8 */
 #define STAT_FB_DAMAGE_EVENT 34      /* seq | damage (1-255) << 8 */
 #define STAT_FB_DAMAGE_YAW 35        /* world yaw toward the source, ANGLE2SHORT; PP_FB_NO_DIRECTION if none */
-#define STAT_FB_KILL_EVENT 36        /* seq | flags << 8 (none yet) */
-#define STAT_FB_KILL_VICTIM 37       /* victim player number + 1, 0 for monsters */
+#define STAT_FB_KILL_EVENT 36        /* seq | PP_FB_KILL_* << 8 */
+#define STAT_FB_KILL_VICTIM 37       /* victim player number + 1, 0 for NPCs */
 #define STAT_FB_KILL_STREAK 38       /* the killer's streak after this kill, 0 outside deathmatch */
 #define STAT_FB_SPRUES_EVENT 39      /* seq | 0 << 8 */
 #define STAT_FB_SPRUES_AMOUNT 40     /* Sprues credited in that frame */
@@ -1334,6 +1334,14 @@ enum
 #define PP_FB_HIT_ARMOR 1            /* armor or power armor absorbed part of it */
 #define PP_FB_HIT_KILL 2
 #define PP_FB_NO_DIRECTION (-32768)
+
+typedef enum
+{
+	PP_FB_KILL_GENERIC = 0,
+	PP_FB_KILL_SOLDIER,
+	PP_FB_KILL_ANT,
+	PP_FB_KILL_SPIDER
+} pp_fb_kill_kind_t;
 
 static inline int
 PP_FeedbackSeq(int stat)

@@ -4581,7 +4581,8 @@ SCR_DrawCrosshair(void)
 		(cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_DEATHMATCH)) ||
 		(cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_JEEP_DRIVER) ||
 		cl.frame.playerstate.stats[STAT_COOP_RESCUE] == COOP_RESCUE_WAITING ||
-		(CL_UsesModelADS(&cl.frame.playerstate) && CL_IsADSActive()))
+		(CL_IsADSActive() && CL_UsesModelADS(&cl.frame.playerstate) &&
+		 !CL_KeepsADSCrosshair(&cl.frame.playerstate)))
 	{
 		return;
 	}

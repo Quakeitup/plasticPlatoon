@@ -34,6 +34,9 @@
 #define LATENCY_COUNTS 16
 #define RATE_MESSAGES 10
 
+/* String commands each run game code: a refilling budget per client */
+#include "sv_budget.h"
+
 /* MAX_CHALLENGES is made large to prevent a denial
    of service attack that could cycle all of them
    out before legitimate users connected */
@@ -44,6 +47,9 @@
  * Keep structs used in savegames at 128, otherwise older
  * savegames would be broken. */
 #define MAX_SAVE_TOKEN_CHARS 128
+
+/* the rate a client is held to */
+#include "sv_rate.h"
 
 
 #define SV_OUTPUTBUF_LENGTH (MAX_MSGLEN - 16)
@@ -126,9 +132,22 @@ typedef struct client_s
 	int frame_latency[LATENCY_COUNTS];
 	int ping;
 
+	int userinfo_time;                  /* svs.realtime of the last applied userinfo */
+	qboolean userinfo_pending;          /* a change arrived inside the cooldown */
+	char userinfo_new[MAX_INFO_STRING]; /* the newest such change; it replaces older ones */
+	int stringcmd_tokens;               /* string commands a spawned client may still send */
+
 	int message_size[RATE_MESSAGES];    /* used to rate drop packets */
 	int rate;
 	int surpressCount;                  /* number of messages rate supressed */
+
+	/* Counters since the client connected, shown by "netstats". */
+	int net_snapshots;                  /* snapshots sent */
+	int net_bytes;                      /* their total size, before the packet header */
+	int net_max_bytes;                  /* the biggest one */
+	int net_rate_dropped;               /* snapshots skipped for being over rate */
+	int net_truncated;                  /* snapshots that ran out of room for entities */
+	int net_overflowed;                 /* snapshots thrown away because they overflowed */
 
 	char name[32];                      /* extracted from userinfo, high bits masked */
 
@@ -204,6 +223,8 @@ extern cvar_t *sv_noreload;                 /* don't reload level state when ree
 extern cvar_t *sv_airaccelerate;            /* don't reload level state when reentering */
 											/* development tool */
 extern cvar_t *sv_enforcetime;
+extern cvar_t *sv_minrate;
+extern cvar_t *sv_maxrate;
 extern cvar_t *sv_downloadserver;			/* Download server. */
 
 extern client_t *sv_client;
@@ -254,8 +275,12 @@ void SV_BroadcastCommand(const char *fmt, ...);
 
 void SV_Nextserver(void);
 void SV_ExecuteClientMessage(client_t *cl);
+void SV_ClientHousekeeping(client_t *cl);
 
 void SV_ReadLevelFile(void);
+
+/* set by SV_EmitPacketEntities when a snapshot left entities out; cleared by the sender */
+extern qboolean sv_snapshot_truncated;
 
 void SV_WriteFrameToClient(client_t *client, sizebuf_t *msg);
 void SV_RecordDemoMessage(void);

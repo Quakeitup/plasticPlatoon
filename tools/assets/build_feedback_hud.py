@@ -160,6 +160,32 @@ def monster_icon():
     return canvas
 
 
+def spider_icon():
+    canvas = Canvas(32, 3)
+    legs = []
+    for offset in (-1, 1):
+        for root, joint, tip in ((11, 7, 4), (14, 12, 9), (18, 21, 23), (21, 25, 29)):
+            legs.append(segment(root, 16, joint, 16 + 6 * offset, 1.7))
+            legs.append(segment(joint, 16 + 6 * offset, tip, 16 + 10 * offset, 1.7))
+    outlined(canvas, union(ellipse(12, 16, 6, 5.5), ellipse(20, 16, 4, 3.8), *legs),
+             (150, 140, 120))
+    cross = union(segment(7, 7, 25, 25, 2.0), segment(25, 7, 7, 25, 2.0))
+    outlined(canvas, cross, WHITE, 1.0)
+    return canvas
+
+
+def generic_kill_icon():
+    canvas = Canvas(32, 3)
+
+    def ring(x, y):
+        return 8 ** 2 <= (x - 16) ** 2 + (y - 16) ** 2 <= 11 ** 2
+
+    outlined(canvas, ring, (150, 150, 150))
+    cross = union(segment(10, 10, 22, 22, 2.2), segment(22, 10, 10, 22, 2.2))
+    outlined(canvas, cross, WHITE, 1.0)
+    return canvas
+
+
 def sprue_icon():
     """A small model-kit sprue: amber frame, runners and round parts."""
     canvas = Canvas(24, 3)
@@ -291,6 +317,8 @@ def build_assets():
         'hit_armor': hit_marks(AMBER, 6, 12, 2.2),
         'hit_kill': hit_marks(RED, 5, 15, 3.0),
         'kill_monster': monster_icon(),
+        'kill_spider': spider_icon(),
+        'kill_generic': generic_kill_icon(),
         'sprue': sprue_icon(),
         'streak': streak_icon(),
         'low_ammo': low_ammo_icon(),

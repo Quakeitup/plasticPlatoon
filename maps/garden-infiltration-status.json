@@ -2,26 +2,28 @@
   "map": "pp_garden_infiltration",
   "published": {
     "archive": "baseq2/operation-garden-infiltration.pk3",
-    "archive_sha256": "59bd8390a3af84154f758eba09727eb647546021f69fdcdf0acee8cc7b2aeca8",
+    "archive_sha256": "ec68bf60f306e305366893d900ea5a8296b6d0bf2b343046b974f98d3c04665f",
     "source": "maps/source/pp_garden_infiltration.map",
     "source_inside_archive": "maps/pp_garden_infiltration.map",
-    "source_sha256": "5855fe2ed6dc224118bcf876d640d5028728f54b40440cc0ca743aff0c93bb09",
+    "source_sha256": "f7d9703bc3c5c217c0ff564e49533d9f5a7874ae35d1055054fd57a6f5bb1647",
     "bsp": "baseq2/maps/pp_garden_infiltration.bsp",
-    "bsp_sha256": "8331e3c5d76852e0a9d1eb29237725bc4b9a62ad36988141dacdcfd4a1a5879b",
-    "runtime_source_sha256": "d83edf0e5ec3f7f8526b580d93cc503d5de0d14263fcf4c93b6fc1f07d05884c",
+    "bsp_sha256": "d6b5d4233a9e66fd02fb98559c96cb9b76e4a24affa345d68978d217d6ff7d91",
+    "runtime_source_sha256": "010c458713f4db77752cb40ef41c307bad109e6b4e900910cb4ac6d0824204a3",
     "full_bsp_vis_rad_passed": true,
     "build_receipt_inside_archive": "maps/garden-infiltration-build.json",
     "compile": {
       "profile": "release",
-      "rad_subdiv": 128,
+      "rad_subdiv": 64,
       "rad_ambient": 16,
-      "tool_sha256": "b144f37c50cf41079a851ab872000db65928e983a156a296daf389db6e3ead18"
+      "rad_smooth": 60,
+      "threads": 8,
+      "tool_sha256": "7a7267efa9b4955c72ceda5e21085301296d181a396a021b190e999ab81b6df7"
     },
-    "validation": "Full BSP, VIS, and RAD completed before the aim tip was added. The tip update changed only the BSP entity lump. Verified the runtime translation, clear player starts, the Sandbox Assault exit, and the local archive.",
+    "validation": "Full BSP, VIS and RAD passed. Verified translated texture mapping, compiled gameplay entities, five clear player starts, the Sandbox Assault exit and GL1/GL3 map startup.",
     "sky": "pp_backyard",
     "sprues": {
       "pickup_count": 9,
-      "total": 138
+      "total": 218
     },
     "source_commit": null
   },

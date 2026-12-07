@@ -36,6 +36,7 @@ typedef struct
 	int damage_time, damage_attacker;
 	float damage_bearing;
 	int kill_time, kill_victim, kill_streak;
+	pp_fb_kill_kind_t kill_kind;
 	int sprues_time, sprues_amount;
 	int heartbeat_time;
 	qboolean ammo_low;
@@ -164,6 +165,7 @@ FB_Update(fb_view_t *view, const player_state_t *ps)
 		view->kill_time = cls.realtime;
 		view->kill_victim = ps->stats[STAT_FB_KILL_VICTIM];
 		view->kill_streak = ps->stats[STAT_FB_KILL_STREAK];
+		view->kill_kind = PP_FeedbackData(ps->stats[STAT_FB_KILL_EVENT]);
 	}
 
 	seq = PP_FeedbackSeq(ps->stats[STAT_FB_SPRUES_EVENT]);
@@ -314,7 +316,7 @@ FB_DrawHit(const fb_view_t *view, int cx, int cy, float scale)
 }
 
 static const char *
-FB_VictimPic(int victim)
+FB_VictimPic(int victim, pp_fb_kill_kind_t kind)
 {
 	static const char *colors[] = {
 		"blue", "gray", "green", "orange", "pink", "purple", "red", "skin", "tan", "white"
@@ -324,7 +326,13 @@ FB_VictimPic(int victim)
 
 	if (victim <= 0 || victim > MAX_CLIENTS)
 	{
-		return "fb/kill_monster.png";
+		switch (kind)
+		{
+			case PP_FB_KILL_SOLDIER: return "fb/kill_red.png";
+			case PP_FB_KILL_ANT: return "fb/kill_monster.png";
+			case PP_FB_KILL_SPIDER: return "fb/kill_spider.png";
+			default: return "fb/kill_generic.png";
+		}
 	}
 
 	ci = &cl.clientinfo[victim - 1];
@@ -378,7 +386,7 @@ FB_DrawNotices(const fb_view_t *view, int cx, int top, int w, float scale)
 
 		x = cx - width / 2;
 		y = top;
-		FB_DrawCentered(x + icon / 2, y + icon / 2, FB_VictimPic(view->kill_victim),
+		FB_DrawCentered(x + icon / 2, y + icon / 2, FB_VictimPic(view->kill_victim, view->kill_kind),
 			scale * 24.0f / 32.0f, kill);
 		x += icon;
 		if (name[0])
