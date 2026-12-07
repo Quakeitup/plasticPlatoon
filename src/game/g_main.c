@@ -56,6 +56,8 @@ cvar_t *g_select_empty;
 cvar_t *dedicated;
 cvar_t *g_footsteps;
 cvar_t *g_monsterfootsteps;
+cvar_t *g_jump_volume;
+cvar_t *g_jump_interval;
 cvar_t *g_fix_triggered;
 cvar_t *g_commanderbody_nogod;
 

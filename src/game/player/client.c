@@ -25,6 +25,7 @@
  */
 
 #include "../header/local.h"
+#include "../header/pp_jump_sound.h"
 #include "../monster/misc/player.h"
 
 void ClientUserinfoChanged(edict_t *ent, char *userinfo);
@@ -2771,8 +2772,15 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 		if (ent->groundentity && !pm.groundentity && (pm.cmd.upmove >= 10) &&
 			(pm.waterlevel == 0))
 		{
-			gi.sound(ent, CHAN_VOICE, gi.soundindex(
-							"*jump1.wav"), 1, ATTN_NORM, 0);
+			/* A mild grunt to oneself, quieter than a footstep (pp_jump_sound.h). */
+			float jump_volume = PP_JumpSoundVolume(g_jump_volume->value);
+
+			if (jump_volume > 0.0f &&
+				PP_JumpSoundDue(level.time, &client->jump_sound_time, g_jump_interval->value))
+			{
+				gi.sound(ent, CHAN_VOICE, gi.soundindex(
+								"*jump1.wav"), jump_volume, ATTN_IDLE, 0);
+			}
 			PlayerNoise(ent, ent->s.origin, PNOISE_SELF);
 		}
 
