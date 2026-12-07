@@ -823,6 +823,7 @@ player_die(edict_t *self, edict_t *inflictor, edict_t *attacker,
 		self->client->ps.pmove.pm_type = PM_DEAD;
 		DM_RecordDeath(self);
 		MissionLog_Death(self, attacker, meansOfDeath & ~MOD_FRIENDLY_FIRE);
+		MatchLog_Kill(self, attacker, meansOfDeath & ~MOD_FRIENDLY_FIRE);
 		ClientObituary(self, inflictor, attacker);
 		TossClientWeapon(self);
 

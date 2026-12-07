@@ -122,6 +122,7 @@ DM_RecordPickup(edict_t *player, int metric, int amount)
 void
 DM_AwardMatchSprues(void)
 {
+	MatchLog_MatchEnd();
 	memset(results, 0, sizeof(results));
 	memset(&match_winner, 0, sizeof(match_winner));
 	for (int i = 1; i <= game.maxclients; i++)
