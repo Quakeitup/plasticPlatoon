@@ -564,6 +564,8 @@ extern cvar_t *needpass;
 extern cvar_t *g_select_empty;
 extern cvar_t *dedicated;
 extern cvar_t *g_footsteps;
+extern cvar_t *g_jump_volume;   /* jump grunt volume, 0-1 */
+extern cvar_t *g_jump_interval; /* seconds between jump grunts */
 extern cvar_t *g_monsterfootsteps;
 extern cvar_t *g_fix_triggered;
 extern cvar_t *g_commanderbody_nogod;
@@ -1231,6 +1233,7 @@ struct gclient_s
 	int weapon_sound;
 
 	float pickup_msg_time;
+	float jump_sound_time; /* the next time a jump may be heard */
 
 	float flood_locktill; /* locked from talking */
 	float flood_when[10]; /* when messages were said */
