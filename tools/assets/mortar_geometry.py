@@ -15,9 +15,14 @@ FRONT_SIGHT = (80., 0., 10.2)
 GRIP = (34., 0., -8.)
 BORE_RADIUS = 3.5
 PICKUP_ELEVATION = math.radians(55.)
-PICKUP_ROTATION = np.array([[math.cos(PICKUP_ELEVATION), 0., math.sin(PICKUP_ELEVATION)],
-                            [0., 1., 0.],
-                            [-math.sin(PICKUP_ELEVATION), 0., math.cos(PICKUP_ELEVATION)]])
+
+
+def elevation_rotation(angle):
+    cosine, sine = math.cos(angle), math.sin(angle)
+    return np.array([[cosine, 0., sine], [0., 1., 0.], [-sine, 0., cosine]])
+
+
+PICKUP_ROTATION = elevation_rotation(PICKUP_ELEVATION)
 
 
 def deployed_point(point):

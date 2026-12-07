@@ -1142,7 +1142,8 @@ typedef struct
 typedef struct
 {
 	/* pending for the current frame */
-	int hit_flags, kill_flags, kill_victim, sprues;
+	int hit_flags, kill_victim, sprues;
+	pp_fb_kill_kind_t kill_kind;
 	qboolean hit, kill;
 	vec3_t damage_source;
 	qboolean damage_source_valid;

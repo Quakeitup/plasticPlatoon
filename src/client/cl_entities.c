@@ -427,6 +427,12 @@ CL_UsesModelADS(const player_state_t *ps)
 		weapon == PP_WEAPON_SNIPER || weapon == PP_WEAPON_FLAMETHROWER || weapon == PP_WEAPON_MORTAR;
 }
 
+qboolean
+CL_KeepsADSCrosshair(const player_state_t *ps)
+{
+	return PP_DetectWeaponType(ps) == PP_WEAPON_MORTAR;
+}
+
 pp_model_ads_config_t
 CL_GetModelADSConfig(const player_state_t *ps)
 {
@@ -1673,8 +1679,8 @@ CL_AddPacketEntities(frame_t *frame)
 	}
 }
 
-void
-CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops)
+static void
+CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops, entity_t *view_weapon)
 {
 	entity_t gun = {0}; /* view model */
 	vec3_t base_origin;
@@ -1971,6 +1977,10 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops)
 	gun.backlerp = 1.0f - cl.lerpfrac;
 	VectorCopy(gun.origin, gun.oldorigin); /* don't lerp at all */
 	V_AddEntity(&gun);
+	if (view_weapon)
+	{
+		*view_weapon = gun;
+	}
 }
 
 /* Swings a view weapon built around the camera onto the aim of a climber
@@ -2137,7 +2147,7 @@ CL_TankReticleOffset(const refdef_t *view, const frame_t *frame, const player_st
  * Sets cl.refdef view values
  */
 void
-CL_CalcViewValues(void)
+CL_CalcViewValues(entity_t *view_weapon)
 {
 	int i;
 	float lerp, backlerp, ifov;
@@ -2293,7 +2303,7 @@ CL_CalcViewValues(void)
 	}
 
 	/* add the weapon */
-	CL_AddViewWeapon(ps, ops);
+	CL_AddViewWeapon(ps, ops, view_weapon);
 }
 
 /*
@@ -2342,13 +2352,15 @@ CL_CalcRenderLerp(void)
 void
 CL_AddEntities(void)
 {
+	entity_t view_weapon = {0};
+
 	if (cls.state != ca_active)
 	{
 		return;
 	}
 	CL_PerfBeginPrepare();
 	CL_CalcRenderLerp();
-	CL_CalcViewValues();
+	CL_CalcViewValues(&view_weapon);
 	if (CL_BeginSharedEffects())
 	{
 		CL_QueueEntityEffects(&cl.frame, 0);
@@ -2358,7 +2370,7 @@ CL_AddEntities(void)
 		CL_PrepareParticles();
 	}
 	CL_AddPacketEntities(&cl.frame);
-	CL_AddTEnts();
+	CL_AddViewTEnts(view_weapon.model ? &view_weapon : NULL);
 	CL_AddParticles();
 	CL_AddDLights();
 	CL_AddLightStyles();

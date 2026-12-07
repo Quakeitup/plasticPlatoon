@@ -2,8 +2,8 @@
   "schema": 1,
   "generator": "tools/assets/build_mortar.py",
   "dependencies_sha256": {
-    "build_mortar.py": "2da37a56dfd7474d60ceeb33eed3152b84e6307f5a0edb0cca6a745fc6dcab83",
-    "mortar_geometry.py": "81efad93a087a1407d9934e7558a77758e96866c4bf1d80a2e6ba081627edcee",
+    "build_mortar.py": "36376a63a753e482eaf9895ef5be199bdb4946f1c8ef7c02e2e863e635713d99",
+    "mortar_geometry.py": "8d2b73416e081080bf497d2a3fee49861f9501280240acc9ac52125f40cfd328",
     "build_m16.py": "3f90819146186a316a6eb11cdf387923158b34bea43cc41eae211d2ef4a69717",
     "m16_geometry.py": "730286d3b6e18f99727689d9b0f9107524d0930cba2b43a45483d051641d578d"
   },
@@ -205,52 +205,52 @@
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
         "file_bytes": 28480,
-        "sha256": "c1e6b9dd6d21ba2469377c9ec6bae8241d35f941d7313caad2c3a600136c3565",
+        "sha256": "437873cb4cbe46f27c9fdb6ae56090c2d4b751c9ae90fe63091a98ae9a9722ce",
         "bounds": [
           [
-            -5.27910041809082,
+            3.024773120880127,
             -19.489532470703125,
-            -28.28422737121582
+            -45.10912322998047
           ],
           [
-            47.381240248680115,
+            44.64125719666481,
             1.5923480838537216,
-            -0.9195644482970238
+            8.137750163674355
           ]
         ]
       },
       "pose_transfer": null,
       "validation": {
-        "max_vertex_quantization_error": 0.114833768235,
-        "minimum_quantized_double_triangle_area": 0.201267158814,
+        "max_vertex_quantization_error": 0.130330022939,
+        "minimum_quantized_double_triangle_area": 0.14253270935,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
       "anchors_frame0": {
         "muzzle": [
-          47.38123954176903,
+          36.38959866350805,
           -9.0,
-          -6.16433173584938
+          5.867821528370392
         ],
         "rear_sight": [
-          11.97906587600708,
+          7.926017404930807,
           -9.0,
-          -1.3129227520227431
+          -15.734831348660542
         ],
         "front_sight": [
-          43.4476646900177,
+          30.17767702075667,
           -9.0,
-          -1.3129227520227431
+          6.516828267165309
         ],
         "grip": [
-          13.290257493257524,
+          17.29025749325752,
           -9.0,
-          -13.244766469001771
+          -23.244766469001767
         ],
         "support": [
-          31.646940134763717,
+          27.488934817177707,
           -9.0,
-          -9.311191617250442
+          -7.48317424112512
         ]
       },
       "parts": [
@@ -554,7 +554,7 @@
   ],
   "ads_header": {
     "path": "src/client/header/mortar_model_ads.h",
-    "sha256": "847cb34b78d2853edf5dc3646689ddba1bb580f60f43e5e03b9b37fc3ab0e2c0"
+    "sha256": "df0bc3a33fe5702e918e1969cc6ad16237bb73a7b907212652fef53b59edf0fd"
   },
   "files": [
     {
@@ -575,7 +575,7 @@
     {
       "path": "models/weapons/v_bfg/tris.md2",
       "bytes": 28480,
-      "sha256": "c1e6b9dd6d21ba2469377c9ec6bae8241d35f941d7313caad2c3a600136c3565"
+      "sha256": "437873cb4cbe46f27c9fdb6ae56090c2d4b751c9ae90fe63091a98ae9a9722ce"
     },
     {
       "path": "players/soldier/w_bfg.md2",

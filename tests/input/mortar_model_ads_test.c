@@ -17,6 +17,7 @@ int main(void)
     }
     assert(fabsf(mortar.muzzle_right + mortar.right) < .001f);
     assert(mortar.muzzle_forward + mortar.forward > 9.5f);
+    assert(mortar.muzzle_up > 0.f);
     assert(mortar.muzzle_up + mortar.up < 0.f);
     pp_model_ads_state_t slots[4] = {{0}};
     for (int frame = 0; frame < 30; ++frame)

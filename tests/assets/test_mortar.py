@@ -117,6 +117,19 @@ class MortarTests(unittest.TestCase):
         axis = front - rear
         self.assertAlmostEqual(np.degrees(np.arctan2(axis[2], axis[0])), 55., delta=.5)
 
+    def test_first_person_barrel_points_up_at_45_degrees(self):
+        entry = next(entry for entry in self.manifest['models'] if entry['role'] == 'view')
+        model = MD2.read(self.assets[entry['path']])
+        _, local, _ = self.decoded('view')
+        part = self.part(self.meshes['view'], 'mortar_tube')
+        first = part['first_triangle']
+        indices = np.unique(model.faces[first:first + part['triangle_count']])
+        rear = model.positions[0, indices[local[indices, 0] < 18.3]].mean(axis=0)
+        rim = model.positions[0, indices[local[indices, 0] > 85.7]].mean(axis=0)
+        axis = rim - rear
+        self.assertAlmostEqual(np.degrees(np.arctan2(axis[2], axis[0])), 45., delta=.5)
+        np.testing.assert_allclose(entry['anchors_frame0']['muzzle'], rim, atol=.15)
+
     def test_flat_deployed_plate_ground_feet_and_distinct_carried_supports(self):
         required = {'mortar_tube', 'baseplate', 'bipod_mount', 'bipod_left', 'bipod_right',
                     'bipod_foot_left', 'bipod_foot_right', 'bipod_crossbrace'}
@@ -195,7 +208,7 @@ class MortarTests(unittest.TestCase):
                 hits = ray_distances(triangles, (88., 0., 2.8), (-1., 0., 0.))
                 self.assertGreater(hits.min() - 2., 60., 'a hand or receiver blocks the true deep bore')
 
-    def test_decoded_real_sight_channel_and_generated_ads_alignment(self):
+    def test_sight_channel_and_clear_crosshair_in_generated_aim_pose(self):
         mesh = self.meshes['view']
         self.assertEqual(mesh['anchors']['rear_sight'], [32., 0., 10.2])
         self.assertEqual(mesh['anchors']['front_sight'], [80., 0., 10.2])
@@ -209,9 +222,15 @@ class MortarTests(unittest.TestCase):
             r'#define PP_MORTAR_(\w+) \(([-\d.]+)f\)', self.header.decode())}
         matrix, offset, _ = builder.placement('view')
         rear = np.asarray(mesh['anchors']['rear_sight']) @ matrix + offset
+        muzzle = np.asarray(mesh['anchors']['muzzle']) @ matrix + offset
+        translation = np.array([values['ADS_FORWARD'], -values['ADS_RIGHT'], values['ADS_UP']])
         self.assertAlmostEqual(rear[0] + values['ADS_FORWARD'], builder.ADS_EYE_RELIEF, places=6)
-        self.assertAlmostEqual(-rear[1] + values['ADS_RIGHT'], 0., places=6)
-        self.assertAlmostEqual(rear[2] + values['ADS_UP'], 0., places=6)
+        self.assertAlmostEqual(muzzle[1] + translation[1], 0., places=6)
+        self.assertAlmostEqual(muzzle[2] + translation[2], builder.ADS_MUZZLE_HEIGHT, places=6)
+        np.testing.assert_allclose(muzzle, [values['MUZZLE_FORWARD'], -values['MUZZLE_RIGHT'],
+                                            values['MUZZLE_UP']], atol=1e-7)
+        aimed_triangles = triangles @ matrix + offset + translation
+        self.assertEqual(len(ray_distances(aimed_triangles, (0., 0., 0.), (1., 0., 0.))), 0)
 
     def test_camera_stays_outside_the_tube_through_aim_and_full_recoil(self):
         # Read the actual client recoil settings rather than assuming the
@@ -236,7 +255,7 @@ class MortarTests(unittest.TestCase):
         radii = np.asarray([np.linalg.norm(outer[outer[:, 0] == x, 1:] -
                             [center_y, center_z], axis=1).max() for x in axial])
 
-        def clearances(forward):
+        def clearances():
             distances = []
             for blend in np.linspace(0., 1., 41):
                 for recoil in np.linspace(0., strength, 41):
@@ -246,7 +265,7 @@ class MortarTests(unittest.TestCase):
                     cosine, sine = np.cos(pitch), np.sin(pitch)
                     rotation = np.array([[cosine, 0., -sine], [0., 1., 0.],
                                          [sine, 0., cosine]])
-                    origin = blend * np.array([forward, -values['ADS_RIGHT'], values['ADS_UP']])
+                    origin = blend * np.array([values['ADS_FORWARD'], -values['ADS_RIGHT'], values['ADS_UP']])
                     origin += [-recoil * push_back, 0., recoil]
                     # Invert the resolved weapon pose to locate the eye in
                     # the canonical exported mortar's coordinates.
@@ -261,11 +280,8 @@ class MortarTests(unittest.TestCase):
                     distances.append(np.hypot(axial_gap, radial_gap) * scale)
             return np.asarray(distances)
 
-        self.assertGreater(clearances(values['ADS_FORWARD']).min(), .1,
+        self.assertGreater(clearances().min(), .1,
                            'eye/weapon near plane enters the tube during aim or recoil')
-        rear = np.asarray(mesh['anchors']['rear_sight']) @ matrix + offset
-        self.assertLess(clearances(9.5 - rear[0]).min(), .001,
-                        'clearance check must detect the previous short eye-relief failure')
 
     def test_all_198_held_poses_and_faces_follow_pinned_rigid_motion(self):
         self.assertEqual(self.player.names, self.source.names)

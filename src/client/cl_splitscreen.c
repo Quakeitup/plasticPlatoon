@@ -2386,10 +2386,10 @@ SS_DrawViewportADSOverlay(int slot_index, const ss_viewport_t *viewport,
 	{
 		return false;
 	}
-	/* Keep the normal crosshair suppressed while drawing the actual sights. */
+	/* The mortar keeps the crosshair for targeting its overhead strike. */
 	if (CL_UsesModelADS(ps))
 	{
-		return true;
+		return !CL_KeepsADSCrosshair(ps);
 	}
 
 	overlay_pic = CL_PlayerADSPic(CL_ColorClientinfo(slot ? slot->playernum : cl.playernum),
@@ -3273,7 +3273,7 @@ SS_PrepareSharedEffects(void)
 	cl_skip_view_weapon = true;
 	cl.refdef.width = ss_state.viewports[0].w;
 	cl.refdef.height = ss_state.viewports[0].h;
-	CL_CalcViewValues();
+	CL_CalcViewValues(NULL);
 	primary_frame = cl.frame;
 	primary_refdef = cl.refdef;
 	primary_lerp = cl.lerpfrac;

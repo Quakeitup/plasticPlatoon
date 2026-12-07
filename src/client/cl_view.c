@@ -745,7 +745,7 @@ V_RenderView(float stereo_separation)
 	} else if (cl.frame.valid && cl_paused->value && gl1_stereo->value) {
 		// We need to adjust the refdef in stereo mode when paused.
 		vec3_t tmp;
-		CL_CalcViewValues();
+		CL_CalcViewValues(NULL);
 		VectorScale( cl.v_right, stereo_separation, tmp );
 		VectorAdd( cl.refdef.vieworg, tmp, cl.refdef.vieworg );
 

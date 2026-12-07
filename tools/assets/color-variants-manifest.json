@@ -1249,7 +1249,7 @@
       "skins": [
         "models/weapons/v_bfg/skin.png"
       ],
-      "model_sha256": "c1e6b9dd6d21ba2469377c9ec6bae8241d35f941d7313caad2c3a600136c3565",
+      "model_sha256": "437873cb4cbe46f27c9fdb6ae56090c2d4b751c9ae90fe63091a98ae9a9722ce",
       "variants": {
         "blue": [
           "models/weapons/v_bfg/colors/tris_blue.png"
