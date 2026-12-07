@@ -316,5 +316,9 @@ MatchLog_MatchEnd(void)
 				ent->client->deathmatch_round.stats[DM_DEATHS], ent->client->quartermaster.progress.sprues);
 		}
 	}
+	if (DM_IsTeamMatch())
+	{
+		MatchLog_Write("team_score", "green=%d red=%d", DM_TeamScore(PP_TEAM_GREEN), DM_TeamScore(PP_TEAM_RED));
+	}
 	memset(match_fire, 0, sizeof(match_fire));
 }
