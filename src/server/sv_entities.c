@@ -30,6 +30,8 @@
 
 #include "header/server.h"
 
+qboolean sv_snapshot_truncated;
+
 // DG: is casted to int32_t* in SV_FatPVS() so align accordingly
 static YQ2_ALIGNAS_TYPE(int32_t) byte fatpvs[65536 / 8];
 
@@ -66,6 +68,7 @@ SV_EmitPacketEntities(client_frame_t *from, client_frame_t *to, sizebuf_t *msg)
 
 		if (msg->cursize > MAX_MSGLEN - 150)
 		{
+			sv_snapshot_truncated = true;
 			break;
 		}
 
