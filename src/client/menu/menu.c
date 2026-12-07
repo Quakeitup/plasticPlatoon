@@ -2645,6 +2645,8 @@ static menuslider_s s_options_zoom_sensitivity_slider;
 static menuslider_s s_options_scope_sensitivity_slider;
 static menulist_s s_options_freelook_box;
 static menulist_s s_options_alwaysrun_box;
+static menulist_s s_options_aimmode_box;
+static menulist_s s_options_scopezoom_box;
 static menulist_s s_options_invertmouse_box;
 static menulist_s s_options_lookstrafe_box;
 static menulist_s s_options_crosshair_box;
@@ -2688,6 +2690,18 @@ AlwaysRunFunc(void *unused)
 }
 
 static void
+AimModeFunc(void *unused)
+{
+	Cvar_SetValue("cl_ads_toggle", (float)s_options_aimmode_box.curvalue);
+}
+
+static void
+ScopeZoomFunc(void *unused)
+{
+	Cvar_SetValue("cl_scope_level", (float)s_options_scopezoom_box.curvalue);
+}
+
+static void
 FreeLookFunc(void *unused)
 {
 	Cvar_SetValue("freelook", (float)s_options_freelook_box.curvalue);
@@ -2700,6 +2714,8 @@ ControlsSetMenuItemValues(void)
 	s_options_oggenable_box.curvalue = (Cvar_VariableValue("ogg_enable") != 0);
 	s_options_quality_list.curvalue = (Cvar_VariableValue("s_openal") == 0);
 	s_options_alwaysrun_box.curvalue = (cl_run->value != 0);
+	s_options_aimmode_box.curvalue = (Cvar_VariableValue("cl_ads_toggle") != 0);
+	s_options_scopezoom_box.curvalue = ClampCvar(0, 1, Cvar_VariableValue("cl_scope_level"));
 	s_options_invertmouse_box.curvalue = (m_pitch->value < 0);
 	s_options_lookstrafe_box.curvalue = (lookstrafe->value != 0);
 	s_options_freelook_box.curvalue = (freelook->value != 0);
@@ -2839,6 +2855,20 @@ Options_MenuInit(void)
 		0
 	};
 
+	static const char *aimmode_names[] =
+	{
+		"hold",
+		"toggle",
+		0
+	};
+
+	static const char *scopezoom_names[] =
+	{
+		"2x",
+		"5x",
+		0
+	};
+
 	static const char* pause_names[] =
 	{
 		"yes",
@@ -2938,6 +2968,20 @@ Options_MenuInit(void)
 	s_options_scope_sensitivity_slider.maxvalue = 2;
 	s_options_scope_sensitivity_slider.slidestep = 0.1f;
 
+	s_options_aimmode_box.generic.type = MTYPE_SPINCONTROL;
+	s_options_aimmode_box.generic.x = 0;
+	s_options_aimmode_box.generic.y = (y += 10);
+	s_options_aimmode_box.generic.name = "aim mode";
+	s_options_aimmode_box.generic.callback = AimModeFunc;
+	s_options_aimmode_box.itemnames = aimmode_names;
+
+	s_options_scopezoom_box.generic.type = MTYPE_SPINCONTROL;
+	s_options_scopezoom_box.generic.x = 0;
+	s_options_scopezoom_box.generic.y = (y += 10);
+	s_options_scopezoom_box.generic.name = "sniper zoom";
+	s_options_scopezoom_box.generic.callback = ScopeZoomFunc;
+	s_options_scopezoom_box.itemnames = scopezoom_names;
+
 	s_options_alwaysrun_box.generic.type = MTYPE_SPINCONTROL;
 	s_options_alwaysrun_box.generic.x = 0;
 	s_options_alwaysrun_box.generic.y = (y += 10);
@@ -3019,6 +3063,8 @@ Options_MenuInit(void)
 	Menu_AddItem(&s_options_menu, (void *)&s_options_sensitivity_slider);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_zoom_sensitivity_slider);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_scope_sensitivity_slider);
+	Menu_AddItem(&s_options_menu, (void *)&s_options_aimmode_box);
+	Menu_AddItem(&s_options_menu, (void *)&s_options_scopezoom_box);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_alwaysrun_box);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_invertmouse_box);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_lookstrafe_box);
