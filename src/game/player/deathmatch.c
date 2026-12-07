@@ -164,6 +164,8 @@ void
 DM_AwardMatchSprues(void)
 {
 	qboolean teams = DM_IsTeamMatch();
+
+	MatchLog_MatchEnd();
 	memset(results, 0, sizeof(results));
 	memset(&match_winner, 0, sizeof(match_winner));
 	if (teams)
