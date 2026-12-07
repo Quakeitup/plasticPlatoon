@@ -216,7 +216,27 @@ PF_GetClientLagFrames(edict_t *ent)
 		return -1;
 	}
 
-	return Q_max(sv.framenum - client->lastframe, 0);
+	/* lastframe counts the client's own frames, one per snapshot it gets */
+	return Q_max(sv.framenum - client->lastframe * Q_max(client->frame_div, 1), 0);
+}
+
+static int
+PF_GetClientSnapshotFrames(edict_t *ent)
+{
+	int p = NUM_FOR_EDICT(ent);
+
+	if ((p < 1) || (p > maxclients->value))
+	{
+		return 1;
+	}
+
+	return Q_max(svs.clients[p - 1].frame_div, 1);
+}
+
+static int
+PF_GetFrameMsec(void)
+{
+	return sv.frametime > 0 ? sv.frametime : 100;
 }
 
 static void
@@ -477,6 +497,8 @@ SV_InitGameProgs(void)
 	import.args = Cmd_Args;
 	import.AddCommandString = Cbuf_AddText;
 	import.GetClientLagFrames = PF_GetClientLagFrames;
+	import.GetClientSnapshotFrames = PF_GetClientSnapshotFrames;
+	import.GetFrameMsec = PF_GetFrameMsec;
 
 #ifndef DEDICATED_ONLY
 	import.DebugGraph = SCR_DebugGraph;

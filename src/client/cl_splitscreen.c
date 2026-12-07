@@ -2676,6 +2676,9 @@ SS_BuildSlotUserinfo(ss_local_player_t *slot)
 	}
 
 	Q_strlcpy(slot->userinfo, Cvar_Userinfo(), sizeof(slot->userinfo));
+	/* Split-screen views match events by server frame number, so every slot
+	   stays on the 10 Hz stream whatever rate the server runs at. */
+	Info_RemoveKey(slot->userinfo, "cl_updaterate");
 
 	if (slot->profile.name[0])
 	{

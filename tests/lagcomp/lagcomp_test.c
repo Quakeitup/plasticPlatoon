@@ -6,6 +6,8 @@ game_import_t gi;
 game_export_t globals;
 game_locals_t game;
 level_locals_t level;
+float g_frametime = FRAMETIME;
+int g_physframe;
 edict_t *g_edicts;
 cvar_t *deathmatch;
 
@@ -26,6 +28,8 @@ static cvar_t *cvar(const char *name, const char *value, int flags)
 
 static void link_entity(edict_t *ent) { (void)ent; ++link_calls; }
 static int get_lag_frames(edict_t *ent) { assert(ent == &entities[1]); return lag_frames; }
+static int snapshot_frames = 1;
+static int get_snapshot_frames(edict_t *ent) { assert(ent == &entities[1]); return snapshot_frames; }
 
 /* The target is a hit only when it stands at x <= 130 when the trace is made. */
 static trace_t trace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, edict_t *pass, int mask)
@@ -53,12 +57,12 @@ static void player(int index, qboolean bot)
 /* The target moves 32 units a frame; the shooter stands still. */
 static void run_frames(int last)
 {
-	for (level.framenum = 1; level.framenum <= last; level.framenum++)
+	for (g_physframe = 1; g_physframe <= last; g_physframe++)
 	{
-		VectorSet(entities[2].s.origin, 32.0f * level.framenum, 0, 0);
+		VectorSet(entities[2].s.origin, 32.0f * g_physframe, 0, 0);
 		LagComp_Store();
 	}
-	level.framenum = last;
+	g_physframe = last;
 }
 
 static void setup(void)
@@ -86,6 +90,7 @@ int main(void)
 	gi.trace = trace;
 	gi.linkentity = link_entity;
 	gi.GetClientLagFrames = get_lag_frames;
+	gi.GetClientSnapshotFrames = get_snapshot_frames;
 	dm.value = 1;
 	deathmatch = &dm;
 
@@ -147,13 +152,13 @@ int main(void)
 
 	/* A respawn between the samples is not blended into a flight across the map. */
 	setup();
-	level.framenum = 3;
+	g_physframe = 3;
 	VectorSet(entities[2].s.origin, 0, 0, 0);
 	LagComp_Store();
-	level.framenum = 4;
+	g_physframe = 4;
 	VectorSet(entities[2].s.origin, 2000, 0, 0);
 	LagComp_Store();
-	level.framenum = 5;
+	g_physframe = 5;
 	LagComp_Store();
 	assert(LagComp_Begin(&entities[1], 1.7f)); /* at 3.3: nearer frame 3 */
 	assert(entities[2].s.origin[0] == 0);
@@ -162,7 +167,7 @@ int main(void)
 
 	/* A history gap (an intermission) means no rewind, not a wrong one. */
 	setup();
-	level.framenum = 9;
+	g_physframe = 9;
 	LagComp_Store();
 	assert(!LagComp_Begin(&entities[1], 6.0f));
 
@@ -171,7 +176,7 @@ int main(void)
 	setup();
 	run_frames(LAG_HISTORY); /* every slot, slot 15 included, holds the old map */
 	LagComp_Reset();
-	level.framenum = 0;
+	g_physframe = 0;
 	VectorSet(entities[2].s.origin, 900, 0, 0);
 	LagComp_Store();
 	assert(LagComp_Begin(&entities[1], 0.5f)); /* at -0.5: only frame 0 is real */
@@ -180,6 +185,26 @@ int main(void)
 	/* at -1.5: frames -2 and -1, both before the map (-1 was slot 15, last map's 480) */
 	assert(!LagComp_Begin(&entities[1], 1.5f));
 	assert(entities[2].s.origin[0] == 900.0f);
+
+	/* At 40 Hz history is per 25 ms frame. A 40 Hz client one frame behind
+	 * sees 1.5 frames back; a 10 Hz one (every 4th frame) whose ack is 4
+	 * frames old sees 4 + half its 4-frame snapshot gap; the 200 ms cap is
+	 * 8 frames. */
+	setup();
+	g_frametime = 0.025f;
+	run_frames(20);
+	lag_frames = 1;
+	assert(LagComp_Delay(&entities[1]) == 1.5f);
+	lag_frames = 4;
+	snapshot_frames = 4;
+	assert(LagComp_Delay(&entities[1]) == 6.0f);
+	lag_frames = 9;
+	assert(LagComp_Delay(&entities[1]) == 8.0f);
+	assert(LagComp_Begin(&entities[1], 6.0f)); /* frame 14 */
+	assert(entities[2].s.origin[0] == 32.0f * 14);
+	LagComp_End();
+	g_frametime = FRAMETIME;
+	snapshot_frames = 1;
 
 	puts("lagcomp tests passed");
 	return 0;

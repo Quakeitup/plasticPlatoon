@@ -2,7 +2,10 @@
 #define PP_BOT_NAV_H
 
 #define BOT_MOVE_MSEC 25
-#define BOT_MOVES_PER_FRAME (100 / BOT_MOVE_MSEC)
+/* Movement commands a bot sends per server frame: 4 at 10 Hz, 1 at 40 Hz,
+   so it moves as far each 100 ms and as smoothly as the frames are sent. */
+#define BOT_MOVES_PER_FRAME Bot_MovesPerFrame()
+int Bot_MovesPerFrame(void);
 #define BOT_ROUTE_LIMIT 1600
 #define BOT_APPROACH_STEPS 24
 #define BOT_PATROL_STEPS 88

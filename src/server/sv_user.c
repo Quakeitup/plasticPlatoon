@@ -76,9 +76,12 @@ SV_New_f(void)
 	   to make sure the protocol is right, and to set the gamedir */
 	gamedir = (char *)Cvar_VariableString("gamedir");
 
+	SV_SetClientSnapshotRate(sv_client);
+
 	/* send the serverdata */
 	MSG_WriteByte(&sv_client->netchan.message, svc_serverdata);
-	MSG_WriteLong(&sv_client->netchan.message, PROTOCOL_VERSION);
+	MSG_WriteLong(&sv_client->netchan.message, sv_client->rate_protocol ?
+		PROTOCOL_VERSION_RATE : PROTOCOL_VERSION);
 	MSG_WriteLong(&sv_client->netchan.message, svs.spawncount);
 	MSG_WriteByte(&sv_client->netchan.message, sv.attractloop);
 	MSG_WriteString(&sv_client->netchan.message, gamedir);
@@ -96,6 +99,13 @@ SV_New_f(void)
 
 	/* send full levelname */
 	MSG_WriteString(&sv_client->netchan.message, sv.configstrings[CS_NAME]);
+
+	/* and, to a client that can read it, its snapshots per second */
+	if (sv_client->rate_protocol)
+	{
+		MSG_WriteByte(&sv_client->netchan.message,
+			(sv.fps > 0 ? sv.fps : 10) / sv_client->frame_div);
+	}
 
 	/* game server */
 	if (sv.state == ss_game)
@@ -601,6 +611,7 @@ SV_ReceiveUserinfo(client_t *cl, const char *userinfo)
 	{
 		Q_strlcpy(cl->userinfo_new, userinfo, sizeof(cl->userinfo_new));
 		cl->userinfo_pending = true;
+		cl->net_userinfo_held++;
 		return;
 	}
 
@@ -614,8 +625,9 @@ SV_ClientHousekeeping(client_t *cl)
 {
 	int elapsed = svs.realtime - cl->userinfo_time;
 
-	/* 60 string commands a second, 60 in a burst */
-	cl->stringcmd_tokens = SV_StringCmdTokens(cl->stringcmd_tokens, sv.framenum, 10);
+	/* called once per server frame: 60 string commands a second, 60 in a burst */
+	cl->stringcmd_tokens = SV_StringCmdTokens(cl->stringcmd_tokens, sv.framenum,
+		sv.fps > 0 ? sv.fps : 10);
 
 	if (cl->userinfo_pending && (elapsed >= USERINFO_COOLDOWN || elapsed < 0))
 	{
@@ -763,6 +775,7 @@ SV_ExecuteClientMessage(client_t *cl)
 				if (cl->state == cs_spawned && --cl->stringcmd_tokens < 0)
 				{
 					cl->stringcmd_tokens = 0; /* over budget; drop it */
+					cl->net_cmds_dropped++;
 				}
 				else if (++stringCmdCount < MAX_STRINGCMDS)
 				{

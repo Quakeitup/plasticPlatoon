@@ -32,7 +32,8 @@
 
 #define MAX_MASTERS 8
 #define LATENCY_COUNTS 16
-#define RATE_MESSAGES 10
+#define RATE_MESSAGES 40 /* one second of snapshots at the highest rate */
+#define SV_MAX_FPS 40
 
 /* String commands each run game code: a refilling budget per client */
 #include "sv_budget.h"
@@ -78,8 +79,16 @@ typedef struct
 	qboolean attractloop;           /* running cinematics and demos for the local system only */
 	qboolean loadgame;              /* client begins should reuse existing entity */
 
-	unsigned time;                  /* always sv.framenum * 100 msec */
+	unsigned time;                  /* always sv.framenum * sv.frametime msec */
 	int framenum;
+	int fps;                        /* server frames per second: 10, 20 or 40 (sv_fps) */
+	int frametime;                  /* msec per server frame */
+
+	/* The last entity event of each edict and the frame it happened in, so a
+	   client sent every Nth frame still gets events from the frames between. */
+	int event_frame[MAX_EDICTS];
+	int event_prev_frame[MAX_EDICTS];   /* the one before, to count events a slow client loses */
+	byte event_value[MAX_EDICTS];
 
 	char name[MAX_QPATH];           /* map name, or cinematic name */
 	struct cmodel_s *models[MAX_MODELS];
@@ -125,7 +134,10 @@ typedef struct client_s
 
 	char userinfo[MAX_INFO_STRING];     /* name, etc */
 
-	int lastframe;                      /* for delta compression */
+	int lastframe;                      /* for delta compression, in this client's frame numbers */
+	int frame_div;                      /* the client gets every frame_div'th server frame; its */
+										/* frame numbers are sv.framenum / frame_div */
+	qboolean rate_protocol;             /* it asked for a snapshot rate (PROTOCOL_VERSION_RATE) */
 	usercmd_t lastcmd;                  /* for filling in big drops */
 
 	int commandMsec;                    /* usercmd time the client may still run: it earns real */
@@ -153,6 +165,10 @@ typedef struct client_s
 	int net_rate_dropped;               /* snapshots skipped for being over rate */
 	int net_truncated;                  /* snapshots that ran out of room for entities */
 	int net_overflowed;                 /* snapshots thrown away because they overflowed */
+	int net_cmds_dropped;               /* string commands refused for being over budget */
+	int net_userinfo_held;              /* userinfo changes held back by the cooldown */
+	int net_events;                     /* entity events (footsteps, landings, teleports) sent */
+	int net_events_lost;                /* events of a skipped frame replaced by a later one */
 
 	char name[32];                      /* extracted from userinfo, high bits masked */
 
@@ -223,6 +239,30 @@ extern server_static_t svs;                 /* persistant server info */
 extern server_t sv;                         /* local server */
 
 extern cvar_t *sv_paused;
+extern cvar_t *sv_fps;
+
+void SV_SetClientSnapshotRate(client_t *cl);
+
+/* A client's own frame numbering: one frame per snapshot it is sent. */
+static inline int
+SV_ClientFrame(const client_t *cl)
+{
+	return sv.framenum / (cl->frame_div > 0 ? cl->frame_div : 1);
+}
+
+static inline int
+SV_ClientSnapshotsPerSecond(const client_t *cl)
+{
+	int n = (sv.fps > 0 ? sv.fps : 10) / (cl->frame_div > 0 ? cl->frame_div : 1);
+
+	return n < 1 ? 1 : (n > RATE_MESSAGES ? RATE_MESSAGES : n);
+}
+
+static inline qboolean
+SV_ClientSnapshotDue(const client_t *cl)
+{
+	return !(sv.framenum % (cl->frame_div > 0 ? cl->frame_div : 1));
+}
 extern cvar_t *maxclients;
 extern cvar_t *sv_noreload;                 /* don't reload level state when reentering */
 extern cvar_t *sv_airaccelerate;            /* don't reload level state when reentering */

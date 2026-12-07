@@ -187,6 +187,12 @@ void Info_Print(char *s);
  * (R1Q2), 36 (Q2PRO) and 2022/2023 (the 2023 re-release). */
 #define PROTOCOL_VERSION 3401
 
+/* Sent instead of PROTOCOL_VERSION to a client that asked for a snapshot
+   rate (userinfo cl_updaterate): serverdata then carries one more byte, the
+   client's snapshots per second. Every other client gets 3401 and 10 Hz
+   snapshots, whatever rate the server runs at. */
+#define PROTOCOL_VERSION_RATE 3402
+
 /* ========================================= */
 
 #define PORT_MASTER 27900

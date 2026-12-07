@@ -29,6 +29,10 @@ void CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetfr
 }
 void CL_PerfAddServer(long long usec) { (void)usec; }
 int CL_PerfEnabled(void) { return 0; }
+static int server_state;
+static float sv_fps;
+int Com_ServerState(void) { return server_state; }
+float Cvar_VariableValue(const char *name) { return strcmp(name, "sv_fps") ? 0 : sv_fps; }
 void Com_Printf(const char *fmt, ...) { (void)fmt; }
 void Cvar_SetValue(const char *name, float value)
 {
@@ -97,6 +101,19 @@ int main(void)
 	Pace(true, -1.0f, 300, 60);
 	Pace(true, 60.0f, 72, 72);
 	Pace(false, 0.0f, 300, 60);
+
+	/* A local server at sv_fps 40 runs 40 frames a second even when packet
+	   frames are capped lower (400 render frames: 25 ms is a whole number
+	   of them). */
+	vid_maxfps->value = 400;
+	cl_maxfps->value = 30;
+	Pace(false, 0.0f, 400, 30);
+	server_state = 2;
+	sv_fps = 40;
+	Pace(false, 0.0f, 400, 40);
+	server_state = 0;
+	cl_maxfps->value = -1;
+	vid_maxfps->value = 300;
 
 	puts("All frame pacing tests passed.");
 	return 0;

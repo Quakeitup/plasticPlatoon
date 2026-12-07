@@ -82,6 +82,16 @@
 
 #define FRAMETIME 0.1
 
+/* The server may run its frames faster than 10 Hz (sv_fps 20/40 in
+   deathmatch). The game keeps its rules, think schedule (FRAMETIME), weapon
+   cadence, timers and animations on 100 ms steps; physics, bot movement and
+   lag-compensation history run every server frame. At 10 Hz every frame is
+   a step and nothing changes. */
+extern float g_frametime;     /* this server frame's length in seconds */
+extern qboolean g_step_frame; /* this frame runs the 100 ms step */
+extern int g_physframe;       /* server frames run since the game started */
+int G_FramesPerStep(void);
+
 /* memory tags to allow dynamic memory to be cleaned up */
 #define TAG_GAME 765 /* clear when unloading the dll */
 #define TAG_LEVEL 766 /* clear when loading a new level */
@@ -903,6 +913,7 @@ qboolean SV_FilterPacket(char *from);
 
 /* p_view.c */
 void ClientEndServerFrame(edict_t *ent);
+void ClientSubFrame(edict_t *ent);
 
 /* p_hud.c */
 void MoveClientToIntermission(edict_t *client);

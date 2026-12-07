@@ -384,6 +384,14 @@ PP_DetectWeaponType(const player_state_t *ps)
 	return PP_WEAPON_UNKNOWN;
 }
 
+/* How far a model frame change that began at `start` (servertime) has
+ * blended in, over the 100 ms the frame lasts. */
+static float
+CL_AnimLerp(int start)
+{
+	return Q_clamp((cl.time - start) * 0.01f, 0.0f, 1.0f);
+}
+
 const pp_recoil_config_t *
 PP_RecoilForPlayerState(const player_state_t *ps)
 {
@@ -1258,6 +1266,14 @@ CL_AddPacketEntities(frame_t *frame)
 		ent.oldframe = cent->prev.frame;
 		ent.backlerp = 1.0f - cl.lerpfrac;
 
+		/* a faster server still steps model frames every 100 ms: blend each
+		   step over 100 ms, not over one short snapshot interval */
+		if (cl.serverframetime < 100)
+		{
+			ent.oldframe = cent->anim_from;
+			ent.backlerp = 1.0f - CL_AnimLerp(cent->anim_time);
+		}
+
 		if (renderfx & (RF_FRAMELERP | RF_BEAM))
 		{
 			/* step origin discretely, because the
@@ -1782,7 +1798,17 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops)
 	{
 		gun.frame = knife ? ps->gunframe : PP_ModelADSFrame(ads_config, ps->gunframe);
 		gun.oldframe = gun.frame;
-		if (ps->gunindex == ops->gunindex)
+		if (cl.serverframetime < 100)
+		{
+			/* the weapon steps every 100 ms whatever the snapshot rate */
+			if (ps->gunindex == cl.gun_anim_index && ps->gunframe == cl.gun_anim_frame)
+			{
+				gun.oldframe = knife ? cl.gun_anim_from :
+					PP_ModelADSPreviousFrame(ads_config, cl.gun_anim_from, gun.frame);
+				gun_lerp = CL_AnimLerp(cl.gun_anim_time);
+			}
+		}
+		else if (ps->gunindex == ops->gunindex)
 		{
 			gun.oldframe = knife ? ops->gunframe :
 				PP_ModelADSPreviousFrame(ads_config, ops->gunframe, gun.frame);
@@ -2427,19 +2453,19 @@ CL_CalcRenderLerp(void)
 		cl.time = cl.frame.servertime;
 		cl.lerpfrac = 1.0;
 	}
-	else if (cl.time < cl.frame.servertime - 100)
+	else if (cl.time < cl.frame.servertime - cl.serverframetime)
 	{
 		if (cl_showclamp->value)
 		{
-			Com_Printf("low clamp %i\n", cl.frame.servertime - 100 - cl.time);
+			Com_Printf("low clamp %i\n", cl.frame.servertime - cl.serverframetime - cl.time);
 		}
 
-		cl.time = cl.frame.servertime - 100;
+		cl.time = cl.frame.servertime - cl.serverframetime;
 		cl.lerpfrac = 0;
 	}
 	else
 	{
-		cl.lerpfrac = 1.0 - (cl.frame.servertime - cl.time) * 0.01f;
+		cl.lerpfrac = 1.0 - (cl.frame.servertime - cl.time) / (float)cl.serverframetime;
 	}
 
 	if (cl_timedemo->value)

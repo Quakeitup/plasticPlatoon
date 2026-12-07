@@ -40,6 +40,7 @@ static cvar_t *sv_optimize_mp_loadtime;
 static cvar_t *bot_profile;
 
 cvar_t *sv_paused;
+cvar_t *sv_fps;
 cvar_t *sv_timedemo;
 cvar_t *sv_enforcetime;
 cvar_t *timeout; /* seconds without any message */
@@ -312,7 +313,15 @@ SV_PrepWorldFrame(void)
 	{
 		ent = EDICT_NUM(i);
 
-		/* events only last for a single message */
+		/* events only last for a single message; remember them for clients
+		   that skip this frame */
+		if (ent->s.event)
+		{
+			sv.event_prev_frame[i] = sv.event_frame[i];
+			sv.event_frame[i] = sv.framenum;
+			sv.event_value[i] = (byte)ent->s.event;
+		}
+
 		ent->s.event = 0;
 	}
 }
@@ -332,7 +341,7 @@ SV_RunGameFrame(void)
 	   compression can get confused when a client
 	   has the "current" frame */
 	sv.framenum++;
-	sv.time = sv.framenum * 100;
+	sv.time = sv.framenum * sv.frametime;
 
 	/* don't run if paused */
 	if (!sv_paused->value || (maxclients->value > 1))
@@ -420,14 +429,14 @@ SV_Frame(int usec)
 	if (!sv_timedemo->value && (svs.realtime < sv.time))
 	{
 		/* never let the time get too far off */
-		if (sv.time - svs.realtime > 100)
+		if (sv.time - svs.realtime > sv.frametime)
 		{
 			if (sv_showclamp->value)
 			{
 				Com_Printf("sv lowclamp\n");
 			}
 
-			svs.realtime = sv.time - 100;
+			svs.realtime = sv.time - sv.frametime;
 		}
 
 		NET_Sleep(sv.time - svs.realtime);
@@ -587,6 +596,56 @@ SV_UserinfoChanged(client_t *cl)
 	/* rate command: whatever the client asks for, inside the server's limits */
 	cl->rate = SV_ClientRate(Info_ValueForKey(cl->userinfo, "rate"),
 		(int)sv_minrate->value, (int)sv_maxrate->value);
+
+	/* the limits are per 10 snapshots a second; a faster client gets more */
+	if (cl->frame_div > 0 && sv.fps > 10)
+	{
+		int scale = sv.fps / cl->frame_div / 10;
+
+		if (scale > 1)
+		{
+			cl->rate = Q_max(cl->rate, Q_max((int)sv_minrate->value, 100) * scale);
+		}
+	}
+}
+
+/*
+ * How often a client is sent a snapshot. A client that asked for a rate
+ * (userinfo cl_updaterate) gets the fastest one the server can do at or below
+ * it; any other client keeps the 10 Hz stream it understands.
+ */
+void
+SV_SetClientSnapshotRate(client_t *cl)
+{
+	const char *val = Info_ValueForKey(cl->userinfo, "cl_updaterate");
+	int fps = sv.fps > 0 ? sv.fps : 10;
+	int wanted;
+
+	cl->rate_protocol = val[0] != 0;
+	wanted = cl->rate_protocol ? (int)strtol(val, NULL, 10) : 10;
+	if (wanted < 10)
+	{
+		wanted = 10;
+	}
+
+	cl->frame_div = 1;
+	while (fps / cl->frame_div > wanted && !(fps % (cl->frame_div * 2)))
+	{
+		cl->frame_div *= 2;
+	}
+
+	/* the 10 Hz stream has to be exactly 10 Hz */
+	if (!cl->rate_protocol)
+	{
+		cl->frame_div = fps / 10;
+	}
+
+	/* the rate floor is per 10 snapshots a second */
+	if (fps / cl->frame_div > 10)
+	{
+		cl->rate = Q_max(cl->rate,
+			Q_max((int)sv_minrate->value, 100) * (fps / cl->frame_div / 10));
+	}
 }
 
 /*
@@ -623,6 +682,8 @@ SV_Init(void)
 	sv_paused = Cvar_Get("paused", "0", 0);
 	sv_timedemo = Cvar_Get("timedemo", "0", 0);
 	sv_enforcetime = Cvar_Get("sv_enforcetime", "1", 0);
+	/* server frames per second in deathmatch: 10, 20 or 40, applied on map load */
+	sv_fps = Cvar_Get("sv_fps", "40", CVAR_SERVERINFO | CVAR_ARCHIVE);
 	allow_download = Cvar_Get("allow_download", "1", CVAR_ARCHIVE);
 	allow_download_players = Cvar_Get("allow_download_players", "0", CVAR_ARCHIVE);
 	allow_download_models = Cvar_Get("allow_download_models", "1", CVAR_ARCHIVE);

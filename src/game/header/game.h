@@ -36,7 +36,7 @@
 
 /* 4: player_state_t carries MAX_STATS 64 and a 16 bit pm_flags, so a game
  * module built for 3 must not load. */
-#define GAME_API_VERSION 5
+#define GAME_API_VERSION 6
 
 #define SVF_NOCLIENT 0x00000001 /* don't send entity to clients, even if it has effects */
 #define SVF_DEADMONSTER 0x00000002 /* treat as CONTENTS_DEADMONSTER for collision */
@@ -189,6 +189,14 @@ typedef struct
 	   the current one (0: it has seen the newest snapshot); -1 when unknown.
 	   Lag compensation rewinds other players by this much. */
 	int (*GetClientLagFrames)(edict_t *ent);
+
+	/* Server frames between two snapshots this client gets (1 when it gets
+	   every frame). */
+	int (*GetClientSnapshotFrames)(edict_t *ent);
+
+	/* Length of a server frame in msec: 100, 50 or 25. The game keeps its
+	   rules, timers and animations on 100 ms steps whatever this is. */
+	int (*GetFrameMsec)(void);
 } game_import_t;
 
 /* functions exported by the game subsystem */

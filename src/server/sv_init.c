@@ -303,6 +303,21 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
 		svs.clients[i].lastframe = -1;
 	}
 
+	/* Deathmatch runs at sv_fps; everything else (single player, coop,
+	   demos, cinematics) at the classic 10 Hz its monsters are made for. */
+	sv.fps = 10;
+	if ((serverstate == ss_game) && !attractloop && Cvar_VariableValue("deathmatch"))
+	{
+		int wanted = (int)sv_fps->value;
+
+		sv.fps = wanted >= 40 ? 40 : (wanted >= 20 ? 20 : 10);
+	}
+	sv.frametime = 1000 / sv.fps;
+	if (sv.fps != 10)
+	{
+		Com_Printf("Server runs at %i frames per second.\n", sv.fps);
+	}
+
 	sv.time = 1000;
 
 	strcpy(sv.name, server);
@@ -342,9 +357,11 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
 	/* load and spawn all other entities */
 	ge->SpawnEntities(sv.name, CM_EntityString(), spawnpoint);
 
-	/* run two frames to allow everything to settle */
-	ge->RunFrame();
-	ge->RunFrame();
+	/* run two frames (of 100 ms) to allow everything to settle */
+	for (i = 0; i < 2 * (sv.fps / 10); i++)
+	{
+		ge->RunFrame();
+	}
 
 	/* verify game didn't clobber important stuff */
 	if ((int)checksum !=
