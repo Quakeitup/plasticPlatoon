@@ -179,34 +179,6 @@ SV_CalcPings(void)
 	}
 }
 
-/*
- * Every few frames, gives all clients an allotment of milliseconds
- * for their command moves. If they exceed it, assume cheating.
- */
-static void
-SV_GiveMsec(void)
-{
-	int i;
-	client_t *cl;
-
-	if (sv.framenum & 15)
-	{
-		return;
-	}
-
-	for (i = 0; i < maxclients->value; i++)
-	{
-		cl = &svs.clients[i];
-
-		if (cl->state == cs_free)
-		{
-			continue;
-		}
-
-		cl->commandMsec = 1800; /* 1600 + some slop */
-	}
-}
-
 static void
 SV_ReadPackets(void)
 {
@@ -465,9 +437,6 @@ SV_Frame(int usec)
 	/* update ping based on the last known frame from all clients */
 	SV_CalcPings();
 
-	/* give the clients some timeslices */
-	SV_GiveMsec();
-
 	/* let everything in the world think and move */
 #ifndef DEDICATED_ONLY
 	long long perf_begin = CL_PerfEnabled() ? Sys_Microseconds() : 0;
@@ -699,7 +668,7 @@ SV_Init(void)
 	sv_maxrate = Cvar_Get("sv_maxrate", "40000", CVAR_ARCHIVE);
 	sv_paused = Cvar_Get("paused", "0", 0);
 	sv_timedemo = Cvar_Get("timedemo", "0", 0);
-	sv_enforcetime = Cvar_Get("sv_enforcetime", "0", 0);
+	sv_enforcetime = Cvar_Get("sv_enforcetime", "1", 0);
 	allow_download = Cvar_Get("allow_download", "1", CVAR_ARCHIVE);
 	allow_download_players = Cvar_Get("allow_download_players", "0", CVAR_ARCHIVE);
 	allow_download_models = Cvar_Get("allow_download_models", "1", CVAR_ARCHIVE);

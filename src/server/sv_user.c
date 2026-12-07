@@ -292,6 +292,8 @@ SV_Begin_f(void)
 
 	/* call the game begin function */
 	ge->ClientBegin(sv_player);
+	sv_client->commandMsec = CMD_CREDIT_MAX; /* a full bank on each map */
+	sv_client->msec_clock = 0;
 
 	Cbuf_InsertFromDefer();
 }
@@ -530,15 +532,44 @@ SV_ExecuteUserCommand(char *s)
 	}
 }
 
+/*
+ * With sv_enforcetime a client may run no more usercmd time than real time
+ * has passed (SV_SpendCommandTime). A command that costs more than the credit
+ * is shortened to it, and one with no credit is dropped; dropping every
+ * excess command would stall the player instead of correcting them. The
+ * local client is exempt.
+ */
 static void
 SV_ClientThink(client_t *cl, usercmd_t *cmd)
 {
-	cl->commandMsec -= cmd->msec;
+	usercmd_t limited;
 
-	if ((cl->commandMsec < 0) && sv_enforcetime->value)
+	if (sv_enforcetime->value && cl->netchan.remote_address.type != NA_LOOPBACK)
 	{
-		Com_DPrintf("commandMsec underflow from %s\n", cl->name);
-		return;
+		int now = Sys_Milliseconds();
+		int msec = SV_SpendCommandTime(&cl->commandMsec, &cl->msec_clock, now, cmd->msec);
+
+		if (msec < cmd->msec)
+		{
+			cl->msec_overage += cmd->msec - msec;
+
+			if (now - cl->msec_report > 10000)
+			{
+				Com_Printf("%s: usercmd time ran %d ms ahead of real time\n", cl->name,
+					cl->msec_overage);
+				cl->msec_overage = 0;
+				cl->msec_report = now;
+			}
+
+			if (!msec)
+			{
+				return;
+			}
+
+			limited = *cmd;
+			limited.msec = (byte)msec;
+			cmd = &limited;
+		}
 	}
 
 	ge->ClientThink(CL_EDICT(cl), cmd);

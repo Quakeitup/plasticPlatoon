@@ -42,6 +42,9 @@
    out before legitimate users connected */
 #define MAX_CHALLENGES 1024
 
+/* usercmd time a client may run (sv_enforcetime) */
+#include "sv_cmdtime.h"
+
 /* MAX_TOKEN_CHARS was 128. YQ2 bumped it to 1024, since we
  * need to support some very long cvars like gl_nolerp_list.
  * Keep structs used in savegames at 128, otherwise older
@@ -126,8 +129,11 @@ typedef struct client_s
 	int lastframe;                      /* for delta compression */
 	usercmd_t lastcmd;                  /* for filling in big drops */
 
-	int commandMsec;                    /* every seconds this is reset, if user */
-										/* commands exhaust it, assume time cheating */
+	int commandMsec;                    /* usercmd time the client may still run: it earns real */
+										/* time as it passes (SV_ClientThink), up to CMD_CREDIT_MAX */
+	int msec_clock;                     /* Sys_Milliseconds() when it last earned */
+	int msec_overage;                   /* usercmd msec refused since the last report */
+	int msec_report;                    /* Sys_Milliseconds() of the last report */
 
 	int frame_latency[LATENCY_COUNTS];
 	int ping;
