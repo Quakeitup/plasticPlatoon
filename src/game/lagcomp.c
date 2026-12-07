@@ -158,6 +158,19 @@ LagComp_Delay(const edict_t *shooter)
 	return Q_min(back, Q_max(sv_lagcomp_max->value, 0.0f) / (FRAMETIME * 1000.0f));
 }
 
+/* Update the collision links without reporting a move to standing entities. */
+static void
+LagComp_Relink(edict_t *ent)
+{
+	const int linkcount = ent->linkcount;
+	vec3_t old_origin;
+
+	VectorCopy(ent->s.old_origin, old_origin);
+	gi.linkentity(ent);
+	ent->linkcount = linkcount;
+	VectorCopy(old_origin, ent->s.old_origin);
+}
+
 /* Put every other player where the shooter saw them, `back` frames ago. */
 qboolean
 LagComp_Begin(const edict_t *shooter, float back)
@@ -219,7 +232,7 @@ LagComp_Begin(const edict_t *shooter, float back)
 			VectorCopy(only->mins, ent->mins);
 			VectorCopy(only->maxs, ent->maxs);
 		}
-		gi.linkentity(ent);
+		LagComp_Relink(ent);
 	}
 
 	return saved_count > 0;
@@ -237,7 +250,7 @@ LagComp_End(void)
 		VectorCopy(keep->origin, keep->ent->s.origin);
 		VectorCopy(keep->mins, keep->ent->mins);
 		VectorCopy(keep->maxs, keep->ent->maxs);
-		gi.linkentity(keep->ent);
+		LagComp_Relink(keep->ent);
 	}
 	saved_count = 0;
 }
