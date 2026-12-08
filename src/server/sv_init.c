@@ -307,13 +307,17 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
 		svs.clients[i].lastframe = -1;
 	}
 
-	/* Deathmatch runs at sv_fps; everything else (single player, coop,
-	   demos, cinematics) at the classic 10 Hz its monsters are made for. */
+	/* Deathmatch uses the configured tick rate. Coop, single player,
+	   demos and cinematics stay at 10 Hz. */
 	sv.fps = 10;
 	if ((serverstate == ss_game) && !attractloop && Cvar_VariableValue("deathmatch"))
 	{
 		int wanted = (int)sv_fps->value;
 
+		if (Cvar_VariableValue("ss_active") && sv_split_fps->value > 0)
+		{
+			wanted = (int)sv_split_fps->value;
+		}
 		sv.fps = wanted >= 40 ? 40 : (wanted >= 20 ? 20 : 10);
 	}
 	sv.frametime = 1000 / sv.fps;

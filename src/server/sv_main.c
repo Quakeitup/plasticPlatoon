@@ -41,6 +41,7 @@ static cvar_t *bot_profile;
 
 cvar_t *sv_paused;
 cvar_t *sv_fps;
+cvar_t *sv_split_fps;
 cvar_t *sv_timedemo;
 cvar_t *sv_enforcetime;
 cvar_t *timeout; /* seconds without any message */
@@ -729,7 +730,9 @@ SV_Init(void)
 	sv_timedemo = Cvar_Get("timedemo", "0", 0);
 	sv_enforcetime = Cvar_Get("sv_enforcetime", "1", 0);
 	/* server frames per second in deathmatch: 10, 20 or 40, applied on map load */
-	sv_fps = Cvar_Get("sv_fps", "40", CVAR_SERVERINFO | CVAR_ARCHIVE);
+	sv_fps = Cvar_Get("sv_fps", "10", CVAR_SERVERINFO | CVAR_ARCHIVE);
+	/* A positive override applies only to local split-screen deathmatch. */
+	sv_split_fps = Cvar_Get("sv_split_fps", "0", CVAR_ARCHIVE);
 	allow_download = Cvar_Get("allow_download", "1", CVAR_ARCHIVE);
 	allow_download_players = Cvar_Get("allow_download_players", "0", CVAR_ARCHIVE);
 	allow_download_models = Cvar_Get("allow_download_models", "1", CVAR_ARCHIVE);

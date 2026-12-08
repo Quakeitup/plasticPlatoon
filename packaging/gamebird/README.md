@@ -51,6 +51,14 @@ and wrapped objective text at 240x240; its output directory is recorded in
 retains the previous package beside the installed one; the shell is restored
 after checks and the existing save directory is unchanged.
 
+## Deathmatch server rates
+
+The Game Bird profile hosts LAN deathmatch at 20 Hz and local split-screen
+deathmatch at 10 Hz. Single-player and co-op run at 10 Hz. `sv_fps` sets the
+deathmatch rate and `sv_split_fps` overrides it for local split-screen. Set
+`sv_split_fps 0` to inherit `sv_fps`. Rate changes take effect when a map
+loads. Use `netstats` to see the running server's tick rate.
+
 ## Build and deploy
 
 Build natively on the Pi to match its 32-bit userspace and installed SDL/Mesa:

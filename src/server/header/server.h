@@ -241,6 +241,7 @@ extern server_t sv;                         /* local server */
 
 extern cvar_t *sv_paused;
 extern cvar_t *sv_fps;
+extern cvar_t *sv_split_fps;
 
 void SV_SetClientSnapshotRate(client_t *cl);
 
