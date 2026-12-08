@@ -373,6 +373,8 @@ CL_DeltaEntity(frame_t *frame, int newnum, const entity_state_t *old, int bits)
 	if (ent->serverframe != cl.frame.serverframe - 1)
 	{
 		ent->trailcount = 1024; /* for diminishing rocket / grenade trails */
+		ent->anim_from = state->frame;
+		ent->anim_time = 0;
 
 		/* duplicate the current state so
 		   lerping doesn't hurt anything */
@@ -393,6 +395,12 @@ CL_DeltaEntity(frame_t *frame, int newnum, const entity_state_t *old, int bits)
 	{
 		/* shuffle the last state to previous */
 		ent->prev = ent->current;
+
+		if (state->frame != ent->current.frame)
+		{
+			ent->anim_from = ent->current.frame;
+			ent->anim_time = cl.frame.servertime - cl.serverframetime;
+		}
 	}
 
 	ent->serverframe = cl.frame.serverframe;
@@ -799,7 +807,7 @@ CL_ParseFrame(void)
 
 	cl.frame.serverframe = MSG_ReadLong(&net_message);
 	cl.frame.deltaframe = MSG_ReadLong(&net_message);
-	cl.frame.servertime = cl.frame.serverframe * 100;
+	cl.frame.servertime = cl.frame.serverframe * cl.serverframetime;
 
 	/* BIG HACK to let old demos continue to work */
 	if (cls.serverProtocol != 26)
@@ -856,9 +864,9 @@ CL_ParseFrame(void)
 		cl.time = cl.frame.servertime;
 	}
 
-	else if (cl.time < cl.frame.servertime - 100)
+	else if (cl.time < cl.frame.servertime - cl.serverframetime)
 	{
-		cl.time = cl.frame.servertime - 100;
+		cl.time = cl.frame.servertime - cl.serverframetime;
 	}
 
 	/* read areabits */
@@ -893,6 +901,25 @@ CL_ParseFrame(void)
 
 	/* save the frame off in the backup array for later delta comparisons */
 	cl.frames[cl.frame.serverframe & UPDATE_MASK] = cl.frame;
+
+	/* the view weapon's frame changes, timed for CL_AddViewWeapon */
+	if (cl.frame.valid)
+	{
+		const player_state_t *ps = &cl.frame.playerstate;
+
+		if (ps->gunindex != cl.gun_anim_index)
+		{
+			cl.gun_anim_index = ps->gunindex;
+			cl.gun_anim_frame = cl.gun_anim_from = ps->gunframe;
+			cl.gun_anim_time = 0;
+		}
+		else if (ps->gunframe != cl.gun_anim_frame)
+		{
+			cl.gun_anim_from = cl.gun_anim_frame;
+			cl.gun_anim_frame = ps->gunframe;
+			cl.gun_anim_time = cl.frame.servertime - cl.serverframetime;
+		}
+	}
 
 	if (cl.frame.valid)
 	{
@@ -961,7 +988,7 @@ CL_ParseServerData(void)
 	if (Com_ServerState() && (PROTOCOL_VERSION == 34))
 	{
 	}
-	else if (i != PROTOCOL_VERSION)
+	else if ((i != PROTOCOL_VERSION) && (i != PROTOCOL_VERSION_RATE))
 	{
 		Com_Error(ERR_DROP, "Server returned version %i, not %i",
 				i, PROTOCOL_VERSION);
@@ -988,6 +1015,21 @@ CL_ParseServerData(void)
 
 	/* get the full level name */
 	str = MSG_ReadString(&net_message);
+
+	/* a server faster than 10 Hz says how often this client gets a frame */
+	cl.serverframetime = 100;
+	if (i == PROTOCOL_VERSION_RATE)
+	{
+		int fps = MSG_ReadByte(&net_message);
+
+		if ((fps < 10) || (fps > 100) || (1000 % fps))
+		{
+			Com_Error(ERR_DROP, "Server sent an invalid snapshot rate %i", fps);
+			return;
+		}
+
+		cl.serverframetime = 1000 / fps;
+	}
 
 	if (cl.playernum == -1)
 	{

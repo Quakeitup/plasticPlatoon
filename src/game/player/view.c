@@ -1349,6 +1349,51 @@ ClientEndHelicopterFrame(edict_t *pilot, edict_t *helicopter)
 	ClientUpdateVehicleFollowers(pilot);
 }
 
+/*
+ * Between two 100 ms steps of a faster server: what other players see of
+ * this one follows the movement commands as they come in (the step itself
+ * does the rest in ClientEndServerFrame).
+ */
+void
+ClientSubFrame(edict_t *ent)
+{
+	gclient_t *client = ent->client;
+	int i;
+
+	if (!client || level.intermissiontime || client->tank || client->jeep ||
+		PP_HelicopterForPilot(ent))
+	{
+		return;
+	}
+
+	/* pushed by a bmodel or kicked by an explosion since ClientThink() */
+	for (i = 0; i < 3; i++)
+	{
+		client->ps.pmove.origin[i] = ent->s.origin[i] * 8.0;
+		client->ps.pmove.velocity[i] = ent->velocity[i] * 8.0;
+	}
+
+	if (ent->deadflag || (ent->health <= 0))
+	{
+		return;
+	}
+
+	AngleVectors(client->v_angle, forward, right, up);
+
+	if (client->v_angle[PITCH] > 180)
+	{
+		ent->s.angles[PITCH] = (-360 + client->v_angle[PITCH]) / 3;
+	}
+	else
+	{
+		ent->s.angles[PITCH] = client->v_angle[PITCH] / 3;
+	}
+
+	ent->s.angles[YAW] = client->v_angle[YAW];
+	ent->s.angles[ROLL] = 0;
+	ent->s.angles[ROLL] = SV_CalcRoll(ent->s.angles, ent->velocity) * 4;
+}
+
 /* Called for each player at the end of the server frame and after spawning. */
 void
 ClientEndServerFrame(edict_t *ent)

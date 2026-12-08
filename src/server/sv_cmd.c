@@ -505,8 +505,9 @@ SV_NetStats_f(void)
 		return;
 	}
 
-	Com_Printf("num name            rate   ping  snaps  avg  max dropped   cut  lost\n");
-	Com_Printf("--- --------------- ------ ---- ------ ---- ---- ------- ----- -----\n");
+	Com_Printf("server frames: %i a second\n", sv.fps > 0 ? sv.fps : 10);
+	Com_Printf("num name            fps rate   ping  snaps  avg  max dropped   cut  lost cmddrop uinfo events lost\n");
+	Com_Printf("--- --------------- --- ------ ---- ------ ---- ---- ------- ----- ----- ------- ----- ------ ----\n");
 
 	for (i = 0, cl = svs.clients; i < maxclients->value; i++, cl++)
 	{
@@ -515,10 +516,12 @@ SV_NetStats_f(void)
 			continue;
 		}
 
-		Com_Printf("%3i %-15s %6i %4i %6i %4i %4i %7i %5i %5i\n", i, cl->name, cl->rate,
+		Com_Printf("%3i %-15s %3i %6i %4i %6i %4i %4i %7i %5i %5i %7i %5i %6i %4i\n", i, cl->name,
+			SV_ClientSnapshotsPerSecond(cl), cl->rate,
 			cl->ping < 9999 ? cl->ping : 9999, cl->net_snapshots,
 			cl->net_snapshots ? cl->net_bytes / cl->net_snapshots : 0, cl->net_max_bytes,
-			cl->net_rate_dropped, cl->net_truncated, cl->net_overflowed);
+			cl->net_rate_dropped, cl->net_truncated, cl->net_overflowed,
+			cl->net_cmds_dropped, cl->net_userinfo_held, cl->net_events, cl->net_events_lost);
 	}
 
 	Com_Printf("\n");

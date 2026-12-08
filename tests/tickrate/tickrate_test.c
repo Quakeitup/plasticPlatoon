@@ -1,0 +1,483 @@
+/* Server frame rate: at sv_fps 10, 20 and 40 a weapon fires as often, and a
+ * rocket and a grenade fly the same path. The game keeps
+ * its 100 ms steps; only the frames in between are new. */
+#include "../../src/game/header/local.h"
+#include "../../src/game/header/bot_nav.h"
+#include <assert.h>
+
+extern void Pmove(pmove_t *pm);
+extern game_export_t *GetGameAPI(game_import_t *import);
+
+void Com_DPrintf(const char *format, ...) {}
+
+typedef struct
+{
+	vec3_t mins, maxs;
+	int contents;
+} box_t;
+
+static const box_t boxes[] = {
+	{{-8192, -8192, -64}, {8192, 8192, 0}, CONTENTS_SOLID}, /* ground */
+};
+
+static int frame_msec = 100;
+static int GetFrameMsec(void) { return frame_msec; }
+
+static cvar_t vars[128];
+static int var_count;
+static edict_t *player;
+
+static cvar_t *
+Cvar(const char *name, const char *value, int flags)
+{
+	for (int i = 0; i < var_count; ++i)
+		if (!strcmp(vars[i].name, name))
+			return &vars[i];
+	assert(var_count < ARRLEN(vars));
+	cvar_t *var = &vars[var_count++];
+	var->name = (char *)name;
+	var->string = (char *)value;
+	var->value = atof(value);
+	var->flags = flags;
+	return var;
+}
+
+static void Print(const char *format, ...) {}
+static void Broadcast(int priority, const char *format, ...) {}
+static void Link(edict_t *ent)
+{
+	ent->area.prev = &ent->area; /* SV_Push only moves linked entities */
+	VectorAdd(ent->s.origin, ent->mins, ent->absmin);
+	VectorAdd(ent->s.origin, ent->maxs, ent->absmax);
+}
+static void Unlink(edict_t *ent) {}
+static int Index(char *name) { return name != NULL; }
+static void Config(int index, char *value) {}
+static void WriteInt(int value) {}
+static void WriteString(char *value) {}
+static void WriteVector(vec3_t value) {}
+static void Multicast(vec3_t origin, multicast_t type) {}
+static void Unicast(edict_t *ent, qboolean reliable) {}
+static void Sound(edict_t *ent, int channel, int index, float volume, float attenuation, float offset) {}
+static char *Arg(int index) { return ""; }
+static void QueueCommand(char *text) {}
+static int BoxEdicts(vec3_t mins, vec3_t maxs, edict_t **list, int count, int type) { return 0; }
+static void *TagMalloc(int size, int tag) { return calloc(1, size); }
+
+static int
+Contents(vec3_t point)
+{
+	int contents = 0;
+
+	for (size_t i = 0; i < ARRLEN(boxes); ++i)
+	{
+		const box_t *box = &boxes[i];
+
+		if (point[0] >= box->mins[0] && point[0] < box->maxs[0] &&
+			point[1] >= box->mins[1] && point[1] < box->maxs[1] &&
+			point[2] >= box->mins[2] && point[2] < box->maxs[2])
+		{
+			contents |= box->contents;
+		}
+	}
+
+	return contents;
+}
+
+/* CM_ClipBoxToBrush for an axial box brush. */
+static void
+Clip(const box_t *box, const vec3_t start, const vec3_t mins, const vec3_t maxs,
+	const vec3_t end, trace_t *trace)
+{
+	float enter = -1, leave = 1;
+	qboolean startout = false, getout = false;
+	cplane_t plane = {0};
+
+	for (int side = 0; side < 6; ++side)
+	{
+		int axis = side >> 1;
+		float sign = (side & 1) ? -1.0f : 1.0f;
+		float dist = (side & 1) ? maxs[axis] - box->mins[axis] : box->maxs[axis] - mins[axis];
+		float d1 = sign * start[axis] - dist;
+		float d2 = sign * end[axis] - dist;
+
+		if (d2 > 0)
+			getout = true;
+		if (d1 > 0)
+			startout = true;
+		if (d1 > 0 && d2 >= d1)
+			return;
+		if (d1 <= 0 && d2 <= 0)
+			continue;
+
+		if (d1 > d2)
+		{
+			float f = (d1 - 0.03125f) / (d1 - d2);
+			if (f > enter)
+			{
+				enter = f;
+				memset(&plane, 0, sizeof(plane));
+				plane.normal[axis] = sign;
+				plane.dist = dist;
+			}
+		}
+		else
+		{
+			float f = (d1 + 0.03125f) / (d1 - d2);
+			if (f < leave)
+				leave = f;
+		}
+	}
+
+	if (!startout)
+	{
+		trace->startsolid = true;
+		trace->contents |= box->contents;
+		trace->ent = world;
+		if (!getout)
+		{
+			trace->allsolid = true;
+			trace->fraction = 0;
+		}
+		return;
+	}
+
+	if (enter < leave && enter > -1 && enter < trace->fraction)
+	{
+		trace->fraction = enter < 0 ? 0 : enter;
+		trace->plane = plane;
+		trace->contents = box->contents;
+		trace->ent = world;
+	}
+}
+
+static edict_t *crusher; /* a solid mover the traces see, or NULL */
+
+static trace_t
+Trace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, edict_t *pass, int mask)
+{
+	static csurface_t surface; /* the engine never returns a null surface */
+	vec3_t zero = {0, 0, 0};
+	trace_t trace = {.fraction = 1, .surface = &surface};
+
+	for (size_t i = 0; i < ARRLEN(boxes); ++i)
+		if (boxes[i].contents & mask)
+			Clip(&boxes[i], start, mins ? mins : zero, maxs ? maxs : zero, end, &trace);
+	if (crusher && crusher->inuse && pass != crusher && (mask & CONTENTS_SOLID))
+	{
+		box_t box = {{0}, {0}, CONTENTS_SOLID};
+
+		VectorCopy(crusher->absmin, box.mins);
+		VectorCopy(crusher->absmax, box.maxs);
+		Clip(&box, start, mins ? mins : zero, maxs ? maxs : zero, end, &trace);
+	}
+	for (int i = 0; i < 3; ++i)
+		trace.endpos[i] = start[i] + trace.fraction * (end[i] - start[i]);
+	return trace;
+}
+
+static trace_t
+PMTrace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end)
+{
+	return Trace(start, mins, maxs, end, NULL, MASK_PLAYERSOLID);
+}
+
+
+static game_export_t *ge;
+static edict_t *player;
+
+static void
+Start(void)
+{
+	memset(&level, 0, sizeof(level));
+	memset(g_edicts, 0, game.maxentities * sizeof(*g_edicts));
+	memset(game.clients, 0, game.maxclients * sizeof(*game.clients));
+	globals.num_edicts = game.maxclients + 1;
+	strcpy(level.mapname, "pp_tickrate_test");
+	world->inuse = true;
+	world->classname = "worldspawn";
+	edict_t *start = G_Spawn();
+	start->classname = "info_player_start";
+	VectorSet(start->s.origin, 0, 0, 24.125f);
+	player = &g_edicts[1];
+	G_InitEdict(player);
+	player->client = &game.clients[0];
+	InitClientPersistant(player->client);
+	InitClientResp(player->client);
+	PutClientInServer(player);
+	player->client->ps.pmove.pm_flags &= ~PMF_NO_PREDICTION;
+}
+
+/* One server frame: the client's command for it, then the frame. */
+static void
+Frame(float pitch, int buttons)
+{
+	usercmd_t cmd = {.buttons = buttons, .msec = frame_msec};
+
+	cmd.angles[PITCH] = ANGLE2SHORT(pitch) - player->client->ps.pmove.delta_angles[PITCH];
+	cmd.angles[YAW] = -player->client->ps.pmove.delta_angles[YAW];
+	ClientThink(player, &cmd);
+	ge->RunFrame();
+}
+
+static void
+Frames(float seconds, float pitch, int buttons)
+{
+	int n = (int)(seconds * 1000 / frame_msec + 0.5f);
+
+	for (int i = 0; i < n; i++)
+	{
+		Frame(pitch, buttons);
+	}
+}
+
+static gitem_t *
+Equip(const char *classname)
+{
+	gitem_t *weapon = FindItemByClassname((char *)classname);
+	gitem_t *ammo;
+
+	assert(weapon);
+	Start();
+	player->client->pers.inventory[ITEM_INDEX(weapon)] = 1;
+	if (weapon->ammo && (ammo = FindItem(weapon->ammo)))
+	{
+		player->client->pers.max_bullets = player->client->pers.max_shells =
+			player->client->pers.max_rockets = player->client->pers.max_grenades =
+			player->client->pers.max_cells = player->client->pers.max_slugs = 999;
+		player->client->pers.inventory[ITEM_INDEX(ammo)] = 900;
+	}
+	player->client->newweapon = weapon;
+	Frames(2.0f, 0, 0); /* lower the old one, raise this one */
+	assert(player->client->pers.weapon == weapon);
+	return weapon;
+}
+
+static int
+Ammo(const gitem_t *weapon)
+{
+	return weapon->ammo ? player->client->pers.inventory[ITEM_INDEX(FindItem(weapon->ammo))] : 0;
+}
+
+/* Rounds a weapon fires with the trigger held for three seconds. */
+static int
+RoundsIn3s(const char *classname)
+{
+	gitem_t *weapon = Equip(classname);
+	int before = Ammo(weapon);
+
+	Frames(3.0f, 0, BUTTON_ATTACK);
+	return before - Ammo(weapon);
+}
+
+static edict_t *
+Find(const char *classname)
+{
+	for (int i = 1; i < globals.num_edicts; i++)
+	{
+		if (g_edicts[i].inuse && g_edicts[i].classname &&
+			!strcmp(g_edicts[i].classname, classname))
+		{
+			return &g_edicts[i];
+		}
+	}
+
+	return NULL;
+}
+
+/* Where a projectile is `seconds` after it appeared, relative to where it
+ * appeared, and where the 10 Hz arc puts it from its launch velocity (the
+ * launcher's random spread makes each shot a little different). */
+static void
+Flight(const char *weapon, const char *projectile, float seconds, vec3_t moved,
+	vec3_t arc)
+{
+	edict_t *shot = NULL;
+	vec3_t from, launch;
+	float g;
+
+	Equip(weapon);
+	for (int i = 0; i < 40 && !shot; i++)
+	{
+		Frame(-30, BUTTON_ATTACK);
+		shot = Find(projectile);
+	}
+	assert(shot);
+	/* it appeared in that frame's command and has moved one frame since */
+	VectorCopy(shot->s.old_origin, from);
+	g = shot->movetype == MOVETYPE_FLYMISSILE ? 0 : shot->gravity * sv_gravity->value;
+	VectorCopy(shot->velocity, launch);
+	launch[2] += g * g_frametime;
+	VectorScale(launch, seconds, arc);
+	arc[2] -= g * seconds * (seconds + FRAMETIME) * 0.5f;
+	Frames(seconds - frame_msec * 0.001f, -30, 0);
+	assert(shot->inuse && !strcmp(shot->classname, projectile));
+	VectorSubtract(shot->s.origin, from, moved);
+}
+
+static void
+CheckWeaponCadence(void)
+{
+	static const char *weapons[] = {
+		"weapon_blaster", "weapon_machinegun", "weapon_smg", "weapon_chaingun",
+		"weapon_shotgun", "weapon_supershotgun", "weapon_railgun",
+		"weapon_rocketlauncher", "weapon_grenadelauncher", "weapon_hyperblaster",
+	};
+
+	for (size_t w = 0; w < ARRLEN(weapons); w++)
+	{
+		int rounds[3];
+		static const int rates[] = {100, 50, 25};
+
+		for (int r = 0; r < 3; r++)
+		{
+			frame_msec = rates[r];
+			rounds[r] = RoundsIn3s(weapons[w]);
+		}
+		frame_msec = 100;
+		printf("  %-24s rounds in 3 s at 10/20/40 Hz: %d %d %d\n", weapons[w],
+			rounds[0], rounds[1], rounds[2]);
+		assert(rounds[0] > 0);
+		/* one 100 ms step of phase is all a faster server may differ by */
+		assert(abs(rounds[1] - rounds[0]) <= Q_max(1, rounds[0] / 30));
+		assert(abs(rounds[2] - rounds[0]) <= Q_max(1, rounds[0] / 30));
+	}
+}
+
+static void
+CheckProjectilePaths(void)
+{
+	static const char *shots[][2] = {
+		{"weapon_rocketlauncher", "rocket"},
+		{"weapon_grenadelauncher", "grenade"},
+	};
+
+	for (size_t s = 0; s < ARRLEN(shots); s++)
+	{
+		static const int rates[] = {100, 50, 25};
+
+		for (int r = 0; r < 3; r++)
+		{
+			vec3_t moved, arc;
+
+			frame_msec = rates[r];
+			Flight(shots[s][0], shots[s][1], 0.5f, moved, arc);
+			printf("  %-8s 0.5 s at %2d Hz: %.1f %.1f %.1f (10 Hz arc %.1f %.1f %.1f)\n",
+				shots[s][1], 1000 / rates[r], moved[0], moved[1], moved[2], arc[0], arc[1], arc[2]);
+			for (int i = 0; i < 3; i++)
+			{
+				assert(fabsf(moved[i] - arc[i]) < 0.5f);
+			}
+		}
+		frame_msec = 100;
+	}
+}
+
+static void
+CheckFrameSteps(void)
+{
+	Start();
+	frame_msec = 25;
+	Frames(0.1f, 0, 0); /* reach a step */
+	while (!g_step_frame)
+	{
+		Frame(0, 0);
+	}
+	int framenum = level.framenum;
+	float time = level.time;
+	for (int i = 1; i <= 40; i++)
+	{
+		Frame(0, 0);
+		assert(g_step_frame == !(i % 4));
+		assert(fabsf(level.time - (time + i * 0.025f)) < 0.001f);
+	}
+	assert(level.framenum == framenum + 10);
+	frame_msec = 100;
+	printf("  40 Hz: 40 frames are 10 game steps, 25 ms apart\n");
+}
+
+static int crush_calls;
+
+static void
+CountCrush(edict_t *self, edict_t *other)
+{
+	assert(other == player);
+	crush_calls++;
+}
+
+/* How often in one second a mover pressing down on the player calls its
+ * blocked function, which is where doors, platforms and rotating brushes
+ * deal their crush damage. */
+static int
+CrushesIn1s(int msec)
+{
+	frame_msec = msec;
+	Start();
+	Frames(0.5f, 0, 0); /* stand on the ground */
+	crusher = G_Spawn();
+	crusher->classname = "func_door";
+	crusher->movetype = MOVETYPE_PUSH;
+	crusher->solid = SOLID_BSP;
+	VectorSet(crusher->mins, -64, -64, 0);
+	VectorSet(crusher->maxs, 64, 64, 16);
+	VectorCopy(player->s.origin, crusher->s.origin);
+	crusher->s.origin[2] += player->maxs[2] - 4; /* already on the player's head */
+	crusher->velocity[2] = -100;
+	crusher->blocked = CountCrush;
+	Link(crusher);
+	crush_calls = 0;
+	Frames(1.0f, 0, 0);
+	crusher->inuse = false;
+	crusher = NULL;
+	frame_msec = 100;
+	return crush_calls;
+}
+
+static void
+CheckCrushRate(void)
+{
+	int calls[3];
+	static const int rates[] = {100, 50, 25};
+
+	for (int r = 0; r < 3; r++)
+	{
+		calls[r] = CrushesIn1s(rates[r]);
+	}
+	printf("  crush calls in 1 s at 10/20/40 Hz: %d %d %d\n", calls[0], calls[1], calls[2]);
+	assert(calls[0] >= 9 && calls[0] <= 11);
+	assert(abs(calls[1] - calls[0]) <= 1);
+	assert(abs(calls[2] - calls[0]) <= 1);
+}
+
+int
+main(void)
+{
+	game_import_t imports = {
+		.bprintf = Broadcast, .dprintf = Print, .sound = Sound, .argv = Arg,
+		.configstring = Config, .modelindex = Index, .soundindex = Index, .imageindex = Index,
+		.WriteByte = WriteInt, .WriteShort = WriteInt, .WriteString = WriteString,
+		.WritePosition = WriteVector, .WriteDir = WriteVector,
+		.unicast = Unicast, .multicast = Multicast, .linkentity = Link, .unlinkentity = Unlink,
+		.trace = Trace, .pointcontents = Contents, .BoxEdicts = BoxEdicts, .Pmove = Pmove,
+		.cvar = Cvar, .AddCommandString = QueueCommand, .TagMalloc = TagMalloc, .TagFree = free,
+		.GetFrameMsec = GetFrameMsec
+	};
+	setvbuf(stdout, NULL, _IONBF, 0);
+	ge = GetGameAPI(&imports);
+	/* the server's settings, before InitGame reads them */
+	Cvar("maxclients", "1", 0);
+	Cvar("deathmatch", "1", 0);
+	Cvar("dmflags", "16", 0);
+	Cvar("maxentities", "256", 0);
+	Cvar("sv_match_log", "0", 0);
+	ge->Init();
+	CheckFrameSteps();
+	puts("Game steps stay 100 ms at 40 Hz");
+	CheckWeaponCadence();
+	puts("Every weapon fires as often at 10, 20 and 40 Hz");
+	CheckProjectilePaths();
+	puts("Rockets and grenades fly the 10 Hz path at 10, 20 and 40 Hz");
+	CheckCrushRate();
+	puts("A blocked mover crushes as often at 10, 20 and 40 Hz");
+	return 0;
+}

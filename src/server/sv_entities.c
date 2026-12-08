@@ -405,9 +405,10 @@ SV_WriteFrameToClient(client_t *client, sizebuf_t *msg)
 {
 	client_frame_t *frame, *oldframe;
 	int lastframe;
+	int framenum = SV_ClientFrame(client);
 
 	/* this is the frame we are creating */
-	frame = &client->frames[sv.framenum & UPDATE_MASK];
+	frame = &client->frames[framenum & UPDATE_MASK];
 
 	if (client->lastframe <= 0)
 	{
@@ -415,7 +416,7 @@ SV_WriteFrameToClient(client_t *client, sizebuf_t *msg)
 		oldframe = NULL;
 		lastframe = -1;
 	}
-	else if (sv.framenum - client->lastframe >= (UPDATE_BACKUP - 3))
+	else if (framenum - client->lastframe >= (UPDATE_BACKUP - 3))
 	{
 		/* client hasn't gotten a good message through in a long time */
 		oldframe = NULL;
@@ -429,7 +430,7 @@ SV_WriteFrameToClient(client_t *client, sizebuf_t *msg)
 	}
 
 	MSG_WriteByte(msg, svc_frame);
-	MSG_WriteLong(msg, sv.framenum);
+	MSG_WriteLong(msg, framenum);
 	MSG_WriteLong(msg, lastframe); /* what we are delta'ing from */
 	MSG_WriteByte(msg, client->surpressCount); /* rate dropped packets */
 	client->surpressCount = 0;
@@ -514,10 +515,49 @@ SV_FatPVS(vec3_t org, qboolean merge)
  * Decides which entities are going to be visible to the client, and
  * copies off the playerstat and areabits.
  */
+/*
+ * The entity's event as this client should see it: the current one, or for a
+ * client sent every Nth frame, the latest one from the frames it skipped.
+ */
+static qboolean
+SV_EventSkipped(const client_t *client, int frame)
+{
+	return frame > sv.framenum - client->frame_div && frame < sv.framenum;
+}
+
+static int
+SV_PendingEvent(const client_t *client, int e, const edict_t *ent)
+{
+	if (ent->s.event || client->frame_div <= 1)
+	{
+		return ent->s.event;
+	}
+
+	return SV_EventSkipped(client, sv.event_frame[e]) ? sv.event_value[e] : 0;
+}
+
+/* Events of the frames this client skipped that the one it gets replaces
+ * (an entity can send one event per snapshot). */
+static int
+SV_LostEvents(const client_t *client, int e, const edict_t *ent)
+{
+	int count;
+
+	if (client->frame_div <= 1)
+	{
+		return 0;
+	}
+
+	count = (ent->s.event != 0) + SV_EventSkipped(client, sv.event_frame[e]) +
+		SV_EventSkipped(client, sv.event_prev_frame[e]);
+	return count > 1 ? count - 1 : 0;
+}
+
 void
 SV_BuildClientFrame(client_t *client)
 {
 	int e, i;
+	int event;
 	vec3_t org;
 	vec3_t vehicle_anchor;
 	edict_t *ent;
@@ -539,7 +579,7 @@ SV_BuildClientFrame(client_t *client)
 	}
 
 	/* this is the frame we are creating */
-	frame = &client->frames[sv.framenum & UPDATE_MASK];
+	frame = &client->frames[SV_ClientFrame(client) & UPDATE_MASK];
 
 	frame->senttime = svs.realtime; /* save it for ping calc later */
 
@@ -604,8 +644,9 @@ SV_BuildClientFrame(client_t *client)
 		}
 
 		/* ignore ents without visible models unless they have an effect */
+		event = SV_PendingEvent(client, e, ent);
 		if (!ent->s.modelindex && !ent->s.effects &&
-			!ent->s.sound && !ent->s.event)
+			!ent->s.sound && !event)
 		{
 			continue;
 		}
@@ -695,6 +736,9 @@ SV_BuildClientFrame(client_t *client)
 		}
 
 		*state = ent->s;
+		state->event = event;
+		client->net_events += event != 0;
+		client->net_events_lost += SV_LostEvents(client, e, ent);
 
 		/* don't mark players missiles as solid */
 		if (ent->owner == clent)
@@ -721,7 +765,16 @@ SV_RecordDemoMessage(void)
 	byte buf_data[32768];
 	int len;
 
+	static client_t demo; /* only its frame_div is used */
+
 	if (!svs.demofile)
+	{
+		return;
+	}
+
+	/* server demos are 10 Hz whatever the server runs at */
+	demo.frame_div = sv.fps > 10 ? sv.fps / 10 : 1;
+	if (!SV_ClientSnapshotDue(&demo))
 	{
 		return;
 	}
@@ -732,7 +785,7 @@ SV_RecordDemoMessage(void)
 	/* write a frame message that doesn't
 	   contain a player_state_t */
 	MSG_WriteByte(&buf, svc_frame);
-	MSG_WriteLong(&buf, sv.framenum);
+	MSG_WriteLong(&buf, SV_ClientFrame(&demo));
 
 	MSG_WriteByte(&buf, svc_packetentities);
 
@@ -742,11 +795,16 @@ SV_RecordDemoMessage(void)
 	while (e < ge->num_edicts)
 	{
 		/* ignore ents without visible models unless they have an effect */
+		int event = SV_PendingEvent(&demo, e, ent);
+
 		if (ent->inuse && ent->s.number &&
 			(ent->s.modelindex || ent->s.effects || ent->s.sound ||
-			 ent->s.event) && !(ent->svflags & SVF_NOCLIENT))
+			 event) && !(ent->svflags & SVF_NOCLIENT))
 		{
-			MSG_WriteDeltaEntity(&nostate, &ent->s, &buf, false, true);
+			entity_state_t state = ent->s;
+
+			state.event = event;
+			MSG_WriteDeltaEntity(&nostate, &state, &buf, false, true);
 		}
 
 		e++;

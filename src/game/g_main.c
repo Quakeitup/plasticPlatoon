@@ -476,14 +476,107 @@ ExitLevel(void)
 	gibsthisframe = 0;
 }
 
+float g_frametime = FRAMETIME;
+qboolean g_step_frame = true;
+int g_physframe;
+static int frame_sub; /* server frames since the last 100 ms step */
+
+/* Server frames per 100 ms game step: 1, 2 or 4. */
+int
+G_FramesPerStep(void)
+{
+	int msec = gi.GetFrameMsec ? gi.GetFrameMsec() : 100;
+
+	if ((msec <= 0) || (msec >= 100) || (100 % msec))
+	{
+		return 1;
+	}
+
+	return 100 / msec;
+}
+
+/* Keeps the world moving between two 100 ms steps: physics and the things
+ * that ride on it, bot movement, players' model angles, and the positions
+ * lag compensation rewinds to. Thinks still run when they are due. */
+static void
+G_RunSubFrame(void)
+{
+	int i;
+	edict_t *ent;
+
+	Bot_RunFrame();
+
+	for (i = 0, ent = g_edicts; i < globals.num_edicts; i++, ent++)
+	{
+		if (!ent->inuse)
+		{
+			continue;
+		}
+
+		level.current_entity = ent;
+		VectorCopy(ent->s.origin, ent->s.old_origin);
+
+		/* if the ground entity moved, make sure we are still on it */
+		if ((ent->groundentity) &&
+			(ent->groundentity->linkcount != ent->groundentity_linkcount))
+		{
+			ent->groundentity = NULL;
+
+			if (!(ent->flags & (FL_SWIM | FL_FLY)) &&
+				(ent->svflags & SVF_MONSTER))
+			{
+				M_CheckGround(ent);
+			}
+		}
+
+		if ((i > 0) && (i <= maxclients->value))
+		{
+			ClientSubFrame(ent);
+			continue;
+		}
+
+		G_RunEntity(ent);
+	}
+
+	for (i = 0, ent = g_edicts; i < globals.num_edicts; i++, ent++)
+	{
+		if (ent->inuse && ent->think == plastic_helicopter_rotor_think)
+		{
+			plastic_helicopter_sync_rotor(ent);
+		}
+	}
+
+	LagComp_Store();
+}
+
 /*
- * Advances the world by 0.1 seconds
+ * Runs one server frame. Every 100 ms (each frame at 10 Hz) that is a full
+ * game step; in between, G_RunSubFrame.
  */
 static void
 G_RunFrame(void)
 {
 	int i;
+	int steps = G_FramesPerStep();
 	edict_t *ent;
+
+	g_frametime = FRAMETIME / steps;
+	g_physframe++;
+	frame_sub = level.framenum ? (frame_sub + 1) % steps : 0;
+	g_step_frame = !frame_sub;
+
+	if (!g_step_frame)
+	{
+		level.time = level.framenum * FRAMETIME + frame_sub * g_frametime;
+
+		if (!level.intermissiontime && !QM_IsOpen() &&
+			(level.intermission_state != INTERMISSION_EXIT))
+		{
+			G_RunSubFrame();
+		}
+
+		return;
+	}
 
 	level.framenum++;
 	level.time = level.framenum * FRAMETIME;

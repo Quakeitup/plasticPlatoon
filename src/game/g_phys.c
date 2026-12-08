@@ -379,7 +379,7 @@ SV_AddGravity(edict_t *ent)
 		return;
 	}
 
-	ent->velocity[2] -= ent->gravity * sv_gravity->value * FRAMETIME;
+	ent->velocity[2] -= ent->gravity * sv_gravity->value * g_frametime;
 }
 
 /*
@@ -806,8 +806,8 @@ SV_Physics_Pusher(edict_t *ent)
 			part->avelocity[0] || part->avelocity[1] || part->avelocity[2])
 		{
 			/* object is moving */
-			VectorScale(part->velocity, FRAMETIME, move);
-			VectorScale(part->avelocity, FRAMETIME, amove);
+			VectorScale(part->velocity, g_frametime, move);
+			VectorScale(part->avelocity, g_frametime, amove);
 
 			if (!SV_Push(part, move, amove))
 			{
@@ -830,14 +830,16 @@ SV_Physics_Pusher(edict_t *ent)
 		{
 			if (mv->nextthink > 0)
 			{
-				mv->nextthink += FRAMETIME;
+				mv->nextthink += g_frametime;
 			}
 		}
 
 		/* if the pusher has a "blocked" function, call it
 		   otherwise, just stay in place until the obstacle
-		   is gone */
-		if (part->blocked)
+		   is gone. It deals crush damage and may reverse the
+		   mover, so it runs on the 100 ms steps: a faster
+		   server must not crush more often. */
+		if (part->blocked && g_step_frame)
 		{
 			part->blocked(part, obstacle);
 		}
@@ -886,8 +888,8 @@ SV_Physics_Noclip(edict_t *ent)
 		return;
 	}
 
-	VectorMA(ent->s.angles, FRAMETIME, ent->avelocity, ent->s.angles);
-	VectorMA(ent->s.origin, FRAMETIME, ent->velocity, ent->s.origin);
+	VectorMA(ent->s.angles, g_frametime, ent->avelocity, ent->s.angles);
+	VectorMA(ent->s.origin, g_frametime, ent->velocity, ent->s.origin);
 
 	gi.linkentity(ent);
 }
@@ -964,10 +966,21 @@ SV_Physics_Toss(edict_t *ent)
 	}
 
 	/* move angles */
-	VectorMA(ent->s.angles, FRAMETIME, ent->avelocity, ent->s.angles);
+	VectorMA(ent->s.angles, g_frametime, ent->avelocity, ent->s.angles);
 
 	/* move origin */
-	VectorScale(ent->velocity, FRAMETIME, move);
+	VectorScale(ent->velocity, g_frametime, move);
+
+	/* Gravity is applied once a frame, so the arc depends on the frame
+	   length: 10 Hz drops g*t*(t+0.1)/2 by time t. Shorter frames add the
+	   difference, so a grenade lands where it did at 10 Hz (bots aim for that
+	   arc) and passes the same points every 100 ms. */
+	if ((ent->movetype != MOVETYPE_FLY) &&
+		(ent->movetype != MOVETYPE_FLYMISSILE) && (g_frametime < FRAMETIME))
+	{
+		move[2] -= ent->gravity * sv_gravity->value * g_frametime *
+			(FRAMETIME - g_frametime) * 0.5f;
+	}
 	trace = SV_PushEntity(ent, move);
 
 	if (!ent->inuse)
@@ -1062,8 +1075,8 @@ SV_AddRotationalFriction(edict_t *ent)
 		return;
 	}
 
-	VectorMA(ent->s.angles, FRAMETIME, ent->avelocity, ent->s.angles);
-	adjustment = FRAMETIME * STOPSPEED * FRICTION;
+	VectorMA(ent->s.angles, g_frametime, ent->avelocity, ent->s.angles);
+	adjustment = g_frametime * STOPSPEED * FRICTION;
 
 	for (n = 0; n < 3; n++)
 	{
@@ -1158,7 +1171,7 @@ SV_Physics_Step(edict_t *ent)
 		speed = fabs(ent->velocity[2]);
 		control = speed < STOPSPEED ? STOPSPEED : speed;
 		friction = FRICTION / 3;
-		newspeed = speed - (FRAMETIME * control * friction);
+		newspeed = speed - (g_frametime * control * friction);
 
 		if (newspeed < 0)
 		{
@@ -1174,7 +1187,7 @@ SV_Physics_Step(edict_t *ent)
 	{
 		speed = fabs(ent->velocity[2]);
 		control = speed < STOPSPEED ? STOPSPEED : speed;
-		newspeed = speed - (FRAMETIME * control * WATERFRICTION * ent->waterlevel);
+		newspeed = speed - (g_frametime * control * WATERFRICTION * ent->waterlevel);
 
 		if (newspeed < 0)
 		{
@@ -1201,7 +1214,7 @@ SV_Physics_Step(edict_t *ent)
 					friction = FRICTION;
 
 					control = speed < STOPSPEED ? STOPSPEED : speed;
-					newspeed = speed - FRAMETIME * control * friction;
+					newspeed = speed - g_frametime * control * friction;
 
 					if (newspeed < 0)
 					{
@@ -1226,7 +1239,7 @@ SV_Physics_Step(edict_t *ent)
 		}
 
 		VectorCopy(ent->s.origin, oldorig);
-		SV_FlyMove(ent, FRAMETIME, mask);
+		SV_FlyMove(ent, g_frametime, mask);
 
 		/* Evil hack to work around dead parasites (and maybe other monster)
 		   falling through the worldmodel into the void. We copy the current

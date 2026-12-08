@@ -85,6 +85,11 @@ typedef struct
 	int			trailcount;	 /* for diminishing grenade trails */
 	vec3_t		lerp_origin; /* for trails (variable hz) */
 
+	/* the model frame before the latest change, and the servertime the
+	   change is blended from (servers faster than 10 Hz) */
+	int			anim_from;
+	int			anim_time;
+
 	int			fly_stoptime;
 } centity_t;
 
@@ -214,6 +219,14 @@ typedef struct
 
 	int			time; /* this is the time value that the client is rendering at. always <= cls.realtime */
 	float		lerpfrac; /* between oldframe and frame */
+	int			serverframetime; /* msec between snapshots: 100 unless PROTOCOL_VERSION_RATE */
+
+	/* the view weapon's frame, the one before its latest change and the
+	   servertime that change is blended from (servers faster than 10 Hz) */
+	int			gun_anim_index;
+	int			gun_anim_frame;
+	int			gun_anim_from;
+	int			gun_anim_time;
 
 	refdef_t	refdef;
 

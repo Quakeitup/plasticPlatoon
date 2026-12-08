@@ -9,6 +9,10 @@
  * before anything else happens: damage, deaths and item drops all see the real
  * positions.
  *
+ * History is kept per server frame, so at sv_fps 40 a rewind lands within
+ * 25 ms; a client sent fewer snapshots (cl_updaterate) is shown older ones,
+ * and the interpolation part of its delay grows with its snapshot interval.
+ *
  * Only players (humans and bots) are rewound; doors, platforms, vehicles and
  * projectiles are not. A rewind is capped (sv_lagcomp_max, milliseconds), and
  * bots shoot with what the server knows, so they are never rewound.
@@ -21,7 +25,7 @@
 
 #include "header/local.h"
 
-#define LAG_HISTORY 16 /* server frames kept; a power of two */
+#define LAG_HISTORY 32 /* server frames kept (800 ms at 40 Hz); a power of two */
 #define LAG_MAX_PLAYERS 32
 
 typedef struct
@@ -32,7 +36,7 @@ typedef struct
 
 typedef struct
 {
-	int framenum; /* level.framenum these samples belong to; -1 = empty */
+	int framenum; /* g_physframe these samples belong to; -1 = empty */
 	lag_sample_t player[LAG_MAX_PLAYERS];
 } lag_frame_t;
 
@@ -95,10 +99,10 @@ LagComp_Reset(void)
 void
 LagComp_Store(void)
 {
-	lag_frame_t *frame = &history[level.framenum & (LAG_HISTORY - 1)];
+	lag_frame_t *frame = &history[g_physframe & (LAG_HISTORY - 1)];
 	int i;
 
-	frame->framenum = level.framenum;
+	frame->framenum = g_physframe;
 	for (i = 0; i < LagComp_Players(); i++)
 	{
 		const edict_t *ent = &g_edicts[i + 1];
@@ -137,7 +141,7 @@ float
 LagComp_Delay(const edict_t *shooter)
 {
 	float lerp, back;
-	int lag;
+	int lag, snapshot;
 
 	LagComp_Init();
 	if (!sv_lagcomp->value || !deathmatch->value || !shooter || !shooter->client ||
@@ -152,10 +156,14 @@ LagComp_Delay(const edict_t *shooter)
 		return 0;
 	}
 
+	/* the shooter's view sits between its two newest snapshots, which are
+	 * `snapshot` server frames apart */
+	snapshot = gi.GetClientSnapshotFrames ?
+		Q_max(gi.GetClientSnapshotFrames((edict_t *)shooter), 1) : 1;
 	lerp = Q_clamp(sv_lagcomp_lerp->value, 0.0f, 1.0f);
-	back = lag + (1.0f - lerp);
+	back = lag + (1.0f - lerp) * snapshot;
 
-	return Q_min(back, Q_max(sv_lagcomp_max->value, 0.0f) / (FRAMETIME * 1000.0f));
+	return Q_min(back, Q_max(sv_lagcomp_max->value, 0.0f) / (g_frametime * 1000.0f));
 }
 
 /* Update the collision links without reporting a move to standing entities. */
@@ -175,7 +183,7 @@ LagComp_Relink(edict_t *ent)
 qboolean
 LagComp_Begin(const edict_t *shooter, float back)
 {
-	float at = level.framenum - back;
+	float at = g_physframe - back;
 	int before = (int)floorf(at);
 	float frac = at - before;
 	const lag_frame_t *older = LagComp_Frame(before);

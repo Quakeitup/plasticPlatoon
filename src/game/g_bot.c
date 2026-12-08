@@ -87,6 +87,14 @@ Bot_Actor(edict_t *ent)
 	return actors[slot];
 }
 
+int
+Bot_MovesPerFrame(void)
+{
+	int moves = (int)(g_frametime * 1000.0f + 0.5f) / BOT_MOVE_MSEC;
+
+	return moves < 1 ? 1 : moves;
+}
+
 float
 Bot_MovementSpeed(const edict_t *ent)
 {
@@ -95,7 +103,7 @@ Bot_MovementSpeed(const edict_t *ent)
 	if (!actor)
 		return 0;
 	speed = hypotf(ent->s.origin[0] - actor->frame_origin[0],
-		ent->s.origin[1] - actor->frame_origin[1]) / FRAMETIME;
+		ent->s.origin[1] - actor->frame_origin[1]) / g_frametime;
 	return speed >= 5 ? speed : 0;
 }
 
@@ -923,7 +931,10 @@ Bot_FightOrChoosePerch(edict_t *ent, bot_actor_t *actor, qboolean was_fighting)
 	gitem_t *weapon, *sniper = BotCombat_Sniper(ent);
 	qboolean going_to_perch = actor->target && Bot_IsVantage(&g_edicts[actor->target]);
 
-	BotCombat_Observe(ent, &actor->combat);
+	/* Bots see on 100 ms steps whatever the server rate, so a faster
+	 * server leaves their reactions and aim as they were. */
+	if (g_step_frame)
+		BotCombat_Observe(ent, &actor->combat);
 	/* Preserve movement inputs until we can leave a special traversal link. */
 	if (!ent->groundentity || ent->waterlevel >= 2 || (actor->cursor < actor->length &&
 		actor->route[actor->cursor].kind != BOT_MOVE_WALK))
@@ -1580,7 +1591,8 @@ Bot_RunFrame(void)
 		stats.active++;
 		if (budget.search < 0)
 		{
-			float setting = gi.cvar("bot_nav_budget", "96", 0)->value;
+			/* the budget is per 100 ms, shared by that step's frames */
+			float setting = gi.cvar("bot_nav_budget", "96", 0)->value / G_FramesPerStep();
 			budget.search = (int)Q_min(2048, Q_max(1, setting));
 		}
 		Bot_Think(ent, &budget, started ? &stats : NULL);
@@ -1596,6 +1608,8 @@ Bot_RunFrame(void)
 			}
 		}
 		bot_actor_t *actor = actors[ent - g_edicts - 1];
+		if (!g_step_frame)
+			continue; /* still_frames counts 100 ms steps */
 		if (!ent->deadflag && Bot_MovementSpeed(ent) < 5 &&
 			fabsf(ent->s.origin[2] - actor->frame_origin[2]) < 0.5f)
 		{

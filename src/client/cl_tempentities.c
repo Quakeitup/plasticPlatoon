@@ -423,7 +423,7 @@ CL_SpawnSmokeAndFlash(vec3_t origin, struct model_s *smoke_model, struct model_s
 		{
 			ex->type = ex_misc;
 			ex->frames = 4;
-			ex->start = cl.frame.servertime - 100.0f;
+			ex->start = cl.frame.servertime - (float)cl.serverframetime;
 			ex->ent.model = smoke_model;
 		}
 		else
@@ -445,7 +445,7 @@ CL_SpawnSmokeAndFlash(vec3_t origin, struct model_s *smoke_model, struct model_s
 		{
 			ex->type = ex_flash;
 			ex->frames = 2;
-			ex->start = cl.frame.servertime - 100.0f;
+			ex->start = cl.frame.servertime - (float)cl.serverframetime;
 			ex->ent.model = flash_model;
 		}
 		else
@@ -1392,7 +1392,7 @@ CL_ParseTEnt(void)
 
 			ex->type = ex_misc;
 			ex->ent.flags = 0;
-			ex->start = cl.frame.servertime - 100.0f;
+			ex->start = cl.frame.servertime - (float)cl.serverframetime;
 			ex->light = 150;
 			ex->lightcolor[0] = 1;
 			ex->lightcolor[1] = 1;
@@ -1471,7 +1471,7 @@ CL_ParseTEnt(void)
 			VectorCopy(pos, ex->ent.origin);
 			ex->type = ex_poly;
 			ex->ent.flags = RF_FULLBRIGHT | RF_NOSHADOW;
-			ex->start = cl.frame.servertime - 100.0f;
+			ex->start = cl.frame.servertime - (float)cl.serverframetime;
 			ex->light = 350;
 			ex->lightcolor[0] = 1.0;
 			ex->lightcolor[1] = 0.5;
@@ -1559,7 +1559,7 @@ CL_ParseTEnt(void)
 			VectorCopy(pos, ex->ent.origin);
 			ex->type = ex_poly;
 			ex->ent.flags = RF_FULLBRIGHT | RF_NOSHADOW;
-			ex->start = cl.frame.servertime - 100.0f;
+			ex->start = cl.frame.servertime - (float)cl.serverframetime;
 			ex->light = 350;
 			ex->lightcolor[0] = 0.0;
 			ex->lightcolor[1] = 1.0;
@@ -1683,7 +1683,7 @@ CL_ParseTEnt(void)
 				ex->ent.skinnum = 2;
 			}
 
-			ex->start = cl.frame.servertime - 100.0f;
+			ex->start = cl.frame.servertime - (float)cl.serverframetime;
 			ex->light = 150;
 
 			if (type == TE_BLASTER2)
@@ -1722,7 +1722,7 @@ CL_ParseTEnt(void)
 			VectorCopy(pos, ex->ent.origin);
 			ex->type = ex_poly;
 			ex->ent.flags = RF_FULLBRIGHT | RF_NOSHADOW;
-			ex->start = cl.frame.servertime - 100.0f;
+			ex->start = cl.frame.servertime - (float)cl.serverframetime;
 			ex->light = 350;
 			ex->lightcolor[0] = 1.0;
 			ex->lightcolor[1] = 0.5;

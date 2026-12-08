@@ -655,7 +655,7 @@ SV_SendClientDatagram(client_t *client)
 	Netchan_Transmit(&client->netchan, msg.cursize, msg.data);
 
 	/* record the size for rate estimation */
-	client->message_size[sv.framenum % RATE_MESSAGES] = msg.cursize;
+	client->message_size[SV_ClientFrame(client) % RATE_MESSAGES] = msg.cursize;
 
 	client->net_snapshots++;
 	client->net_bytes += msg.cursize;
@@ -694,16 +694,17 @@ SV_RateDrop(client_t *c)
 
 	total = 0;
 
-	for (i = 0; i < RATE_MESSAGES; i++)
+	/* the last second's snapshots */
+	for (i = 0; i < SV_ClientSnapshotsPerSecond(c); i++)
 	{
-		total += c->message_size[i];
+		total += c->message_size[(SV_ClientFrame(c) - i + RATE_MESSAGES) % RATE_MESSAGES];
 	}
 
 	if (total > c->rate)
 	{
 		c->surpressCount++;
 		c->net_rate_dropped++;
-		c->message_size[sv.framenum % RATE_MESSAGES] = 0;
+		c->message_size[SV_ClientFrame(c) % RATE_MESSAGES] = 0;
 		return true;
 	}
 
@@ -807,6 +808,13 @@ SV_SendClientMessages(void)
 		}
 		else if (c->state == cs_spawned)
 		{
+			/* a client on a slower snapshot rate waits for its frame; what
+			   happens meanwhile collects in its datagram */
+			if (!SV_ClientSnapshotDue(c))
+			{
+				continue;
+			}
+
 			/* don't overrun bandwidth */
 			if (SV_RateDrop(c))
 			{

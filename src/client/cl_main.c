@@ -262,13 +262,18 @@ CL_Record_f(void)
 
 	/* send the serverdata */
 	MSG_WriteByte(&buf, svc_serverdata);
-	MSG_WriteLong(&buf, PROTOCOL_VERSION);
+	MSG_WriteLong(&buf, cl.serverframetime != 100 ? PROTOCOL_VERSION_RATE : PROTOCOL_VERSION);
 	MSG_WriteLong(&buf, 0x10000 + cl.servercount);
 	MSG_WriteByte(&buf, 1);  /* demos are always attract loops */
 	MSG_WriteString(&buf, cl.gamedir);
 	MSG_WriteShort(&buf, cl.playernum);
 
 	MSG_WriteString(&buf, cl.configstrings[CS_NAME]);
+
+	if (cl.serverframetime != 100)
+	{
+		MSG_WriteByte(&buf, 1000 / cl.serverframetime);
+	}
 
 	/* configstrings */
 	for (i = 0; i < MAX_CONFIGSTRINGS; i++)
@@ -408,6 +413,7 @@ CL_ClearState(void)
 
 	/* wipe the entire cl structure */
 	memset(&cl, 0, sizeof(cl));
+	cl.serverframetime = 100;
 	CL_ClearEntities();
 
 	SZ_Clear(&cls.netchan.message);
@@ -626,6 +632,9 @@ CL_InitLocal(void)
 	skin = Cvar_Get("skin", "soldier/green", CVAR_USERINFO | CVAR_ARCHIVE);
 	Cvar_Get("pp_team", "", CVAR_USERINFO | CVAR_ARCHIVE);
 	rate = Cvar_Get("rate", "8000", CVAR_USERINFO | CVAR_ARCHIVE);
+	/* snapshots a second wanted from a server that runs faster than 10 Hz;
+	   its presence in userinfo says this client can read that stream */
+	Cvar_Get("cl_updaterate", "40", CVAR_USERINFO | CVAR_ARCHIVE);
 	hand = Cvar_FullSet("hand", "0", CVAR_USERINFO | CVAR_ARCHIVE | CVAR_NOSET);
 	fov = Cvar_Get("fov", "90", CVAR_USERINFO | CVAR_ARCHIVE);
 	horplus = Cvar_Get("horplus", "1", CVAR_ARCHIVE);
