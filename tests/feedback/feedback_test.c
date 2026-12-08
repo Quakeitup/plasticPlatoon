@@ -1,5 +1,5 @@
-/* Combat feedback events: real T_Damage between two deathmatch players, then
- * the per-frame STAT_FB_* stats each player's view reads (pp_feedback.c). */
+/* Combat feedback from T_Damage against players and NPCs, published through
+ * the per-frame STAT_FB_* stats that each player's view reads. */
 #include "../../src/game/header/local.h"
 #include <assert.h>
 
@@ -131,6 +131,7 @@ main(void)
 	PP_Feedback_SetStats(shooter);
 	assert(PP_FeedbackData(shot[STAT_FB_HIT_EVENT]) & PP_FB_HIT_KILL);
 	assert(PP_FeedbackSeq(shot[STAT_FB_KILL_EVENT]) == 1);
+	assert(PP_FeedbackData(shot[STAT_FB_KILL_EVENT]) == PP_FB_KILL_GENERIC);
 	assert(shot[STAT_FB_KILL_VICTIM] == 2);
 
 	/* Shooting the corpse is not a hit. */
@@ -158,6 +159,38 @@ main(void)
 	PP_Feedback_Damage(target, 5);
 	assert(hurt[STAT_FB_DAMAGE_YAW] == PP_FB_NO_DIRECTION);
 	assert(hurt[STAT_FB_DAMAGE_ATTACKER] == 0);
+
+	/* NPC kills identify the archetype, while player kills carry a slot. */
+	const struct
+	{
+		char *classname;
+		pp_fb_kill_kind_t kind;
+	} npc_kills[] = {
+		{"monster_soldier", PP_FB_KILL_SOLDIER},
+		{"monster_soldier_light", PP_FB_KILL_SOLDIER},
+		{"monster_soldier_ss", PP_FB_KILL_SOLDIER},
+		{"monster_soldier_heavy", PP_FB_KILL_SOLDIER},
+		{"monster_soldier_rocket", PP_FB_KILL_SOLDIER},
+		{"monster_ant", PP_FB_KILL_ANT},
+		{"monster_spider", PP_FB_KILL_SPIDER},
+		{"monster_plastic_helicopter", PP_FB_KILL_GENERIC},
+		{NULL, PP_FB_KILL_GENERIC}
+	};
+	deathmatch = &zero;
+	for (size_t i = 0; i < sizeof(npc_kills) / sizeof(npc_kills[0]); i++)
+	{
+		Player(target, &clients[2], 0, 200);
+		target->client = NULL;
+		target->svflags = SVF_MONSTER;
+		target->classname = npc_kills[i].classname;
+		seq = PP_FeedbackSeq(shot[STAT_FB_KILL_EVENT]);
+		Shoot(shooter, target, 500);
+		PP_Feedback_SetStats(shooter);
+		assert(PP_FeedbackSeq(shot[STAT_FB_KILL_EVENT]) == PP_FeedbackNextSeq(seq));
+		assert(PP_FeedbackData(shot[STAT_FB_KILL_EVENT]) == npc_kills[i].kind);
+		assert(shot[STAT_FB_KILL_VICTIM] == 0);
+		assert(shot[STAT_FB_KILL_STREAK] == 0);
+	}
 
 	/* Sequences skip 0, which means "never sent". */
 	assert(PP_FeedbackNextSeq(255) == 1 && PP_FeedbackNextSeq(0) == 1);

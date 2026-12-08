@@ -666,9 +666,9 @@ CL_SpawnMuzzleFlashSprite(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up
 			PP_MODEL_ADS_SSHOTGUN : weapon == MZ_SHOTGUN ? PP_MODEL_ADS_SHOTGUN :
 			weapon == MZ_BLASTER ? PP_MODEL_ADS_PISTOL : PP_MODEL_ADS_RIFLE);
 		float blend = CL_GetModelADSBlend(PP_ModelADSSlotForEffectScope(cl_effect_only_slot));
-		if (SS_IsSessionActive() && cl_effect_only_slot > 0)
+		if (weapon == MZ_BFG || (SS_IsSessionActive() && cl_effect_only_slot > 0))
 		{
-			/* Split-screen submission has this observer's final gun transform. */
+			/* Use the final gun transform for the mortar and split-screen flashes. */
 			view_gun = cl.frame.playerstate.gunindex;
 			VectorSet(model_muzzle, pose.muzzle_forward, pose.muzzle_right, pose.muzzle_up);
 		}
@@ -746,6 +746,7 @@ CL_SpawnMuzzleFlashSprite(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up
 			if (view_gun)
 			{
 				ex->muzzle_view_gun = view_gun;
+				ex->muzzle_weapon = weapon;
 				VectorCopy(model_muzzle, ex->muzzle_view_offset);
 			}
 			else if (!SS_IsSessionActive())
@@ -2541,6 +2542,12 @@ CL_AddExplosions(const entity_t *view_weapon)
 			VectorMA(entity.origin, ex->muzzle_view_offset[1], right, entity.origin);
 			VectorMA(entity.origin, ex->muzzle_view_offset[2], up, entity.origin);
 			VectorCopy(entity.origin, entity.oldorigin);
+			if (ex->muzzle_weapon == MZ_BFG)
+			{
+				const float elevation = PP_MORTAR_BARREL_ELEVATION * (M_PI / 180.0);
+				VectorScale(forward, cosf(elevation), forward);
+				VectorMA(forward, sinf(elevation), up, forward);
+			}
 			CL_OrientMuzzleCone(&entity, ex->type, forward);
 			entity.flags |= RF_WEAPONMODEL | RF_DEPTHHACK;
 		}

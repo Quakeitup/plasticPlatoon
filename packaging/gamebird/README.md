@@ -141,11 +141,14 @@ side, the largest that stays clear of the HUD. The handheld profile enables
 death or a level transition cancels that return.
 
 `cl_aimassist 1` enables controller assistance against visible, living hostile
-monsters in single-player/co-op. ADS smoothly attracts the view; hip fire
-leaves the camera steady and moves the reticle to match the assisted shot.
+monsters in single-player and co-op, and against opposing players and bots in
+deathmatch. Team deathmatch uses the match's model or skin team rules. ADS
+smoothly attracts the view. Hip fire leaves the camera steady and moves the
+reticle to match the assisted shot. In deathmatch, the first hip shot can
+correct toward a nearby opponent's chest even before the reticle settles.
 Both modes target the same chest/body center. Assistance requires visibility
 of that body point and does not switch to an exposed head above cover.
-Mouse/keyboard input disables the controller signal. Friendlies, players,
+Mouse/keyboard input disables the controller signal. Teammates, spectators,
 dead enemies and occluded targets are excluded. `cl_aimassist_strength 8`
 and `cl_aimassist_speed 30` control ADS attraction; the speed cap remains
 below full handheld ADS turn speed so the player can pull away. Server

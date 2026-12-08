@@ -26,7 +26,15 @@ static cvar_t *cvar(const char *name, const char *value, int flags)
 	return var;
 }
 
-static void link_entity(edict_t *ent) { (void)ent; ++link_calls; }
+static void link_entity(edict_t *ent)
+{
+	if (!ent->linkcount)
+	{
+		VectorCopy(ent->s.origin, ent->s.old_origin);
+	}
+	++ent->linkcount;
+	++link_calls;
+}
 static int get_lag_frames(edict_t *ent) { assert(ent == &entities[1]); return lag_frames; }
 static int snapshot_frames = 1;
 static int get_snapshot_frames(edict_t *ent) { assert(ent == &entities[1]); return snapshot_frames; }
@@ -80,6 +88,34 @@ static void setup(void)
 	player(2, false);
 	player(3, false);
 	VectorSet(entities[3].s.origin, 0, 500, 0);
+}
+
+/* A hitscan rewind must not invalidate an entity's cached footing. */
+static void test_rewind_preserves_ground_link(void)
+{
+	edict_t *rider = &entities[1];
+	edict_t *ground = &entities[2];
+	edict_t *unlinked = &entities[3];
+
+	setup();
+	run_frames(5);
+	ground->linkcount = 7;
+	rider->groundentity = ground;
+	rider->groundentity_linkcount = ground->linkcount;
+	VectorSet(unlinked->s.old_origin, 10, 20, 30);
+
+	assert(LagComp_Begin(rider, LagComp_Delay(rider)));
+	assert(ground->s.origin[0] == 112.0f);
+	assert(rider->groundentity->linkcount == rider->groundentity_linkcount);
+	assert(unlinked->linkcount == 0);
+	assert(unlinked->s.old_origin[1] == 20);
+
+	LagComp_End();
+	assert(ground->s.origin[0] == 160.0f);
+	assert(rider->groundentity->linkcount == rider->groundentity_linkcount);
+	assert(unlinked->linkcount == 0);
+	assert(unlinked->s.old_origin[1] == 20);
+	assert(link_calls == 4);
 }
 
 int main(void)
@@ -185,6 +221,8 @@ int main(void)
 	/* at -1.5: frames -2 and -1, both before the map (-1 was slot 15, last map's 480) */
 	assert(!LagComp_Begin(&entities[1], 1.5f));
 	assert(entities[2].s.origin[0] == 900.0f);
+
+	test_rewind_preserves_ground_link();
 
 	/* At 40 Hz history is per 25 ms frame. A 40 Hz client one frame behind
 	 * sees 1.5 frames back; a 10 Hz one (every 4th frame) whose ack is 4

@@ -596,7 +596,7 @@ void CL_SetLightstyle (int i);
 void CL_RunDLights (void);
 void CL_RunLightStyles (void);
 
-void CL_CalcViewValues(void);
+void CL_CalcViewValues(entity_t *view_weapon);
 float CL_AdaptFov(float fov, float width, float height);
 const player_state_t *CL_PreviousPlayerState(const frame_t *frame, const frame_t *frames);
 qboolean CL_WalkHeld(void);
@@ -612,6 +612,7 @@ qboolean CL_IsKnifeEquipped(const player_state_t *ps);
 qboolean CL_IsADSActive(void);
 int CL_CameraClientNum(const player_state_t *ps);
 qboolean CL_UsesModelADS(const player_state_t *ps);
+qboolean CL_KeepsADSCrosshair(const player_state_t *ps);
 qboolean CL_IsSniperEquipped(const player_state_t *ps);
 pp_model_ads_config_t CL_GetModelADSConfig(const player_state_t *ps);
 float CL_GetModelADSBlend(int slot_index);
