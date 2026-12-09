@@ -1602,6 +1602,11 @@ Weapon_HyperBlaster_Fire(edict_t *ent)
 				flame_speed = (int)(flame_speed * 1.5f);
 			}
 
+			if (is_quad)
+			{
+				damage *= 4;
+			}
+
 			fire_flame(ent, start, forward, damage, flame_speed);
 
 			/* Muzzle flash */

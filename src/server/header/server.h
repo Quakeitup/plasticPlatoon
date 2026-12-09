@@ -132,6 +132,7 @@ typedef struct client_s
 	client_state_t state;
 	qboolean bot;
 	pp_team_t team;
+	int team_switch_time;
 
 	char userinfo[MAX_INFO_STRING];     /* name, etc */
 

@@ -269,7 +269,7 @@ fire_lead_from(edict_t *self, edict_t *attacker, vec3_t start, vec3_t aimdir, in
 			}
 
 			/* re-trace ignoring water this time */
-			tr = gi.trace(water_start, NULL, NULL, end, self, MASK_SHOT);
+			tr = LagComp_Trace(self, water_start, NULL, NULL, end, self, MASK_SHOT);
 		}
 	}
 
@@ -461,7 +461,7 @@ fire_bullet_precise(edict_t *self, vec3_t start, vec3_t forward, vec3_t right,
 			}
 
 			/* re-trace ignoring water this time */
-			tr = gi.trace(water_start, NULL, NULL, end, self, MASK_SHOT);
+			tr = LagComp_Trace(self, water_start, NULL, NULL, end, self, MASK_SHOT);
 		}
 	}
 
@@ -928,6 +928,16 @@ ProximityMine_Hostile(const edict_t *mine, edict_t *target)
 	{
 		return deathmatch->value && !target->client->resp.spectator &&
 			!OnSameTeam(mine->owner, target);
+	}
+
+	if (target->activator && target->activator->client)
+	{
+		if (target->activator == mine->owner)
+		{
+			return false;
+		}
+		return deathmatch->value && !target->activator->client->resp.spectator &&
+			!OnSameTeam(mine->owner, target->activator);
 	}
 
 	return (target->svflags & SVF_MONSTER) && !(target->monsterinfo.aiflags & AI_GOOD_GUY);
@@ -1465,6 +1475,32 @@ fire_mortar(edict_t *self, vec3_t start, vec3_t eye, vec3_t aimdir,
 	strike->think = Mortar_Whistle;
 	strike->nextthink = strike->timestamp - MORTAR_WHISTLE_TIME;
 	gi.linkentity(strike);
+}
+
+void
+PP_ClearOwnedMortars(edict_t *owner)
+{
+	int i;
+
+	if (!owner || !g_edicts)
+	{
+		return;
+	}
+
+	for (i = 1 + game.maxclients; i < globals.num_edicts; i++)
+	{
+		edict_t *ent = &g_edicts[i];
+
+		if (!ent->inuse || ent->owner != owner || !ent->classname)
+		{
+			continue;
+		}
+		if (strcmp(ent->classname, "mortar") == 0 ||
+			strcmp(ent->classname, "mortar_launch") == 0)
+		{
+			G_FreeEdict(ent);
+		}
+	}
 }
 
 void
@@ -2026,7 +2062,22 @@ static const float puddle_tier_lifetime[] = {4.0f, 5.0f, 6.0f};
 void
 Player_ApplyBurn(edict_t *target, edict_t *attacker, float duration)
 {
-	if (!target || !target->client)
+	if (!target || !target->client || target->health <= 0 ||
+		target->deadflag || !target->takedamage)
+	{
+		return;
+	}
+
+	if (target->client->invincible_framenum > level.framenum ||
+		target->client->spawn_protect_framenum > level.framenum)
+	{
+		return;
+	}
+
+	if (attacker && attacker->client && attacker != target &&
+		OnSameTeam(target, attacker) &&
+		((coop->value && !deathmatch->value) ||
+		 ((int)dmflags->value & DF_NO_FRIENDLY_FIRE)))
 	{
 		return;
 	}
@@ -2043,7 +2094,7 @@ Player_ApplyBurn(edict_t *target, edict_t *attacker, float duration)
 	{
 		target->client->burn_damage_time = level.time + BURN_TICK_INTERVAL;
 	}
-	target->client->burn_attacker = attacker;
+	target->client->burn_attacker = (attacker && attacker->inuse) ? attacker : world;
 }
 
 void
@@ -2065,9 +2116,10 @@ Player_TickBurn(edict_t *ent)
 		if (level.time >= ent->client->burn_damage_time)
 		{
 			edict_t *attacker = ent->client->burn_attacker;
-			if (!attacker || !attacker->inuse)
+			if (!attacker || !attacker->inuse ||
+				(attacker->client && !attacker->client->pers.connected))
 			{
-				attacker = ent;
+				attacker = world;
 			}
 
 			T_Damage(ent, world, attacker, vec3_origin, ent->s.origin,
@@ -2226,25 +2278,29 @@ FirePuddle_Think(edict_t *self)
 	try_chain_ignition(self);
 
 	/* Damage nearby entities */
-	while ((ent = findradius(ent, self->s.origin, radius)) != NULL)
 	{
-		if (!ent->takedamage)
-		{
-			continue;
-		}
+		edict_t *attacker = (self->owner && self->owner->inuse) ? self->owner : world;
 
-		if (ent == self->owner)
+		while ((ent = findradius(ent, self->s.origin, radius)) != NULL)
 		{
-			continue;
-		}
+			if (!ent->takedamage)
+			{
+				continue;
+			}
 
-		if (ent->client)
-		{
-			Player_ApplyBurn(ent, self->owner, BURN_DURATION_AREA);
-		}
+			if (ent == self->owner || !CanDamage(ent, self))
+			{
+				continue;
+			}
 
-		T_Damage(ent, self, self->owner, vec3_origin, ent->s.origin,
-				vec3_origin, puddle_tier_damage[tier], 0, DAMAGE_NO_ARMOR, MOD_FLAME_SPLASH);
+			if (ent->client)
+			{
+				Player_ApplyBurn(ent, attacker, BURN_DURATION_AREA);
+			}
+
+			T_Damage(ent, self, attacker, vec3_origin, ent->s.origin,
+					vec3_origin, puddle_tier_damage[tier], 0, DAMAGE_NO_ARMOR, MOD_FLAME_SPLASH);
+		}
 	}
 
 	self->nextthink = level.time + 0.2f;
@@ -2262,6 +2318,12 @@ typedef struct heat_spot_s
 
 #define MAX_HEAT_SPOTS 32
 static heat_spot_t heat_spots[MAX_HEAT_SPOTS];
+
+void
+G_ClearHeatSpots(void)
+{
+	memset(heat_spots, 0, sizeof(heat_spots));
+}
 
 static heat_spot_t *
 find_or_create_heat_spot(vec3_t origin, edict_t *owner)
@@ -2582,7 +2644,7 @@ Flame_Touch(edict_t *self, edict_t *other, cplane_t *plane, csurface_t *surf)
 		}
 
 		/* Sparks if hitting armored target */
-		if (other->client && other->client->pers.inventory[ARMOR_BODY])
+		if (other->client && ArmorIndex(other) > 0)
 		{
 			gi.WriteByte(svc_temp_entity);
 			gi.WriteByte(TE_SPARKS);

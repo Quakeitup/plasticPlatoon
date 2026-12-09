@@ -757,8 +757,11 @@ PP_HelicopterBoardingTarget(edict_t *pilot)
 	vec3_t eye;
 
 	if (!pilot->inuse || !pilot->client || pilot->client->tank || pilot->client->jeep ||
-		pilot->movetype != MOVETYPE_WALK || pilot->health <= 0 ||
+		(pilot->client->ps.pmove.pm_flags & PMF_ON_LADDER) ||
+		pilot->movetype != MOVETYPE_WALK || pilot->health <= 0 || pilot->deadflag ||
 		pilot->client->resp.spectator || pilot->client->coop_rescue.bleedout_frame ||
+		Coop_IsIncapacitated(pilot) || pilot->client->grenade_time ||
+		pilot->client->ps.stats[STAT_COOP_RESCUE] == COOP_RESCUE_IN_REACH ||
 		level.intermissiontime || PP_HelicopterForPilot(pilot))
 	{
 		return NULL;
@@ -952,6 +955,10 @@ helicopter_pilot_fire(edict_t *helicopter, const vec3_t viewangles, qboolean roc
 		gi.WriteShort(helicopter - g_edicts);
 		gi.WriteByte(flash);
 		gi.multicast(muzzle, MULTICAST_PVS);
+		if (pilot && pilot->client && pilot->client->spawn_protect_framenum)
+		{
+			pilot->client->spawn_protect_framenum = 0;
+		}
 	}
 }
 
@@ -1001,6 +1008,19 @@ PP_HelicopterThink(edict_t *self)
 	if (pilot && PP_HelicopterForPilot(pilot) != self)
 	{
 		helicopter_clear_pilot(self);
+		pilot = NULL;
+	}
+	if (pilot && (!pilot->inuse || !pilot->client ||
+		(!Coop_HasSavedBody(pilot) && (pilot->health <= 0 || pilot->deadflag))))
+	{
+		if (pilot->inuse && pilot->client)
+		{
+			PP_HelicopterExit(pilot, true);
+		}
+		else
+		{
+			helicopter_clear_pilot(self);
+		}
 		pilot = NULL;
 	}
 	/* A saved co-op pilot slot can be reserved while its player reconnects. */

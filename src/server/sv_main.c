@@ -584,8 +584,41 @@ SV_SetTeamSkin(client_t *cl)
 	if (!cl->bot)
 	{
 		pp_team_t preference = PP_TeamFromColor(Info_ValueForKey(cl->userinfo, "pp_team"));
-		if (preference != PP_TEAM_AUTO)
+		if (preference != PP_TEAM_AUTO && preference != cl->team)
 		{
+			if (cl->state == cs_spawned && cl->team != PP_TEAM_AUTO)
+			{
+				int counts[PP_TEAM_COUNT] = {0};
+				if (cl->team_switch_time && (unsigned int)(svs.realtime - cl->team_switch_time) < 10000)
+				{
+					SV_ClientPrintf(cl, PRINT_HIGH, "You cannot switch teams so soon.\n");
+					Info_SetValueForKey(cl->userinfo, "pp_team", PP_TeamColor(cl->team));
+					Info_SetValueForKey(cl->userinfo, "skin", va("soldier/%s", PP_TeamColor(cl->team)));
+					return;
+				}
+				for (int i = 0; i < maxclients->value; ++i)
+				{
+					const client_t *other = &svs.clients[i];
+					if (other == cl || other->state < cs_connected || other->team == PP_TEAM_AUTO)
+					{
+						continue;
+					}
+					const char *spectator = Info_ValueForKey(other->userinfo, "spectator");
+					if (*spectator && strcmp(spectator, "0"))
+					{
+						continue;
+					}
+					++counts[other->team];
+				}
+				if (counts[preference] > counts[cl->team])
+				{
+					SV_ClientPrintf(cl, PRINT_HIGH, "Cannot switch to the larger team.\n");
+					Info_SetValueForKey(cl->userinfo, "pp_team", PP_TeamColor(cl->team));
+					Info_SetValueForKey(cl->userinfo, "skin", va("soldier/%s", PP_TeamColor(cl->team)));
+					return;
+				}
+				cl->team_switch_time = svs.realtime ? svs.realtime : 1;
+			}
 			cl->team = preference;
 		}
 	}
@@ -608,16 +641,44 @@ SV_SetTeamSkin(client_t *cl)
 			++players[other->team];
 			bots[other->team] += other->bot;
 		}
-		if (cl->bot && bots[PP_TEAM_GREEN] != bots[PP_TEAM_RED])
-		{
-			cl->team = bots[PP_TEAM_GREEN] < bots[PP_TEAM_RED] ? PP_TEAM_GREEN : PP_TEAM_RED;
-		}
-		else
+		if (players[PP_TEAM_GREEN] != players[PP_TEAM_RED])
 		{
 			cl->team = players[PP_TEAM_GREEN] < players[PP_TEAM_RED] ? PP_TEAM_GREEN : PP_TEAM_RED;
 		}
+		else
+		{
+			cl->team = bots[PP_TEAM_GREEN] <= bots[PP_TEAM_RED] ? PP_TEAM_GREEN : PP_TEAM_RED;
+		}
 	}
 	Info_SetValueForKey(cl->userinfo, "skin", va("soldier/%s", PP_TeamColor(cl->team)));
+}
+
+static void
+SV_ApplyClientRate(client_t *cl)
+{
+	int fps = sv.fps > 0 ? sv.fps : 10;
+	int scale = 1;
+	int minrate = (int)sv_minrate->value;
+	int maxrate = (int)sv_maxrate->value;
+
+	if (cl->frame_div > 0 && fps > 10)
+	{
+		scale = Q_max(fps / cl->frame_div / 10, 1);
+	}
+
+	if (minrate < 100)
+	{
+		minrate = 100;
+	}
+
+	cl->rate = SV_ClientRate(Info_ValueForKey(cl->userinfo, "rate"),
+		minrate * scale, maxrate >= 100 ? maxrate * scale : maxrate);
+}
+
+int
+SV_FPS(void)
+{
+	return sv.fps > 0 ? sv.fps : 10;
 }
 
 /* Pull common fields from the changed userinfo after applying server rules. */
@@ -640,19 +701,7 @@ SV_UserinfoChanged(client_t *cl)
 	}
 
 	/* rate command: whatever the client asks for, inside the server's limits */
-	cl->rate = SV_ClientRate(Info_ValueForKey(cl->userinfo, "rate"),
-		(int)sv_minrate->value, (int)sv_maxrate->value);
-
-	/* the limits are per 10 snapshots a second; a faster client gets more */
-	if (cl->frame_div > 0 && sv.fps > 10)
-	{
-		int scale = sv.fps / cl->frame_div / 10;
-
-		if (scale > 1)
-		{
-			cl->rate = Q_max(cl->rate, Q_max((int)sv_minrate->value, 100) * scale);
-		}
-	}
+	SV_ApplyClientRate(cl);
 }
 
 /*
@@ -686,12 +735,7 @@ SV_SetClientSnapshotRate(client_t *cl)
 		cl->frame_div = fps / 10;
 	}
 
-	/* the rate floor is per 10 snapshots a second */
-	if (fps / cl->frame_div > 10)
-	{
-		cl->rate = Q_max(cl->rate,
-			Q_max((int)sv_minrate->value, 100) * (fps / cl->frame_div / 10));
-	}
+	SV_ApplyClientRate(cl);
 }
 
 /*
