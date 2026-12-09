@@ -65,6 +65,117 @@ cvar_t *sv_downloadserver; /* Download server. */
 
 void SV_ConnectionlessPacket(void);
 
+#define TEAM_HISTORY_SIZE 32
+
+typedef struct
+{
+	netadr_t adr;
+	char name[32];
+	pp_team_t team;
+	int switch_time;
+	int disconnect_time;
+	qboolean used;
+} sv_team_history_t;
+
+static sv_team_history_t sv_team_history[TEAM_HISTORY_SIZE];
+static int sv_team_history_next;
+
+void
+SV_ResetTeamHistory(void)
+{
+	memset(sv_team_history, 0, sizeof(sv_team_history));
+	sv_team_history_next = 0;
+}
+
+static void
+SV_RecordTeamHistory(const client_t *cl, qboolean disconnected)
+{
+	sv_team_history_t *slot = NULL;
+	const char *name;
+
+	if (!cl || cl->bot || cl->netchan.remote_address.type == NA_LOOPBACK ||
+		cl->team == PP_TEAM_AUTO)
+	{
+		return;
+	}
+
+	name = Info_ValueForKey(cl->userinfo, "name");
+	for (int i = 0; i < TEAM_HISTORY_SIZE; i++)
+	{
+		if (sv_team_history[i].used &&
+			NET_CompareBaseAdr(sv_team_history[i].adr, cl->netchan.remote_address) &&
+			!Q_stricmp(sv_team_history[i].name, name))
+		{
+			slot = &sv_team_history[i];
+			break;
+		}
+	}
+
+	if (!slot)
+	{
+		slot = &sv_team_history[sv_team_history_next];
+		sv_team_history_next = (sv_team_history_next + 1) % TEAM_HISTORY_SIZE;
+	}
+
+	slot->used = true;
+	slot->adr = cl->netchan.remote_address;
+	Q_strlcpy(slot->name, name, sizeof(slot->name));
+	slot->team = cl->team;
+	slot->switch_time = cl->team_switch_time;
+	if (disconnected)
+	{
+		slot->disconnect_time = svs.realtime ? svs.realtime : 1;
+	}
+}
+
+void
+SV_RestoreTeamHistory(client_t *cl)
+{
+	const char *name;
+	sv_team_history_t *best = NULL;
+
+	if (!cl || cl->bot || cl->netchan.remote_address.type == NA_LOOPBACK ||
+		svs.gamemode != GAMEMODE_DM || !Cvar_VariableValue("sv_team_deathmatch"))
+	{
+		return;
+	}
+
+	name = Info_ValueForKey(cl->userinfo, "name");
+	for (int i = 0; i < TEAM_HISTORY_SIZE; i++)
+	{
+		sv_team_history_t *e = &sv_team_history[i];
+		int ref_time;
+
+		if (!e->used || !NET_CompareBaseAdr(e->adr, cl->netchan.remote_address))
+		{
+			continue;
+		}
+
+		ref_time = e->disconnect_time ? e->disconnect_time : e->switch_time;
+		if (!ref_time || (unsigned int)(svs.realtime - ref_time) >= 10000)
+		{
+			continue;
+		}
+
+		if (!Q_stricmp(e->name, name))
+		{
+			best = e;
+			break;
+		}
+		if (!best)
+		{
+			best = e;
+		}
+	}
+
+	if (best)
+	{
+		cl->team = best->team;
+		cl->team_switch_time = best->switch_time ? best->switch_time :
+			(best->disconnect_time ? best->disconnect_time : 1);
+	}
+}
+
 /*
  * Called when the player is totally leaving the server, either willingly
  * or unwillingly.  This is NOT called if the entire server is quiting
@@ -80,6 +191,8 @@ SV_DropClient(client_t *drop)
 		memset(drop, 0, sizeof(*drop));
 		return;
 	}
+
+	SV_RecordTeamHistory(drop, true);
 
 	/* add the disconnect */
 	MSG_WriteByte(&drop->netchan.message, svc_disconnect);
@@ -586,29 +699,31 @@ SV_SetTeamSkin(client_t *cl)
 		pp_team_t preference = PP_TeamFromColor(Info_ValueForKey(cl->userinfo, "pp_team"));
 		if (preference != PP_TEAM_AUTO && preference != cl->team)
 		{
-			if (cl->state == cs_spawned && cl->team != PP_TEAM_AUTO)
+			int counts[PP_TEAM_COUNT] = {0};
+
+			for (int i = 0; i < maxclients->value; ++i)
 			{
-				int counts[PP_TEAM_COUNT] = {0};
+				const client_t *other = &svs.clients[i];
+				if (other == cl || other->state < cs_connected || other->team == PP_TEAM_AUTO)
+				{
+					continue;
+				}
+				const char *spectator = Info_ValueForKey(other->userinfo, "spectator");
+				if (*spectator && strcmp(spectator, "0"))
+				{
+					continue;
+				}
+				++counts[other->team];
+			}
+
+			if (cl->team != PP_TEAM_AUTO)
+			{
 				if (cl->team_switch_time && (unsigned int)(svs.realtime - cl->team_switch_time) < 10000)
 				{
 					SV_ClientPrintf(cl, PRINT_HIGH, "You cannot switch teams so soon.\n");
 					Info_SetValueForKey(cl->userinfo, "pp_team", PP_TeamColor(cl->team));
 					Info_SetValueForKey(cl->userinfo, "skin", va("soldier/%s", PP_TeamColor(cl->team)));
 					return;
-				}
-				for (int i = 0; i < maxclients->value; ++i)
-				{
-					const client_t *other = &svs.clients[i];
-					if (other == cl || other->state < cs_connected || other->team == PP_TEAM_AUTO)
-					{
-						continue;
-					}
-					const char *spectator = Info_ValueForKey(other->userinfo, "spectator");
-					if (*spectator && strcmp(spectator, "0"))
-					{
-						continue;
-					}
-					++counts[other->team];
 				}
 				if (counts[preference] > counts[cl->team])
 				{
@@ -618,8 +733,21 @@ SV_SetTeamSkin(client_t *cl)
 					return;
 				}
 				cl->team_switch_time = svs.realtime ? svs.realtime : 1;
+				cl->team = preference;
+				SV_RecordTeamHistory(cl, false);
 			}
-			cl->team = preference;
+			else if (cl->netchan.remote_address.type != NA_LOOPBACK)
+			{
+				pp_team_t other_team = (preference == PP_TEAM_GREEN) ? PP_TEAM_RED : PP_TEAM_GREEN;
+				if (counts[preference] <= counts[other_team])
+				{
+					cl->team = preference;
+				}
+			}
+			else
+			{
+				cl->team = preference;
+			}
 		}
 	}
 	if (cl->team == PP_TEAM_AUTO)
@@ -649,6 +777,7 @@ SV_SetTeamSkin(client_t *cl)
 		{
 			cl->team = bots[PP_TEAM_GREEN] <= bots[PP_TEAM_RED] ? PP_TEAM_GREEN : PP_TEAM_RED;
 		}
+		Info_SetValueForKey(cl->userinfo, "pp_team", PP_TeamColor(cl->team));
 	}
 	Info_SetValueForKey(cl->userinfo, "skin", va("soldier/%s", PP_TeamColor(cl->team)));
 }
@@ -906,5 +1035,6 @@ SV_Shutdown(char *finalmsg, qboolean reconnect)
 		fclose(svs.demofile);
 	}
 
+	SV_ResetTeamHistory();
 	memset(&svs, 0, sizeof(svs));
 }

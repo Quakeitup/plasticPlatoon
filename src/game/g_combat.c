@@ -592,7 +592,11 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 	if (mod != MOD_TANK_DESTROYED && mod != MOD_JEEP_DESTROYED && (targ != attacker))
 	{
 		edict_t *target_owner = targ->client ? targ :
-			((targ->activator && targ->activator->client) ? targ->activator : NULL);
+			((targ->activator && targ->activator->client &&
+			  (targ->activator->client->tank == targ ||
+			   targ->activator->client->jeep == targ ||
+			   (targ->activator->target_ent == targ && targ->classname &&
+			    !strcmp(targ->classname, "vehicle_plastic_helicopter")))) ? targ->activator : NULL);
 
 		if (target_owner && target_owner != attacker)
 		{

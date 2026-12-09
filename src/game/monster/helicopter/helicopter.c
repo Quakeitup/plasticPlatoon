@@ -857,6 +857,35 @@ helicopter_exit_point(edict_t *helicopter, edict_t *pilot, qboolean forced, vec3
 			return true;
 		}
 
+		VectorCopy(helicopter->s.origin, point);
+		point[2] += helicopter->mins[2] - maxs[2] - 4;
+		tr = gi.trace(helicopter->s.origin, mins, maxs, point, helicopter, MASK_PLAYERSOLID);
+		if (!tr.startsolid && tr.fraction == 1)
+		{
+			VectorCopy(point, exitpoint);
+			return true;
+		}
+
+		for (i = 0; i < sizeof(exit_yaws) / sizeof(exit_yaws[0]); i++)
+		{
+			angles[YAW] = helicopter->s.angles[YAW] + exit_yaws[i];
+			AngleVectors(angles, forward, NULL, NULL);
+			VectorMA(helicopter->s.origin, 88, forward, point);
+			tr = gi.trace(helicopter->s.origin, mins, maxs, point, helicopter, MASK_PLAYERSOLID);
+			if (tr.startsolid || tr.fraction < 1)
+			{
+				continue;
+			}
+			VectorCopy(point, below);
+			below[2] -= 40;
+			tr = gi.trace(point, mins, maxs, below, pilot, MASK_PLAYERSOLID);
+			if (!tr.startsolid)
+			{
+				VectorCopy(tr.endpos, exitpoint);
+				return true;
+			}
+		}
+
 		/* An emergency exit in a confined space can use the boarding position. */
 		tr = gi.trace(helicopter->pos1, mins, maxs, helicopter->pos1, pilot, MASK_PLAYERSOLID);
 		if (!tr.startsolid)
@@ -1086,6 +1115,8 @@ PP_HelicopterDie(edict_t *self, edict_t *inflictor, edict_t *attacker, int damag
 {
 	if (self->activator)
 	{
+		self->svflags |= SVF_DEADMONSTER;
+		gi.linkentity(self);
 		PP_HelicopterExit(self->activator, true);
 	}
 	plastic_helicopter_die(self, inflictor, attacker, damage, point);

@@ -2075,9 +2075,8 @@ Player_ApplyBurn(edict_t *target, edict_t *attacker, float duration)
 	}
 
 	if (attacker && attacker->client && attacker != target &&
-		OnSameTeam(target, attacker) &&
-		((coop->value && !deathmatch->value) ||
-		 ((int)dmflags->value & DF_NO_FRIENDLY_FIRE)))
+		((int)dmflags->value & DF_NO_FRIENDLY_FIRE) &&
+		((coop->value && !deathmatch->value) || OnSameTeam(target, attacker)))
 	{
 		return;
 	}

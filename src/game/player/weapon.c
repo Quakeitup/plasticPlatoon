@@ -804,6 +804,7 @@ Weapon_Generic(edict_t *ent, int FRAME_ACTIVATE_LAST, int FRAME_FIRE_LAST,
 			{
 				ent->client->ps.gunframe = FRAME_FIRE_FIRST;
 				ent->client->weaponstate = WEAPON_FIRING;
+				ent->client->spawn_protect_framenum = 0;
 
 				Weapon_AttackAnimation(ent);
 			}

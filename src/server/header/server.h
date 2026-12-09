@@ -294,6 +294,8 @@ void SV_BeginBots(void);
 
 void SV_SendServerinfo(client_t *client);
 void SV_UserinfoChanged(client_t *cl);
+void SV_ResetTeamHistory(void);
+void SV_RestoreTeamHistory(client_t *cl);
 
 void Master_Heartbeat(void);
 void Master_Packet(void);

@@ -1824,11 +1824,13 @@ PutClientAtSpawn(edict_t *ent, const vec3_t origin, const vec3_t angles)
 	saved = client->pers;
 	selected_throwable = client->weapon_state.selected_throwable;
 	tips_seen = client->tips_seen;
+	int prev_buttons = client->buttons;
 	memset(client, 0, sizeof(*client));
 	client->pers = saved;
 	client->weapon_state.selected_throwable = selected_throwable;
 	client->tips_seen = tips_seen;
 	client->life_id = life_id;
+	client->buttons = prev_buttons;
 
 	reset_pers = (client->pers.health <= 0);
 	if (reset_pers)
@@ -3043,7 +3045,7 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 	   on for monster sighting AI */
 	ent->light_level = ucmd->lightlevel;
 
-	if ((ucmd->buttons & BUTTON_ATTACK) && client->spawn_protect_framenum)
+	if ((client->latched_buttons & BUTTON_ATTACK) && client->spawn_protect_framenum)
 	{
 		client->spawn_protect_framenum = 0;
 	}
