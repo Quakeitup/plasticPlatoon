@@ -9,6 +9,7 @@ int anykeydown;
 
 static char key_arg[24], time_arg[24];
 static char commands[1024];
+static float joy_yaw = 160.0f;
 static float joy_pitch = 120.0f;
 static cvar_t forward_speed, side_speed, up_speed, yaw_speed, pitch_speed;
 static cvar_t run, angle_speed, center_time;
@@ -25,6 +26,7 @@ char *Cmd_Argv(int index)
 float Cvar_VariableValue(const char *name)
 {
     if (!strcmp(name, "scr_gamebird_hud")) return 1;
+    if (!strcmp(name, "joy_yawspeed")) return joy_yaw;
     assert(!strcmp(name, "joy_pitchspeed"));
     return joy_pitch;
 }
@@ -101,6 +103,7 @@ static void reset(void)
     memset(&in_forward, 0, sizeof(in_forward));
     commands[0] = '\0';
     sys_frame_time = 1000;
+    joy_yaw = 160.0f;
     joy_pitch = 120.0f;
     forward_speed.value = side_speed.value = up_speed.value = 200;
     yaw_speed.value = 110;
@@ -200,16 +203,24 @@ static void test_movement_and_aim(void)
     key(IN_GameBirdLeftDown, 102);
     cmd = frame();
     assert(cmd.forwardmove > 0 && cmd.sidemove == 0);
-    assert(cl.viewangles[YAW] > 0 && cl.viewangles[PITCH] == 0);
+    assert(fabsf(cl.viewangles[YAW] - 11.0f) < 0.001f && cl.viewangles[PITCH] == 0);
+
+    /* Apply a lower sensitivity preset while the D-pad remains held. */
+    joy_yaw = 80.0f;
+    joy_pitch = 50.0f;
+    yaw = cl.viewangles[YAW];
+    cmd = frame();
+    assert(cmd.forwardmove > 0 && cl.viewangles[PITCH] == 0);
+    assert(fabsf((cl.viewangles[YAW] - yaw) - 5.5f) < 0.001f);
 
     /* Changing ADS with Up still held changes its action immediately. */
     key(IN_ADSDown, 110);
     yaw = cl.viewangles[YAW];
     cmd = frame();
-    assert(cmd.forwardmove == 0 && cl.viewangles[PITCH] < 0);
-    assert(cl.viewangles[YAW] > yaw);
+    assert(cmd.forwardmove == 0 && fabsf(cl.viewangles[PITCH] + 5.0f) < 0.001f);
+    assert(fabsf((cl.viewangles[YAW] - yaw) - 5.5f) < 0.001f);
     pitch = cl.viewangles[PITCH];
-    joy_pitch = -120.0f;
+    joy_pitch = -50.0f;
     cmd = frame();
     assert(cmd.forwardmove == 0 && cl.viewangles[PITCH] > pitch);
 

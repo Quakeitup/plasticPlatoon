@@ -390,6 +390,7 @@ static void test_secondary_gamebird_controls(void)
 	cls.nframetime = 0.1f;
 	event_gamepad = 1;
 	p2->connection_state = ca_connected;
+	pad_yaw_speed = 160;
 	pad_pitch_speed = 120;
 	keybindings[K_DPAD_UP] = "+gb_up";
 	keybindings[K_DPAD_DOWN] = "+gb_down";
@@ -413,11 +414,15 @@ static void test_secondary_gamebird_controls(void)
 	assert(SS_HandleGameplayKey(K_DPAD_UP, true));
 	assert(SS_HandleGameplayKey(K_DPAD_LEFT, true));
 	SS_BuildSlotCmd(p2, cls.nframetime);
-	assert(p2->cmd.forwardmove > 0 && p2->viewangles[YAW] > 0);
+	assert(p2->cmd.forwardmove > 0 && fabsf(p2->viewangles[YAW] - 11.0f) < 0.001f);
 	assert(!p2->viewangles[PITCH] && !p1->gb_up_down && !p1->gb_left_down);
+	pad_yaw_speed = 80;
+	yaw = p2->viewangles[YAW];
 	assert(SS_HandleGameplayKey(K_BTN_NORTH, true));
 	SS_BuildSlotCmd(p2, cls.nframetime);
 	assert(!p2->cmd.forwardmove && p2->viewangles[PITCH] < 0);
+	assert(fabsf((p2->viewangles[YAW] - yaw) - 5.5f) < 0.001f);
+	pad_yaw_speed = 160;
 	pitch = p2->viewangles[PITCH];
 	pad_pitch_speed = -120;
 	SS_BuildSlotCmd(p2, cls.nframetime);

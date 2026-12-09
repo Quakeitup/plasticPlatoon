@@ -775,7 +775,7 @@ CL_GameBirdMove(usercmd_t *cmd)
 	}
 	else if (!modifier || in_tank)
 	{
-		cl.viewangles[YAW] += look_scale * (frame_msec * 0.001f) * cl_yawspeed->value * (left - right);
+		cl.viewangles[YAW] += look_scale * (frame_msec * 0.001f) * CL_GameBirdYawSpeed() * (left - right);
 		if (pitch_held)
 		{
 			float pitch_speed = Cvar_VariableValue("joy_pitchspeed");

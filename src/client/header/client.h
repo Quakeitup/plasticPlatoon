@@ -673,6 +673,13 @@ void CL_ClearState (void);
 void CL_ClearGameBirdInput(void);
 void CL_ReleaseGameBirdKeys(void);
 
+/* Keep the handheld's 110 degrees/s turn rate at the default gamepad yaw of 160. */
+static inline float
+CL_GameBirdYawSpeed(void)
+{
+	return Cvar_VariableValue("joy_yawspeed") * (110.0f / 160.0f);
+}
+
 /* Driving and flying already use the modifier for vehicle controls. */
 static inline qboolean
 CL_GameBirdUseNeedsJump(const player_state_t *ps)

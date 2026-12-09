@@ -2959,7 +2959,7 @@ SS_BuildSlotCmd(ss_local_player_t *slot, float input_time)
 	if (!driving_jeep && (!slot->gb_modifier_down || driving_ground_vehicle))
 	{
 		slot->viewangles[YAW] += (slot->gb_left_down - slot->gb_right_down) *
-			cl_yawspeed->value * input_time * turn_scale;
+			CL_GameBirdYawSpeed() * input_time * turn_scale;
 		if (driving_ground_vehicle ? slot->gb_modifier_down : slot->ads_down)
 		{
 			slot->viewangles[PITCH] += (slot->gb_down_down - slot->gb_up_down) *
