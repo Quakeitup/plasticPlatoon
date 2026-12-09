@@ -78,7 +78,18 @@ typedef double CL_Progresstype;
 static size_t CL_HTTP_Recv(void *ptr, size_t size, size_t nmemb, void *stream)
 {
 	dlhandle_t *dl = (dlhandle_t *)stream;
-	size_t bytes = size * nmemb;
+	size_t bytes;
+
+	if (size != 0 && nmemb > ((size_t)-1) / size)
+	{
+		return 0;
+	}
+	bytes = size * nmemb;
+
+	if (bytes > 262144 || dl->position > 262144 - bytes)
+	{
+		return 0;
+	}
 
 	if (!dl->fileSize)
 	{
@@ -92,10 +103,18 @@ static size_t CL_HTTP_Recv(void *ptr, size_t size, size_t nmemb, void *stream)
 		// considered malicious or a broken server.
 		if (length < 1 || length > 262144)
 		{
-			length = 262144.0f;
+			length = 262144;
 		}
 
-		dl->fileSize = ceil(length) + 1;
+		dl->fileSize = (size_t)length + 1;
+		while (dl->position + bytes >= dl->fileSize && dl->fileSize <= 262144)
+		{
+			dl->fileSize *= 2;
+		}
+		if (dl->fileSize > 262144 + 1)
+		{
+			dl->fileSize = 262144 + 1;
+		}
 		dl->tempBuffer = malloc(dl->fileSize);
 		if (!dl->tempBuffer)
 		{
@@ -104,14 +123,27 @@ static size_t CL_HTTP_Recv(void *ptr, size_t size, size_t nmemb, void *stream)
 	}
 	else if (dl->position + bytes >= dl->fileSize)
 	{
-		dl->fileSize *= 2;
-		char *tempBuffer = realloc(dl->tempBuffer, dl->fileSize);
+		size_t newSize = dl->fileSize;
+		while (dl->position + bytes >= newSize && newSize <= 262144)
+		{
+			newSize *= 2;
+		}
+		if (newSize > 262144 + 1)
+		{
+			newSize = 262144 + 1;
+		}
+		if (dl->position + bytes >= newSize)
+		{
+			return 0;
+		}
+		char *tempBuffer = realloc(dl->tempBuffer, newSize);
 		if (!tempBuffer)
 		{
 			free(dl->tempBuffer);
 			dl->tempBuffer = 0;
 			return 0;
 		}
+		dl->fileSize = newSize;
 		dl->tempBuffer = tempBuffer;
 	}
 
@@ -150,31 +182,48 @@ static int CL_HTTP_CurlProgressCB(void* ptr, CL_Progresstype total /* unused */,
  * characters and filter some characters needed by Quake
  * out. Oh Yeah.
  */
-static void CL_EscapeHTTPPath(const char *filePath, char *escaped)
+static void CL_EscapeHTTPPath(const char *filePath, char *escaped, size_t escapedSize)
 {
 	char *p = escaped;
-	size_t len = strlen (filePath);
+	size_t len = strlen(filePath);
+	size_t used = 0;
 
-	for (int i = 0; i < len; i++)
+	if (escapedSize == 0)
 	{
-		if (!isalnum((unsigned char)filePath[i]) && filePath[i] != ';' && filePath[i] != '/' &&
-			filePath[i] != '?' && filePath[i] != ':' && filePath[i] != '@' && filePath[i] != '&' &&
-			filePath[i] != '=' && filePath[i] != '+' && filePath[i] != '$' && filePath[i] != ',' &&
-			filePath[i] != '[' && filePath[i] != ']' && filePath[i] != '-' && filePath[i] != '_' &&
-			filePath[i] != '.' && filePath[i] != '!' && filePath[i] != '~' && filePath[i] != '*' &&
-			filePath[i] != '\'' && filePath[i] != '(' && filePath[i] != ')')
+		return;
+	}
+
+	for (size_t i = 0; i < len; i++)
+	{
+		unsigned char c = (unsigned char)filePath[i];
+		if (!isalnum(c) && c != ';' && c != '/' &&
+			c != '?' && c != ':' && c != '@' && c != '&' &&
+			c != '=' && c != '+' && c != '$' && c != ',' &&
+			c != '[' && c != ']' && c != '-' && c != '_' &&
+			c != '.' && c != '!' && c != '~' && c != '*' &&
+			c != '\'' && c != '(' && c != ')')
 		{
-			sprintf(p, "%%%02x", filePath[i]);
+			if (used + 3 >= escapedSize)
+			{
+				break;
+			}
+			snprintf(p, escapedSize - used, "%%%02x", c);
 			p += 3;
+			used += 3;
 		}
 		else
 		{
-			*p = filePath[i];
+			if (used + 1 >= escapedSize)
+			{
+				break;
+			}
+			*p = (char)c;
 			p++;
+			used++;
 		}
 	}
 
-	p[0] = 0;
+	*p = 0;
 
 	// Using ./ in a url is legal, but all browsers condense
 	// the path and some IDS / request filtering systems act
@@ -224,7 +273,7 @@ static qboolean CL_RemoveFromQueue(dlqueue_t *entry)
 static void CL_StartHTTPDownload (dlqueue_t *entry, dlhandle_t *dl)
 {
 	char tempFile[MAX_OSPATH];
-	char escapedFilePath[MAX_QPATH*4] = {0};
+	char escapedFilePath[MAX_OSPATH*3 + 1] = {0};
 
 	size_t len = strlen(entry->quakePath);
 
@@ -233,7 +282,7 @@ static void CL_StartHTTPDownload (dlqueue_t *entry, dlhandle_t *dl)
 		// Special case for filelists. The code identifies
 		// filelist by the special handle NULL...
 		dl->file = NULL;
-		CL_EscapeHTTPPath(entry->quakePath, escapedFilePath);
+		CL_EscapeHTTPPath(entry->quakePath, escapedFilePath, sizeof(escapedFilePath));
 	}
 	else
 	{
@@ -250,7 +299,7 @@ static void CL_StartHTTPDownload (dlqueue_t *entry, dlhandle_t *dl)
 			Com_sprintf (tempFile, sizeof(tempFile), "/%s/%s", dlquirks.gamedir, entry->quakePath);
 		}
 
-		CL_EscapeHTTPPath (tempFile, escapedFilePath);
+		CL_EscapeHTTPPath (tempFile, escapedFilePath, sizeof(escapedFilePath));
 
 		// Create a temporary file where the downloaded data is stored...
 		Q_strlcat(dl->filePath, ".tmp", sizeof(dl->filePath));
@@ -307,6 +356,13 @@ static void CL_StartHTTPDownload (dlqueue_t *entry, dlhandle_t *dl)
 	qcurl_easy_setopt(dl->curl, CURLOPT_CONNECTTIMEOUT, 30);
 	qcurl_easy_setopt(dl->curl, CURLOPT_FOLLOWLOCATION, 1);
 	qcurl_easy_setopt(dl->curl, CURLOPT_MAXREDIRS, 5);
+#ifdef CURLOPT_PROTOCOLS_STR
+	qcurl_easy_setopt(dl->curl, CURLOPT_PROTOCOLS_STR, "http,https");
+	qcurl_easy_setopt(dl->curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
+#elif defined(CURLOPT_PROTOCOLS) && defined(CURLPROTO_HTTP) && defined(CURLPROTO_HTTPS)
+	qcurl_easy_setopt(dl->curl, CURLOPT_PROTOCOLS, (long)(CURLPROTO_HTTP | CURLPROTO_HTTPS));
+	qcurl_easy_setopt(dl->curl, CURLOPT_REDIR_PROTOCOLS, (long)(CURLPROTO_HTTP | CURLPROTO_HTTPS));
+#endif
 	qcurl_easy_setopt(dl->curl, CURLOPT_NOPROGRESS, (cl_http_show_dw_progress->value != 1.0));
 	qcurl_easy_setopt(dl->curl, PROGRESSDATA, dl);
 	qcurl_easy_setopt(dl->curl, PROGRESSFUNCTION, CL_HTTP_CurlProgressCB);
@@ -646,10 +702,10 @@ static void CL_FinishHTTPDownload(void)
 					// We got a 404, reset pak downloading state...
 					size_t len = strlen(dl->queueEntry->quakePath);
 
-					if (!strcmp(dl->queueEntry->quakePath + len - 4, ".pak")
+					if (len >= 4 && (!strcmp(dl->queueEntry->quakePath + len - 4, ".pak")
 							|| !strcmp(dl->queueEntry->quakePath + len - 4, ".pk2")
 							|| !strcmp(dl->queueEntry->quakePath + len - 4, ".pk3")
-							|| !strcmp(dl->queueEntry->quakePath + len - 4, ".zip"))
+							|| !strcmp(dl->queueEntry->quakePath + len - 4, ".zip")))
 					{
 						downloadingPak = false;
 					}
@@ -700,10 +756,10 @@ static void CL_FinishHTTPDownload(void)
 				// The download failed. Reset pak downloading state...
 				size_t len = strlen(dl->queueEntry->quakePath);
 
-				if (!strcmp(dl->queueEntry->quakePath + len - 4, ".pak")
+				if (len >= 4 && (!strcmp(dl->queueEntry->quakePath + len - 4, ".pak")
 						|| !strcmp(dl->queueEntry->quakePath + len - 4, ".pk2")
 						|| !strcmp(dl->queueEntry->quakePath + len - 4, ".pk3")
-						|| !strcmp(dl->queueEntry->quakePath + len - 4, ".zip"))
+						|| !strcmp(dl->queueEntry->quakePath + len - 4, ".zip")))
 				{
 					downloadingPak = false;
 				}
@@ -763,8 +819,8 @@ static void CL_FinishHTTPDownload(void)
 			i = strlen(tempName);
 
 			// The list of file types must be consistent with fs_packtypes in filesystem.c.
-			if ( !strcmp (tempName + i - 4, ".pak") || !strcmp (tempName + i - 4, ".pk2") ||
-					!strcmp (tempName + i - 4, ".pk3") || !strcmp (tempName + i - 4, ".zip") )
+			if (i >= 4 && (!strcmp (tempName + i - 4, ".pak") || !strcmp (tempName + i - 4, ".pk2") ||
+					!strcmp (tempName + i - 4, ".pk3") || !strcmp (tempName + i - 4, ".zip")))
 			{
 				FS_AddPAKFromGamedir(dl->queueEntry->quakePath);
 				CL_ReVerifyHTTPQueue ();
@@ -847,10 +903,10 @@ static void CL_StartNextHTTPDownload(void)
 
 			size_t len = strlen(q->quakePath);
 
-			if (!strcmp(q->quakePath + len - 4, ".pak")
+			if (len >= 4 && (!strcmp(q->quakePath + len - 4, ".pak")
 					|| !strcmp(q->quakePath + len - 4, ".pk2")
 					|| !strcmp(q->quakePath + len - 4, ".pk3")
-					|| !strcmp(q->quakePath + len - 4, ".zip"))
+					|| !strcmp(q->quakePath + len - 4, ".zip")))
 			{
 				downloadingPak = true;
 			}
@@ -941,6 +997,7 @@ void CL_HTTP_Cleanup(qboolean fullShutdown)
 		free(last);
 		last = NULL;
 	}
+	cls.downloadQueue.next = NULL;
 
 	// Cleanup CURL multihandle.
 	if (multi)
@@ -970,9 +1027,6 @@ void CL_HTTP_Cleanup(qboolean fullShutdown)
  */
 void CL_SetHTTPServer (const char *URL)
 {
-	dlqueue_t *last = NULL;
-	dlqueue_t *q = &cls.downloadQueue;
-
 	// This code abuses the download server setting to
 	// determine if HTTP downloads are possible. So if
 	// we don't set a download server, no downloads are
@@ -985,26 +1039,6 @@ void CL_SetHTTPServer (const char *URL)
 
 	CL_HTTP_Cleanup(false);
 
-	// Cleanup download queues.
-	while (q->next)
-	{
-		q = q->next;
-
-		if (last)
-		{
-			free(last);
-			last = NULL;
-		}
-
-		last = q;
-	}
-
-	if (last)
-	{
-		free(last);
-		last = NULL;
-	}
-
 	memset (&cls.downloadQueue, 0, sizeof(cls.downloadQueue));
 
 	// Cleanup internal state.
@@ -1013,12 +1047,19 @@ void CL_SetHTTPServer (const char *URL)
 	cls.downloadServerRetry[0] = 0;
 	dlquirks.error = false;
 
+	if (!URL || !URL[0] || (Q_strncasecmp(URL, "http://", 7) != 0 &&
+		Q_strncasecmp(URL, "https://", 8) != 0))
+	{
+		cls.downloadServer[0] = 0;
+		return;
+	}
+
 	// Remove trailing / from URL if any.
 	size_t urllen = strlen(URL);
 	char *cleanURL = strdup(URL);
 	YQ2_COM_CHECK_OOM(cleanURL, "strdup(URL)", strlen(URL))
 
-	if (cleanURL[urllen - 1] == '/')
+	if (urllen > 0 && cleanURL[urllen - 1] == '/')
 	{
 		cleanURL[urllen - 1] = '\0';
 	}

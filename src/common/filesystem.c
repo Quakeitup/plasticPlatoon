@@ -430,15 +430,24 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 		return -1;
 	}
 
+	if (strstr(rawname, "..") || strchr(rawname, ':'))
+	{
+		Com_Printf("%s: refusing unsafe path '%s'\n", __func__, rawname);
+		return -1;
+	}
+
 	for (input = 0, output = 0; input < namelen; input++)
 	{
+		char ch = rawname[input] == '\\' ? '/' : rawname[input];
+
 		// Remove self reference.
-		if (rawname[input] == '.')
+		if (ch == '.')
 		{
 			if (output > 0)
 			{
 				// Inside the path.
-				if (name[output - 1] == '/' && rawname[input + 1] == '/')
+				if (name[output - 1] == '/' &&
+					(rawname[input + 1] == '/' || rawname[input + 1] == '\\'))
 				{
 					input++;
 					continue;
@@ -449,7 +458,7 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 				// At the beginning. Note: This is save because the Quake II
 				// VFS doesn't have a current working dir. Paths are always
 				// absolute.
-				if (rawname[input + 1] == '/')
+				if (rawname[input + 1] == '/' || rawname[input + 1] == '\\')
 				{
 					continue;
 				}
@@ -457,9 +466,9 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 		}
 
 		// Empty dir.
-		if (rawname[input] == '/')
+		if (ch == '/')
 		{
-			if (rawname[input + 1] == '/')
+			if (rawname[input + 1] == '/' || rawname[input + 1] == '\\')
 			{
 				continue;
 			}
@@ -468,12 +477,12 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 		// Paths starting with a /. I'm not sure if this is
 		// a problem. It shouldn't hurt to remove the leading
 		// slash, though.
-		if (rawname[input] == '/' && output == 0)
+		if (ch == '/' && output == 0)
 		{
 			continue;
 		}
 
-		name[output] = rawname[input];
+		name[output] = ch;
 		output++;
 	}
 
@@ -626,6 +635,11 @@ FS_Read(void *buffer, int size, fileHandle_t f)
 	int remaining;        /* Remaining bytes. */
 	fsHandle_t *handle;  /* File handle. */
 
+	if (size <= 0)
+	{
+		return 0;
+	}
+
 	handle = FS_GetFileByHandle(f);
 
 	/* Read. */
@@ -662,10 +676,11 @@ FS_Read(void *buffer, int size, fileHandle_t f)
 				return size - remaining;
 			}
 		}
-		else if (r == -1)
+		else if (r < 0)
 		{
-			Com_Error(ERR_FATAL, "%s: -1 bytes read from '%s'",
-				__func__, handle->name);
+			Com_Error(ERR_FATAL, "%s: %d bytes read from '%s'",
+				__func__, r, handle->name);
+			return size - remaining;
 		}
 
 		remaining -= r;
@@ -688,6 +703,11 @@ FS_FRead(void *buffer, int size, int count, fileHandle_t f)
 	int r;         /* Number of bytes read. */
 	int remaining;         /* Remaining bytes. */
 	fsHandle_t *handle;  /* File handle. */
+
+	if (size <= 0 || count <= 0)
+	{
+		return 0;
+	}
 
 	handle = FS_GetFileByHandle(f);
 
@@ -728,11 +748,11 @@ FS_FRead(void *buffer, int size, int count, fileHandle_t f)
 					return size - remaining;
 				}
 			}
-			else if (r == -1)
+			else if (r < 0)
 			{
 				Com_Error(ERR_FATAL,
-						"%s: -1 bytes read from '%s'",
-						__func__, handle->name);
+						"%s: %d bytes read from '%s'",
+						__func__, r, handle->name);
 				return 0;
 			}
 
@@ -889,10 +909,10 @@ FS_LoadPAK(const char *packPath)
 
 	numFiles = header.dirlen / sizeof(dpackfile_t);
 
-	if ((numFiles == 0) || (header.dirlen < 0) || (header.dirofs < 0))
+	if ((numFiles <= 0) || (numFiles > 65536) || (header.dirlen < 0) || (header.dirofs < 0))
 	{
 		fclose(handle);
-		Com_Error(ERR_FATAL, "%s: '%s' is too short.",
+		Com_Error(ERR_FATAL, "%s: '%s' has invalid directory.",
 			__func__, packPath);
 		return NULL;
 	}
@@ -914,16 +934,28 @@ FS_LoadPAK(const char *packPath)
 
 	files = Z_Malloc(numFiles * sizeof(fsPackFile_t));
 
-	fseek(handle, header.dirofs, SEEK_SET);
-	fread(info, 1, header.dirlen, handle);
+	if (fseek(handle, header.dirofs, SEEK_SET) != 0 ||
+		fread(info, 1, header.dirlen, handle) != (size_t)header.dirlen)
+	{
+		free(info);
+		Z_Free(files);
+		fclose(handle);
+		Com_Error(ERR_FATAL, "%s: '%s' truncated directory", __func__, packPath);
+		return NULL;
+	}
 
 	/* Parse the directory. */
 	for (i = 0; i < numFiles; i++)
 	{
 		Q_strlcpy(files[i].name, info[i].name,
-			Q_min(sizeof(files[i].name), sizeof(files[i].name)));
+			Q_min(sizeof(files[i].name), sizeof(info[i].name)));
 		files[i].offset = LittleLong(info[i].filepos);
 		files[i].size = LittleLong(info[i].filelen);
+		if (files[i].offset < 0 || files[i].size < 0)
+		{
+			files[i].offset = 0;
+			files[i].size = 0;
+		}
 	}
 	free(info);
 
@@ -975,27 +1007,31 @@ FS_LoadPK3(const char *packPath)
 		return NULL;
 	}
 
-	numFiles = global.number_entry;
-
-	if (numFiles <= 0)
+	if (global.number_entry == 0 || global.number_entry > 65536)
 	{
 		unzClose(handle);
-		Com_Error(ERR_FATAL, "%s: '%s' has %i files",
-				__func__, packPath, numFiles);
+		Com_Error(ERR_FATAL, "%s: '%s' has %lu files",
+				__func__, packPath, (unsigned long)global.number_entry);
 		return NULL;
 	}
+
+	numFiles = (int)global.number_entry;
 
 	files = Z_Malloc(numFiles * sizeof(fsPackFile_t));
 
 	/* Parse the directory. */
 	status = unzGoToFirstFile(handle);
 
-	while (status == UNZ_OK)
+	while (status == UNZ_OK && i < numFiles)
 	{
 		char fileName[MAX_QPATH] = {0}; /* File name. */
 
-		unzGetCurrentFileInfo(handle, &info, fileName, sizeof(fileName),
-				NULL, 0, NULL, 0);
+		if (unzGetCurrentFileInfo(handle, &info, fileName, sizeof(fileName) - 1,
+				NULL, 0, NULL, 0) != UNZ_OK)
+		{
+			break;
+		}
+		fileName[sizeof(fileName) - 1] = '\0';
 		Q_strlcpy(files[i].name, fileName, sizeof(files[i].name));
 		files[i].offset = -1; /* Not used in ZIP files */
 		files[i].size = info.uncompressed_size;
@@ -1007,10 +1043,10 @@ FS_LoadPK3(const char *packPath)
 	Q_strlcpy(pack->name, packPath, sizeof(pack->name));
 	pack->pak = NULL;
 	pack->pk3 = handle;
-	pack->numFiles = numFiles;
+	pack->numFiles = i;
 	pack->files = files;
 
-	Com_Printf("Added packfile '%s' (%i files).\n", pack->name, numFiles);
+	Com_Printf("Added packfile '%s' (%i files).\n", pack->name, i);
 
 	return pack;
 }
@@ -2072,7 +2108,7 @@ FS_BuildGameSpecificSearchPath(const char *dir)
 	{
 		if (strstr(fs_handles[i].name, dir) && ((fs_handles[i].file != NULL) || (fs_handles[i].zip != NULL)))
 		{
-			FS_FCloseFile(i);
+			FS_FCloseFile(i + 1);
 		}
 	}
 
