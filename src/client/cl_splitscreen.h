@@ -252,6 +252,7 @@ qboolean SS_AreAllSlotsReady(void);
 qboolean SS_IsDeviceSelectable(int slot_index, int device_index);
 int SS_FindLobbySlotForDevice(int device_index);
 int SS_JoinLobbyDevice(int device_index);
+qboolean SS_LeaveLobbySlot(int slot_index);
 qboolean SS_SetSlotReady(int slot_index, qboolean ready);
 void SS_CalcViewports(int player_count, int screen_w, int screen_h,
 	ss_viewport_t out_rects[SS_MAX_LOCAL_PLAYERS]);

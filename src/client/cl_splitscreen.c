@@ -1308,6 +1308,10 @@ SS_ClearSlotSnapshot(ss_local_player_t *slot)
 	slot->snapshot_valid = false;
 	slot->gb_crouched = false;
 	memset(&slot->gb_autolevel, 0, sizeof(slot->gb_autolevel));
+	memset(&slot->ladder_aim, 0, sizeof(slot->ladder_aim));
+	memset(&slot->scope, 0, sizeof(slot->scope));
+	slot->scope_fov = 0.0f;
+	slot->plain_fov = 0.0f;
 	slot->servercount = 0;
 	slot->playernum = -1;
 	slot->parse_entities_num = 0;
@@ -2118,6 +2122,7 @@ static void
 SS_DrawViewportInventory(int slot_index, const ss_viewport_t *viewport, float scale)
 {
 	const ss_local_player_t *slot = SS_GetSlot(slot_index);
+	const int *inv = (slot_index == 0) ? cl.inventory : (slot ? slot->inventory : NULL);
 	int index[MAX_ITEMS];
 	int count = 0;
 	int selected_num = 0;
@@ -2128,7 +2133,7 @@ SS_DrawViewportInventory(int slot_index, const ss_viewport_t *viewport, float sc
 	int y;
 	int display_items = 7;
 
-	if (!viewport || scale <= 0.0f)
+	if (!viewport || scale <= 0.0f || !inv)
 	{
 		return;
 	}
@@ -2147,7 +2152,7 @@ SS_DrawViewportInventory(int slot_index, const ss_viewport_t *viewport, float sc
 			selected_num = count;
 		}
 
-		if (slot->inventory[i] > 0)
+		if (inv[i] > 0)
 		{
 			index[count++] = i;
 		}
@@ -2176,7 +2181,7 @@ SS_DrawViewportInventory(int slot_index, const ss_viewport_t *viewport, float sc
 	}
 
 	x = viewport->x + (int)(16 * scale);
-	y = viewport->y + (int)(36 * scale);
+	y = viewport->y + (int)(52 * scale);
 
 	Draw_Fill(viewport->x + (int)(12 * scale), viewport->y + (int)(20 * scale),
 		viewport->w - (int)(24 * scale), viewport->h - (int)(40 * scale), 8);
@@ -2194,7 +2199,7 @@ SS_DrawViewportInventory(int slot_index, const ss_viewport_t *viewport, float sc
 		const char *item_name = cl.configstrings[CS_ITEMS + item];
 
 		Com_sprintf(line, sizeof(line), "%3d  %5d  %s",
-			i + 1, slot->inventory[item],
+			i + 1, inv[item],
 			item_name[0] ? item_name : "unknown");
 		SS_DrawString(x, y + (int)((i - top) * 10 * scale), line, selected, scale);
 	}
@@ -2266,7 +2271,7 @@ SS_IsSlotADSActive(int slot_index, const player_state_t *ps)
 		return true;
 	}
 
-	overlay_pic = CL_PlayerADSPic(CL_ColorClientinfo(slot ? slot->playernum : cl.playernum),
+	overlay_pic = CL_PlayerADSPic(CL_ColorClientinfo(slot_index == 0 ? cl.playernum : slot->playernum),
 		SS_GetADSOverlayPicName(ps));
 	return overlay_pic && Draw_FindPic(overlay_pic) != NULL;
 }
@@ -2421,7 +2426,7 @@ SS_DrawViewportADSOverlay(int slot_index, const ss_viewport_t *viewport,
 		return !CL_KeepsADSCrosshair(ps);
 	}
 
-	overlay_pic = CL_PlayerADSPic(CL_ColorClientinfo(slot ? slot->playernum : cl.playernum),
+	overlay_pic = CL_PlayerADSPic(CL_ColorClientinfo(slot_index == 0 ? cl.playernum : slot->playernum),
 		SS_GetADSOverlayPicName(ps));
 
 	if (!overlay_pic)
@@ -4166,6 +4171,32 @@ SS_JoinLobbyDevice(int device_index)
 	}
 
 	return -1;
+}
+
+qboolean
+SS_LeaveLobbySlot(int slot_index)
+{
+	ss_local_player_t *slot = SS_GetSlot(slot_index);
+	int count = 1;
+
+	if (!ss_state.lobby_active || slot_index <= 0 || !slot || !slot->active)
+	{
+		return false;
+	}
+
+	slot->active = false;
+	slot->ready = false;
+	slot->state = SS_SLOT_EMPTY;
+	slot->device_index = 0;
+	for (int i = 1; i < SS_MAX_LOCAL_PLAYERS; ++i)
+	{
+		if (ss_state.slots[i].active)
+		{
+			count = i + 1;
+		}
+	}
+	SS_SetPlayerCount(count);
+	return true;
 }
 
 qboolean
