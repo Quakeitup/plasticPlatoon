@@ -95,6 +95,15 @@ typedef struct
 	byte pm_time;
 } ss_prediction_t;
 
+#define SS_NOTIFY_LINES 4
+
+typedef struct
+{
+	char text[128];
+	int time;
+	qboolean highlight;
+} ss_notify_line_t;
+
 typedef struct
 {
 	int local_index;
@@ -125,6 +134,10 @@ typedef struct
 	int playernum;
 	int inventory[MAX_ITEMS];
 	char layout[1024];
+	char centerstring[1024];
+	float centertime_off;
+	ss_notify_line_t notify[SS_NOTIFY_LINES];
+	int notify_count;
 	cl_screen_image_t screen_image;
 	cl_player_tips_t player_tips;
 	cl_qm_purchase_t qm_purchase;
@@ -208,6 +221,7 @@ typedef struct
 	int bot_count;
 	int bot_difficulty;
 	qboolean team_deathmatch;
+	qboolean friendly_fire;
 	pp_team_t host_team;
 	qboolean use_spot;
 	qboolean has_capturelimit;

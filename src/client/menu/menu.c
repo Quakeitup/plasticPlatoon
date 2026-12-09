@@ -5006,8 +5006,10 @@ static menulist_s s_startmap_list;
 static menulist_s s_rules_box;
 static menulist_s s_startserver_team_box;
 static menulist_s s_coop_difficulty_box;
+static menulist_s s_coop_friendlyfire_box;
 static menulist_s s_bot_difficulty_box;
 static const char *coop_difficulties[] = {"Easy", "Medium", "Hard", "Hard+", NULL};
+static const char *coop_yes_no_names[] = {"no", "yes", NULL};
 static const char *bot_difficulties[] = {"Easy", "Normal", "Hard", "Brutal", NULL};
 static const char *team_names[] = {"Auto", "Green", "Red", NULL};
 enum { MATCH_DEATHMATCH, MATCH_TEAM_DEATHMATCH, MATCH_COOP };
@@ -5113,6 +5115,7 @@ RulesChangeFunc(void *self)
 	if (coop)
 	{
 		StartServer_AddRow(&s_coop_difficulty_box.generic);
+		StartServer_AddRow(&s_coop_friendlyfire_box.generic);
 	}
 	else
 	{
@@ -5181,7 +5184,32 @@ StartServer_ExecuteConfig(const ss_match_config_t *config, qboolean activate_spl
 	if (M_IsGame(BASEDIRNAME))
 	{
 		int flags = Cvar_VariableValue("dmflags");
-		Cvar_SetValue("dmflags", flags & ~(DF_SKINTEAMS | DF_MODELTEAMS));
+		flags &= ~(DF_SKINTEAMS | DF_MODELTEAMS);
+		if (config->coop)
+		{
+			if (config->friendly_fire)
+			{
+				flags &= ~DF_NO_FRIENDLY_FIRE;
+			}
+			else
+			{
+				flags |= DF_NO_FRIENDLY_FIRE;
+			}
+		}
+		Cvar_SetValue("dmflags", flags);
+	}
+	else if (config->coop)
+	{
+		int flags = Cvar_VariableValue("dmflags");
+		if (config->friendly_fire)
+		{
+			flags &= ~DF_NO_FRIENDLY_FIRE;
+		}
+		else
+		{
+			flags |= DF_NO_FRIENDLY_FIRE;
+		}
+		Cvar_SetValue("dmflags", flags);
 	}
 	if (config->team_deathmatch && !activate_split_session)
 	{
@@ -5239,6 +5267,7 @@ StartServer_Launch(int save_index)
 	config.coop = StartServer_IsCoop();
 	config.deathmatch = !config.coop;
 	config.team_deathmatch = M_IsGame(BASEDIRNAME) && s_rules_box.curvalue == MATCH_TEAM_DEATHMATCH;
+	config.friendly_fire = (s_coop_friendlyfire_box.curvalue != 0);
 	config.host_team = s_startserver_team_box.curvalue;
 	config.difficulty = s_coop_difficulty_box.curvalue;
 	config.maxclients = strtod(s_maxclients_field.buffer, NULL);
@@ -5670,6 +5699,11 @@ StartServer_MenuInit(void)
 	s_coop_difficulty_box.generic.name = "difficulty";
 	s_coop_difficulty_box.itemnames = coop_difficulties;
 	s_coop_difficulty_box.curvalue = Q_clamp((int)Cvar_Get("skill", "1", CVAR_LATCH)->value, 0, 3);
+
+	s_coop_friendlyfire_box.generic.type = MTYPE_SPINCONTROL;
+	s_coop_friendlyfire_box.generic.name = "friendly fire";
+	s_coop_friendlyfire_box.itemnames = coop_yes_no_names;
+	s_coop_friendlyfire_box.curvalue = ((int)Cvar_VariableValue("dmflags") & DF_NO_FRIENDLY_FIRE) == 0;
 
 	s_startmap_list.generic.type = MTYPE_SPINCONTROL;
 	s_startmap_list.generic.name = "level";
