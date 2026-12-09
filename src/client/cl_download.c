@@ -623,15 +623,18 @@ CL_RequestNextDownload(void)
 void
 CL_DownloadFileName(char *dest, int destlen, char *fn)
 {
-	if (strncmp(fn, "players", 7) == 0)
+	const char *dlroot = FS_ServerDownloadDir();
+
+	if (!dlroot || !dlroot[0])
 	{
-		Com_sprintf(dest, destlen, "%s/%s", BASEDIRNAME, fn);
+		if (destlen > 0)
+		{
+			dest[0] = '\0';
+		}
+		return;
 	}
 
-	else
-	{
-		Com_sprintf(dest, destlen, "%s/%s", FS_Gamedir(), fn);
-	}
+	Com_sprintf(dest, destlen, "%s/%s", dlroot, fn);
 }
 
 /*
@@ -717,6 +720,11 @@ CL_CheckOrDownloadFile(const char *filename)
 	char name[MAX_OSPATH];
 	char clean_name[MAX_OSPATH];
 	char *ptr;
+
+	if (!FS_ServerDownloadDir()[0])
+	{
+		return true;
+	}
 
 	Q_strlcpy(clean_name, filename, sizeof(clean_name));
 
@@ -832,6 +840,12 @@ CL_Download_f(void)
 		return;
 	}
 
+	if (!FS_ServerDownloadDir()[0])
+	{
+		Com_Printf("No remote download directory active.\n");
+		return;
+	}
+
 	Com_sprintf(filename, sizeof(filename), "%s", Cmd_Argv(1));
 	for (char *p = filename; *p; p++)
 	{
@@ -898,6 +912,8 @@ CL_ParseDownload(void)
 			second_try = true;
 		}
 
+		cls.downloadname[0] = 0;
+		cls.downloadtempname[0] = 0;
 		CL_RequestNextDownload();
 		return;
 	}
@@ -923,6 +939,8 @@ CL_ParseDownload(void)
 		{
 			net_message.readcount += size;
 			Com_Printf("Failed to open %s\n", cls.downloadtempname);
+			cls.downloadname[0] = 0;
+			cls.downloadtempname[0] = 0;
 			CL_RequestNextDownload();
 			return;
 		}
@@ -959,6 +977,8 @@ CL_ParseDownload(void)
 
 		cls.download = NULL;
 		cls.downloadpercent = 0;
+		cls.downloadname[0] = 0;
+		cls.downloadtempname[0] = 0;
 
 		/* get another file if needed */
 		CL_RequestNextDownload();

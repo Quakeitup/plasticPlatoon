@@ -286,8 +286,17 @@ static void CL_StartHTTPDownload (dlqueue_t *entry, dlhandle_t *dl)
 	}
 	else
 	{
+		const char *dlroot = FS_ServerDownloadDir();
+
+		if (!dlroot || !dlroot[0])
+		{
+			CL_RemoveFromQueue(entry);
+			pendingCount--;
+			return;
+		}
+
 		// Full path to the local file.
-		Com_sprintf (dl->filePath, sizeof(dl->filePath), "%s/%s", FS_Gamedir(), entry->quakePath);
+		Com_sprintf (dl->filePath, sizeof(dl->filePath), "%s/%s", dlroot, entry->quakePath);
 
 		// Full path to the remote file.
 		if (dlquirks.gamedir[0] == '\0')
@@ -499,12 +508,19 @@ static void CL_CheckAndQueueDownload(char *path)
 
 	if (gameLocal || pak)
 	{
+		const char *dlroot = FS_ServerDownloadDir();
+
+		if (!dlroot || !dlroot[0])
+		{
+			return;
+		}
+
 		if (pak)
 		{
 			// We need to check paks ourself.
 			char gamePath[MAX_OSPATH];
 
-			Com_sprintf(gamePath, sizeof(gamePath),"%s/%s",FS_Gamedir(), path);
+			Com_sprintf(gamePath, sizeof(gamePath), "%s/%s", dlroot, path);
 
 			FILE *f = Q_fopen(gamePath, "rb");
 
@@ -516,8 +532,19 @@ static void CL_CheckAndQueueDownload(char *path)
 		}
 		else
 		{
-			// All other files are checked by the filesystem.
+			// All other files are checked by the filesystem or the server download sandbox.
 			exists = FS_FileInGamedir(path);
+			if (!exists)
+			{
+				char dlPath[MAX_OSPATH];
+				Com_sprintf(dlPath, sizeof(dlPath), "%s/%s", dlroot, path);
+				FILE *f = Q_fopen(dlPath, "rb");
+				if (f)
+				{
+					exists = true;
+					fclose(f);
+				}
+			}
 		}
 
 		if (!exists)
@@ -810,21 +837,30 @@ static void CL_FinishHTTPDownload(void)
 
 		if (isFile)
 		{
-			// Rename the temporary file to it's final location
-			Com_sprintf(tempName, sizeof(tempName), "%s/%s", FS_Gamedir(), dl->queueEntry->quakePath);
-			Sys_Rename(dl->filePath, tempName);
+			const char *dlroot = FS_ServerDownloadDir();
 
-			// Pak files are special because they contain
-			// other files that we may be downloading...
-			i = strlen(tempName);
-
-			// The list of file types must be consistent with fs_packtypes in filesystem.c.
-			if (i >= 4 && (!strcmp (tempName + i - 4, ".pak") || !strcmp (tempName + i - 4, ".pk2") ||
-					!strcmp (tempName + i - 4, ".pk3") || !strcmp (tempName + i - 4, ".zip")))
+			if (dlroot && dlroot[0])
 			{
-				FS_AddPAKFromGamedir(dl->queueEntry->quakePath);
-				CL_ReVerifyHTTPQueue ();
-				downloadingPak = false;
+				// Rename the temporary file to it's final location
+				Com_sprintf(tempName, sizeof(tempName), "%s/%s", dlroot, dl->queueEntry->quakePath);
+				Sys_Rename(dl->filePath, tempName);
+
+				// Pak files are special because they contain
+				// other files that we may be downloading...
+				i = strlen(tempName);
+
+				// The list of file types must be consistent with fs_packtypes in filesystem.c.
+				if (i >= 4 && (!strcmp (tempName + i - 4, ".pak") || !strcmp (tempName + i - 4, ".pk2") ||
+						!strcmp (tempName + i - 4, ".pk3") || !strcmp (tempName + i - 4, ".zip")))
+				{
+					FS_AddServerDownloadPAK(dl->queueEntry->quakePath);
+					CL_ReVerifyHTTPQueue ();
+					downloadingPak = false;
+				}
+			}
+			else
+			{
+				Sys_Remove(dl->filePath);
 			}
 
 			CL_RemoveFromQueue(dl->queueEntry);

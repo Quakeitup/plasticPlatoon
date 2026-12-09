@@ -390,6 +390,7 @@ CL_Disconnect(void)
 
 	cls.state = ca_disconnected;
 	SS_EndSession();
+	FS_ClearServerDownloadPaths();
 
 	snd_is_underwater = false;
 

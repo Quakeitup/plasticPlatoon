@@ -1021,6 +1021,16 @@ CL_ParseServerData(void)
 		Cvar_Set("game", str);
 	}
 
+	if (!Com_ServerState() && cls.netchan.remote_address.type != NA_LOOPBACK &&
+		!cl.attractloop)
+	{
+		FS_SetServerDownloadDir(NET_AdrToString(cls.netchan.remote_address));
+	}
+	else
+	{
+		FS_ClearServerDownloadPaths();
+	}
+
 	/* parse player entity number */
 	cl.playernum = MSG_ReadShort(&net_message);
 
@@ -1562,6 +1572,7 @@ CL_ParseServerMessage(void)
 					cls.download = NULL;
 				}
 
+				FS_ClearServerDownloadPaths();
 				cls.state = ca_connecting;
 				cls.connect_time = -99999; /* CL_CheckForResend() will fire immediately */
 				break;

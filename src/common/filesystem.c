@@ -82,6 +82,7 @@ typedef struct fsSearchPath_s
 {
 	char path[MAX_OSPATH]; /* Only one used. */
 	fsPack_t *pack; /* (path or pack) */
+	qboolean isServerDownload;
 	struct fsSearchPath_s *next;
 } fsSearchPath_t;
 
@@ -113,6 +114,7 @@ fsPackTypes_t fs_packtypes[] = {
 
 char datadir[MAX_OSPATH];
 char fs_gamedir[MAX_OSPATH];
+static char fs_serverDownloadDir[MAX_OSPATH];
 qboolean file_from_protected_pak;
 
 cvar_t *fs_basedir;
@@ -410,8 +412,8 @@ FS_PackQuickSearch(const fsPack_t *pak, const char *name)
  * Finds the file in the search path. Returns filesize and an open FILE *. Used
  * for streaming data out of either a pak file or a seperate file.
  */
-int
-FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
+static int
+FS_FOpenFileInternal(const char *rawname, fileHandle_t *f, qboolean gamedir_only, qboolean trusted_only)
 {
 	char path[MAX_OSPATH], lwrName[MAX_OSPATH];
 	fsHandle_t *handle;
@@ -494,6 +496,11 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 	/* Search through the path, one element at a time. */
 	for (search = fs_searchPaths; search; search = search->next)
 	{
+		if (trusted_only && search->isServerDownload)
+		{
+			continue;
+		}
+
 		if (gamedir_only)
 		{
 			if (strstr(search->path, FS_Gamedir()) == NULL)
@@ -621,6 +628,18 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 	memset(handle, 0, sizeof(*handle));
 	*f = 0;
 	return -1;
+}
+
+int
+FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
+{
+	return FS_FOpenFileInternal(rawname, f, gamedir_only, false);
+}
+
+int
+FS_FOpenFileTrusted(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
+{
+	return FS_FOpenFileInternal(rawname, f, gamedir_only, true);
 }
 
 /*
@@ -770,15 +789,15 @@ FS_FRead(void *buffer, int size, int count, fileHandle_t f)
  * Filename are reletive to the quake search path. A null buffer will just
  * return the file length without loading.
  */
-int
-FS_LoadFile(const char *path, void **buffer)
+static int
+FS_LoadFileInternal(const char *path, void **buffer, qboolean trusted_only)
 {
 	byte *buf; /* Buffer. */
 	int size; /* File size. */
 	fileHandle_t f; /* File handle. */
 
 	buf = NULL;
-	size = FS_FOpenFile(path, &f, false);
+	size = FS_FOpenFileInternal(path, &f, false, trusted_only);
 
 	if (size <= 0)
 	{
@@ -809,6 +828,18 @@ FS_LoadFile(const char *path, void **buffer)
 	FS_FCloseFile(f);
 
 	return size;
+}
+
+int
+FS_LoadFile(const char *path, void **buffer)
+{
+	return FS_LoadFileInternal(path, buffer, false);
+}
+
+int
+FS_LoadFileTrusted(const char *path, void **buffer)
+{
+	return FS_LoadFileInternal(path, buffer, true);
 }
 
 void
@@ -1069,7 +1100,7 @@ FS_NextPath(const char *prevPath)
 
 	for (search = fs_searchPaths; search; search = search->next)
 	{
-		if (search->pack != NULL)
+		if (search->pack != NULL || search->isServerDownload)
 		{
 			continue;
 		}
@@ -1818,6 +1849,223 @@ FS_AddPAKFromGamedir(const char *pak)
 	return false;
 }
 
+static void
+FS_AppendSearchPath(fsSearchPath_t *node)
+{
+	fsSearchPath_t **link = &fs_searchPaths;
+
+	node->next = NULL;
+	while (*link != NULL)
+	{
+		link = &(*link)->next;
+	}
+	*link = node;
+}
+
+const char *
+FS_ServerDownloadDir(void)
+{
+	return fs_serverDownloadDir;
+}
+
+void
+FS_ClearServerDownloadPaths(void)
+{
+	fsSearchPath_t **link = &fs_searchPaths;
+
+	while (*link != NULL)
+	{
+		fsSearchPath_t *cur = *link;
+
+		if (!cur->isServerDownload)
+		{
+			link = &cur->next;
+			continue;
+		}
+
+		if (fs_baseSearchPaths == cur)
+		{
+			fs_baseSearchPaths = cur->next;
+		}
+
+		*link = cur->next;
+		cur->next = NULL;
+		FS_FreeSearchPaths(cur, NULL);
+	}
+
+	fs_serverDownloadDir[0] = '\0';
+}
+
+qboolean
+FS_AddServerDownloadPAK(const char *pak)
+{
+	char path[MAX_OSPATH];
+	FILE *fd;
+
+	if (!fs_serverDownloadDir[0] || !pak || !pak[0])
+	{
+		return false;
+	}
+
+	Com_sprintf(path, sizeof(path), "%s/%s", fs_serverDownloadDir, pak);
+
+	if ((fd = Q_fopen(path, "rb")) == NULL)
+	{
+		return false;
+	}
+	fclose(fd);
+
+	for (fsSearchPath_t *s = fs_searchPaths; s != NULL; s = s->next)
+	{
+		if (s->isServerDownload && s->pack && !strcmp(s->pack->name, path))
+		{
+			return true;
+		}
+	}
+
+	for (int i = 0; i < ARRLEN(fs_packtypes); i++)
+	{
+		size_t paklen = strlen(pak);
+		size_t suflen = strlen(fs_packtypes[i].suffix);
+		fsPack_t *pakfile = NULL;
+
+		if (paklen < suflen || strncmp(pak + paklen - suflen, fs_packtypes[i].suffix, suflen) != 0)
+		{
+			continue;
+		}
+
+		switch (fs_packtypes[i].format)
+		{
+			case PAK:
+				pakfile = FS_LoadPAK(path);
+				break;
+			case PK3:
+				pakfile = FS_LoadPK3(path);
+				break;
+		}
+
+		if (pakfile == NULL)
+		{
+			return false;
+		}
+
+		FS_SortPack(pakfile);
+
+		fsSearchPath_t *search = Z_Malloc(sizeof(fsSearchPath_t));
+		search->pack = pakfile;
+		search->isServerDownload = true;
+		FS_AppendSearchPath(search);
+		return true;
+	}
+
+	return false;
+}
+
+void
+FS_SetServerDownloadDir(const char *serverKey)
+{
+	char clean[48];
+	size_t out = 0;
+	qboolean truncated = false;
+	qboolean prev_us = true;
+	fsSearchPath_t *dir_search;
+
+	FS_ClearServerDownloadPaths();
+
+	if (!serverKey || !serverKey[0] || !fs_gamedir[0])
+	{
+		return;
+	}
+
+	for (const char *p = serverKey; *p; p++)
+	{
+		char c = *p;
+		if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+			(c >= '0' && c <= '9') || c == '-')
+		{
+			if (out + 1 < sizeof(clean) - 10)
+			{
+				clean[out++] = c;
+				prev_us = false;
+			}
+			else
+			{
+				truncated = true;
+			}
+		}
+		else if (!prev_us)
+		{
+			if (out + 1 < sizeof(clean) - 10)
+			{
+				clean[out++] = '_';
+				prev_us = true;
+			}
+			else
+			{
+				truncated = true;
+			}
+		}
+	}
+
+	while (out > 0 && clean[out - 1] == '_')
+	{
+		out--;
+	}
+	clean[out] = '\0';
+
+	if (out == 0 || truncated)
+	{
+		uint32_t h = 2166136261u;
+		for (const char *p = serverKey; *p; p++)
+		{
+			h ^= (unsigned char)*p;
+			h *= 16777619u;
+		}
+		if (out > 0)
+		{
+			Com_sprintf(clean + out, sizeof(clean) - out, "_%08x", h);
+		}
+		else
+		{
+			Com_sprintf(clean, sizeof(clean), "%08x", h);
+		}
+	}
+
+	Com_sprintf(fs_serverDownloadDir, sizeof(fs_serverDownloadDir), "%s/downloads/%s",
+		fs_gamedir, clean);
+
+	dir_search = Z_Malloc(sizeof(fsSearchPath_t));
+	Q_strlcpy(dir_search->path, fs_serverDownloadDir, sizeof(dir_search->path));
+	dir_search->isServerDownload = true;
+	FS_AppendSearchPath(dir_search);
+
+	for (int i = 0; i < ARRLEN(fs_packtypes); i++)
+	{
+		char pattern[MAX_OSPATH];
+		char **list;
+		int nfiles = 0;
+
+		Com_sprintf(pattern, sizeof(pattern), "%s/*.%s",
+			fs_serverDownloadDir, fs_packtypes[i].suffix);
+		list = FS_ListFiles(pattern, &nfiles, 0, SFF_SUBDIR | SFF_HIDDEN | SFF_SYSTEM);
+		if (!list)
+		{
+			continue;
+		}
+
+		for (int j = 0; j < nfiles - 1; j++)
+		{
+			const char *slash = strrchr(list[j], '/');
+			const char *bslash = strrchr(list[j], '\\');
+			const char *base = slash > bslash ? slash + 1 :
+				(bslash ? bslash + 1 : list[j]);
+			FS_AddServerDownloadPAK(base);
+		}
+
+		FS_FreeList(list, nfiles);
+	}
+}
+
 const char*
 FS_GetNextRawPath(const char* lastRawPath)
 {
@@ -2098,6 +2346,8 @@ FS_BuildGameSpecificSearchPath(const char *dir)
 		return;
 	}
 
+	FS_ClearServerDownloadPaths();
+
 	// We may already have specialised directories in our search
 	// path. This can happen if the server changes the mod. Let's
 	// remove them.
@@ -2361,4 +2611,5 @@ FS_ShutdownFilesystem(void)
 	fs_rawPath = FS_FreeRawPaths(fs_rawPath, NULL);
 
 	fs_baseSearchPaths = NULL;
+	fs_serverDownloadDir[0] = '\0';
 }
