@@ -8,7 +8,7 @@ The shipped map uses large bounds and full VIS. Apply the [lightmap sampling pat
 
 Use the [map compiler](../tools/maps/map_compiler.py) to stage materials for a full rebuild. It converts private copies of RGB PNGs to opaque RGBA because some q2tools-220 builds misread the green and blue channels during RAD. Sandbox 2 uses neutral `sandkeep/sky` surfaces for daylight and the `pp_backyard` skybox for the backdrop.
 
-For lighting-only updates, run RAD on a copy of the current BSP with the staged materials. The daylight rebake used the WAL/TGA reader and `-direct 0.55` to keep surface light close to the previous balanced bake. The entity lump still selects `pp_sandbox2@4f4f.ent`. After publishing the BSP to `baseq2/maps`, run `python3 tools/assets/build_overlay.py` to package it with the matching entity override and both lightmap texture aliases.
+To reproduce the daylight after a rebuild, run the final RAD pass on a copy of the compiled BSP using q2tools-220 revision `e869679` with the sampling patch above. Use the staged WAL/TGA materials and `-subdiv 256 -ambient 16 -smooth 60 -direct 0.55`. The current entity lump selects `pp_sandbox2@84cc.ent`. After publishing the BSP to `baseq2/maps`, run `python3 tools/assets/build_overlay.py` to package it with the matching entity override and both lightmap texture aliases.
 
 The previous 41-occluder layout averaged 25.5 FPS from the four side viewpoints and 20.3 FPS from the four corners on the Game Bird’s 240 × 240 display. A 60-second free-for-all with four scripted local players moving and firing and four normal bots averaged 31.3 FPS, with a 44.4 ms 95th-percentile frame time. Deaths, respawns and changing sightlines make the combat capture a separate workload.
 
