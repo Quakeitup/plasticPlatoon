@@ -554,11 +554,11 @@ static const char* fragmentSrc3Dlm = MULTILINE_STRING(
 			// apply intensity
 			texel.rgb *= intensity;
 
-			// apply lightmap
+			// Only active styles have alpha 1. The condition is uniform across the draw.
 			vec4 lmTex = texture(lightmap0, passLMcoord) * lmScales[0];
-			lmTex     += texture(lightmap1, passLMcoord) * lmScales[1];
-			lmTex     += texture(lightmap2, passLMcoord) * lmScales[2];
-			lmTex     += texture(lightmap3, passLMcoord) * lmScales[3];
+			if (lmScales[1].a != 0.0) lmTex += texture(lightmap1, passLMcoord) * lmScales[1];
+			if (lmScales[2].a != 0.0) lmTex += texture(lightmap2, passLMcoord) * lmScales[2];
+			if (lmScales[3].a != 0.0) lmTex += texture(lightmap3, passLMcoord) * lmScales[3];
 
 			if(passLightFlags != 0u)
 			{
@@ -641,11 +641,11 @@ static const char* fragmentSrc3DlmNoColor = MULTILINE_STRING(
 			// apply intensity
 			texel.rgb *= intensity;
 
-			// apply lightmap
+			// Only active styles have alpha 1. The condition is uniform across the draw.
 			vec4 lmTex = texture(lightmap0, passLMcoord) * lmScales[0];
-			lmTex     += texture(lightmap1, passLMcoord) * lmScales[1];
-			lmTex     += texture(lightmap2, passLMcoord) * lmScales[2];
-			lmTex     += texture(lightmap3, passLMcoord) * lmScales[3];
+			if (lmScales[1].a != 0.0) lmTex += texture(lightmap1, passLMcoord) * lmScales[1];
+			if (lmScales[2].a != 0.0) lmTex += texture(lightmap2, passLMcoord) * lmScales[2];
+			if (lmScales[3].a != 0.0) lmTex += texture(lightmap3, passLMcoord) * lmScales[3];
 
 			if(passLightFlags != 0u)
 			{
@@ -686,7 +686,7 @@ static const char* fragmentSrc3DlmNoColor = MULTILINE_STRING(
 			outColor = lmTex*texel;
 			outColor.rgb = pow(outColor.rgb, vec3(gamma)); // apply gamma correction to result
 
-			outColor.a = 1; // lightmaps aren't used with translucent surfaces
+			outColor.a = 1.0; // lightmaps aren't used with translucent surfaces
 		}
 );
 

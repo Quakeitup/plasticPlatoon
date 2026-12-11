@@ -22,12 +22,26 @@ always-visible world draw. Scrolling and warped GL1 surfaces retain their
 existing dynamic path, and the old client-array path remains available when
 buffer objects are unsupported or allocation fails.
 
-GL3/GLES3 uses a separate immutable world VBO/VAO. Light flags are a constant
-integer attribute for each drawn surface, rather than modifications to every
-vertex. Existing lightstyle uniforms, dynamic light sets and scrolling uniforms
-remain per-view/per-material. GL3 still submits individual visible surfaces.
-Reducing those draw calls is a separate opportunity; this change removes their
-repeated vertex uploads without trading away culling granularity.
+GL3/GLES3 uses a separate immutable world VBO/VAO. After visibility and
+backface tests, neighboring opaque faces with the same texture, lightmap
+atlas, light styles and dynamic light mask can share one multi-draw call.
+Each call lists up to 2,048 original triangle fans in order. The renderer
+reuses 16 KiB of range arrays and uploads no per-view world indices. The
+`draws` counter measures GL calls, so a multi-draw counts once even when a
+driver processes its fans individually. Triangle counts still include every fan.
+
+Each brush model finishes its draws before its transform changes. Animated,
+scrolling, warped and translucent materials retain their individual paths.
+OpenGL ES needs `GL_EXT_multi_draw_arrays` and the matching entry point for
+batching. Otherwise the renderer submits individual fans automatically.
+
+The color and grayscale shaders sample additional baked lightmap layers
+only when the corresponding style is active. Active styles have a scale
+alpha of one even when their RGB intensity is zero. Each 1024×512 RGBA
+layer is cleared on first use in an atlas. Unused layers get a complete
+1×1 black texture. An atlas with one style now uploads 2 MiB plus 12 bytes,
+down from 8 MiB. Dynamic lights still use the per-view masks.
+See the [Toy Room measurements](gl3-world.md) for timing and visual checks.
 
 Inline brush models share the world resources and retain their instance
 transforms. Resources are freed before the map hunk or GL context is destroyed.
@@ -41,6 +55,8 @@ set gl1_static_world 0   // legacy world submission, GL1/GLES1
 set gl1_static_world 1   // default persistent world submission
 set gl3_static_world 0   // legacy world streaming, GL3/GLES3
 set gl3_static_world 1   // default persistent world submission
+set gl3_batch_world 0    // individual fans, keep the persistent buffers
+set gl3_batch_world 1    // default multi-draw when available
 ```
 
 The buffers are prepared at registration even when the submission toggle is
@@ -209,6 +225,11 @@ query implementation with engine-cvar/GL-call stubs. It verifies preserved
 serials above 2^32, simulated DSO reload, delayed query origins, query cleanup,
 disabled-diagnostic context resets, and malformed serial input. It uses SDL's
 clock and requires the SDL2 or SDL3 development package, but no display.
+
+`tests/renderers/gl3_world_regression.c` records the actual world and inline
+submission paths against a stub GL backend. It checks the range limit,
+surface order, changes of texture, light mask and style, blended models,
+fallback paths, and reuse of lightmap storage across atlases and maps.
 
 Validated in this environment with AddressSanitizer, UndefinedBehaviorSanitizer
 and LeakSanitizer:

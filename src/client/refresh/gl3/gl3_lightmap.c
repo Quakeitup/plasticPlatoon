@@ -36,6 +36,7 @@ void
 GL3_LM_InitBlock(void)
 {
 	memset(gl3_lms.allocated, 0, sizeof(gl3_lms.allocated));
+	gl3_lms.used_layers = 0;
 }
 
 void
@@ -49,16 +50,19 @@ GL3_LM_UploadBlock(void)
 
 	GL3_BindLightmap(gl3_lms.current_lightmap_texture);
 
-	// upload all 4 lightmaps
+	/* Keep every sampler complete, including when switching from a map
+	 * with more styles. A full layer costs 2 MiB even if never sampled. */
+	static const byte black[LIGHTMAP_BYTES] = {0};
 	for(map=0; map < MAX_LIGHTMAPS_PER_SURFACE; ++map)
 	{
+		qboolean used = map < gl3_lms.used_layers;
 		GL3_SelectTMU(GL_TEXTURE1+map); // this relies on GL_TEXTURE2 being GL_TEXTURE1+1 etc
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_LIGHTMAP_FORMAT,
-		             BLOCK_WIDTH, BLOCK_HEIGHT, 0, GL_LIGHTMAP_FORMAT,
-		             GL_UNSIGNED_BYTE, gl3_lms.lightmap_buffers[map]);
+		             used ? BLOCK_WIDTH : 1, used ? BLOCK_HEIGHT : 1, 0, GL_LIGHTMAP_FORMAT,
+		             GL_UNSIGNED_BYTE, used ? gl3_lms.lightmap_buffers[map] : black);
 	}
 
 	if (++gl3_lms.current_lightmap_texture == MAX_LIGHTMAPS)
@@ -235,11 +239,11 @@ GL3_LM_CreateSurfaceLightmap(msurface_t *surf)
 void
 GL3_LM_BeginBuildingLightmaps(gl3model_t *m)
 {
-
 	static lightstyle_t lightstyles[MAX_LIGHTSTYLES];
 	int i;
 
-	memset(gl3_lms.allocated, 0, sizeof(gl3_lms.allocated));
+	(void)m;
+	GL3_LM_InitBlock();
 
 	gl3_framecount = 1; /* no dlightcache */
 

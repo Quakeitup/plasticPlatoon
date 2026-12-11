@@ -304,9 +304,8 @@ is not counted as another compilation.
 3. Profile GL1 dynamic-light marking/lightmap rebuilds during real combat. This
    branch retains per-view light sets rather than assuming they are equivalent.
    Share only verified matching inputs if that work dominates.
-4. Reduce GL3 draw submission and per-instance color uploads while retaining
-   useful PVS/material granularity. Its persistent world path still draws
-   visible surfaces individually. Do not replace culling with one global batch.
+4. Measure [GL3 world batching and lightmap sampling](gl3-world.md) on
+   hardware and profile the remaining per-instance model color uploads.
 5. Evaluate animated soldier and linked weapon assets at their real screen
    coverage. The default static asset reductions are conservative; further
    topology work should follow device measurements and animation review.

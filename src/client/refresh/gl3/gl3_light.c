@@ -315,25 +315,25 @@ GL3_BuildLightMap(msurface_t *surf, int offsetInLMbuf, int stride)
 	for (numMaps = 0; numMaps < MAX_LIGHTMAPS_PER_SURFACE && surf->styles[numMaps] != 255; ++numMaps)
 	{}
 
+	if (!surf->samples && !numMaps) numMaps = 1; /* fullbright fallback */
+
+	/* Clear each layer on first use so unassigned texels stay black, even
+	 * when a new style first appears partway through a reused atlas. */
+	while (gl3_lms.used_layers < numMaps)
+	{
+		memset(gl3_lms.lightmap_buffers[gl3_lms.used_layers++], 0,
+			sizeof(gl3_lms.lightmap_buffers[0]));
+	}
+
 	if (!surf->samples)
 	{
-		// no lightmap samples? set at least one lightmap to fullbright, rest to 0 as normal
-
-		if (numMaps == 0)  numMaps = 1; // make sure at least one lightmap is set to fullbright
-
-		for (map = 0; map < MAX_LIGHTMAPS_PER_SURFACE; ++map)
+		for (map = 0; map < numMaps; ++map)
 		{
-			// we always create 4 (MAX_LIGHTMAPS_PER_SURFACE) lightmaps.
-			// if surf has less (numMaps < 4), the remaining ones are zeroed out.
-			// this makes sure that all 4 lightmap textures in gl3state.lightmap_textureIDs[i] have the same layout
-			// and the shader can use the same texture coordinates for all of them
-
-			int c = (map < numMaps) ? 255 : 0;
 			byte* dest = gl3_lms.lightmap_buffers[map] + offsetInLMbuf;
 
 			for (i = 0; i < tmax; i++, dest += stride)
 			{
-				memset(dest, c, 4*smax);
+				memset(dest, 255, 4*smax);
 				dest += 4*smax;
 			}
 		}
@@ -385,19 +385,6 @@ GL3_BuildLightMap(msurface_t *surf, int offsetInLMbuf, int stride)
 		}
 
 		lightmap += size * 3; /* skip to next lightmap */
-	}
-
-	for ( ; map < MAX_LIGHTMAPS_PER_SURFACE; ++map)
-	{
-		// like above, fill up remaining lightmaps with 0
-
-		byte* dest = gl3_lms.lightmap_buffers[map] + offsetInLMbuf;
-
-		for (i = 0; i < tmax; i++, dest += stride)
-		{
-			memset(dest, 0, 4*smax);
-			dest += 4*smax;
-		}
 	}
 }
 

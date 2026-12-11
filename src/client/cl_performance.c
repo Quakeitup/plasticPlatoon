@@ -291,6 +291,7 @@ CL_PerfStart_f(void)
 		"rss_kib is process resident memory sampled every 60 frames on Linux; -1 means unavailable.\n"
 		"monsters/dead_monsters use server flags; projectiles_by_effect is an estimate, not a gameplay entity census.\n"
 		"r_perf counters exclude 2D/HUD. Unsupported renderer counters are -1 in per-view CSV.\n"
+		"draws counts GL submissions. One multi-draw can contain multiple visible surface fans.\n"
 		"Draw-profiler columns are fixed at capture start; begin another capture to change its schema.\n");
 	Com_Printf("Performance capture: %s/perf/%s-{frames,views}.csv\n", FS_Gamedir(), label);
 }
@@ -426,7 +427,8 @@ CL_PerfSettings(void)
 		"r_vsync", "cl_async", "cl_maxfps", "vid_maxfps", "gl_finish",
 		"gl1_picmip", "gl_texturemode", "gl1_dynamic", "r_shadows", "r_anisotropic", "r_msaa_samples",
 		"r_novis", "r_cull", "r_fullbright", "r_drawentities", "r_drawworld", "r_retexturing", "r_lerpmodels", "r_pickup_lod",
-		"gl1_static_world", "gl3_static_world", "r_viscache", "r_modulate", "r_clear", "vid_gamma",
+		"gl1_static_world", "gl3_static_world", "gl3_batch_world", "gl3_colorlight",
+		"r_viscache", "r_modulate", "r_clear", "vid_gamma",
 		"gl1_overbrightbits", "gl3_overbrightbits", "gl3_intensity", "gl1_multitexture", "gl1_lightmapcopies",
 		"r_perf_static_vertex_total", "r_perf_static_index_total", "r_perf_gpu_supported",
 		"cl_entities", "cl_particles", "cl_lights", "cl_blend", "paused", "timescale",

@@ -416,8 +416,12 @@ int GL3_InitContext(void* win)
 
 #ifdef YQ2_GL3_GLES
 	gl3config.debug_output = GLAD_GL_KHR_debug != 0;
+	gl3config.multiDrawArrays = NULL;
+	if (SDL_GL_ExtensionSupported("GL_EXT_multi_draw_arrays"))
+		gl3config.multiDrawArrays = (gl3MultiDrawArrays_t)SDL_GL_GetProcAddress("glMultiDrawArraysEXT");
 #else // Desktop GL
 	gl3config.debug_output = GLAD_GL_ARB_debug_output != 0;
+	gl3config.multiDrawArrays = glMultiDrawArrays;
 #endif
 	gl3config.anisotropic = GLAD_GL_EXT_texture_filter_anisotropic != 0;
 

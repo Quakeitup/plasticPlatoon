@@ -102,6 +102,9 @@ static const int gl3_alpha_format = GL_RGBA;
 static const int gl3_tex_solid_format = GL_RGBA;
 static const int gl3_tex_alpha_format = GL_RGBA;
 
+typedef void (APIENTRY *gl3MultiDrawArrays_t)(GLenum mode, const GLint *first,
+	const GLsizei *count, GLsizei drawcount);
+
 extern unsigned gl3_rawpalette[256];
 extern unsigned d_8to24table[256];
 
@@ -122,6 +125,7 @@ typedef struct
 	qboolean stencil; // Do we have a stencil buffer?
 
 	qboolean useBigVBO; // workaround for AMDs windows driver for fewer calls to glBufferData()
+	gl3MultiDrawArrays_t multiDrawArrays; /* optional on OpenGL ES */
 
 	// ----
 
@@ -204,9 +208,7 @@ typedef struct
 
 	int prev_mode;
 
-	// each lightmap consists of 4 sub-lightmaps allowing changing shadows on the same surface
-	// used for switching on/off light and stuff like that.
-	// most surfaces only have one really and the remaining for are filled with dummy data
+	// Each atlas has up to four light styles. Unused layers are 1x1 black textures.
 	GLuint lightmap_textureIDs[MAX_LIGHTMAPS][MAX_LIGHTMAPS_PER_SURFACE]; // instead of lightmap_textures+i use lightmap_textureIDs[i]
 
 	GLuint currenttexture; // bound to GL_TEXTURE0
@@ -316,13 +318,11 @@ enum {MAX_GL3TEXTURES = 1024};
 typedef struct
 {
 	int current_lightmap_texture; // index into gl3state.lightmap_textureIDs[]
-
-	//msurface_t *lightmap_surfaces[MAX_LIGHTMAPS]; - no more lightmap chains, lightmaps are rendered multitextured
+	int used_layers;
 
 	int allocated[BLOCK_WIDTH];
 
-	/* the lightmap texture data needs to be kept in
-	   main memory so texsubimage can update properly */
+	/* Staging area for the current atlas, initialized one layer at a time. */
 	byte lightmap_buffers[MAX_LIGHTMAPS_PER_SURFACE][4 * BLOCK_WIDTH * BLOCK_HEIGHT];
 } gl3lightmapstate_t;
 

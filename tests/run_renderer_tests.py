@@ -42,3 +42,13 @@ with tempfile.TemporaryDirectory(prefix='pp-renderer-tests-') as temp:
                     *flags, *sdl_define, str(root / 'tests/renderer_draw_profile_test.c'),
                     *shlex.split(sdl.stdout), '-o', str(profile)], check=True, cwd=root)
     subprocess.run([str(profile)], check=True, cwd=root)
+    world = Path(temp) / 'gl3-world-test'
+    subprocess.run([os.environ.get('CC', 'cc'), '-std=c11', '-Wall', '-Wextra',
+                    '-ffunction-sections', '-fdata-sections', '-D_DEFAULT_SOURCE',
+                    '-DYQ2OSTYPE="test"', '-DYQ2ARCH="test"', *flags,
+                    'tests/renderers/gl3_world_regression.c',
+                    'src/client/refresh/gl3/gl3_light.c',
+                    'src/client/refresh/gl3/gl3_lightmap.c',
+                    'src/client/refresh/files/surf.c', '-Wl,--gc-sections',
+                    '-lm', '-o', str(world)], check=True, cwd=root)
+    subprocess.run([str(world)], check=True, cwd=root)

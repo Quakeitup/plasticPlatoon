@@ -25,7 +25,6 @@
  * =======================================================================
  */
 
-#include <assert.h>
 #include <stddef.h> // ofsetof()
 
 #include "header/local.h"
@@ -42,7 +41,9 @@ static vec3_t modelorg; /* relative to viewpoint */
 static msurface_t *gl3_alpha_surfaces;
 static GLuint world_vao, world_vbo;
 static gl3model_t *world_buffer_owner;
-static cvar_t *gl3_static_world;
+static cvar_t *gl3_static_world, *gl3_batch_world;
+
+enum { WORLD_BATCH_FANS = 2048 };
 
 void GL3_FreeWorldBuffers(gl3model_t *model)
 {
@@ -59,6 +60,7 @@ void GL3_BuildWorldBuffers(gl3model_t *model)
 {
 	size_t count = 0, offset = 0;
 	if (!gl3_static_world) gl3_static_world = ri.Cvar_Get("gl3_static_world", "1", 0);
+	if (!gl3_batch_world) gl3_batch_world = ri.Cvar_Get("gl3_batch_world", "1", 0);
 	for (int i = 0; i < model->numsurfaces; ++i)
 	{
 		msurface_t *surface = model->surfaces+i;
@@ -218,40 +220,20 @@ void GL3_SurfShutdown(void)
 	gl3state.vaoAlias = 0;
 }
 
-static void
-SetLightFlags(msurface_t *surf)
+static GLuint
+WorldLightFlags(const msurface_t *surf)
 {
-	unsigned int lightFlags = 0;
-	if (surf->dlightframe == gl3_framecount)
-	{
-		lightFlags = surf->dlightbits;
-	}
-
-	surf->polys->light_flags = lightFlags;
-	if (surf->polys->static_cached && gl3_static_world->value) return;
-	gl3_3D_vtx_t* verts = surf->polys->vertices;
-
-	int numVerts = surf->polys->numverts;
-	for(int i=0; i<numVerts; ++i)
-	{
-		verts[i].lightFlags = lightFlags;
-	}
+	return surf->dlightframe == gl3_framecount ? surf->dlightbits : 0;
 }
 
 static void
-SetAllLightFlags(msurface_t *surf)
+SetLightFlags(msurface_t *surf, GLuint lightFlags)
 {
-	unsigned int lightFlags = 0xffffffff;
-
-	surf->polys->light_flags = lightFlags;
-	if (surf->polys->static_cached && gl3_static_world->value) return;
-	gl3_3D_vtx_t* verts = surf->polys->vertices;
-
-	int numVerts = surf->polys->numverts;
-	for(int i=0; i<numVerts; ++i)
-	{
-		verts[i].lightFlags = lightFlags;
-	}
+	glpoly_t *p = surf->polys;
+	p->light_flags = lightFlags;
+	if (p->static_cached && gl3_static_world->value) return;
+	for (int i = 0; i < p->numverts; ++i)
+		p->vertices[i].lightFlags = lightFlags;
 }
 
 void
@@ -383,56 +365,121 @@ UpdateLMscales(const hmm_vec4 lmScales[MAX_LIGHTMAPS_PER_SURFACE], gl3ShaderInfo
 }
 
 static void
-RenderBrushPoly(entity_t *currententity, msurface_t *fa)
+BindLightmappedSurface(const msurface_t *surf, gl3ShaderInfo_t *shader)
 {
-	int map;
-	gl3image_t *image;
-
-	c_brush_polys++;
-
-	image = R_TextureAnimation(currententity, fa->texinfo);
-
-	if (fa->flags & SURF_DRAWTURB)
+	hmm_vec4 scales[MAX_LIGHTMAPS_PER_SURFACE] = {0};
+	scales[0] = HMM_Vec4(1.0f, 1.0f, 1.0f, 1.0f);
+	for (int i = 0; i < MAX_LIGHTMAPS_PER_SURFACE && surf->styles[i] != 255; ++i)
 	{
-		GL3_Bind(image->texnum);
+		const float *rgb = r_newrefdef.lightstyles[surf->styles[i]].rgb;
+		scales[i] = HMM_Vec4(rgb[0], rgb[1], rgb[2], 1.0f);
+	}
 
-		GL3_EmitWaterPolys(fa);
+	GL3_BindLightmap(surf->lightmaptexturenum);
+	GL3_UseProgram(shader->shaderProgram);
+	UpdateLMscales(scales, shader);
+}
 
+static void
+RenderBrushPoly(entity_t *currententity, msurface_t *surf)
+{
+	gl3image_t *image = R_TextureAnimation(currententity, surf->texinfo);
+	c_brush_polys++;
+	GL3_Bind(image->texnum);
+
+	if (surf->flags & SURF_DRAWTURB)
+	{
+		GL3_EmitWaterPolys(surf);
+	}
+	else if (surf->texinfo->flags & SURF_FLOWING)
+	{
+		BindLightmappedSurface(surf, &gl3state.si3DlmFlow);
+		GL3_DrawGLFlowingPoly(surf);
+	}
+	else
+	{
+		BindLightmappedSurface(surf, &gl3state.si3Dlm);
+		GL3_DrawGLPoly(surf);
+	}
+}
+
+/* Each texture chain or inline model is consumed in its original order.
+ * Keep only the ranges of consecutive visible fans with identical draw state. */
+typedef struct
+{
+	const msurface_t *first;
+	GLuint lights;
+	int count, triangles;
+	GLint offsets[WORLD_BATCH_FANS];
+	GLsizei counts[WORLD_BATCH_FANS];
+} world_batch_t;
+
+static world_batch_t *
+BeginWorldBatch(void)
+{
+	/* World chains and inline models are drawn serially. No allocation or
+	 * clearing of the range arrays is needed between models or views. */
+	static world_batch_t batch;
+	if (!world_vbo || !gl3config.multiDrawArrays ||
+		!gl3_static_world->value || !gl3_batch_world->value)
+		return NULL;
+	batch.count = 0;
+	return &batch;
+}
+
+static void
+FlushWorldBatch(world_batch_t *batch)
+{
+	if (!batch || !batch->count) return;
+	GL3_Bind(batch->first->texinfo->image->texnum);
+	BindLightmappedSurface(batch->first, &gl3state.si3Dlm);
+	GL3_BindVAO(world_vao);
+	glVertexAttribI4ui(GL3_ATTRIB_LIGHTFLAGS, batch->lights, 0, 0, 0);
+	if (batch->count == 1)
+	{
+		PP_DrawArrays(GL_TRIANGLE_FAN, batch->offsets[0], batch->counts[0]);
+	}
+	else
+	{
+		gl3config.multiDrawArrays(GL_TRIANGLE_FAN, batch->offsets, batch->counts, batch->count);
+		PP_RENDER_COUNT(draws, 1); /* One GL submission, still one fan per surface. */
+	}
+	PP_RENDER_COUNT(world_triangles, batch->triangles);
+	c_brush_polys += batch->count;
+	batch->count = 0;
+}
+
+static void
+SubmitBrushSurface(world_batch_t *batch, entity_t *entity, msurface_t *surf, GLuint lights)
+{
+	const glpoly_t *poly = surf->polys;
+	const mtexinfo_t *tex = surf->texinfo;
+	if (!batch || !poly->static_cached || poly->numverts < 3 || tex->next ||
+		(surf->flags & (SURF_DRAWTURB | SURF_DRAWSKY)) ||
+		(tex->flags & (SURF_FLOWING | SURF_WARP | SURF_SKY | SURF_TRANS33 | SURF_TRANS66)))
+	{
+		FlushWorldBatch(batch);
+		SetLightFlags(surf, lights);
+		RenderBrushPoly(entity, surf);
 		return;
 	}
-	else
+
+	if (batch->count && (batch->count == WORLD_BATCH_FANS || batch->lights != lights ||
+		batch->first->texinfo->image != tex->image ||
+		batch->first->lightmaptexturenum != surf->lightmaptexturenum ||
+		memcmp(batch->first->styles, surf->styles, sizeof(surf->styles))))
+		FlushWorldBatch(batch);
+
+	if (!batch->count)
 	{
-		GL3_Bind(image->texnum);
+		batch->first = surf;
+		batch->lights = lights;
+		batch->triangles = 0;
 	}
-
-	hmm_vec4 lmScales[MAX_LIGHTMAPS_PER_SURFACE] = {0};
-	lmScales[0] = HMM_Vec4(1.0f, 1.0f, 1.0f, 1.0f);
-
-	GL3_BindLightmap(fa->lightmaptexturenum);
-
-	// Any dynamic lights on this surface?
-	for (map = 0; map < MAX_LIGHTMAPS_PER_SURFACE && fa->styles[map] != 255; map++)
-	{
-		lmScales[map].R = r_newrefdef.lightstyles[fa->styles[map]].rgb[0];
-		lmScales[map].G = r_newrefdef.lightstyles[fa->styles[map]].rgb[1];
-		lmScales[map].B = r_newrefdef.lightstyles[fa->styles[map]].rgb[2];
-		lmScales[map].A = 1.0f;
-	}
-
-	if (fa->texinfo->flags & SURF_FLOWING)
-	{
-		GL3_UseProgram(gl3state.si3DlmFlow.shaderProgram);
-		UpdateLMscales(lmScales, &gl3state.si3DlmFlow);
-		GL3_DrawGLFlowingPoly(fa);
-	}
-	else
-	{
-		GL3_UseProgram(gl3state.si3Dlm.shaderProgram);
-		UpdateLMscales(lmScales, &gl3state.si3Dlm);
-		GL3_DrawGLPoly(fa);
-	}
-
-	// Note: lightmap chains are gone, lightmaps are rendered together with normal texture in one pass
+	batch->offsets[batch->count] = poly->static_first;
+	batch->counts[batch->count] = poly->numverts;
+	batch->triangles += poly->numverts - 2;
+	++batch->count;
 }
 
 /*
@@ -501,6 +548,7 @@ DrawTextureChains(entity_t *currententity)
 	msurface_t *s;
 	gl3image_t *image;
 
+	world_batch_t *batch = BeginWorldBatch();
 	c_visible_textures = 0;
 
 	for (i = 0, image = gl3textures; i < numgl3textures; i++, image++)
@@ -519,55 +567,10 @@ DrawTextureChains(entity_t *currententity)
 
 		c_visible_textures++;
 
-		for ( ; s; s = s->texturechain)
-		{
-			SetLightFlags(s);
-			RenderBrushPoly(currententity, s);
-		}
-
+		for (; s; s = s->texturechain)
+			SubmitBrushSurface(batch, currententity, s, WorldLightFlags(s));
+		FlushWorldBatch(batch);
 		image->texturechain = NULL;
-	}
-
-	// TODO: maybe one loop for normal faces and one for SURF_DRAWTURB ???
-}
-
-static void
-RenderLightmappedPoly(entity_t *currententity, msurface_t *surf)
-{
-	int map;
-	gl3image_t *image = R_TextureAnimation(currententity, surf->texinfo);
-
-	hmm_vec4 lmScales[MAX_LIGHTMAPS_PER_SURFACE] = {0};
-	lmScales[0] = HMM_Vec4(1.0f, 1.0f, 1.0f, 1.0f);
-
-	assert((surf->texinfo->flags & (SURF_SKY | SURF_TRANS33 | SURF_TRANS66 | SURF_WARP)) == 0
-			&& "RenderLightMappedPoly mustn't be called with transparent, sky or warping surfaces!");
-
-	// Any dynamic lights on this surface?
-	for (map = 0; map < MAX_LIGHTMAPS_PER_SURFACE && surf->styles[map] != 255; map++)
-	{
-		lmScales[map].R = r_newrefdef.lightstyles[surf->styles[map]].rgb[0];
-		lmScales[map].G = r_newrefdef.lightstyles[surf->styles[map]].rgb[1];
-		lmScales[map].B = r_newrefdef.lightstyles[surf->styles[map]].rgb[2];
-		lmScales[map].A = 1.0f;
-	}
-
-	c_brush_polys++;
-
-	GL3_Bind(image->texnum);
-	GL3_BindLightmap(surf->lightmaptexturenum);
-
-	if (surf->texinfo->flags & SURF_FLOWING)
-	{
-		GL3_UseProgram(gl3state.si3DlmFlow.shaderProgram);
-		UpdateLMscales(lmScales, &gl3state.si3DlmFlow);
-		GL3_DrawGLFlowingPoly(surf);
-	}
-	else
-	{
-		GL3_UseProgram(gl3state.si3Dlm.shaderProgram);
-		UpdateLMscales(lmScales, &gl3state.si3Dlm);
-		GL3_DrawGLPoly(surf);
 	}
 }
 
@@ -579,6 +582,9 @@ DrawInlineBModel(entity_t *currententity, gl3model_t *currentmodel)
 	float dot;
 	msurface_t *psurf;
 	dlight_t *lt;
+
+	/* Never carry queued draws across transforms or the blending pass. */
+	world_batch_t *batch = (currententity->flags & RF_TRANSLUCENT) ? NULL : BeginWorldBatch();
 
 	/* calculate dynamic lighting for bmodel */
 	lt = r_newrefdef.dlights;
@@ -618,18 +624,15 @@ DrawInlineBModel(entity_t *currententity, gl3model_t *currentmodel)
 				psurf->texturechain = gl3_alpha_surfaces;
 				gl3_alpha_surfaces = psurf;
 			}
-			else if(!(psurf->flags & SURF_DRAWTURB))
-			{
-				SetAllLightFlags(psurf);
-				RenderLightmappedPoly(currententity, psurf);
-			}
 			else
 			{
-				RenderBrushPoly(currententity, psurf);
+				/* Inline surfaces use the full light mask in this pass. */
+				SubmitBrushSurface(batch, currententity, psurf, ~0u);
 			}
 		}
 	}
 
+	FlushWorldBatch(batch);
 	if (currententity->flags & RF_TRANSLUCENT)
 	{
 		glDisable(GL_BLEND);
@@ -834,22 +837,10 @@ RecursiveWorldNode(entity_t *currententity, mnode_t *node)
 		}
 		else
 		{
-			// calling RenderLightmappedPoly() here probably isn't optimal, rendering everything
-			// through texturechains should be faster, because far less glBindTexture() is needed
-			// (and it might allow batching the drawcalls of surfaces with the same texture)
-#if 0
-			if(!(surf->flags & SURF_DRAWTURB))
-			{
-				RenderLightmappedPoly(surf);
-			}
-			else
-#endif // 0
-			{
-				/* the polygon is visible, so add it to the texture sorted chain */
-				image = R_TextureAnimation(currententity, surf->texinfo);
-				surf->texturechain = image->texturechain;
-				image->texturechain = surf;
-			}
+			/* Add visible polygons to the texture sorted chain. */
+			image = R_TextureAnimation(currententity, surf->texinfo);
+			surf->texturechain = image->texturechain;
+			image->texturechain = surf;
 		}
 	}
 
