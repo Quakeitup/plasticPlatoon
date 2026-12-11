@@ -1,7 +1,7 @@
 # Tile Tide
 
-Tile Tide is a Plastic Platoon free-for-all arena designed for 2–4 players.
-Choose `pp_tile_tide` in **Multiplayer** after setting up the local players, or
+Tile Tide is a Plastic Platoon deathmatch arena set in an oversized bathroom.
+Choose **Tile Tide** from the **Level** list in **Multiplayer → Deathmatch**, or
 run `exec tile_tide_dm.cfg` in the console. The preset starts deathmatch with
 a 20-frag limit and a 10-minute timer.
 
@@ -18,10 +18,8 @@ a 20-frag limit and a 10-minute timer.
   the folded towels, and beneath the floating vanity. The floor routes
   connect to both tub openings. The vanity overhang and bath apron break
   sightlines between the ends of the room.
-- The tub rim and countertop are future high ground. The arena's spawns and
-  pickups are all on the connected floor and basin routes. There are 12
-  deathmatch starts, two of them inside the bath. The layout works without
-  teleporters, lifts, or toy stairs.
+- Ramps, steps, and tracks connect the floor to elevated pickups. There are
+  17 deathmatch starts across the arena.
 
 ## Editing and building
 
@@ -61,6 +59,19 @@ compiling hand edits.
 The first build was checked in four-player local deathmatch. The packaged
 arena loaded and all four views rendered. Both tub ramps were walked in
 both directions, and the vanity underpass was walked from south to north.
+
+### Indoor mortars
+
+Tile Tide uses two `func_mortar_sky` brush entities to cover the L-shaped
+ceiling. To add one to another map, copy the [mortar sky prefab](prefabs/mortar_sky.map)
+in TrenchBroom, resize it to cover the desired area, and place it just below
+the solid ceiling. Use one axis-aligned box per entity, with solid contents
+and the nodraw surface flag on all six faces.
+
+The box counts as sky for both the rising shot and the returning strike. The
+strike drops in below the box, and solid cover lower down still intercepts
+mortars. The box is invisible and has no collision for players or other
+weapons. Rebuild the map to use it in-game.
 
 ## N64 reference
 

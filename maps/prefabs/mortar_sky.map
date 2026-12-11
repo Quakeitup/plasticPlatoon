@@ -1,0 +1,16 @@
+// Game: Quake 2
+// Format: Quake2
+{
+"classname" "worldspawn"
+}
+{
+"classname" "func_mortar_sky"
+{
+( -128 -128 0 ) ( -128 128 0 ) ( -128 -128 8 ) bathroom/paint 0 0 0 1 1 1 128 0
+( -128 -128 0 ) ( -128 -128 8 ) ( 128 -128 0 ) bathroom/paint 0 0 0 1 1 1 128 0
+( -128 -128 0 ) ( 128 -128 0 ) ( -128 128 0 ) bathroom/paint 0 0 0 1 1 1 128 0
+( -128 -128 8 ) ( -128 128 8 ) ( 128 -128 8 ) bathroom/paint 0 0 0 1 1 1 128 0
+( -128 128 0 ) ( 128 128 0 ) ( -128 128 8 ) bathroom/paint 0 0 0 1 1 1 128 0
+( 128 -128 0 ) ( 128 -128 8 ) ( 128 128 0 ) bathroom/paint 0 0 0 1 1 1 128 0
+}
+}

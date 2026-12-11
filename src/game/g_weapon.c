@@ -1223,9 +1223,8 @@ Mortar_Touch(edict_t *ent, edict_t *other, cplane_t *plane /* unused */, csurfac
  * plays where it will land and ends at impact, which warns whoever stands
  * there.
  *
- * It needs sky overhead at both ends. Fired under a roof, the shell hits the
- * roof and explodes there. A target under a roof is hit on top of the roof,
- * so cover protects against it.
+ * Sky and func_mortar_sky both define the overhead boundary. A roof below
+ * that boundary intercepts a launch and shelters targets under it.
  */
 #define MORTAR_RANGE 8192.0f
 #define MORTAR_RISE_SPEED 1500.0f
@@ -1238,9 +1237,52 @@ Mortar_Touch(edict_t *ent, edict_t *other, cplane_t *plane /* unused */, csurfac
 #define MORTAR_MAX_ROOFS 4
 
 static qboolean
-Mortar_HitSky(const trace_t *tr)
+Mortar_TraceUp(vec3_t start, edict_t *ignore, vec3_t hit)
 {
-	return tr->fraction == 1.0f || (tr->surface && (tr->surface->flags & SURF_SKY));
+	edict_t *volumes[MAX_EDICTS];
+	trace_t tr;
+	vec3_t top, mins, maxs;
+	int count, i;
+	qboolean sky;
+
+	VectorCopy(start, top);
+	top[2] += MORTAR_RANGE;
+	tr = gi.trace(start, NULL, NULL, top, ignore, MASK_SOLID);
+	VectorCopy(tr.endpos, hit);
+	sky = tr.fraction == 1.0f || (tr.surface && (tr.surface->flags & SURF_SKY));
+	if (tr.startsolid || tr.fraction == 0.0f)
+	{
+		return sky;
+	}
+
+	/* Search only the clear vertical segment, so a brush above solid cover
+	 * cannot override that cover. BoxEdicts uses padded bounds. */
+	count = gi.BoxEdicts(start, hit, volumes, ARRLEN(volumes), AREA_TRIGGERS);
+	for (i = 0; i < count; i++)
+	{
+		edict_t *volume = volumes[i];
+		float bottom;
+
+		if (!volume->classname || strcmp(volume->classname, "func_mortar_sky"))
+		{
+			continue;
+		}
+
+		VectorAdd(volume->s.origin, volume->mins, mins);
+		VectorAdd(volume->s.origin, volume->maxs, maxs);
+		bottom = Q_max(start[2], mins[2]);
+		if (start[0] < mins[0] || start[0] > maxs[0] ||
+				start[1] < mins[1] || start[1] > maxs[1] ||
+				start[2] > maxs[2] || bottom > hit[2])
+		{
+			continue;
+		}
+
+		hit[2] = bottom;
+		sky = true;
+	}
+
+	return sky;
 }
 
 /*
@@ -1251,22 +1293,18 @@ static float
 Mortar_LandOnRoofs(edict_t *ignore, vec3_t point)
 {
 	trace_t tr;
-	vec3_t top, inside;
+	vec3_t hit, inside;
 	int roof, step;
 
 	for (roof = 0; roof < MORTAR_MAX_ROOFS; roof++)
 	{
-		VectorCopy(point, top);
-		top[2] += MORTAR_RANGE;
-		tr = gi.trace(point, NULL, NULL, top, ignore, MASK_SOLID);
-
-		if (Mortar_HitSky(&tr))
+		if (Mortar_TraceUp(point, ignore, hit))
 		{
-			return tr.fraction * MORTAR_RANGE;
+			return hit[2] - point[2];
 		}
 
 		/* Climb through the roof, then come back down onto its top. */
-		VectorCopy(tr.endpos, inside);
+		VectorCopy(hit, inside);
 		inside[2] += 2.0f;
 
 		for (step = 0; step < 32 && (gi.pointcontents(inside) & MASK_SOLID); step++)
@@ -1277,11 +1315,11 @@ Mortar_LandOnRoofs(edict_t *ignore, vec3_t point)
 		if (step == 32)
 		{
 			/* No open space above it: burst under the roof instead. */
-			VectorCopy(tr.endpos, point);
+			VectorCopy(hit, point);
 			return 0;
 		}
 
-		tr = gi.trace(inside, NULL, NULL, tr.endpos, ignore, MASK_SOLID);
+		tr = gi.trace(inside, NULL, NULL, hit, ignore, MASK_SOLID);
 		VectorCopy(tr.endpos, point);
 	}
 
@@ -1398,9 +1436,9 @@ fire_mortar(edict_t *self, vec3_t start, vec3_t eye, vec3_t aimdir,
 		int damage, float damage_radius)
 {
 	edict_t *shell, *strike;
-	trace_t tr;
-	vec3_t top;
+	vec3_t hit;
 	float rise, room;
+	qboolean sky;
 
 	if (!self)
 	{
@@ -1418,12 +1456,10 @@ fire_mortar(edict_t *self, vec3_t start, vec3_t eye, vec3_t aimdir,
 	shell->s.modelindex = gi.modelindex("models/objects/grenade/tris.md2");
 	shell->owner = self;
 
-	VectorCopy(start, top);
-	top[2] += MORTAR_RANGE;
-	tr = gi.trace(start, NULL, NULL, top, self, MASK_SOLID);
-	rise = tr.fraction * MORTAR_RANGE / MORTAR_RISE_SPEED;
+	sky = Mortar_TraceUp(start, self, hit);
+	rise = (hit[2] - start[2]) / MORTAR_RISE_SPEED;
 
-	if (!Mortar_HitSky(&tr))
+	if (!sky)
 	{
 		/* Fired under a roof: the shell hits it and explodes there. */
 		shell->movetype = MOVETYPE_FLYMISSILE;

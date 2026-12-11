@@ -186,6 +186,32 @@ void SP_turret_breach(edict_t *self);
 void SP_turret_base(edict_t *self);
 void SP_turret_driver(edict_t *self);
 
+/* QUAKED func_mortar_sky (0.5 0.3 0.8) ?
+ * One axis-aligned box just below a ceiling. Its underside acts as sky
+ * for the mortar's launch and incoming strike. */
+static void
+SP_func_mortar_sky(edict_t *ent)
+{
+	if (!ent->model || ent->model[0] != '*')
+	{
+		gi.dprintf("func_mortar_sky requires a brush model\n");
+		G_FreeEdict(ent);
+		return;
+	}
+
+	gi.setmodel(ent, ent->model);
+	/* The collision loader pads inline model bounds by one unit. */
+	for (int axis = 0; axis < 3; axis++)
+	{
+		ent->mins[axis] += 1;
+		ent->maxs[axis] -= 1;
+	}
+	ent->movetype = MOVETYPE_NONE;
+	ent->solid = SOLID_TRIGGER;
+	ent->svflags |= SVF_NOCLIENT;
+	gi.linkentity(ent);
+}
+
 static spawn_t spawns[] = {
 	{"item_health", SP_item_health},
 	{"item_health_small", SP_item_health_small},
@@ -214,6 +240,7 @@ static spawn_t spawns[] = {
 	{"func_timer", SP_func_timer},
 	{"func_explosive", SP_func_explosive},
 	{"func_killbox", SP_func_killbox},
+	{"func_mortar_sky", SP_func_mortar_sky},
 
 	{"trigger_always", SP_trigger_always},
 	{"trigger_once", SP_trigger_once},

@@ -102,9 +102,9 @@ walking elevations and open loading floors for custom blocks and cover.
 Use `map pp_switchyard` or `exec switchyard_dm.cfg`; see
 [the Switchyard guide](maps/README-switchyard.md) for layout, editing and checks.
 
-**Tile Tide** is an oversized bathroom deathmatch arena with a walk-in tub and
-open space below the high fixtures for future toy stairs. Pick `pp_tile_tide`
-in the multiplayer map selector or run `exec tile_tide_dm.cfg`.
+**Tile Tide** is an oversized bathroom deathmatch arena with a walk-in tub,
+elevated routes, and indoor mortar fire. Pick **Tile Tide** in the Deathmatch
+level selector or run `exec tile_tide_dm.cfg`.
 See [the Tile Tide guide](maps/README-tile-tide.md) for routes and source.
 
 End of the Line also has `endline_easy.cfg`, `endline_hard.cfg`, and

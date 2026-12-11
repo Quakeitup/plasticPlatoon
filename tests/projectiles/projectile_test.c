@@ -56,6 +56,41 @@ static int mine_targets(vec3_t mins, vec3_t maxs, edict_t **list, int max, int a
     return 2;
 }
 
+static int mortar_triggers(vec3_t mins, vec3_t maxs, edict_t **list, int max, int area)
+{
+    int count = 0;
+    assert(area == AREA_TRIGGERS);
+    for (int i = 1; i < globals.num_edicts; ++i)
+    {
+        edict_t *ent = &entities[i];
+        if (ent->solid != SOLID_TRIGGER)
+            continue;
+
+        /* Match the server's one-unit padding around linked bounds. */
+        int axis;
+        for (axis = 0; axis < 3; ++axis)
+            if (ent->s.origin[axis] + ent->mins[axis] - 1 > maxs[axis] ||
+                ent->s.origin[axis] + ent->maxs[axis] + 1 < mins[axis])
+                break;
+
+        if (axis == 3)
+        {
+            assert(count < max);
+            list[count++] = ent;
+        }
+    }
+    return count;
+}
+
+static void set_ceiling_volume(edict_t *ent, float bottom, char *classname)
+{
+    ent->solid = SOLID_TRIGGER;
+    ent->classname = classname;
+    VectorSet(ent->s.origin, 0, 20, bottom);
+    VectorSet(ent->mins, -32, -32, 0);
+    VectorSet(ent->maxs, 32, 32, 8);
+}
+
 /* G_FreeEdict releases vehicle seats; no vehicles exist here. */
 void PP_Tank_ReleaseDriver(edict_t *player) { (void)player; }
 void PP_Jeep_ReleaseDriver(edict_t *player) { (void)player; }
@@ -297,6 +332,65 @@ static void test_contacts_fuses_and_explosions(void)
     puts("PASS impacts/fuses: owner and sky handling, bouncing, direct/splash damage, cooked/held grenades, water and mortar explosions");
 }
 
+static void test_mortar_ceiling(void)
+{
+    vec3_t start = {0, 20, 30}, eye = {0, 20, 100}, down = {0, 0, -1};
+    edict_t *owner = reset(false);
+    add_slab(-1e6f, 0, false);
+    add_slab(600, 1e6f, false);
+    set_ceiling_volume(&entities[3], 560, "func_mortar_sky");
+    set_ceiling_volume(&entities[4], 400, "func_mortar_sky");
+    set_ceiling_volume(&entities[5], 150, "trigger_multiple");
+
+    fire_mortar(owner, start, eye, down, 500, 480);
+    edict_t *strike = mortar_strike();
+    edict_t *launch = &entities[10];
+    assert(launch->movetype == MOVETYPE_NOCLIP && launch->think == G_FreeEdict);
+    launch->think(launch);
+    assert(!launch->inuse && !splash_calls);
+    near(strike->s.origin[2], 0);
+    near(strike->speed, 392);
+    level.time = strike->nextthink;
+    strike->think(strike);
+    assert(positioned_calls == 1 && strike->think == Mortar_Drop);
+    level.time = strike->nextthink;
+    strike->think(strike);
+    near(strike->s.origin[2], 388);
+    strike->touch(strike, &entities[0], NULL, &plain_surface);
+    assert(!strike->inuse && splash_calls == 1 && splash_mod == MOD_MORTAR);
+
+    /* The brush bounds exclude a column just outside the volume, even when
+       the broad-phase query finds the padded bounds. */
+    owner = reset(false);
+    add_slab(600, 1e6f, false);
+    set_ceiling_volume(&entities[3], 560, "func_mortar_sky");
+    start[0] = 32.5f;
+    fire_mortar(owner, start, eye, down, 500, 480);
+    assert(last_projectile()->touch == Mortar_Touch);
+
+    /* Ordinary cover shields a target under the marked ceiling. */
+    owner = reset(false);
+    add_slab(-1e6f, 0, false);
+    add_slab(600, 1e6f, false);
+    add_roof(200, 240, 12, 30, false);
+    set_ceiling_volume(&entities[3], 560, "func_mortar_sky");
+    start[0] = 0;
+    eye[0] = 20;
+    fire_mortar(owner, start, eye, down, 500, 480);
+    strike = mortar_strike();
+    near(strike->s.origin[2], 240);
+    near(strike->speed, 312);
+
+    start[0] = 20;
+    owner = reset(false);
+    add_roof(200, 240, 12, 30, false);
+    add_slab(600, 1e6f, false);
+    set_ceiling_volume(&entities[3], 560, "func_mortar_sky");
+    fire_mortar(owner, start, eye, down, 500, 480);
+    assert(last_projectile()->touch == Mortar_Touch);
+    puts("PASS mortar ceiling: indoor launch and drop, overlapping volumes, edges and solid cover");
+}
+
 static void test_proximity_mine(void)
 {
     const pp_throwable_params_t params = {.speed = 650, .arm_delay_sec = 0.5f, .radius = 160};
@@ -429,8 +523,10 @@ int main(void)
 {
     gi.modelindex=model_index;gi.soundindex=sound_index;gi.sound=sound_effect;
     gi.linkentity=link_entity;gi.unlinkentity=unlink_entity;gi.trace=trace_world;gi.error=error;
+    gi.BoxEdicts=mortar_triggers;
     gi.positioned_sound=positioned_effect;gi.pointcontents=point_contents;gi.WriteByte=write_byte;gi.WriteShort=write_short;gi.WritePosition=write_position;gi.multicast=multicast;
     test_spawn_and_orientation();test_player_and_monster_callers();test_contacts_fuses_and_explosions();
+    test_mortar_ceiling();
     test_proximity_mine();
     return 0;
 }

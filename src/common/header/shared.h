@@ -548,6 +548,8 @@ typedef struct cvar_s
 #define SURF_TRANS66 0x20
 #define SURF_FLOWING 0x40       /* scroll towards angle */
 #define SURF_NODRAW 0x80        /* don't bother referencing the texture */
+/* The map compiler uses 0x100 and 0x200 for hint and skip. */
+#define SURF_NOFALL 0x400       /* prevents fall damage on landing */
 
 /* content masks */
 #define MASK_ALL (-1)

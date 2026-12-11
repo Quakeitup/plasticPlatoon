@@ -16,6 +16,7 @@ and coarser 256-unit RAD patches for the user's shorter test-quality build.
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack
 import hashlib
 from io import BytesIO
 import json
@@ -28,9 +29,11 @@ import subprocess
 import sys
 import tempfile
 import time
+from zipfile import ZipFile
 
 from PIL import Image
 
+from package_garden_infiltration import asset_name
 from platoon_palette import load_palette
 from verify_sandkeep import parse_entities
 
@@ -46,6 +49,12 @@ RAD_AMBIENT = 16
 WORKAROUND = ('q2tools-220 lbmlib.c RGB PNG loader uses short-circuit && while '
               'initializing green/blue samples. Private opaque RGBA copies '
               'select its correct decoder path; original RGB pixels preserved.')
+
+
+TEXTURE_ALIASES = {
+    '__TB_empty': 'sandkeep/trim',
+    'sandbox/bluesky1': 'sandkeep/sky',
+}
 
 
 def sha(path):
@@ -116,6 +125,55 @@ def prepare_assets(source=SOURCE, staging=STAGING):
                 'materials':names, 'files':files}
     (staging/'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')
     return manifest
+
+
+def prepare_compile_assets(textures, destination, runtime_pack):
+    """Stage the used materials and package their original runtime bytes."""
+    with ExitStack() as stack:
+        packages = {}
+        for directory in (ROOT / 'release/baseq2', BASE):
+            for path in sorted(directory.glob('*.pk3')):
+                archive = stack.enter_context(ZipFile(path))
+                packages.update((name, archive) for name in archive.namelist()
+                                if name.startswith('textures/'))
+
+        def read_asset(relative):
+            for directory in (BASE, ROOT / 'release/baseq2'):
+                path = directory / relative
+                if path.is_file():
+                    return path.read_bytes()
+            if relative in packages:
+                return packages[relative].read(relative)
+            return None
+
+        stage_compile_asset((BASE / 'pics/colormap.pcx').read_bytes(),
+                            destination / 'pics/colormap.pcx')
+        pending, staged = sorted(textures, reverse=True), set()
+        while pending:
+            name = asset_name(pending.pop())
+            if name in staged:
+                continue
+            staged.add(name)
+            wal = read_asset(f'textures/{name}.wal')
+            if wal is None and name in TEXTURE_ALIASES:
+                wal = read_asset(f'textures/{TEXTURE_ALIASES[name]}.wal')
+            variants = {'.wal': wal}
+            for suffix in ('.png', '.tga'):
+                variants[suffix] = read_asset(f'textures/{name}{suffix}')
+            if not any(data is not None for data in variants.values()):
+                raise ValueError(f'Missing compile texture {name}')
+            if wal is not None:
+                if len(wal) < 100:
+                    raise ValueError(f'Truncated compile texture {name}.wal')
+                following, = struct.unpack_from('<32s', wal, 56)
+                following = following.split(b'\0', 1)[0].decode('ascii')
+                if following:
+                    pending.append(following)
+            for suffix, data in variants.items():
+                if data is not None:
+                    relative = f'textures/{name}{suffix}'
+                    stage_compile_asset(data, destination / relative)
+                    runtime_pack.writestr(relative, data)
 
 
 def quick_build(args, command):

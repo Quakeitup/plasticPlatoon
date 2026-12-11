@@ -377,6 +377,7 @@ typedef struct
 #define SURF_TRANS66 0x20
 #define SURF_FLOWING 0x40 /* scroll towards angle */
 #define SURF_NODRAW 0x80  /* don't bother referencing the texture */
+#define SURF_NOFALL 0x400 /* prevents fall damage on landing */
 
 typedef struct
 {

@@ -1,18 +1,16 @@
 #!/usr/bin/env python3
 """Compile and playtest Plastic Platoon maps from the desktop."""
 
-from contextlib import ExitStack
 import os
 from pathlib import Path
 import re
 import shlex
 import shutil
-import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
-from zipfile import BadZipFile, ZipFile
+from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 import gi
 
@@ -20,9 +18,8 @@ gi.require_version('GdkPixbuf', '2.0')
 gi.require_version('Gtk', '3.0')
 from gi.repository import GdkPixbuf, GLib, Gtk
 
-from build_endline import BASE, LOCAL_TOOL, ROOT, stage_compile_asset
+from build_endline import LOCAL_TOOL, ROOT, prepare_compile_assets
 from map_inventory import map_inventory
-from package_garden_infiltration import asset_name
 
 APP_ID = 'io.plasticplatoon.MapCompiler'
 ICON = ROOT / 'packaging/branding/map-compiler-icon.png'
@@ -30,58 +27,18 @@ SOURCE_DIR = ROOT / 'maps/source'
 BUILD_DIR = ROOT / 'build/map-compiler'
 RELEASE = ROOT / 'release'
 PLAYTEST_GAME = 'pp-map-playtest'
-OUTPUT_DIR = RELEASE / PLAYTEST_GAME / 'maps'
-TEXTURE_ALIASES = {
-    '__TB_empty': 'sandkeep/trim',
-    'sandbox/bluesky1': 'sandkeep/sky',
-}
+PLAYTEST_DIR = RELEASE / PLAYTEST_GAME
+PLAYTEST_BOTS = 4
 
 
-def prepare_compile_assets(textures, destination):
-    """Stage the used materials, including animation frames and packed art."""
-    with ExitStack() as stack:
-        packages = {}
-        for directory in (RELEASE / 'baseq2', BASE):
-            for path in sorted(directory.glob('*.pk3')):
-                archive = stack.enter_context(ZipFile(path))
-                packages.update((name, archive) for name in archive.namelist()
-                                if name.startswith('textures/'))
-
-        def read_asset(relative):
-            for directory in (BASE, RELEASE / 'baseq2'):
-                path = directory / relative
-                if path.is_file():
-                    return path.read_bytes()
-            if relative in packages:
-                return packages[relative].read(relative)
-            return None
-
-        stage_compile_asset((BASE / 'pics/colormap.pcx').read_bytes(),
-                            destination / 'pics/colormap.pcx')
-        pending, staged = list(textures), set()
-        while pending:
-            name = asset_name(pending.pop())
-            if name in staged:
-                continue
-            staged.add(name)
-            wal = read_asset(f'textures/{name}.wal')
-            if wal is None and name in TEXTURE_ALIASES:
-                wal = read_asset(f'textures/{TEXTURE_ALIASES[name]}.wal')
-            variants = {'.wal': wal}
-            for suffix in ('.png', '.tga'):
-                variants[suffix] = read_asset(f'textures/{name}{suffix}')
-            if not any(data is not None for data in variants.values()):
-                raise ValueError(f'Missing compile texture {name}')
-            if wal is not None:
-                if len(wal) < 100:
-                    raise ValueError(f'Truncated compile texture {name}.wal')
-                following, = struct.unpack_from('<32s', wal, 56)
-                following = following.split(b'\0', 1)[0].decode('ascii')
-                if following:
-                    pending.append(following)
-            for suffix, data in variants.items():
-                if data is not None:
-                    stage_compile_asset(data, destination / f'textures/{name}{suffix}')
+def run_build_command(command, report, failure):
+    report(shlex.join(command))
+    with subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True, errors='replace') as process:
+        for line in process.stdout:
+            report(line.rstrip())
+        if process.wait():
+            raise RuntimeError(failure)
 
 
 def compile_map(source, threads, large_bounds, subdiv, ambient, smooth, report):
@@ -90,42 +47,60 @@ def compile_map(source, threads, large_bounds, subdiv, ambient, smooth, report):
     if not tool:
         raise FileNotFoundError('q2tool was not found. Set Q2TOOL or build ~/q2tools-220.')
     BUILD_DIR.mkdir(parents=True, exist_ok=True)
+    maps = PLAYTEST_DIR / 'maps'
+    maps.mkdir(parents=True, exist_ok=True)
     report(f'Preparing assets for {source.name} from {source.parent}')
-    with TemporaryDirectory(prefix='input-', dir=BUILD_DIR) as temporary:
-        snapshot = Path(temporary) / source.name
+    with TemporaryDirectory(prefix='.compile-', dir=PLAYTEST_DIR) as temporary:
+        stage = Path(temporary)
+        snapshot = stage / source.name
         shutil.copyfile(source, snapshot)
         inventory = map_inventory(snapshot)
-        assets = snapshot.parent / 'compile-assets'
-        prepare_compile_assets(inventory['textures'], assets)
+        assets = stage / 'compile-assets'
+        output = stage / 'output'
+        bsp = source.with_suffix('.bsp').name
+        package = stage / f'{source.stem}-textures.pk3'
         command = [
             sys.executable, '-u', str(ROOT / 'tools/performance/compile_map.py'),
             '--source', str(snapshot), '--tool', tool, '--basedir', str(assets),
-            '--build-dir', str(BUILD_DIR), '--output-dir', str(OUTPUT_DIR),
+            '--build-dir', str(BUILD_DIR), '--output-dir', str(output),
             '--profile', 'release', '--threads', str(threads),
             '--rad-subdiv', str(subdiv), '--rad-ambient', str(ambient),
             '--rad-smooth', str(smooth),
         ]
         if large_bounds:
             command.append('--large-bounds')
-        report(shlex.join(command))
-        with subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE,
-                              stderr=subprocess.STDOUT, text=True, errors='replace') as process:
-            for line in process.stdout:
-                report(line.rstrip())
-            if process.wait():
-                raise RuntimeError(f'Compile failed. See {BUILD_DIR / source.stem} for stage logs.')
+        with ZipFile(package, 'w', ZIP_DEFLATED) as playtest_pack:
+            prepare_compile_assets(inventory['textures'], assets, playtest_pack)
+        run_build_command(command, report,
+                          f'Compile failed. See {BUILD_DIR / source.stem} for stage logs.')
+        # The game searches PK3s before loose files. Only package textures so
+        # the latest loose compile always wins in the playtest directory.
+        package.replace(PLAYTEST_DIR / package.name)
+        published = (output / bsp).replace(maps / bsp)
+        report(f'Published playtest map: {published}')
     return inventory['classes']
 
 
-def launch_game(map_name, entity_counts):
+def launch_game(map_name, entity_counts, threads, report, *, multiplayer=False):
+    # The client embeds the server and must match the game module's API.
+    report('Updating the playtest engine and game module…')
+    run_build_command(['make', f'-j{threads}', 'DEBUG=', 'client', 'game'], report,
+                      'Playtest runtime build failed. See the build output above.')
     launcher = RELEASE / 'play-portable.sh'
-    deathmatch = not entity_counts.get('info_player_start') and entity_counts.get('info_player_deathmatch')
+    deathmatch = multiplayer or (
+        not entity_counts.get('info_player_start') and entity_counts.get('info_player_deathmatch')
+    )
     log = BUILD_DIR / map_name / 'game.log'
     command = [
         str(launcher), '+set', 'game', PLAYTEST_GAME,
         '+set', 'coop', '0', '+set', 'deathmatch', '1' if deathmatch else '0',
-        '+set', 'singleplayer', '0' if deathmatch else '1', '+map', map_name,
+        '+set', 'singleplayer', '0' if deathmatch else '1',
     ]
+    if multiplayer:
+        command.extend(['+set', 'public', '0', '+set', 'maxclients', str(PLAYTEST_BOTS + 1)])
+    command.extend(['+map', map_name])
+    if multiplayer:
+        command.append(str(PLAYTEST_BOTS))
     with log.open('ab') as output:
         process = subprocess.Popen(command, cwd=RELEASE, stdout=output,
                                    stderr=subprocess.STDOUT, start_new_session=True)
@@ -179,6 +154,9 @@ class MapCompiler(Gtk.Application):
         self.controls.attach(self.large_bounds, 2, 4, 3, 1)
         self.play = Gtk.CheckButton(label='Launch game after compile', active=True)
         self.controls.attach(self.play, 0, 5, 3, 1)
+        self.multiplayer = Gtk.CheckButton(label=f'Multiplayer with {PLAYTEST_BOTS} bots', margin_start=24)
+        self.play.connect('toggled', lambda button: self.multiplayer.set_sensitive(button.get_active()))
+        self.controls.attach(self.multiplayer, 0, 6, 3, 1)
         self.compile_button = Gtk.Button(label='Compile', sensitive=False)
         self.compile_button.get_style_context().add_class('suggested-action')
         self.compile_button.connect('clicked', self.start_compile)
@@ -238,9 +216,10 @@ class MapCompiler(Gtk.Application):
         self.controls.set_sensitive(False)
         self.building = True
         self.hold()
-        Thread(target=self.build, args=(source, settings, self.play.get_active()), daemon=True).start()
+        launch_settings = (self.play.get_active(), self.multiplayer.get_active())
+        Thread(target=self.build, args=(source, settings, *launch_settings), daemon=True).start()
 
-    def build(self, source, settings, play):
+    def build(self, source, settings, play, multiplayer):
         def report(text):
             GLib.idle_add(self.append_log, text)
 
@@ -253,11 +232,13 @@ class MapCompiler(Gtk.Application):
         else:
             if play:
                 try:
-                    process, log = launch_game(source.stem, entity_counts)
+                    GLib.idle_add(self.status.set_text, 'Compile complete. Preparing playtest…')
+                    process, log = launch_game(source.stem, entity_counts, settings[0], report,
+                                               multiplayer=multiplayer)
                     report(f'Game log: {log}')
-                    status = 'Compile complete. Game started.'
+                    status = 'Compile complete. Playtest launched.'
                     GLib.idle_add(self.watch_game, process, log)
-                except OSError as error:
+                except (OSError, RuntimeError) as error:
                     report(str(error))
                     status = 'Compile complete. Game could not start.'
         GLib.idle_add(self.finish, status)

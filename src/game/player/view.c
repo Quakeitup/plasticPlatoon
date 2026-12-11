@@ -643,6 +643,29 @@ SV_CalcBlend(edict_t *ent)
 	}
 }
 
+static qboolean
+P_LandedOnNoFallSurface(edict_t *ent)
+{
+	vec3_t end;
+	trace_t trace;
+	int mask;
+
+	if (!ent->groundentity)
+	{
+		return false;
+	}
+
+	/* Allow for pmove rounding the origin to eighths after its ground check. */
+	VectorCopy(ent->s.origin, end);
+	end[2] -= 0.625f;
+	mask = (ent->health > 0 || (ent->client->ps.pmove.pm_flags & PMF_COOP_DOWNED)) ?
+		MASK_PLAYERSOLID : MASK_DEADSOLID;
+	trace = gi.trace(ent->s.origin, ent->mins, ent->maxs, end, ent, mask);
+
+	return trace.ent == ent->groundentity && trace.plane.normal[2] >= 0.7f &&
+		trace.surface && (trace.surface->flags & SURF_NOFALL);
+}
+
 void
 P_FallingDamage(edict_t *ent)
 {
@@ -742,7 +765,8 @@ P_FallingDamage(edict_t *ent)
 
 		VectorSet(dir, 0, 0, 1);
 
-		if (!deathmatch->value || !((int)dmflags->value & DF_NO_FALLING))
+		if ((!deathmatch->value || !((int)dmflags->value & DF_NO_FALLING)) &&
+			!P_LandedOnNoFallSurface(ent))
 		{
 			T_Damage(ent, world, world, dir, ent->s.origin,
 					vec3_origin, damage, 0, 0, MOD_FALLING);
