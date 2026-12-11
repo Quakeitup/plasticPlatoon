@@ -4,7 +4,11 @@ The submerged tunnel, castle openings, rampart and catwalk use hint planes for b
 
 ## Release build
 
-The shipped map was compiled with q2tools-220 using large bounds, full VIS and RAD. Apply the [lightmap sampling patch](../tools/maps/patches/q2tools-lightmap-anchor.patch) to q2tools before building it, then select that executable with Q2TOOL. The patch gives a face an interior sampling point when its texture bounds midpoint falls inside solid geometry. Lighting uses four bounces, ambient 16, a 256-unit patch subdivision and 60° smoothing. The matching `pp_sandbox2@0010.ent` preserves the gameplay fixes and is included with the BSP and both lightmap texture aliases in the normal package.
+The shipped map uses large bounds and full VIS. Apply the [lightmap sampling patch](../tools/maps/patches/q2tools-lightmap-anchor.patch) to q2tools-220 and select that executable with `Q2TOOL`. The patch gives a face an interior sampling point when its texture bounds midpoint falls inside solid geometry. RAD uses four bounces, ambient 16, a 256-unit patch subdivision and 60° smoothing.
+
+Use the [map compiler](../tools/maps/map_compiler.py) to stage materials for a full rebuild. It converts private copies of RGB PNGs to opaque RGBA because some q2tools-220 builds misread the green and blue channels during RAD. Sandbox 2 uses neutral `sandkeep/sky` surfaces for daylight and the `pp_backyard` skybox for the backdrop.
+
+For lighting-only updates, run RAD on a copy of the current BSP with the staged materials. The daylight rebake used the WAL/TGA reader and `-direct 0.55` to keep surface light close to the previous balanced bake. The entity lump still selects `pp_sandbox2@4f4f.ent`. After publishing the BSP to `baseq2/maps`, run `python3 tools/assets/build_overlay.py` to package it with the matching entity override and both lightmap texture aliases.
 
 The previous 41-occluder layout averaged 25.5 FPS from the four side viewpoints and 20.3 FPS from the four corners on the Game Bird’s 240 × 240 display. A 60-second free-for-all with four scripted local players moving and firing and four normal bots averaged 31.3 FPS, with a 44.4 ms 95th-percentile frame time. Deaths, respawns and changing sightlines make the combat capture a separate workload.
 
