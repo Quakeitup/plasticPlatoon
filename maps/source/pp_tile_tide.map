@@ -6733,7 +6733,7 @@
 // entity 3
 {
 "classname" "weapon_machinegun"
-"origin" "861 584 25"
+"origin" "861 696 25"
 }
 // entity 4
 {
@@ -21644,12 +21644,12 @@
 // entity 176
 {
 "classname" "ammo_bullets"
-"origin" "64 668 408"
+"origin" "64 668 420"
 }
 // entity 177
 {
 "classname" "ammo_bullets"
-"origin" "64 712 408"
+"origin" "64 712 420"
 }
 // entity 178
 {
