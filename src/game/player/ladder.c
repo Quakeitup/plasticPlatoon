@@ -74,17 +74,9 @@ Ladder_FindSurface(edict_t *ent, vec3_t origin, vec3_t mins, vec3_t maxs,
 		return true;
 	}
 
-	if (!volume)
-	{
-		vec3_t broad_mins = {mins[0] - (reach + 1), mins[1] - (reach + 1), mins[2]};
-		vec3_t broad_maxs = {maxs[0] + (reach + 1), maxs[1] + (reach + 1), maxs[2]};
-		trace_t broad = gi.trace(origin, broad_mins, broad_maxs, origin, ent, CONTENTS_LADDER);
-
-		if (!broad.startsolid && !(broad.contents & CONTENTS_LADDER))
-		{
-			return false;
-		}
-	}
+	/* No CONTENTS_LADDER position test here as a shortcut: the compiler marks
+	 * the leaves a solid ladder fills CONTENTS_SOLID alone, so such a test
+	 * never finds one. */
 
 	for (int k = 0; k < (any_direction ? 16 : steps * 2 + 1); ++k)
 	{
