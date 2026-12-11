@@ -19,7 +19,7 @@ a 20-frag limit and a 10-minute timer.
   connect to both tub openings. The vanity overhang and bath apron break
   sightlines between the ends of the room.
 - Ramps, steps, and tracks connect the floor to elevated pickups. There are
-  17 deathmatch starts across the arena.
+  20 deathmatch starts across the arena.
 
 ## Editing and building
 
@@ -41,9 +41,11 @@ on the south wall is a landmark and a potential mission entrance for a
 single-player pass.
 
 Rebuild the edited MAP with Python 3, Pillow and q2tools-220. The builder
-stages compiler materials, runs full BSP, VIS and RAD, and creates
-`baseq2/operation-tile-tide.pk3`. It also installs the pack into the
-portable build if `release/baseq2` exists.
+stages compiler materials and runs full BSP, VIS and RAD. The release bake
+uses four light bounces, 48-unit patches, ambient 16 and 80° smoothing.
+The builder packages the map and its `pp_window_yard` skybox in
+`baseq2/operation-tile-tide.pk3` and installs the pack into the portable
+build if `release/baseq2` exists.
 
 ```sh
 python3 tools/maps/build_bathroom.py
