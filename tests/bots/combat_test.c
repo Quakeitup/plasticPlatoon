@@ -1,0 +1,244 @@
+/* Bot perception: what a bot notices of an opponent, checked against the real
+ * game code with a flat world, two players and a wall that comes and goes. */
+#include "../../src/game/header/local.h"
+#include "../../src/game/header/bot_combat.h"
+#include <assert.h>
+
+extern void Pmove(pmove_t *pm);
+extern game_export_t *GetGameAPI(game_import_t *import);
+
+void Com_DPrintf(const char *format, ...) {}
+
+typedef struct
+{
+	vec3_t mins, maxs;
+} box_t;
+
+static const box_t ground = {{-8192, -8192, -64}, {8192, 8192, 0}};
+static const box_t wall = {{150, -512, 0}, {166, 512, 512}};
+static qboolean wall_up;
+
+static cvar_t vars[128];
+static int var_count;
+
+static cvar_t *
+Cvar(const char *name, const char *value, int flags)
+{
+	for (int i = 0; i < var_count; ++i)
+		if (!strcmp(vars[i].name, name))
+			return &vars[i];
+	assert(var_count < ARRLEN(vars));
+	cvar_t *var = &vars[var_count++];
+	var->name = (char *)name;
+	var->string = (char *)value;
+	var->value = atof(value);
+	var->flags = flags;
+	return var;
+}
+
+static void Print(const char *format, ...) {}
+static void Broadcast(int priority, const char *format, ...) {}
+static void Centerprint(edict_t *ent, const char *format, ...) {}
+static void Cprint(edict_t *ent, int priority, const char *format, ...) {}
+static void Link(edict_t *ent)
+{
+	VectorAdd(ent->s.origin, ent->mins, ent->absmin);
+	VectorAdd(ent->s.origin, ent->maxs, ent->absmax);
+}
+static void Unlink(edict_t *ent) {}
+static int Index(char *name) { return name != NULL; }
+static void Config(int index, char *value) {}
+static void WriteInt(int value) {}
+static void WriteString(char *value) {}
+static void WriteVector(vec3_t value) {}
+static void Multicast(vec3_t origin, multicast_t type) {}
+static void Unicast(edict_t *ent, qboolean reliable) {}
+static void Sound(edict_t *ent, int channel, int index, float volume, float attenuation, float offset) {}
+static void PositionedSound(vec3_t origin, edict_t *ent, int channel, int index, float volume,
+	float attenuation, float offset) {}
+static char *Arg(int index) { return ""; }
+static int Argc(void) { return 0; }
+static void QueueCommand(char *text) {}
+static int BoxEdicts(vec3_t mins, vec3_t maxs, edict_t **list, int count, int type) { return 0; }
+static void *TagMalloc(int size, int tag) { return calloc(1, size); }
+static int Contents(vec3_t point) { return 0; }
+static qboolean InSet(vec3_t a, vec3_t b) { return true; }
+static int GetFrameMsec(void) { return 100; }
+
+/* Where a segment first enters a box, as a fraction, or 2 if it misses. */
+static float
+Enter(const vec3_t mins, const vec3_t maxs, const vec3_t start, const vec3_t end)
+{
+	float enter = 0, leave = 1;
+
+	for (int axis = 0; axis < 3; axis++)
+	{
+		float d = end[axis] - start[axis];
+		if (fabsf(d) < 1e-6f)
+		{
+			if (start[axis] < mins[axis] || start[axis] > maxs[axis])
+				return 2;
+			continue;
+		}
+		float t1 = (mins[axis] - start[axis]) / d, t2 = (maxs[axis] - start[axis]) / d;
+		if (t1 > t2)
+		{
+			float t = t1;
+			t1 = t2;
+			t2 = t;
+		}
+		enter = Q_max(enter, t1);
+		leave = Q_min(leave, t2);
+		if (enter > leave)
+			return 2;
+	}
+	return enter;
+}
+
+static trace_t
+Trace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, edict_t *pass, int mask)
+{
+	static csurface_t surface;
+	trace_t trace = {.fraction = 1, .surface = &surface};
+	float f;
+
+	if ((f = Enter(ground.mins, ground.maxs, start, end)) < trace.fraction && f > 0)
+	{
+		trace.fraction = f;
+		trace.ent = world;
+	}
+	if (wall_up && (f = Enter(wall.mins, wall.maxs, start, end)) < trace.fraction)
+	{
+		trace.fraction = f;
+		trace.ent = world;
+	}
+	for (int i = 1; i <= game.maxclients; i++)
+	{
+		edict_t *other = &g_edicts[i];
+		if (!other->inuse || other == pass || other->solid == SOLID_NOT)
+			continue;
+		if ((f = Enter(other->absmin, other->absmax, start, end)) < trace.fraction)
+		{
+			trace.fraction = f;
+			trace.ent = other;
+		}
+	}
+	for (int i = 0; i < 3; ++i)
+		trace.endpos[i] = start[i] + trace.fraction * (end[i] - start[i]);
+	return trace;
+}
+
+static game_export_t *ge;
+static edict_t *bot, *target;
+static bot_combat_t combat;
+
+static edict_t *
+Spawn(int slot, float x)
+{
+	edict_t *ent = &g_edicts[slot];
+
+	G_InitEdict(ent);
+	ent->client = &game.clients[slot - 1];
+	InitClientPersistant(ent->client);
+	InitClientResp(ent->client);
+	PutClientInServer(ent);
+	VectorSet(ent->s.origin, x, 0, 24);
+	VectorClear(ent->velocity);
+	gi.linkentity(ent);
+	return ent;
+}
+
+static void
+Start(void)
+{
+	memset(&level, 0, sizeof(level));
+	memset(g_edicts, 0, game.maxentities * sizeof(*g_edicts));
+	memset(game.clients, 0, game.maxclients * sizeof(*game.clients));
+	memset(&combat, 0, sizeof(combat));
+	globals.num_edicts = game.maxclients + 1;
+	strcpy(level.mapname, "pp_bot_combat_test");
+	world->inuse = true;
+	world->classname = "worldspawn";
+	edict_t *start = G_Spawn();
+	start->classname = "info_player_deathmatch";
+	VectorSet(start->s.origin, -1000, 0, 24); /* each player is moved off it */
+	bot = Spawn(1, 0);
+	target = Spawn(2, 400);
+	VectorClear(bot->client->v_angle); /* facing the target, along +x */
+	wall_up = false;
+	level.framenum = 10;
+	level.time = 1.0f;
+}
+
+/* One 100 ms step of looking. */
+static void
+Look(void)
+{
+	level.framenum++;
+	level.time = level.framenum * FRAMETIME;
+	BotCombat_Observe(bot, &combat);
+}
+
+static void
+Looks(float seconds)
+{
+	for (int i = 0; i < (int)(seconds * 10 + 0.5f); i++)
+		Look();
+}
+
+/* A target lost behind cover for a moment is the same fight: the bot does
+ * not start its reaction over. A long break is a new contact. */
+static void
+CheckReacquire(void)
+{
+	Start();
+	Look();
+	assert(combat.visible && combat.enemy == target - g_edicts);
+	int reaction = combat.react_frame;
+	assert(reaction > level.framenum);
+	Looks(1.0f);
+	assert(combat.visible && combat.react_frame == reaction);
+
+	for (int gap = 1; gap <= 4; gap++)
+	{
+		wall_up = true;
+		Looks(gap * 0.1f);
+		assert(!combat.visible && combat.enemy == target - g_edicts);
+		wall_up = false;
+		Look();
+		assert(combat.visible && combat.react_frame == reaction);
+	}
+
+	wall_up = true;
+	Looks(1.5f);
+	wall_up = false;
+	Look();
+	assert(combat.visible && combat.react_frame > level.framenum);
+}
+
+int
+main(void)
+{
+	game_import_t imports = {
+		.bprintf = Broadcast, .dprintf = Print, .cprintf = Cprint, .centerprintf = Centerprint,
+		.sound = Sound, .positioned_sound = PositionedSound, .argv = Arg, .argc = Argc,
+		.configstring = Config, .modelindex = Index, .soundindex = Index, .imageindex = Index,
+		.WriteByte = WriteInt, .WriteShort = WriteInt, .WriteString = WriteString,
+		.WritePosition = WriteVector, .WriteDir = WriteVector,
+		.unicast = Unicast, .multicast = Multicast, .linkentity = Link, .unlinkentity = Unlink,
+		.trace = Trace, .pointcontents = Contents, .BoxEdicts = BoxEdicts, .Pmove = Pmove,
+		.inPVS = InSet, .inPHS = InSet,
+		.cvar = Cvar, .AddCommandString = QueueCommand, .TagMalloc = TagMalloc, .TagFree = free,
+		.GetFrameMsec = GetFrameMsec
+	};
+	setvbuf(stdout, NULL, _IONBF, 0);
+	ge = GetGameAPI(&imports);
+	Cvar("maxclients", "4", 0);
+	Cvar("deathmatch", "1", 0);
+	Cvar("maxentities", "256", 0);
+	Cvar("sv_match_log", "0", 0);
+	ge->Init();
+	CheckReacquire();
+	puts("A bot keeps its reaction through a short break in sight");
+	return 0;
+}
