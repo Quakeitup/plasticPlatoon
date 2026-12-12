@@ -523,7 +523,15 @@ SV_CalcBlend(edict_t *ent)
 		ent->client->ps.blend[2] = ent->client->ps.blend[3] = 0;
 
 	/* add for contents */
-	VectorAdd(ent->s.origin, ent->client->ps.viewoffset, vieworg);
+	if (ent->client->dm_mount)
+	{
+		PP_MountPivot(ent->client->dm_mount->s.origin, vieworg);
+		VectorAdd(vieworg, ent->client->ps.viewoffset, vieworg);
+	}
+	else
+	{
+		VectorAdd(ent->s.origin, ent->client->ps.viewoffset, vieworg);
+	}
 	contents = gi.pointcontents(vieworg);
 
 	if (contents & (CONTENTS_LAVA | CONTENTS_SLIME | CONTENTS_WATER))
@@ -1395,7 +1403,7 @@ ClientSubFrame(edict_t *ent)
 	gclient_t *client = ent->client;
 	int i;
 
-	if (!client || level.intermissiontime || client->tank || client->jeep ||
+	if (!client || level.intermissiontime || client->tank || client->jeep || client->dm_mount ||
 		PP_HelicopterForPilot(ent))
 	{
 		return;
@@ -1562,6 +1570,10 @@ ClientEndServerFrame(edict_t *ent)
 
 	/* determine the gun offsets */
 	SV_CalcGunOffset(ent);
+	if (current_client->dm_mount)
+	{
+		DM_MountView(ent);
+	}
 
 	/* determine the full screen color blend
 	   must be after viewoffset, so eye contents

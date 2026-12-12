@@ -71,12 +71,34 @@ static void test_deployments(void)
 
     player = deployment_player(ULT_MOUNTED);
     client->pers.weapon = FindItem("Pistol");
+    player->s.modelindex2 = 255;
     client->ps.gunframe = 5;
     DM_UseUltimate(player);
     ClientThink(player, &use);
     ClientThink(player, &use); /* Holding use should not immediately exit. */
     edict_t *mount = client->dm_mount;
     assert(mount && mount->activator == player && client->ps.gunframe != 5);
+    assert(mount->s.modelindex2 == model_index(FindItemByClassname("weapon_chaingun")->world_model));
+    assert(!client->ps.gunindex && !player->s.modelindex2);
+    assert(client->ps.stats[STAT_DM_MOUNT] == mount - g_edicts);
+    assert(client->ps.pmove.origin[2] == (mount->s.origin[2] + PP_MOUNT_HEIGHT) * 8);
+    assert(client->ps.viewoffset[0] < -28 && client->ps.viewoffset[2] > 9);
+    usercmd_t turn = {.angles = {ANGLE2SHORT(30), ANGLE2SHORT(90), 0}};
+    ClientThink(player, &turn);
+    assert(fabsf(mount->s.angles[YAW]-90) < .01f && fabsf(mount->s.angles[PITCH]-30) < .01f);
+    assert(fabsf(client->ps.viewoffset[0]) < .01f && client->ps.viewoffset[1] < -19 &&
+        client->ps.viewoffset[2] > 22);
+    assert(mount->s.modelindex2 && mount->s.origin[0] == 48 && player->s.origin[0] == 0);
+    gclient_t viewer = {.chase_target = player, .chase_first_person = true};
+    edict_t spectator = {.client = &viewer};
+    viewer.resp.spectator = true;
+    UpdateChaseCam(&spectator);
+    assert(viewer.ps.stats[STAT_DM_MOUNT] == mount - g_edicts);
+    assert(viewer.ps.pmove.origin[0] == client->ps.pmove.origin[0]);
+    assert(VectorCompare(viewer.ps.viewoffset, client->ps.viewoffset));
+    viewer.chase_first_person = false;
+    UpdateChaseCam(&spectator);
+    assert(!viewer.ps.stats[STAT_DM_MOUNT] && VectorLength(viewer.ps.viewoffset) == 0);
     usercmd_t attack = {.buttons = BUTTON_ATTACK};
     ClientThink(player, &attack);
     ClientThink(player, &attack);
@@ -86,6 +108,8 @@ static void test_deployments(void)
     assert(bullet_rays == 2);
     ClientThink(player, &use);
     assert(!client->dm_mount && !mount->activator && client->ps.gunframe == 5);
+    assert(!client->ps.stats[STAT_DM_MOUNT] && client->ps.pmove.origin[0] == 0);
+    assert(player->s.modelindex2 == 255 && client->ps.gunindex && mount->s.modelindex2);
     client->buttons = 0;
     ClientThink(player, &use);
     assert(client->dm_mount == mount);

@@ -5,7 +5,6 @@
 
 #include "../header/local.h"
 
-#define MOUNT_BASE "models/objects/field_stand/tris.md2"
 #define MOUNT_RANGE 68.0f
 #define VEHICLE_IDLE_TIME 45.0f
 
@@ -18,7 +17,7 @@ DM_DeployPrecache(void)
 	}
 
 	PrecacheItem(FindItemByClassname("weapon_chaingun"));
-	gi.modelindex(MOUNT_BASE);
+	gi.modelindex(PP_MOUNT_MODEL);
 	gi.modelindex("models/monsters/plastic_tank/hull.md2");
 	gi.modelindex("models/monsters/plastic_tank/turret.md2");
 	gi.modelindex("models/monsters/plastic_helicopter/body.md2");
@@ -142,14 +141,17 @@ DM_LeaveMount(edict_t *player)
 	if (mount->inuse && mount->activator == player)
 	{
 		mount->activator = NULL;
-		mount->s.modelindex2 = gi.modelindex(FindItemByClassname("weapon_chaingun")->world_model);
 	}
 	client->dm_mount = NULL;
+	client->ps.stats[STAT_DM_MOUNT] = 0;
+	for (int i = 0; i < 3; i++)
+		client->ps.pmove.origin[i] = player->s.origin[i] * 8;
+	VectorSet(client->ps.viewoffset, 0, 0, player->viewheight);
 	client->ps.pmove.pm_flags &= ~PMF_NO_PREDICTION;
 	client->ps.gunindex = client->pers.weapon && client->pers.weapon->view_model ?
 		gi.modelindex(client->pers.weapon->view_model) : 0;
 	client->ps.gunframe = client->dm_gunframe;
-	player->s.skinnum = client->dm_skinnum;
+	player->s.modelindex2 = client->dm_weapon_model;
 	client->latched_buttons = 0;
 }
 
@@ -195,12 +197,35 @@ DM_NearbyMount(edict_t *player)
 	return nearest;
 }
 
+/* The stand stays on the floor. Only the weapon and the operator's
+ * viewpoint rotate around the swivel, leaving the player hull in place. */
+void
+DM_MountView(edict_t *player)
+{
+	gclient_t *client = player->client;
+	edict_t *mount = client->dm_mount;
+	vec3_t pivot, end, mins, maxs;
+	float r = PP_MOUNT_CAMERA_RADIUS;
+
+	PP_MountPivot(mount->s.origin, pivot);
+	PP_MountCameraPoint(pivot, client->v_angle, end);
+	VectorSet(mins, -r, -r, -r);
+	VectorSet(maxs, r, r, r);
+	trace_t tr = gi.trace(pivot, mins, maxs, end, player, MASK_SOLID);
+	for (int i = 0; i < 3; i++)
+		client->ps.pmove.origin[i] = pivot[i] * 8;
+	VectorSubtract(tr.endpos, pivot, client->ps.viewoffset);
+	VectorClear(client->ps.kick_angles);
+	client->ps.stats[STAT_DM_MOUNT] = mount - g_edicts;
+	client->ps.gunindex = 0;
+}
+
 static void
 DM_MountFire(edict_t *player, edict_t *mount)
 {
 	const pp_weapon_params_t *m60 = PP_Weapon_GetParams(WEAP_PP_M60);
 	float spread = m60->hitscan.spread_base * m60->bracing.spread_ads;
-	vec3_t eye, forward;
+	vec3_t pivot, eye, forward, target;
 	int shots;
 
 	/* Use the same 100 ms clock and fractional cadence as the handheld
@@ -215,19 +240,25 @@ DM_MountFire(edict_t *player, edict_t *mount)
 	}
 
 	player->client->spawn_protect_framenum = 0;
-	VectorCopy(player->s.origin, eye);
-	eye[2] += player->viewheight;
-	AngleVectors(player->client->v_angle, forward, NULL, NULL);
+	/* Resolve the crosshair from the camera, then fire from the swivel
+	 * so the barrel cannot reach through cover. */
+	PP_MountPivot(mount->s.origin, pivot);
+	VectorAdd(pivot, player->client->ps.viewoffset, eye);
+	AngleVectors(mount->s.angles, forward, NULL, NULL);
+	VectorMA(eye, 8192, forward, target);
+	trace_t aim = gi.trace(eye, NULL, NULL, target, player, MASK_SHOT);
+	VectorSubtract(aim.endpos, pivot, target);
+	if (DotProduct(target, forward) > 0)
+		VectorNormalize2(target, forward);
 	for (int i = 0; i < shots; i++)
 	{
-		fire_mounted_bullet(player, player, eye, forward, m60->hitscan.damage, 2,
+		fire_mounted_bullet(player, player, pivot, forward, m60->hitscan.damage, 2,
 			DEFAULT_BULLET_HSPREAD * spread, DEFAULT_BULLET_VSPREAD * spread, MOD_CHAINGUN);
 	}
-	player->client->ps.gunframe = 15 + level.framenum % 7;
 	gi.WriteByte(svc_muzzleflash);
-	gi.WriteShort(player - g_edicts);
+	gi.WriteShort(mount - g_edicts);
 	gi.WriteByte(MZ_CHAINGUN1 + Q_min(shots, 3) - 1);
-	gi.multicast(eye, MULTICAST_PVS);
+	gi.multicast(pivot, MULTICAST_PVS);
 }
 
 qboolean
@@ -257,14 +288,11 @@ DM_MountedThink(edict_t *player, usercmd_t *cmd)
 		}
 		client->dm_mount = mount;
 		mount->activator = player;
-		mount->s.modelindex2 = 0;
 		client->dm_gunframe = client->ps.gunframe;
-		client->dm_skinnum = player->s.skinnum;
-		player->s.skinnum = (player->s.skinnum & PP_PLAYER_SKINNUM_PLAYER_MASK) |
-			(WEAP_CHAINGUN << PP_PLAYER_SKINNUM_WEAPON_SHIFT);
+		client->dm_weapon_model = player->s.modelindex2;
+		player->s.modelindex2 = 0;
 		client->ps.pmove.pm_flags |= PMF_NO_PREDICTION;
-		client->ps.gunindex = gi.modelindex(FindItemByClassname("weapon_chaingun")->view_model);
-		client->ps.gunframe = 32;
+		client->ps.gunframe = 0;
 		client->weapon_sound = 0;
 		PP_AimAssist_ResetClient(player);
 		use = false;
@@ -290,11 +318,9 @@ DM_MountedThink(edict_t *player, usercmd_t *cmd)
 	client->v_angle[PITCH] = Q_clamp(client->v_angle[PITCH], -89, 89);
 	client->v_angle[ROLL] = 0;
 	VectorCopy(client->v_angle, client->ps.viewangles);
-	if (!(cmd->buttons & BUTTON_ATTACK))
-	{
-		client->ps.gunframe = 32;
-	}
-	else if (level.framenum >= mount->count)
+	VectorCopy(client->v_angle, mount->s.angles);
+	DM_MountView(player);
+	if ((cmd->buttons & BUTTON_ATTACK) && level.framenum >= mount->count)
 	{
 		DM_MountFire(player, mount);
 	}
@@ -409,9 +435,7 @@ DM_DeployUltimate(edict_t *player, int ultimate)
 	if (ultimate == ULT_MOUNTED)
 	{
 		item->classname = "dm_mounted";
-		/* The linked pickup mesh faces local -X. */
-		item->s.angles[YAW] += 180;
-		item->s.modelindex = gi.modelindex(MOUNT_BASE);
+		item->s.modelindex = gi.modelindex(PP_MOUNT_MODEL);
 		item->s.modelindex2 = gi.modelindex(FindItemByClassname("weapon_chaingun")->world_model);
 		item->s.renderfx = RF_GLOW;
 		item->think = DM_ExpireMount;

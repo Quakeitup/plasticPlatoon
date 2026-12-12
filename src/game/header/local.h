@@ -983,7 +983,7 @@ edict_t *DM_NearbyMount(edict_t *player);
 qboolean DM_MountedThink(edict_t *player, usercmd_t *cmd);
 void DM_LeaveMount(edict_t *player);
 void DM_DeployDisconnect(edict_t *player);
-#define DM_PARACHUTE_MODEL "models/objects/parachute/tris.md2"
+void DM_MountView(edict_t *player);
 void DM_UseGrapple(edict_t *player, gitem_t *item);
 qboolean DM_PreviewGrapple(edict_t *player, const vec3_t angles, short *stats);
 void DM_MobilityInput(edict_t *player, pmove_t *pm);
@@ -1340,7 +1340,7 @@ struct gclient_s
 	/* Temporary deathmatch station. Preserve the handheld animation on exit. */
 	edict_t *dm_mount;
 	int dm_gunframe;
-	int dm_skinnum;
+	int dm_weapon_model;
 };
 
 struct edict_s

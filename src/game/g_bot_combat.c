@@ -156,6 +156,12 @@ BotCombat_Sniper(const edict_t *ent)
 static void
 BotCombat_Eye(const edict_t *ent, vec3_t eye)
 {
+	if (ent->client && ent->client->dm_mount)
+	{
+		PP_MountPivot(ent->client->dm_mount->s.origin, eye);
+		VectorAdd(eye, ent->client->ps.viewoffset, eye);
+		return;
+	}
 	edict_t *helicopter = PP_HelicopterForPilot(ent);
 	if (helicopter)
 	{
