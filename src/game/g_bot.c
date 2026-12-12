@@ -46,6 +46,10 @@ typedef struct
 	vec3_t pursuit_origin, progress_origin, frame_origin;
 	qboolean fine, ordered_vantage, pursuing, sniper_hold, perch_logged, recovering, partial, fighting;
 	qboolean extendable, ultraspeed;
+	/* holding high ground: since when, last contact, health on arrival */
+	qboolean zone_hold, was_dead;
+	float hold_started, hold_contact;
+	int hold_health;
 } bot_actor_t;
 
 typedef struct
@@ -131,6 +135,13 @@ Bot_IsVantage(const edict_t *ent)
 	return ent->inuse && ent->classname && !strcmp(ent->classname, "info_bot_vantage");
 }
 
+/* A mapper's perch or a spot the high-ground survey found. */
+static qboolean
+Bot_IsHighGround(const edict_t *ent)
+{
+	return Bot_IsVantage(ent) || Brain_IsZone(ent);
+}
+
 static qboolean
 Bot_IsPickup(const edict_t *ent)
 {
@@ -163,6 +174,7 @@ Bot_ResetLevel(void)
 	escapes_started = escapes_completed = escapes_failed = 0;
 	BotNav_Reset();
 	BotCombat_ResetSounds();
+	Brain_LevelReset();
 }
 
 void
@@ -289,7 +301,7 @@ Bot_ReadLoadout(edict_t *ent, bot_loadout_t *loadout)
 static qboolean
 Bot_Hurt(const edict_t *ent)
 {
-	return ent->health <= ent->max_health * BotCombat_Personality(ent)->hurt;
+	return ent->health <= ent->max_health * (BotCombat_Personality(ent)->hurt + Brain_RetreatShift(ent));
 }
 
 static float
@@ -386,7 +398,7 @@ Bot_ItemValue(edict_t *ent, const edict_t *item, const bot_loadout_t *loadout)
 	if (type->flags & IT_ARMOR)
 		return value * style->armor;
 	if ((type->flags & IT_WEAPON) && !ent->client->pers.inventory[ITEM_INDEX(type)])
-		return value * style->weapons;
+		return value > 0 ? (value + Brain_ZoneWeaponBonus(ent, item)) * style->weapons : value;
 	if ((type->flags & (IT_AMMO | IT_WEAPON)) || !strcmp(item->classname, "item_pack") ||
 		!strcmp(item->classname, "item_bandolier"))
 		return value * style->ammo;
@@ -420,12 +432,13 @@ Bot_VerificationGoal(edict_t *ent, bot_actor_t *actor)
 	return best;
 }
 
+/* Climbing costs more than walking; going down is cheap. */
 static float
 Bot_TravelDistance(const vec3_t from, const vec3_t to)
 {
 	vec3_t delta;
 	VectorSubtract(to, from, delta);
-	delta[2] *= 1.6f;
+	delta[2] *= delta[2] > 0 ? 1.6f : 0.7f;
 	return VectorLength(delta);
 }
 
@@ -466,6 +479,8 @@ Bot_Destination(edict_t *ent, bot_actor_t *actor, const bot_loadout_t *loadout, 
 			value = Bot_ItemValue(ent, item, loadout);
 		else if (sniper && Bot_IsVantage(item))
 			value = hurt ? 8 : 110;
+		else if (Bot_IsHighGround(item))
+			value = Brain_ZoneValue(ent, item, loadout->best_gun, hurt);
 		else
 			continue;
 		if (value <= 0)
@@ -473,7 +488,7 @@ Bot_Destination(edict_t *ent, bot_actor_t *actor, const bot_loadout_t *loadout, 
 		float distance = Bot_TravelDistance(ent->s.origin, item->s.origin);
 		/* Urgent errands favor the nearest effective aid. A longer trip
 		 * is worthwhile for a first mortar or a reserve of overhealth. */
-		float score = value / ((hurt ? 80 : 320) + distance);
+		float score = value / ((hurt ? 80 : 320) + distance) * Brain_AreaFactor(ent, item->s.origin);
 		if (incumbent == i)
 			score *= 1.45f;
 		if (score <= best_score)
@@ -617,7 +632,7 @@ Bot_SetGoal(edict_t *ent, bot_actor_t *actor)
 	}
 	else
 	{
-		goal.kind = Bot_IsVantage(target) ? BOT_NAV_VANTAGE : BOT_NAV_PICKUP;
+		goal.kind = Bot_IsHighGround(target) ? BOT_NAV_VANTAGE : BOT_NAV_PICKUP;
 		VectorCopy(target->s.origin, goal.origin);
 		VectorCopy(target->absmin, goal.mins);
 		VectorCopy(target->absmax, goal.maxs);
@@ -657,14 +672,22 @@ Bot_EndGoal(edict_t *ent, bot_actor_t *actor, qboolean arrived)
 	if (actor->pursuing)
 		actor->pursue_after = level.time + (arrived ? 1 : 3);
 	if (number)
-		actor->retry[number] = level.time + (Bot_IsVantage(target) ? 25 : BOT_RETRY_SECONDS);
+		actor->retry[number] = level.time + (Bot_IsHighGround(target) ? 25 + (number % 7) * 3 : BOT_RETRY_SECONDS);
 	if (arrived)
 		actor->deferred[number] = 0;
-	if (arrived && Bot_IsVantage(target))
+	if (number && !arrived && !verify && Bot_IsHighGround(target))
+		Brain_ZoneFailed(target);
+	if (arrived && Bot_IsHighGround(target))
 	{
-		actor->sniper_hold = !verify && BotCombat_Sniper(ent) && BotCombat_Personality(ent)->perches;
+		const bot_personality_t *style = BotCombat_Personality(ent);
+		Brain_ZoneReached(target);
+		actor->sniper_hold = !verify && Bot_IsVantage(target) && BotCombat_Sniper(ent) && style->perches;
+		actor->zone_hold = !verify && !actor->sniper_hold && !actor->ordered_vantage && Brain_ZoneUsable(ent);
 		actor->perch_logged = false;
-		actor->hold_until = level.time + (actor->sniper_hold ? BotCombat_Personality(ent)->dwell : BOT_VANTAGE_DWELL);
+		actor->hold_until = level.time + (actor->sniper_hold ? style->dwell :
+			actor->zone_hold ? style->dwell * Brain_AreaFactor(ent, target->s.origin) : BOT_VANTAGE_DWELL);
+		actor->hold_started = actor->hold_contact = level.time;
+		actor->hold_health = ent->health;
 		actor->hold_target = number;
 	}
 	if (!arrived && verify && number &&
@@ -780,7 +803,7 @@ Bot_HoldVantage(edict_t *ent, bot_actor_t *actor)
 	gitem_t *sniper;
 	int i;
 
-	if (!Bot_IsVantage(target) || !Bot_AtVantage(ent, target))
+	if (!Bot_IsHighGround(target) || !Bot_AtVantage(ent, target))
 	{
 		actor->hold_target = 0;
 		actor->target = number;
@@ -788,7 +811,24 @@ Bot_HoldVantage(edict_t *ent, bot_actor_t *actor)
 		return;
 	}
 	sniper = actor->sniper_hold ? BotCombat_Sniper(ent) : NULL;
-	if (level.time < actor->hold_until && (!actor->sniper_hold || sniper))
+	if (actor->zone_hold)
+	{
+		/* Hold it the way people do: with a gun that reaches, and leave when
+		   it goes quiet, the ammo runs out, or someone it cannot see is
+		   hitting it from the side. */
+		const bot_personality_t *style = BotCombat_Personality(ent);
+		bot_combat_t *combat = &actor->combat;
+		if (combat->visible)
+			actor->hold_contact = level.time;
+		sniper = combat->visible ? BotCombat_Select(ent, combat) : NULL;
+		if (!sniper)
+			sniper = BotCombat_LongGun(ent);
+		if (!sniper || level.time - actor->hold_contact > style->patience ||
+			(combat->heard_kind == BOT_HEARD_HIT && level.time - combat->heard_at < 0.3f) ||
+			actor->hold_health - ent->health >= 40)
+			actor->hold_until = 0;
+	}
+	if (level.time < actor->hold_until && (!(actor->sniper_hold || actor->zone_hold) || sniper))
 	{
 		if (sniper)
 		{
@@ -811,6 +851,7 @@ Bot_HoldVantage(edict_t *ent, bot_actor_t *actor)
 		return;
 	}
 	actor->hold_target = 0;
+	actor->zone_hold = false;
 	actor->ordered_vantage = false;
 	if (verification.bot == ent && !verification.finished)
 	{
@@ -895,7 +936,7 @@ static void
 Bot_Move(edict_t *ent, bot_actor_t *actor)
 {
 	const edict_t *target = &g_edicts[actor->target];
-	qboolean vantage = !actor->pursuing && Bot_IsVantage(target);
+	qboolean vantage = !actor->pursuing && Bot_IsHighGround(target);
 	int i;
 
 	for (i = 0; i < BOT_MOVES_PER_FRAME; i++)
@@ -998,7 +1039,9 @@ static qboolean
 Bot_FightOrChoosePerch(edict_t *ent, bot_actor_t *actor, qboolean was_fighting)
 {
 	gitem_t *weapon, *sniper = BotCombat_Sniper(ent);
-	qboolean going_to_perch = actor->target && Bot_IsVantage(&g_edicts[actor->target]);
+	qboolean going_to_perch = actor->target && Bot_IsHighGround(&g_edicts[actor->target]);
+	if (going_to_perch && Brain_IsZone(&g_edicts[actor->target]))
+		sniper = BotCombat_LongGun(ent);
 
 	/* Preserve movement inputs until we can leave a special traversal link. */
 	if (!ent->groundentity || ent->waterlevel >= 2 || (actor->cursor < actor->length &&
@@ -1035,7 +1078,10 @@ Bot_FightOrChoosePerch(edict_t *ent, bot_actor_t *actor, qboolean was_fighting)
 		return true;
 	}
 	weapon = BotCombat_Select(ent, &actor->combat);
-	if ((!going_to_perch || actor->combat.distance < BOT_PERCH_DEFENSE_RANGE) &&
+	/* On the way to a perch it ignores far fights; on the way to other high
+	   ground it answers anyone near enough to matter. */
+	float defense = going_to_perch && Brain_IsZone(&g_edicts[actor->target]) ? 400 : BOT_PERCH_DEFENSE_RANGE;
+	if ((!going_to_perch || actor->combat.distance < defense) &&
 		(BotCombat_PrepareThrow(ent, &actor->combat) || weapon))
 	{
 		int resume = actor->target;
@@ -1064,12 +1110,23 @@ Bot_StartPursuit(edict_t *ent, bot_actor_t *actor)
 	const float *where = NULL;
 	vec3_t delta;
 
-	/* An opponent it lost sight of, or else what it last heard or was hit from. */
+	vec3_t rival;
+
+	/* An opponent it lost sight of, or else what it last heard or was hit
+	   from, or else where a rival it holds a grudge against was last seen. */
 	if (combat->enemy && level.framenum >= combat->react_frame)
-		where = combat->last_seen;
+	{
+		if (Brain_WantsChase(ent, &g_edicts[combat->enemy]))
+			where = combat->last_seen;
+	}
 	else if (!combat->enemy && combat->heard_kind != BOT_HEARD_NONE && level.time < combat->heard_until)
-		where = combat->heard;
-	if (!where || actor->pursue_after > level.time || !BotCombat_Personality(ent)->chases)
+	{
+		if (BotCombat_Personality(ent)->investigates)
+			where = combat->heard;
+	}
+	else if (!combat->enemy && Brain_HuntTarget(ent, rival))
+		where = rival;
+	if (!where || actor->pursue_after > level.time)
 		return;
 	VectorSubtract(where, ent->s.origin, delta);
 	if (DotProduct(delta, delta) <= 72 * 72)
@@ -1138,7 +1195,7 @@ Bot_PlanRoute(edict_t *ent, bot_actor_t *actor, bot_frame_budget_t *budget,
 	float retry_time = 0;
 	if (deferrals)
 	{
-		qboolean important = Bot_IsVantage(&g_edicts[actor->target]) ||
+		qboolean important = Bot_IsHighGround(&g_edicts[actor->target]) ||
 			(g_edicts[actor->target].item && (g_edicts[actor->target].item->flags & IT_WEAPON));
 		retry_time = important ? (deferrals >= 2 ? -1 : 6) : 3;
 	}
@@ -1362,8 +1419,10 @@ Bot_PlanStopAvailable(edict_t *ent, bot_actor_t *actor, int number, const bot_lo
 	edict_t *item = &g_edicts[number];
 	if (actor->retry[number] > level.time)
 		return false;
-	if (Bot_IsVantage(item))
-		return BotCombat_Sniper(ent) != NULL;
+	if (Bot_IsVantage(item) && BotCombat_Sniper(ent) && BotCombat_Personality(ent)->perches)
+		return true;
+	if (Bot_IsHighGround(item))
+		return !Bot_Hurt(ent) && Brain_ZoneUsable(ent);
 	return Bot_IsPickup(item) && Bot_ItemValue(ent, item, loadout) > 0;
 }
 
@@ -1377,7 +1436,7 @@ Bot_ReviewGoal(edict_t *ent, bot_actor_t *actor)
 	actor->next_decision = level.time + 0.8f;
 	if (actor->target)
 	{
-		float timeout = Bot_IsVantage(&g_edicts[actor->target]) ? 12 : 4;
+		float timeout = Bot_IsHighGround(&g_edicts[actor->target]) ? 12 : 4;
 		float distance = Bot_TravelDistance(ent->s.origin, g_edicts[actor->target].s.origin);
 		if (actor->tracked_goal != actor->target || distance < actor->goal_best_distance - 24)
 		{
@@ -1604,6 +1663,8 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 
 	if (ent->deadflag)
 	{
+		actor->was_dead = true;
+		actor->zone_hold = false;
 		if (actor->recovering)
 		{
 			actor->recovering = false;
@@ -1630,6 +1691,12 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 	}
 	if (verification.bot == ent && verification.finished)
 		return;
+	if (actor->was_dead || !actor->hold_health)
+	{
+		actor->was_dead = false;
+		actor->hold_health = ent->health;
+		Brain_Spawned(ent);
+	}
 	if (!verify)
 	{
 		/* Perception and ability decisions run once per 100 ms step even
@@ -1656,6 +1723,8 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 			actor->next_decision = 0;
 		}
 		Bot_RecordTrail(ent, actor);
+		if (g_step_frame)
+			Brain_Alive(ent, was_fighting);
 	}
 	Bot_TrackDive(ent, actor);
 	if (Bot_NeedsAir(ent, actor))
@@ -1691,7 +1760,7 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 		return;
 	}
 
-	if (actor->target && !Bot_IsVantage(&g_edicts[actor->target])
+	if (actor->target && !Bot_IsHighGround(&g_edicts[actor->target])
 		&& !Bot_IsPickup(&g_edicts[actor->target]))
 	{
 		Bot_EndGoal(ent, actor, actor->retry[actor->target] > level.time);
@@ -1834,6 +1903,7 @@ Bot_RunFrame(void)
 	bot_frame_profile_t stats = {.planner_slot = -1};
 	long long started;
 
+	Brain_Frame();
 	if (!deathmatch->value || level.intermissiontime)
 		return;
 	if (!profile_cvar)

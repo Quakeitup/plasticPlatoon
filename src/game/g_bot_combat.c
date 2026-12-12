@@ -39,50 +39,18 @@ enum { BOT_SOUND_WEAPON, BOT_SOUND_OTHER, BOT_SOUND_KINDS };
 static const float sound_range[BOT_SOUND_KINDS] = {1280, 420};
 static bot_sound_t sounds[MAX_CLIENTS][BOT_SOUND_KINDS];
 static unsigned int sound_seq;
-static const bot_personality_t personalities[] = {
-	/* name, skill, slot favourite, favourites, bonus, range, view, memory, chases, hurt,
-	   health, armor, weapons, ammo, throws, strafe, perches, dwell */
-	{"regular", 0, true, {0}, 1.1f, 1.0f, 0.35f, 4, true, 1 / 3.0f,
-		1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, true, 22},
-	/* Closes in with shotguns and the flamethrower, chases, fights on while hurt. */
-	{"rusher", 0, false, {WEAP_SUPERSHOTGUN, WEAP_HYPERBLASTER, WEAP_SHOTGUN}, 1.6f, 0.5f, 0.35f, 6, true, 0.2f,
-		0.7f, 0.6f, 1.0f, 1.0f, 1.0f, 0.6f, false, 0},
-	/* Wants the rifle and the perch, keeps its distance, never chases. */
-	{"sniper", 0, false, {WEAP_RAILGUN, WEAP_MACHINEGUN}, 2.0f, 1.6f, 0.2f, 2, false, 0.4f,
-		1.0f, 1.0f, 1.0f, 1.2f, 0.5f, 0.8f, true, 40},
-	/* Rockets, grenade launcher and mortar; throws grenades and mines often. */
-	{"grenadier", 0, false, {WEAP_ROCKETLAUNCHER, WEAP_GRENADELAUNCHER, WEAP_BFG}, 1.6f, 1.2f, 0.35f, 4, true, 1 / 3.0f,
-		1.0f, 1.0f, 1.0f, 1.5f, 2.5f, 1.0f, false, 0},
-	/* Collects health and armor, breaks off early to heal, does not chase. */
-	{"cautious", 0, false, {WEAP_MACHINEGUN, WEAP_CHAINGUN}, 1.1f, 1.3f, 0.25f, 3, false, 0.6f,
-		2.0f, 2.0f, 0.8f, 1.0f, 1.0f, 1.3f, true, 22},
-	/* A notch harder: sees almost all around, remembers and chases for long. */
-	{"hunter", 1, false, {WEAP_CHAINGUN, WEAP_MACHINEGUN, WEAP_SMG}, 1.4f, 0.9f, -0.2f, 8, true, 0.25f,
-		0.9f, 1.0f, 1.0f, 1.0f, 1.0f, 1.2f, false, 0},
-	/* A notch easier: narrow view, short memory, no grenades, barely dodges. */
-	{"recruit", -1, false, {0}, 0, 1.0f, 0.6f, 2, true, 1 / 3.0f,
-		1.2f, 1.0f, 0.7f, 1.0f, 0, 0.3f, false, 0},
-};
-
 const bot_personality_t *
 BotCombat_Personality(const edict_t *ent)
 {
-	const char *name = ent->client ? Info_ValueForKey(ent->client->pers.userinfo, "personality") : "";
-	for (int i = 1; i < ARRLEN(personalities); i++)
-	{
-		if (!Q_stricmp(name, personalities[i].name))
-			return &personalities[i];
-	}
-	return &personalities[0];
+	return Brain_Style(ent);
 }
 
 void
 BotCombat_CheckPersonality(const edict_t *ent)
 {
 	const char *name = Info_ValueForKey(ent->client->pers.userinfo, "personality");
-	if (*name && BotCombat_Personality(ent) == &personalities[0] && Q_stricmp(name, "regular"))
-		gi.dprintf("Unknown bot personality \"%s\" for %s, using regular. Use regular, rusher, sniper, "
-			"grenadier, cautious, hunter or recruit.\n", name, ent->client->pers.netname);
+	if (*name && !Brain_FindPersonality(name))
+		gi.dprintf("Unknown bot personality \"%s\" for %s, using regular.\n", name, ent->client->pers.netname);
 }
 
 static int
@@ -215,32 +183,56 @@ BotCombat_Profile(const gitem_t *item)
 }
 
 float
+BotCombat_ProfileValue(int weapmodel)
+{
+	return weapmodel > 0 && weapmodel < ARRLEN(weapons) ? weapons[weapmodel].value : 0;
+}
+
+float
+BotCombat_ProfileRange(int weapmodel)
+{
+	return weapmodel > 0 && weapmodel < ARRLEN(weapons) ? weapons[weapmodel].preferred : 0;
+}
+
+/* How much the bot wants a weapon it might fetch: the weight of the rank its
+   personality gives it, nudged by how that weapon has worked for this bot. */
+float
 BotCombat_WeaponPreference(const edict_t *ent, const gitem_t *weapon)
 {
-	static const int favorites[] = {WEAP_RAILGUN, WEAP_ROCKETLAUNCHER, WEAP_MACHINEGUN, WEAP_HYPERBLASTER};
+	int rank;
+	if (!BotCombat_Profile(weapon) || (rank = Brain_Rank(ent, weapon->weapmodel)) < 0)
+		return 0;
+	return Brain_RankWeight(rank) * (1 + 0.12f * Brain_WeaponLearned(ent, weapon->weapmodel));
+}
+
+/* What a weapon is worth in a fight: its real strength, with a small lean
+   (up to 15% either way) toward the ones the bot ranks first. */
+float
+BotCombat_FightValue(const edict_t *ent, const gitem_t *weapon)
+{
 	const bot_weapon_t *profile = BotCombat_Profile(weapon);
-	const bot_personality_t *style = BotCombat_Personality(ent);
+	int rank;
 	if (!profile)
 		return 0;
 	if (weapon->weapmodel == WEAP_BLASTER && DM_HasPerk(ent, PERK_DUAL_PISTOLS))
 		return profile->value + 0.8f;
-	if (style->slot_favorite)
-		return profile->value + (weapon->weapmodel == favorites[(ent - g_edicts) % ARRLEN(favorites)] ?
-			style->favorite_bonus : 0);
-	for (int i = 0; i < ARRLEN(style->favorites) && style->favorites[i]; i++)
-	{
-		if (weapon->weapmodel == style->favorites[i])
-			return profile->value + style->favorite_bonus;
-	}
-	return profile->value;
+	rank = Brain_Rank(ent, weapon->weapmodel);
+	if (rank < 0)
+		return profile->value;
+	return profile->value * (1 + 0.15f * (1 - 2.0f * rank / (BOT_RANKED_WEAPONS - 1)));
 }
 
-/* The match's bot_difficulty, moved by the bot's personality. */
+/* The match's bot_difficulty, or the bot's own skill. */
 static int
 BotCombat_Skill(const edict_t *ent)
 {
-	int skill = BotCombat_Difficulty() + BotCombat_Personality(ent)->skill;
-	return Q_clamp(skill, 0, (int)ARRLEN(difficulties) - 1);
+	return Brain_SkillFor(ent, BotCombat_Difficulty(), (int)ARRLEN(difficulties));
+}
+
+int
+BotCombat_SkillOf(const edict_t *ent)
+{
+	return BotCombat_Skill(ent);
 }
 
 static qboolean
@@ -261,6 +253,29 @@ BotCombat_Sniper(const edict_t *ent)
 {
 	gitem_t *sniper = FindItemByClassname("weapon_railgun");
 	return BotCombat_Loaded(ent, sniper) ? sniper : NULL;
+}
+
+/* The best loaded weapon for holding high ground: one that reaches. */
+gitem_t *
+BotCombat_LongGun(const edict_t *ent)
+{
+	gitem_t *best = NULL;
+	float best_value = 0;
+	for (int i = 1; i < game.num_items; i++)
+	{
+		gitem_t *item = GetItemByIndex(i);
+		const bot_weapon_t *profile = BotCombat_Profile(item);
+		float value;
+		if (!profile || profile->preferred < 370 || !BotCombat_Loaded(ent, item))
+			continue;
+		value = BotCombat_FightValue(ent, item);
+		if (value > best_value)
+		{
+			best = item;
+			best_value = value;
+		}
+	}
+	return best;
 }
 
 static void
@@ -414,7 +429,7 @@ BotCombat_Listen(edict_t *ent, bot_combat_t *combat, vec3_t eye, const bot_diffi
 		for (int kind = 0; kind < BOT_SOUND_KINDS; kind++)
 		{
 			const bot_sound_t *sound = &sounds[slot][kind];
-			float range = sound_range[kind] * settings->hearing, distance, score;
+			float range = sound_range[kind] * settings->hearing * BotCombat_Personality(ent)->hearing, distance, score;
 			vec3_t delta, origin;
 
 			if (sound->seq <= combat->heard_seq || level.time - sound->time > 0.5f ||
@@ -492,7 +507,10 @@ BotCombat_Observe(edict_t *ent, bot_combat_t *combat)
 		if (distance > 2500 || (i != combat->enemy && distance > 160 &&
 			DotProduct(forward, delta) < style->view))
 			continue;
-		score = distance * (i == combat->enemy ? 0.7f : 1);
+		score = distance * (i == combat->enemy ? 0.7f : 1) * Brain_TargetBias(ent, other);
+		/* Whoever is shooting it now comes first: staying alive beats a grudge. */
+		if (i == combat->attacker && level.time - combat->attacked_at < 1.5f)
+			score *= 0.6f;
 		if ((best && score >= best_score) || !gi.inPVS(eye, other->s.origin) ||
 			!BotCombat_Sight(ent, other, eye, center))
 			continue;
@@ -523,7 +541,8 @@ BotCombat_Observe(edict_t *ent, bot_combat_t *combat)
 	combat->heard_kind = BOT_HEARD_NONE;
 	combat->enemy = best - g_edicts;
 	combat->sighted = level.time;
-	combat->seen_until = level.time + style->memory;
+	combat->seen_until = level.time + style->memory + Brain_MemoryBonus(ent, best);
+	Brain_Saw(ent, best, contact);
 	combat->visible = true;
 	combat->distance = best_distance;
 	VectorCopy(best->s.origin, combat->last_seen);
@@ -534,12 +553,18 @@ BotCombat_Observe(edict_t *ent, bot_combat_t *combat)
 void
 BotCombat_OnDamage(edict_t *ent, bot_combat_t *combat, edict_t *attacker)
 {
-	const bot_difficulty_t *settings = &difficulties[BotCombat_Difficulty()];
+	const bot_difficulty_t *settings;
 	vec3_t delta;
 
+	if (ent && combat && attacker && attacker->client && attacker != ent)
+	{
+		combat->attacker = (int)(attacker - g_edicts);
+		combat->attacked_at = level.time;
+	}
 	if (!ent || !combat || !attacker || !attacker->client || combat->visible ||
 		!BotCombat_Hostile(ent, attacker))
 		return;
+	settings = &difficulties[BotCombat_Skill(ent)];
 	VectorSubtract(attacker->s.origin, ent->s.origin, delta);
 	BotCombat_Locate(ent, combat, attacker, attacker->s.origin,
 		(4 + 8 * Q_min(1, VectorLength(delta) / 1280)) * settings->locate_error,
@@ -589,7 +614,7 @@ BotCombat_Select(edict_t *ent, const bot_combat_t *combat)
 				melee = item;
 			continue;
 		}
-		score = BotCombat_WeaponPreference(ent, item) / (1 + fabsf(combat->distance - profile->preferred) / 420);
+		score = BotCombat_FightValue(ent, item) / (1 + fabsf(combat->distance - profile->preferred) / 420);
 		if (item == ent->client->pers.weapon || item == ent->client->newweapon)
 			score *= 1.15f;
 		if (score > best_score)

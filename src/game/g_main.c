@@ -505,6 +505,7 @@ G_RunSubFrame(void)
 	edict_t *ent;
 
 	Bot_RunFrame();
+	Roster_Frame();
 
 	for (i = 0, ent = g_edicts; i < globals.num_edicts; i++, ent++)
 	{
@@ -628,6 +629,7 @@ G_RunFrame(void)
 	}
 
 	Bot_RunFrame();
+	Roster_Frame();
 
 	/* treat each object in turn
 	   even the world gets a chance

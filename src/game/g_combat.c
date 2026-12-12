@@ -779,6 +779,9 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 			{
 				Bot_OnDamage(targ, attacker);
 			}
+			if (deathmatch->value && targ->client && targ->health > 0 && take > 0 &&
+				((targ->svflags & SVF_BOT) || (attacker && (attacker->svflags & SVF_BOT))))
+				Brain_Damage(targ, attacker, take);
 			targ->health -= take;
 			if (bot_hit)
 				Bot_CombatDamage(attacker, targ, mod, take);

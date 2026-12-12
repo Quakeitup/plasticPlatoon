@@ -846,6 +846,8 @@ player_die(edict_t *self, edict_t *inflictor, edict_t *attacker,
 		MissionLog_Death(self, attacker, meansOfDeath & ~MOD_FRIENDLY_FIRE);
 		MatchLog_Kill(self, attacker, meansOfDeath & ~MOD_FRIENDLY_FIRE);
 		ClientObituary(self, inflictor, attacker);
+		if (deathmatch->value)
+			Brain_Death(self, attacker, meansOfDeath);
 		TossClientWeapon(self);
 
 		if (deathmatch->value)
