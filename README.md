@@ -107,11 +107,13 @@ elevated routes, and indoor mortar fire. Pick **Tile Tide** in the Deathmatch
 level selector or run `exec tile_tide_dm.cfg`.
 See [the Tile Tide guide](maps/README-tile-tide.md) for routes and source.
 
-**Toy Room** is a traversal alpha with a blanket fort, a storybook staircase,
-a three-story walk-in dollhouse and a path across the couch and play table.
-Select **Toy Room** in Deathmatch or run
-`exec toy_room_dm.cfg`. See [the Toy Room guide](maps/README-toy-room.md)
-for the route plan and space reserved for later passes.
+**Toy Room** is a deathmatch arena with a blanket fort, storybook stairs and a
+toy raceway into a three-story dollhouse. Ring the railway crossing bell,
+climb the toy box lid to the play table, explore the couch interior or
+find the mouse nest behind the shelves.
+Select **Toy Room** in Deathmatch
+or run `exec toy_room_dm.cfg`. See [the Toy Room guide](maps/README-toy-room.md)
+for routes, pickups and bot testing.
 
 End of the Line also has `endline_easy.cfg`, `endline_hard.cfg`, and
 `endline_coop.cfg`. Its shared objectives, double-barrel introduction, alternate

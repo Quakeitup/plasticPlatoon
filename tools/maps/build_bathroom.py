@@ -14,7 +14,7 @@ from build_endline import BASE, LOCAL_TOOL, ROOT, prepare_compile_assets, sha
 from map_inventory import map_inventory
 
 
-def build_arena(name, sky_pattern, description, *, rad_subdiv=64):
+def build_arena(name, sky_pattern, description, *, rad_subdiv=64, extra_files=()):
     """Build an edited deathmatch map without regenerating its brushes."""
     slug = name.replace('_', '-')
     original = ROOT / 'maps/source' / f'pp_{name}.map'
@@ -47,6 +47,7 @@ def build_arena(name, sky_pattern, description, *, rad_subdiv=64):
             '--output-dir', str(stage),
         ], check=True)
         files = {bsp.as_posix(): stage / bsp.name, config.as_posix(): BASE / config}
+        files.update({path: BASE / path for path in extra_files})
         files.update({file.relative_to(BASE).as_posix(): file
                       for file in (BASE / 'env').glob(sky_pattern)})
         with ZipFile(stage / package, 'a', ZIP_DEFLATED) as pack:
