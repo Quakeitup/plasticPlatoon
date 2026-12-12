@@ -28,6 +28,8 @@ static const box_t boxes[] = {
 	{{-512, 128, 176}, {24, 256, 192}, CONTENTS_SOLID},
 	{{-512, 128, 384}, {24, 256, 400}, CONTENTS_SOLID},
 	{{16, 168, 0}, {64, 216, 400}, LADDER_VOLUME},
+	/* A short wall with no ladder, too tall for a normal jump. */
+	{{64, 320, 0}, {512, 448, 96}, CONTENTS_SOLID},
 };
 
 static cvar_t vars[128];
@@ -50,6 +52,7 @@ Cvar(const char *name, const char *value, int flags)
 }
 
 static void Print(const char *format, ...) {}
+static void Center(edict_t *player, const char *format, ...) {}
 static void Broadcast(int priority, const char *format, ...) {}
 static void Link(edict_t *ent)
 {
@@ -65,6 +68,7 @@ static void WriteVector(vec3_t value) {}
 static void Multicast(vec3_t origin, multicast_t type) {}
 static void Unicast(edict_t *ent, qboolean reliable) {}
 static void Sound(edict_t *ent, int channel, int index, float volume, float attenuation, float offset) {}
+static int ArgCount(void) { return 2; }
 static char *Arg(int index) { return ""; }
 static void QueueCommand(char *text) {}
 static int BoxEdicts(vec3_t mins, vec3_t maxs, edict_t **list, int count, int type) { return 0; }
@@ -512,11 +516,219 @@ CheckBotInterruptedClimb(void)
 	deathmatch->value = 0;
 }
 
+/* Reuse the ladder test world for the multiplayer movement perks. */
+static void
+CheckMobility(void)
+{
+	Start();
+	gclient_t *client = player->client;
+	deathmatch->value = 1;
+	client->loadout.perks = (1 << PERK_STICKY_BOOTS) | (1 << PERK_PARACHUTE);
+
+	/* Push into the wall beside the solid ladder. Holding jump too long
+	 * can't chain a second run on the same wall. */
+	Place(47, -145, 24.125f);
+	float peak = 0;
+	for (int i = 0; i < 24; ++i)
+	{
+		Think(0, 400, 400, 0, 50);
+		peak = Q_max(peak, player->s.origin[2]);
+	}
+	assert(peak > 120 && peak < 155 && player->velocity[2] < -150);
+	assert(!(client->ps.pmove.pm_flags & PMF_CHUTE_OPEN));
+	Think(0, 0, 0, 0, 50);
+	client->oldvelocity[2] = player->velocity[2] = -700;
+	Think(0, 0, 400, 0, 50);
+	assert(player->velocity[2] == -85 && client->oldvelocity[2] == -85);
+	assert((client->ps.pmove.pm_flags & PMF_CHUTE_OPEN) && player->s.modelindex3);
+	for (int i = 0; i < 24; ++i)
+		Think(0, 0, 0, 0, 50);
+	assert(!player->s.modelindex3 && player->groundentity);
+	assert(!(client->ps.pmove.pm_flags & (PMF_BOOTS_SPENT | PMF_CHUTE_OPEN)));
+
+	client->loadout.ultimate = ULT_ULTRASPEED;
+	client->deathmatch_round.ultimate_end = level.framenum + 3;
+	Place(-500, 0, 24.125f);
+	Think(0, 400, 0, 0, 100);
+	assert(player->velocity[0] == 450);
+	Think(0, 100, 0, 0, 100);
+	Think(0, 100, 0, 0, 100);
+	assert(player->velocity[0] == 150);
+	Think(0, 400, 0, 0, 100);
+	assert(player->velocity[0] == 300);
+
+	/* Use still prefers ladders. Aim at the bare wall to pull up to it. */
+	client->loadout.perks = 1 << PERK_GRAPPLING_HOOK;
+	DM_LoadoutSpawn(player);
+	assert(client->pers.inventory[ITEM_INDEX(FindItem("Grappling Hook"))] == 1);
+	Place(20, -192, 24.125f);
+	Grab(0);
+	assert(!(client->ps.pmove.pm_flags & PMF_GRAPPLING));
+	Place(-100, -145, 24.125f);
+	usercmd_t cmd = {.buttons = BUTTON_USE, .msec = 50};
+	cmd.angles[PITCH] = ANGLE2SHORT(-35);
+	ClientThink(player, &cmd);
+	assert(client->ps.pmove.pm_flags & PMF_GRAPPLING);
+	assert(client->ps.stats[STAT_GRAPPLE_X] > 63 * 8 && client->ps.stats[STAT_GRAPPLE_Z] > 140 * 8);
+
+	/* Replay the next command on the client and compare to ClientThink. */
+	pmove_t replay = {.s = client->ps.pmove, .trace = PMTrace, .pointcontents = Contents};
+	cmd.buttons = 0;
+	replay.cmd = cmd;
+	PM_GrapplePull(&replay, client->ps.stats);
+	Pmove(&replay);
+	ClientThink(player, &cmd);
+	assert(!memcmp(&replay.s, &client->ps.pmove, sizeof(replay.s)));
+	for (int i = 0; i < 16; ++i)
+		ClientThink(player, &cmd);
+	assert(player->s.origin[2] > 130 && player->s.origin[0] > 44 && player->s.origin[0] < 48.1f);
+	assert(!(client->ps.pmove.pm_flags & PMF_GRAPPLING));
+	Think(0, 0, 0, BUTTON_USE, 50);
+	assert(!(client->ps.pmove.pm_flags & PMF_GRAPPLING)); /* cooldown */
+
+	/* Aim at the upper lip via inventory Use and run onto the platform. */
+	level.framenum += 50;
+	level.time = level.framenum * FRAMETIME;
+	Place(-100, -145, 24.125f);
+	VectorSet(client->v_angle, -41, 0, 0);
+	gitem_t *hook = FindItem("Grappling Hook");
+	hook->use(player, hook);
+	assert(client->ps.pmove.pm_flags & PMF_GRAPPLING);
+	for (int i = 0; i < 22; ++i)
+		Think(0, 400, 0, 0, 50);
+	assert(player->groundentity && player->s.origin[2] > 215.5f && player->s.origin[0] > 64);
+	deathmatch->value = 0;
+}
+
+/* The simulated special route has to replay as ordinary player commands. */
+static void
+ReplayMobility(bot_route_step_t *route, int length, const bot_nav_start_t *end, int flag)
+{
+	qboolean seen = false;
+	for (int i = 0; i < length; i++)
+	{
+		ClientThink(player, &route[i].cmd);
+		seen |= (player->client->ps.pmove.pm_flags & flag) != 0;
+		for (int axis = 0; axis < 3; axis++)
+			assert(fabsf(player->s.origin[axis] - route[i].end[axis] * 0.125f) <= 0.125f);
+	}
+	assert(seen && player->groundentity && BotNav_MatchesStart(player, end));
+}
+
+static void
+CheckBotMobility(void)
+{
+	vec3_t low = {200, 380, 120.125f}, high = {200, -145, 216.125f};
+	bot_route_step_t route[BOT_ROUTE_LIMIT];
+	bot_nav_start_t end;
+	int budget = 144, length;
+
+	Start();
+	deathmatch->value = 1;
+	player->svflags |= SVF_BOT;
+	gclient_t *client = player->client;
+	Place(0, 380, 24.125f);
+	assert(!BotNav_Climb(player, low, &budget, route, &end) && budget == 144);
+	client->loadout.perks = (1 << PERK_STICKY_BOOTS) | (1 << PERK_GRAPPLING_HOOK);
+	DM_LoadoutSpawn(player);
+	length = BotNav_Climb(player, low, &budget, route, &end);
+	assert(length > 0 && length <= BOT_CLIMB_STEPS && budget == 144 - length);
+	ReplayMobility(route, length, &end, PMF_WALL_RUN);
+	assert(player->s.origin[2] > 119 && !client->grapple_ready);
+
+	/* A ladder would take this Use, so don't commit to a hook route. */
+	Place(20, -192, 24.125f);
+	vec3_t ladder = {200, -192, 216.125f};
+	assert(!BotNav_Climb(player, ladder, &budget, route, &end));
+	Place(-100, -145, 24.125f);
+	budget = 12;
+	assert(!BotNav_Climb(player, high, &budget, route, &end));
+	assert(!budget && !client->grapple_ready && !client->ps.stats[STAT_GRAPPLE_X]);
+	budget = 144;
+	length = BotNav_Climb(player, high, &budget, route, &end);
+	assert(length > 0 && length <= BOT_CLIMB_STEPS && budget == 144 - length);
+	assert((route[0].cmd.buttons & BUTTON_USE) && !client->grapple_ready);
+	ReplayMobility(route, length, &end, PMF_GRAPPLING);
+	assert(player->s.origin[2] > 215 && client->grapple_ready > level.time);
+	Place(-100, -145, 24.125f);
+	assert(!BotNav_Climb(player, high, &budget, route, &end));
+
+	/* An activation just before planning and an expiration just before
+	 * replanning must both override the previous command's speed flag. */
+	vec3_t across = {0, 0, 24.125f};
+	VectorClear(client->v_angle);
+	client->loadout.ultimate = ULT_ULTRASPEED;
+	for (int active = 1; active >= 0; --active)
+	{
+		Place(-500, 0, 24.125f);
+		if (!active)
+			client->ps.pmove.pm_flags |= PMF_ULTRASPEED;
+		client->deathmatch_round.ultimate_end = level.framenum + active * 300;
+		budget = 144;
+		length = BotNav_Approach(player, across, &budget, route, &end);
+		assert(length == BOT_APPROACH_STEPS);
+		ReplayMobility(route, length, &end, active ? PMF_ULTRASPEED : PMF_ON_GROUND);
+		assert(player->velocity[0] == (active ? 360 : 240));
+	}
+
+	/* A planned long drop and an unexpected fall both open the chute. */
+	client->loadout.perks = 1 << PERK_PARACHUTE;
+	Place(-500, 0, 128);
+	player->groundentity = NULL;
+	player->velocity[2] = -460;
+	bot_nav_goal_t drop = {.origin = {-500, 0, 24.125f}, .kind = BOT_NAV_PURSUIT};
+	qboolean partial;
+	BotNav_Begin(player, &drop, false, NULL);
+	length = BotNav_Search(player, 4096, BotNav_TimeUS() + 1000000, 0, 0, route, &partial, &end, NULL);
+	BotNav_Stop(player);
+	assert(length > 0 && !partial && route[0].cmd.upmove > 0);
+	ReplayMobility(route, length, &end, PMF_CHUTE_OPEN);
+	Place(-500, 0, 160);
+	player->groundentity = NULL;
+	player->velocity[2] = -500;
+	Bot_RunFrame();
+	assert(client->ps.pmove.pm_flags & PMF_CHUTE_OPEN);
+	Bot_ClientRemoved(player);
+	deathmatch->value = 0;
+}
+
+static void
+CheckBotClimbDecision(void)
+{
+	Start();
+	deathmatch->value = 1;
+	player->svflags |= SVF_BOT;
+	Place(-100, -145, 24.125f);
+	player->client->loadout.perks = 1 << PERK_GRAPPLING_HOOK;
+	DM_LoadoutSpawn(player);
+	/* An empty verification pass temporarily suspends the perk. */
+	Bot_ServerCommand("bot_verify");
+	assert(!DM_HasPerk(player, PERK_GRAPPLING_HOOK));
+	Bot_RunFrame();
+	assert(DM_HasPerk(player, PERK_GRAPPLING_HOOK));
+
+	/* Give the same bot a destination that requires gaining height. */
+	edict_t *perch = G_Spawn();
+	perch->classname = "info_bot_vantage";
+	VectorSet(perch->s.origin, 200, -145, 216.125f);
+	Bot_ServerCommand("bot_vantage");
+	Bot_RunFrame();
+	assert(player->client->ps.pmove.pm_flags & PMF_GRAPPLING);
+	for (int i = 0; i < 30 && !player->groundentity; i++)
+	{
+		level.time = ++level.framenum * FRAMETIME;
+		Bot_RunFrame();
+	}
+	assert(player->groundentity && player->s.origin[2] > 215);
+	Bot_ClientRemoved(player);
+	deathmatch->value = 0;
+}
+
 int
 main(void)
 {
 	game_import_t imports = {
-		.bprintf = Broadcast, .dprintf = Print, .sound = Sound, .argv = Arg,
+		.bprintf = Broadcast, .dprintf = Print, .centerprintf = Center, .sound = Sound, .argc = ArgCount, .argv = Arg,
 		.configstring = Config, .modelindex = Index, .soundindex = Index, .imageindex = Index,
 		.WriteByte = WriteInt, .WriteShort = WriteInt, .WriteString = WriteString,
 		.WritePosition = WriteVector, .WriteDir = WriteVector,
@@ -531,6 +743,8 @@ main(void)
 	dmflags = Cvar("dmflags", "0", 0);
 	skill = Cvar("skill", "1", 0);
 	sv_gravity = Cvar("sv_gravity", "800", 0);
+	g_jump_volume = Cvar("g_jump_volume", "0.15", 0);
+	g_jump_interval = Cvar("g_jump_interval", "1.5", 0);
 	game.maxentities = 64;
 	game.maxclients = 1;
 	game.clients = calloc(game.maxclients, sizeof(*game.clients));
@@ -544,8 +758,13 @@ main(void)
 	CheckReleases();
 	CheckBotLadderRoute();
 	CheckBotInterruptedClimb();
+	CheckMobility();
+	CheckBotMobility();
+	CheckBotClimbDecision();
 	puts("Ladder grab, climb, turn limit, top, bottom, jump, let go, step-off and release passed");
 	puts("Bot ladder route replay and interrupted climb passed");
+	puts("Wall run, parachute, Ultraspeed and grappling hook prediction passed");
+	puts("Bot wall climb, hook, Ultraspeed route replay and parachute landings passed");
 	free(game.clients);
 	free(g_edicts);
 	return 0;

@@ -31,6 +31,14 @@ For tools that run directly from `baseq2`, use
 `python3 tools/assets/build_overlay.py --output baseq2/plastic-platoon.pk3`
 to generate a local copy. Both locations are build outputs.
 
+The Quartermaster uses 384×384 JPEG portraits for perks and ultimates.
+The scrolling shop list and HUD use matching 32×32 PNG thumbnails. The
+five original sheets live in [sources/quartermaster](sources/quartermaster),
+with prompts and references in [asset-provenance.json](asset-provenance.json).
+To regenerate both sizes, the field stand, toy firecracker and sound cues, run
+`python3 tools/assets/build_loadout.py` with Pillow and NumPy installed, then
+rebuild the pack. Use `--verify` to check the files without rewriting them.
+
 Archive manifests record every entry's size/hash. MD2 skin and SP2 image
 references must resolve within the pack. Legacy male/grunt media has no exception
 and is excluded from both the source tree and its conversion inputs.

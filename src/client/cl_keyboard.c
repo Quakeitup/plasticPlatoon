@@ -1394,8 +1394,69 @@ Key_QuartermasterCommand(int key, qboolean gamepad)
 		case '1': return "qm_nav 1";
 		case '2': return "qm_nav 2";
 		case '3': return "qm_nav 3";
+		case K_ENTER:
+		case K_KP_ENTER: return SCR_QuartermasterConfirm() ? "qm_nav select" : "";
 		default: return NULL;
 	}
+}
+
+static qboolean
+Key_GameBirdUltimateEnabled(const ss_local_player_t *slot)
+{
+	if (!Cvar_VariableValue("scr_gamebird_hud"))
+	{
+		return false;
+	}
+
+	/* A player who remapped a shoulder can bind Ultimate directly. */
+	const char *left = SS_PadBindingOverride(slot, K_SHOULDER_LEFT);
+	const char *right = SS_PadBindingOverride(slot, K_SHOULDER_RIGHT);
+	if (!left) left = keybindings[K_SHOULDER_LEFT];
+	if (!right) right = keybindings[K_SHOULDER_RIGHT];
+	return left && right && !strcmp(left, "+moveleft") && !strcmp(right, "+moveright");
+}
+
+/* Test the physical buttons of the pad that delivered this press. Checking
+ * movement commands instead could combine two controllers, or A and D. */
+qboolean
+Key_GameBirdUltimateChord(int key, int local_player)
+{
+	int pad = key_event_gamepad_index;
+
+	return (key == K_SHOULDER_LEFT || key == K_SHOULDER_RIGHT) &&
+		pad >= 0 && pad < SS_MAX_LOCAL_PLAYERS &&
+		gamepad_keydown[pad][K_SHOULDER_LEFT] && gamepad_keydown[pad][K_SHOULDER_RIGHT] &&
+		Key_GameBirdUltimateEnabled(local_player < 0 ? NULL : SS_GetSlot(local_player));
+}
+
+const char *
+CL_UltimateHint(int local_player)
+{
+	const ss_local_player_t *slot = local_player < 0 ? NULL : SS_GetSlot(local_player);
+	qboolean gamepad = slot ? slot->device_index >= 2 : Key_UsingGamepad();
+	if (gamepad)
+	{
+		if (Key_GameBirdUltimateEnabled(slot))
+		{
+			return "L+R";
+		}
+		int key = SS_PadActionKey(slot, SS_PAD_ULTIMATE);
+		if (key < 0)
+		{
+			return "BIND";
+		}
+		const char *name = Key_KeynumToString_Joy(key);
+		return !strcmp(name, "BTN_NORTH") ? "Y" : name;
+	}
+
+	for (int key = 0; key < K_JOY_FIRST_BTN; key++)
+	{
+		if (keybindings[key] && !strcmp(keybindings[key], "ultimate"))
+		{
+			return Key_KeynumToString(key >= 'a' && key <= 'z' ? key - 'a' + 'A' : key);
+		}
+	}
+	return "BIND";
 }
 
 /* Movement and special keys. Char_Event handles text input. */
@@ -1592,6 +1653,12 @@ Key_Event(int key, qboolean down, qboolean special)
 			}
 			return;
 		}
+	}
+
+	if (down && cls.key_dest == key_game && cls.state == ca_active &&
+		Key_GameBirdUltimateChord(event_key, SS_IsSessionActive() ? 0 : -1))
+	{
+		Cbuf_AddText("ultimate\n");
 	}
 
 	/* Key is unbound */

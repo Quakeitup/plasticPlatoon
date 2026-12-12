@@ -189,6 +189,18 @@ a planned pickup, the bot skips that stop. Low health can interrupt the plan.
 Set `bot_combat_debug 1` to see the destination in `bot_plan`, the ordered
 stops in `bot_objective`, and the pickups the bot actually takes.
 
+Bots earn Sprues from pickups, frags and awards. Each spends its own balance
+at the Quartermaster and readies up automatically. Their preferences vary
+by slot. After buying a perk and an ultimate, they mix in upgrades and save
+for more expensive equipment. With `bot_combat_debug 1`, look for `bot_shop`
+to see purchases and remaining balances and `bot_ultimate` to see activations.
+
+Bots can use Sticky Boots and the Grappling Hook to reach higher ground and
+open a Parachute on long falls. They wait for a suitable moment to spend a
+full charge. For example, a bot can use Medic near a wounded teammate or
+hold Shockwave until an opponent is close and in sight. Bots can also
+operate their mounted guns, drive their tanks and pilot their helicopters.
+
 Bots generally aim down sights beyond 140 map units. They can quick-throw a
 grenade at an opponent or place a proximity mine near one who lingers on the
 ground. Both use the same inventory and throwing action available to players.
@@ -213,9 +225,14 @@ python3 tests/bots/verify_sandbox.py --combat --output /tmp/pp-bot-combat
 python3 tests/bots/verify_sandbox.py --goals --output /tmp/pp-bot-goals
 python3 tests/bots/verify_sandbox.py --planning --output /tmp/pp-bot-planning
 python3 tests/bots/verify_sandbox.py --recovery --output /tmp/pp-bot-recovery
+python3 tests/bots/verify_loadouts.py
 python3 tests/bots/verify_difficulty.py --output /tmp/pp-bot-difficulty
 python3 tests/bots/profile_sandbox.py --output /tmp/pp-bot-profile
 ```
+
+The loadout check follows two bots across a round change. It verifies
+separate balances, purchases, collection of Sprue Spree drops and an
+Ultraspeed activation.
 
 The combat check starts a four-bot match and verifies damage from multiple
 bots, a normal scoreboard frag, and a sniper frag from the top perch after the

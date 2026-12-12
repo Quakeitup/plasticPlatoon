@@ -135,6 +135,18 @@ static void reset(void)
     cls.key_dest = key_game;
 }
 
+static void test_ultimate(void)
+{
+    reset();
+    IN_Ultimate();
+    assert(cls.forcePacket);
+    assert(command_frame().buttons == BUTTON_ULTIMATE);
+    assert(!(command_frame().buttons & BUTTON_ULTIMATE));
+    IN_Ultimate();
+    CL_ReleasePrimaryMenuInput();
+    assert(!(command_frame().buttons & BUTTON_ULTIMATE));
+}
+
 static void test_throwable_chord(void)
 {
     reset();
@@ -175,6 +187,16 @@ static void test_modifier_use(void)
     key(IN_UpDown, 130);
     cmd = command_frame();
     assert(!(cmd.buttons & BUTTON_USE) && cmd.upmove > 0);
+
+    reset();
+    cl.frame.playerstate.stats[STAT_DM_PERKS] = 1 << PERK_GRAPPLING_HOOK;
+    key(IN_GameBirdModifierDown, 120);
+    key(IN_GameBirdRightDown, 103);
+    assert(!(command_frame().buttons & BUTTON_USE));
+    key(IN_GameBirdRightUp, 103);
+    key(IN_UpDown, 130);
+    cmd = command_frame();
+    assert((cmd.buttons & BUTTON_USE) && cmd.upmove == 0);
 
     reset();
     cl.frame.playerstate.pmove.pm_type = PM_VEHICLE;
@@ -584,6 +606,7 @@ static void test_ads_toggle(void)
 
 int main(void)
 {
+    test_ultimate();
     test_ads_toggle();
     test_zoom_look_scale();
     test_movement_and_aim();

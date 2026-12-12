@@ -769,6 +769,7 @@ int main(int argc, char **argv)
 {
     assert(argc == 2);
     gi.configstring = config_string;
+    gi.cvar = vehicle_cvar;
     gi.imageindex = model_index;
     gi.modelindex = model_index;
     gi.soundindex = sound_index;

@@ -717,7 +717,10 @@ PP_Weapon_GetSpreadMultiplier(edict_t *ent, pp_weapon_id_t weapon_id)
 	is_ads = ws->ads_active;
 
 	/* Base spread from weapon */
-	spread = params->hitscan.spread_base;
+	spread = params->hitscan.spread_base * DM_SpreadScale(ent);
+	/* Ultraspeed keeps the crouched stance bonus on the move. */
+	qboolean steady = DM_UltimateActive(ent, ULT_ULTRASPEED);
+	is_crouched |= steady;
 
 	/* Crouch bonus applies to bullet weapons (pistol/SMG/M16), not sniper. */
 	if (is_crouched)
@@ -734,7 +737,7 @@ PP_Weapon_GetSpreadMultiplier(edict_t *ent, pp_weapon_id_t weapon_id)
 		}
 	}
 
-	if (weapon_id == WEAP_PP_THUNDERHEAD && PP_ThunderheadBraced(ent))
+	if (weapon_id == WEAP_PP_THUNDERHEAD && (PP_ThunderheadBraced(ent) || (steady && is_ads)))
 	{
 		/* Crouched ADS keeps the tight pattern throughout the burst. */
 		return spread * params->ads.accuracy_multiplier;
@@ -762,7 +765,10 @@ PP_Weapon_GetSpreadMultiplier(edict_t *ent, pp_weapon_id_t weapon_id)
 	}
 
 	/* Apply bloom */
-	spread *= (1.0f + ws->current_bloom);
+	if (!steady)
+	{
+		spread *= (1.0f + ws->current_bloom);
+	}
 
 	return spread;
 }
@@ -786,7 +792,7 @@ PP_Weapon_GetMoveSpeedScale(edict_t *ent, pp_weapon_id_t weapon_id)
 
 	ws = &ent->client->weapon_state;
 
-	if (ws->ads_active && params->ads.enabled)
+	if (ws->ads_active && params->ads.enabled && !DM_UltimateActive(ent, ULT_ULTRASPEED))
 	{
 		return params->ads.move_speed_scale;
 	}
@@ -807,7 +813,7 @@ PP_Weapon_ADSMoveScaleMilli(const edict_t *ent)
 	float scale = ADS_MOVE_SPEED_DEFAULT;
 
 	if (!ent || !ent->client || !(weapon = ent->client->pers.weapon) ||
-		weapon->weapmodel == WEAP_KNIFE)
+		weapon->weapmodel == WEAP_KNIFE || DM_UltimateActive(ent, ULT_ULTRASPEED))
 	{
 		return 1000;
 	}

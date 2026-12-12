@@ -133,11 +133,56 @@ players each earn the full payout. Categories with zero activity are skipped.
 Most Ammo counts rounds added by arena pickups, including ammo bundled with
 weapons. Most Healthy counts health actually gained from pickups.
 
-After the awards, spend your balance on the five Quartermaster upgrade tracks,
-one tier per track each round. Upgrades take effect on your next spawn, and
-both tiers and unspent Sprues carry through rounds on the same connection. Disconnecting or starting a new
-server resets your progress. The next round starts when everyone is ready or
-when the 45-second shop timer expires.
+After the awards, use A/D, the arrow keys or the controller shoulders to
+switch Quartermaster tabs. Keys 1–3 jump straight to a tab. Move up or down
+to choose a row and press Enter, Fire or the controller's south button to select.
+The next round starts when everyone is ready or the 45-second timer expires.
+
+- **Upgrades** lets you buy one tier per track each round.
+- **Perks** lets you equip two at once. Select an equipped perk to free its slot.
+- **Ultimates** lets you equip one. Selecting a different ultimate replaces it.
+
+Each perk and ultimate costs Sprues once and equips on purchase. You can
+change your selections for free between rounds. Upgrades, unlocks, selections
+and unspent Sprues last until you disconnect or the server restarts.
+
+Bots collect Sprues and spend their own balances at the Quartermaster.
+They equip up to two perks and one ultimate, buy upgrades and save for
+more expensive unlocks between rounds. They ready up automatically.
+
+### Using perks and ultimates
+
+Press Jump while falling to open the Parachute. With Sticky Boots, hold Jump
+and move forward into a wall for one short climb per jump. For the Grappling
+Hook, aim at solid scenery and press Use. Press Use again to release early.
+A successful grapple has a five-second cooldown. On Game Bird, Use changes
+to Modifier + B while the hook is equipped so you can still switch weapons.
+**Salvage** costs 250 Sprues and restores 15 armor for each enemy frag you
+score while alive, up to your armor cap. It gives you a jacket if you have none.
+
+The ultimate meter fills in two minutes of play while alive. Each enemy frag
+adds 10%, including during an active effect. Charge survives death and resets
+each round. When the bar flashes and the chime plays, press **Q**, **Y/Triangle**
+or **L + R together on Game Bird**. You can rebind the `ultimate` command.
+
+Medic heals 5 HP per second for you and nearby teammates in sight. Resupply
+restores ammo for your weapons and one grenade every ten seconds. Ultraspeed
+adds 50% running speed and steadies your aim. These effects last 30 seconds
+or until death. Mounted lasts 30 seconds even if the caller dies. Press Use
+to operate it or let go. Aim Air Support at the target area. Deploy vehicles
+on clear ground and press Use to board. A blocked deployment keeps your
+charge. Each caller can have one vehicle in play, and an empty vehicle
+despawns after 45 seconds.
+
+Three ultimates are designed for short fights.
+
+| Ultimate | Sprues | Effect |
+| --- | ---: | --- |
+| Hard Shell | 450 | Take 40% less damage from enemies for 15 seconds. |
+| Shockwave | 500 | Instantly knock back enemies in sight within 224 map units. Deals 25–65 damage, strongest up close. |
+| Power Surge | 600 | Deal 50% more damage to enemies for 15 seconds. |
+
+### Respawning
 
 You respawn at a random spawn point that no opponent can see, or the farthest
 one when they all can (`sv_spawn_safe 0` restores the plain rules). For 1.5

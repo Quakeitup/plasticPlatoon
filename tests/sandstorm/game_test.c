@@ -136,7 +136,7 @@ static void center_print(edict_t *ent, const char *format, ...)
 static void print(const char *fmt, ...) { (void)fmt; }
 static cvar_t *cvar(const char *name, const char *value, int flags)
 {
-    static cvar_t defaults[16];
+    static cvar_t defaults[32];
     static int count;
 
     if (!strcmp(name, "sv_mission_log"))
@@ -1050,7 +1050,7 @@ static void test_deathmatch_rewards(void)
     assert(level.intermission_state == INTERMISSION_QUARTERMASTER);
     assert(first->client->ps.stats[STAT_DM_INTERMISSION] >= DM_AWARDS_DURATION * 10);
     assert(!QM_Frame() && strstr(layouts[1], "qmdm"));
-    QM_Shortcut(first, "2");
+    QM_Shortcut(first, "1");
     QM_Shortcut(first, "select");
     assert(first->client->quartermaster.progress.sprues == 68);
     assert(first->client->quartermaster.progress.tier[QM_HEALTH] == 1);
@@ -1096,6 +1096,291 @@ static void test_deathmatch_rewards(void)
     deathmatch = &zero;
 }
 
+static int nearby_sprues(vec3_t mins, vec3_t maxs, edict_t **list, int maxcount, int type)
+{
+    edict_t *drop = NULL;
+    int count = 0;
+    assert(type == AREA_TRIGGERS);
+    while ((drop = G_Find(drop, FOFS(classname), "item_sprue")) && count < maxcount)
+        list[count++] = drop;
+    return count;
+}
+
+static void test_deathmatch_loadout(void)
+{
+    static cvar_t enabled = {.value = 1}, team_flags = {.value = DF_SKINTEAMS};
+    edict_t *player = &g_edicts[1], *other = &g_edicts[2];
+    gclient_t *client = &game.clients[0];
+    quartermaster_t *shop = &client->quartermaster;
+    dm_loadout_t *kit = &client->loadout;
+    int *stock = client->pers.inventory;
+
+    reset();
+    deathmatch = &enabled;
+    coop = dmflags = aimfix = g_swap_speed = &zero;
+    /* Reserve the body slots that G_FreeEdict deliberately leaves alone. */
+    InitBodyQue();
+    InitClientPersistant(client);
+    level.intermission_state = INTERMISSION_QUARTERMASTER;
+    level.intermissiontime = level.time;
+    QM_Enter(player);
+    QM_Shortcut(player, "next");
+    assert(shop->page == QM_PAGE_PERKS);
+    assert(!QM_Frame());
+    assert(strstr(layouts[1], "quartermaster qmperks") && strstr(layouts[1], "qmdm "));
+    assert(strstr(layouts[1], "Item Magnet") < strstr(layouts[1], "Sprue Spree"));
+    assert(strstr(layouts[1], "Sticky Boots") < strstr(layouts[1], "Parachute"));
+    assert(strstr(layouts[1], "Crackshot") && strstr(layouts[1], "Perks 0/2"));
+    QM_Shortcut(player, "select");
+    assert(!kit->perks && !kit->owned_perks);
+    shop->progress.sprues = 2000;
+    QM_Shortcut(player, "select");
+    QM_Shortcut(player, "down");
+    QM_Shortcut(player, "select");
+    assert(shop->progress.sprues == 1700 && purchase_sounds[1] == 2);
+    QM_Shortcut(player, "down");
+    QM_Shortcut(player, "select");
+    assert(kit->perks == 3 && kit->owned_perks == 3 && shop->progress.sprues == 1700);
+    QM_Shortcut(player, "2");
+    QM_Shortcut(player, "select");
+    assert(kit->perks == 2 && kit->owned_perks == 3);
+    QM_Shortcut(player, "select");
+    assert(kit->perks == 3 && shop->progress.sprues == 1700);
+    QM_Shortcut(player, "3");
+    assert(shop->page == QM_PAGE_ULTIMATES && !QM_Frame());
+    assert(strstr(layouts[1], "qmults") && strstr(layouts[1], "Helicopter") &&
+        strstr(layouts[1], "1000") && strstr(layouts[1], "qmdm "));
+    QM_Shortcut(player, "select");
+    QM_Shortcut(player, "down");
+    QM_Shortcut(player, "select");
+    assert(kit->ultimate == ULT_MEDIC && shop->progress.sprues == 1200);
+    QM_Shortcut(player, "select");
+    assert(!kit->ultimate);
+    QM_Shortcut(player, "select");
+    assert(kit->ultimate == ULT_MEDIC && shop->progress.sprues == 1200);
+    assert(!other->client->loadout.perks && !other->client->loadout.ultimate);
+
+    level.intermissiontime = 0;
+    level.intermission_state = INTERMISSION_WAITING;
+    G_Spawn()->classname = "info_player_deathmatch";
+    gi.trace = clear_spawn_trace;
+    InitClientResp(client);
+    PutClientInServer(player);
+    assert(kit->perks == 3 && kit->ultimate == ULT_MEDIC);
+    DM_RewardFrag(player, other);
+    assert(shop->progress.sprues == 1205);
+    edict_t *drops[4];
+    assert(nearby_sprues(NULL, NULL, drops, 4, AREA_TRIGGERS) == 3);
+    assert(drops[0]->think == G_FreeEdict);
+    gi.BoxEdicts = nearby_sprues;
+    gi.trace = pickup_trace;
+    block_pickup_trace = true;
+    DM_LoadoutFrame(player);
+    assert(shop->progress.sprues == 1205);
+    block_pickup_trace = false;
+    DM_LoadoutFrame(player);
+    assert(shop->progress.sprues == 1208);
+    assert(client->deathmatch_round.stats[DM_SPRUES_FOUND] == 3);
+    gi.BoxEdicts = no_triggers;
+    DM_LoadoutStats(player);
+    assert(client->ps.stats[STAT_DM_CHARGE] == 10 && client->ps.stats[STAT_DM_PERKS] == 3);
+    DM_UseUltimate(player);
+    assert(!DM_UltimateActive(player, ULT_MEDIC));
+    DM_RecordDeath(player);
+    gi.trace = clear_spawn_trace;
+    PutClientInServer(player);
+    DM_LoadoutStats(player);
+    assert(client->ps.stats[STAT_DM_CHARGE] == 10);
+    int confirmations = purchase_sounds[1];
+    for (int i = 0; i < 1100; i++)
+    {
+        level.framenum++;
+        DM_LoadoutFrame(player);
+    }
+    DM_LoadoutStats(player);
+    assert(client->ps.stats[STAT_DM_CHARGE] == 100 && purchase_sounds[1] == confirmations + 1);
+    assert(!strcmp(model_names[purchase_sound_index[1]], DM_ULT_READY_SOUND));
+    assert(!purchase_sounds[2]);
+    DM_UseUltimate(player);
+    DM_LoadoutStats(player);
+    assert(client->ps.stats[STAT_DM_CHARGE] == -30 && DM_UltimateActive(player, ULT_MEDIC));
+    player->health = other->health = 70;
+    level.framenum++;
+    DM_LoadoutFrame(player);
+    assert(player->health == 75 && other->health == 70); /* Free for all */
+    dmflags = &team_flags;
+    sv_team_deathmatch = &enabled;
+    Info_SetValueForKey(client->pers.userinfo, "skin", "soldier/green");
+    Info_SetValueForKey(other->client->pers.userinfo, "skin", "soldier/green");
+    level.framenum += 10;
+    DM_LoadoutFrame(player);
+    assert(player->health == 80 && other->health == 75);
+    Info_SetValueForKey(other->client->pers.userinfo, "skin", "soldier/red");
+    level.framenum += 10;
+    DM_LoadoutFrame(player);
+    assert(player->health == 85 && other->health == 75);
+    kit->perks = 0;
+    for (int i = 0; i < 10; i++)
+        DM_RewardFrag(player, other);
+    assert(purchase_sounds[1] == confirmations + 1);
+    level.framenum += 279;
+    assert(!DM_UltimateActive(player, ULT_MEDIC));
+    DM_LoadoutFrame(player);
+    DM_LoadoutStats(player);
+    assert(client->ps.stats[STAT_DM_CHARGE] == 100 && purchase_sounds[1] == confirmations + 2);
+    sv_team_deathmatch = dmflags = &zero;
+
+    kit->ultimate = ULT_RESUPPLY;
+    client->deathmatch_round.ultimate_charge = 1200;
+    DM_UseUltimate(player);
+    int light = ITEM_INDEX(FindItem("Light Bullets"));
+    stock[light] = 0;
+    for (int i = 0; i < 300; i++)
+    {
+        level.framenum++;
+        DM_LoadoutFrame(player);
+    }
+    assert(stock[light] == Ammo_Cap(client, FindItem("Light Bullets")));
+    assert(stock[ITEM_INDEX(FindItem("Grenades"))] == 3);
+    assert(!client->deathmatch_round.stats[DM_AMMO]);
+
+    PP_Weapon_Init();
+    kit->perks = 1u << PERK_CRACKSHOT;
+    kit->ultimate = ULT_ULTRASPEED;
+    client->deathmatch_round.ultimate_charge = 1200;
+    client->weapon_state.current_bloom = 1;
+    float normal = PP_Weapon_GetParams(WEAP_PP_PISTOL)->hitscan.spread_base;
+    assert(fabsf(PP_Weapon_GetSpreadMultiplier(player, WEAP_PP_PISTOL) - normal * .67f * 2) < .001f);
+    DM_UseUltimate(player);
+    assert(fabsf(PP_Weapon_GetSpreadMultiplier(player, WEAP_PP_PISTOL) - normal * .67f * .67f) < .001f);
+    assert(PP_Weapon_ADSMoveScaleMilli(player) == 1000);
+
+    kit->perks = (1u << PERK_DUAL_PISTOLS) | (1u << PERK_GRENADIER);
+    PutClientInServer(player);
+    assert(stock[ITEM_INDEX(FindItem("Pistol"))] == 2 && stock[ITEM_INDEX(FindItem("Grenades"))] == 4);
+    client->weaponstate = WEAPON_READY;
+    client->buttons = BUTTON_ATTACK;
+    int initial = stock[light];
+    for (int i = 0; i < 3; i++)
+        client->pers.weapon->weaponthink(player);
+    assert(stock[light] == initial - 2 && client->weaponstate == WEAPON_READY);
+    kit->perks = (1u << PERK_GRAPPLING_HOOK) | (1u << PERK_STRAPPED);
+    PutClientInServer(player);
+    assert(stock[ITEM_INDEX(FindItem("Grappling Hook"))] == 1);
+    DM_RecordDeath(player);
+    edict_t *toy = G_Find(NULL, FOFS(classname), "dm_firecracker");
+    assert(toy && toy->owner == player && toy->nextthink > level.time);
+    ClientDisconnect(player);
+    assert(!toy->inuse && !kit->owned_perks && !kit->owned_ultimates && !kit->perks && !kit->ultimate);
+    deathmatch = &zero;
+    gi.trace = pickup_trace;
+    puts("Deathmatch unlocks, equipment limits, pickups, charge, effects and disconnect passed");
+}
+
+static void test_deathmatch_bot_shop(void)
+{
+    static cvar_t enabled = {.value = 1};
+    edict_t *human = &g_edicts[1], *bot = &g_edicts[2];
+    gclient_t *client = &game.clients[1];
+    quartermaster_progress_t *wallet = &client->quartermaster.progress;
+    dm_loadout_t *kit = &client->loadout;
+    game_import_t imports = gi;
+    game_export_t *api = GetGameAPI(&imports);
+
+    reset();
+    deathmatch = &enabled;
+    coop = dmflags = sv_team_deathmatch = &zero;
+    InitClientPersistant(human->client);
+    InitClientPersistant(client);
+    bot->svflags |= SVF_BOT;
+
+    /* Use the real awards-to-shop transition. Bots spend once, privately,
+     * without sending a menu or delaying the remaining human. */
+    wallet->sprues = 300;
+    G_Spawn()->classname = "info_player_intermission";
+    edict_t *exit = G_Spawn();
+    exit->map = "pp_switchyard";
+    BeginIntermission(exit);
+    assert(!kit->perks && !kit->ultimate && wallet->sprues == 300);
+    layouts[2][0] = 0;
+    level.framenum = (int)((level.intermissiontime + DM_AWARDS_DURATION) / FRAMETIME);
+    api->RunFrame();
+    assert(QM_IsOpen() && client->quartermaster.ready && !QM_Frame());
+    assert(kit->perks == (1u << PERK_ITEM_MAGNET) && kit->ultimate == ULT_RESUPPLY);
+    assert(!wallet->sprues && !human->client->loadout.perks);
+    assert(human->client->quartermaster.ready_count == 1);
+    wallet->sprues = 125;
+    shop_input(bot, 0, 0, 0);
+    shop_input(bot, 0, 0, BUTTON_ATTACK);
+    QM_Shortcut(bot, "ready");
+    assert(!QM_Frame() && wallet->sprues == 125 && client->quartermaster.ready);
+    assert(!layouts[2][0] && !purchase_sounds[2]);
+    QM_Shortcut(human, "ready");
+    assert(QM_Frame());
+
+    /* The server uses ClientBegin on retained bot slots after a map change. */
+    level.intermissiontime = 0;
+    level.intermission_state = INTERMISSION_WAITING;
+    sv_rollspeed = sv_rollangle = run_pitch = run_roll = &zero;
+    bob_pitch = bob_roll = bob_up = gun_x = gun_y = gun_z = g_footsteps = &zero;
+    G_Spawn()->classname = "info_player_deathmatch";
+    gi.trace = clear_spawn_trace;
+    ClientBegin(bot);
+    gi.trace = pickup_trace;
+    assert(bot->svflags & SVF_BOT);
+    assert(kit->perks == (1u << PERK_ITEM_MAGNET) && kit->ultimate == ULT_RESUPPLY);
+    assert(wallet->sprues == 125);
+
+    /* Small match payouts must eventually cover even the 1000-Sprue
+     * helicopter. Track equipped items, pricing and per-visit tier limits. */
+    unsigned int seen_perks = kit->perks, seen_ultimates = 1u << kit->ultimate;
+    level.intermission_state = INTERMISSION_QUARTERMASTER;
+    level.intermissiontime = level.time;
+    for (int visit = 0; visit < 150; ++visit)
+    {
+        quartermaster_progress_t old = *wallet;
+        wallet->sprues += 100;
+        QM_Enter(bot);
+        assert(wallet->sprues >= 0 && wallet->sprues <= old.sprues + 100);
+        assert(kit->perks && !(kit->perks & ~kit->owned_perks));
+        unsigned int second = kit->perks & (kit->perks - 1);
+        assert(!(second & (second - 1)));
+        assert(kit->ultimate > ULT_NONE && kit->ultimate < ULT_COUNT);
+        assert(kit->owned_ultimates & (1u << kit->ultimate));
+        seen_perks |= kit->perks;
+        seen_ultimates |= 1u << kit->ultimate;
+        for (int i = 0; i < QM_UPGRADE_COUNT; ++i)
+            assert(wallet->tier[i] >= old.tier[i] && wallet->tier[i] <= old.tier[i] + 1);
+    }
+    assert(seen_perks == (1u << PERK_COUNT) - 1 && kit->owned_perks == seen_perks);
+    assert(seen_ultimates == (1u << ULT_COUNT) - 2 && kit->owned_ultimates == seen_ultimates);
+    for (int i = 0; i < QM_UPGRADE_COUNT; ++i)
+        assert(wallet->tier[i] == 4);
+    const int perk_cost = 100 + 200 + 200 + 250 + 300 + 300 + 400 + 500 + 500 + 500;
+    const int ultimate_cost = 200 + 300 + 350 + 400 + 450 + 500 + 600 + 700 + 800 + 1000;
+    assert(wallet->sprues == 425 + 15000 - perk_cost - ultimate_cost -
+        QM_UPGRADE_COUNT * (100 + 175 + 250 + 325));
+    ClientDisconnect(bot);
+    assert(!wallet->sprues && !kit->owned_perks && !kit->owned_ultimates);
+
+    /* Two rich bots should vary their loadouts and respect tier caps. */
+    reset();
+    for (int i = 1; i <= 2; ++i)
+    {
+        g_edicts[i].svflags |= SVF_BOT;
+        g_edicts[i].client->quartermaster.progress.sprues = 5000;
+        QM_Enter(&g_edicts[i]);
+        for (int j = 0; j < QM_UPGRADE_COUNT; ++j)
+            assert(g_edicts[i].client->quartermaster.progress.tier[j] == 1);
+        assert(!purchase_sounds[i] && !layouts[i][0]);
+    }
+    assert(game.clients[0].loadout.perks != kit->perks);
+    assert(game.clients[0].loadout.ultimate != kit->ultimate);
+    assert(QM_Frame());
+    deathmatch = &zero;
+    puts("Bot Quartermaster purchases, readiness, map carryover, pricing and tier limits passed");
+}
+
 static void test_round_kill(edict_t *victim, edict_t *attacker, int mod)
 {
     meansOfDeath = mod;
@@ -1111,7 +1396,10 @@ static void test_team_match_scores(void)
     static cvar_t flags = {.value = DF_SKINTEAMS}, no_maps = {.string = ""};
     edict_t *first = &g_edicts[1], *second = &g_edicts[2], *red = &g_edicts[3];
 
+    /* ReadGame replaced the original allocation with two saved slots. */
     game.maxclients = clients.value = TEST_CLIENT_CAPACITY;
+    game.clients = realloc(game.clients, TEST_CLIENT_CAPACITY * sizeof(*game.clients));
+    assert(game.clients);
     reset();
     deathmatch = sv_team_deathmatch = &enabled;
     fraglimit = &limit;
@@ -1201,6 +1489,8 @@ int main(int argc, char **argv)
     test_quartermaster_resupply();
     test_solo_purchase_sounds();
     test_deathmatch_rewards();
+    test_deathmatch_loadout();
+    test_deathmatch_bot_shop();
     test_team_match_scores();
     puts("Sandstorm extraction, cinematic camera, Quartermaster purchases, co-op ready and save/load passed");
     puts("Deathmatch frags, pickups, tied awards and Quartermaster purchases passed");

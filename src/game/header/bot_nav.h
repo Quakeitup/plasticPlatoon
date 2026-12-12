@@ -8,6 +8,7 @@
 int Bot_MovesPerFrame(void);
 #define BOT_ROUTE_LIMIT 1600
 #define BOT_APPROACH_STEPS 24
+#define BOT_CLIMB_STEPS 80
 #define BOT_PATROL_STEPS 88
 #define BOT_WAIT_LOOP_STEPS 32
 #define BOT_JUMP_PROBE_STEPS 32
@@ -33,7 +34,8 @@ typedef enum
 	BOT_MOVE_WALK,
 	BOT_MOVE_JUMP,
 	BOT_MOVE_LADDER,
-	BOT_MOVE_SWIM
+	BOT_MOVE_SWIM,
+	BOT_MOVE_CLIMB
 } bot_move_kind_t;
 
 typedef struct
@@ -64,6 +66,9 @@ qboolean BotNav_MatchesStart(edict_t *ent, const bot_nav_start_t *start);
 int BotNav_Search(edict_t *ent, int budget, long long deadline, float age, float retry_time, bot_route_step_t *route,
 		qboolean *partial, bot_nav_start_t *end, bot_nav_metrics_t *metrics);
 int BotNav_DirectPickup(edict_t *ent, const edict_t *pickup, int *budget, bot_route_step_t *route);
+void BotNav_CushionFall(const edict_t *ent, usercmd_t *cmd);
+int BotNav_Climb(edict_t *ent, const vec3_t goal, int *budget,
+		bot_route_step_t *route, bot_nav_start_t *end);
 int BotNav_Approach(edict_t *ent, const vec3_t goal, int *budget,
 		bot_route_step_t *route, bot_nav_start_t *end);
 int BotNav_JumpClear(edict_t *ent, float yaw, int *budget, bot_route_step_t *route, bot_nav_start_t *end);

@@ -108,7 +108,7 @@ R_DrawSprite(entity_t *currententity, const model_t *currentmodel)
 		float ratio = r_gunfov->value > 0.0f ?
 			tanf(r_newrefdef.fov_x * (M_PI / 360.0f)) /
 			tanf(r_gunfov->value * (M_PI / 360.0f)) : 1.0f;
-		float horizontal = r_lefthand->value == 1.0f ? -ratio : ratio;
+		float horizontal = R_WeaponMirrored(currententity->flags, r_lefthand->value) ? -ratio : ratio;
 		VectorSubtract(origin, r_origin, origin);
 		R_ScaleWeaponSpriteVector(origin, horizontal, ratio);
 		VectorAdd(r_origin, origin, origin);

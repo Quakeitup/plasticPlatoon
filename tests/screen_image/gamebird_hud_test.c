@@ -16,6 +16,9 @@ static qboolean check_text_bounds;
 static int text_rows, text_y, text_length;
 static char rendered_text[1024];
 static int tier_width;
+static int badges, meter_fill, meter_color;
+static char meter_label[32];
+static char portrait[MAX_QPATH];
 
 void Draw_GetPicSize(int *w, int *h, const char *name)
 {
@@ -52,6 +55,7 @@ void Draw_PicScaled(int x, int y, const char *name, float scale)
 void Draw_Fill(int x, int y, int w, int h, int c)
 {
     ++fills;
+    if (h == 4 && c != PP_UI_EDGE) { meter_fill = w; meter_color = c; }
     if (c == PP_UI_BRASS && x >= 196 && x <= 202 && y >= 115 && y <= 120)
         tier_width = w;
     if (check_bounds)
@@ -60,6 +64,8 @@ void Draw_Fill(int x, int y, int w, int h, int c)
 
 void Draw_StretchPic(int x, int y, int w, int h, const char *name)
 {
+    if (!strncmp(name, "pp_perk_", 8) || !strncmp(name, "pp_ult_", 7)) badges++;
+    if (!strncmp(name, "pp_qm_", 6)) Q_strlcpy(portrait, name, sizeof(portrait));
     if (check_bounds)
         assert(x >= 0 && y >= 0 && x + w <= viddef.width && y + h <= viddef.height);
 }
@@ -78,7 +84,8 @@ void Draw_CharScaled(int x, int y, int c, float scale)
     rendered_text[text_length++] = c & 0x7f;
     rendered_text[text_length] = 0;
 }
-void DrawStringScaled(int x, int y, const char *s, float scale) {}
+void DrawStringScaled(int x, int y, const char *s, float scale) { Q_strlcpy(meter_label, s, sizeof(meter_label)); }
+const char *CL_UltimateHint(int slot) { return slot == 1 ? "Y" : "L+R"; }
 void DrawAltStringScaled(int x, int y, const char *s, float scale) {}
 void Com_DPrintf(const char *fmt, ...) {}
 void Com_Printf(const char *fmt, ...) {}
@@ -146,6 +153,57 @@ static void test_quartermaster_purchase(void)
     check_purchase_frame("500 Sprues", 10);
     SCR_QuartermasterPurchase("scores", &cl.qm_purchase);
     assert(!cl.qm_purchase.tier);
+}
+
+static void test_loadout(void)
+{
+    setup(240, 240);
+    check_bounds = true;
+    player_state_t *ps = &cl.frame.playerstate;
+    ps->stats[STAT_LAYOUTS] = LAYOUT_DEATHMATCH;
+    ps->stats[STAT_DM_PERKS] = (1 << PERK_CRACKSHOT) | (1 << PERK_ITEM_MAGNET);
+    ps->stats[STAT_DM_ULTIMATE] = ULT_MEDIC;
+    ps->stats[STAT_DM_CHARGE] = 50;
+    badges = 0;
+    SCR_DrawStats();
+    assert(badges == 3 && meter_fill == 36 && strstr(meter_label, "50%"));
+    ps->stats[STAT_DM_CHARGE] = 100;
+    cls.realtime = 0;
+    SCR_DrawStats();
+    int initial = meter_color;
+    cls.realtime = 350;
+    SCR_DrawStats();
+    assert(meter_color != initial && meter_fill == 72 && strstr(meter_label, "L+R"));
+    SCR_DrawLoadoutHUD(ps, 1, 123, 167, .5f);
+    assert(strstr(meter_label, "READY Y"));
+    ps->stats[STAT_DM_CHARGE] = -15;
+    SCR_DrawStats();
+    assert(meter_fill == 36 && strstr(meter_label, "15s"));
+    ps->stats[STAT_DM_ULTIMATE] = ULT_HARD_SHELL;
+    SCR_DrawStats();
+    assert(meter_fill == 72 && strstr(meter_label, "15s"));
+    ps->stats[STAT_DM_ULTIMATE] = ULT_POWER_SURGE;
+    ps->stats[STAT_DM_CHARGE] = -5;
+    SCR_DrawStats();
+    assert(meter_fill == 23 && strstr(meter_label, "5s"));
+
+    char layout[] = "qmperks xv 16 yv 32 string2 \"300 Sprues\" "
+        "yv 159 string2 \"> Crackshot                 500 *\" "
+        "yv 169 string \"33% less spread, including vehicles.\" "
+        "yv 180 string \"Perks 1/2\" yv 192 string \"  Ready\" qmdm ";
+    badges = 0;
+    SCR_QMDrawMenu(layout, &cl.qm_purchase, 0, 0, 240, 240, false, true);
+    assert(badges == 5 && strstr(rendered_text, "Crackshot"));
+    assert(!strcmp(portrait, "pp_qm_perk_crackshot.jpg"));
+    assert(strstr(rendered_text, "Perks 1/2") && strstr(rendered_text, "33% less spread"));
+    setup(1152, 648);
+    char ultimates[] = "qmults xv 16 yv 32 string2 \"500 Sprues\" "
+        "yv 123 string2 \"> Shockwave                  500\" "
+        "yv 180 string \"Ultimate 0/1\" yv 192 string \"  Ready\" qmdm ";
+    badges = 0;
+    SCR_QMDrawMenu(ultimates, &cl.qm_purchase, 0, 0, 1152, 648, true, false);
+    assert(badges == 5 && !strcmp(portrait, "pp_qm_ult_shockwave.jpg"));
+    puts("Handheld perk selection, charge progress, ready flash and per-view hints passed");
 }
 
 int main(void)
@@ -219,6 +277,7 @@ int main(void)
     SCR_ExecuteLayoutString("xv 0 yv 54 cstring2 \"Infiltrate Sandcastle One via the broken wall or drainage pipe. Destroy its communications radio.\"");
     assert(text_rows == 1);
     test_quartermaster_purchase();
+    test_loadout();
     puts("Game Bird HUD bounds, stat columns, grenade placement and word-wrapped mission help passed");
     puts("Quartermaster upgrade pop, balance countdown and consecutive purchases passed");
     return 0;

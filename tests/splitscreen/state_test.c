@@ -63,6 +63,10 @@ void Com_Error(int code, const char *fmt, ...) { abort(); }
 void Z_Free(void *ptr) { ++freed_entities; free(ptr); }
 int Key_GetEventGamepadIndex(void) { return event_gamepad; }
 const char *Key_QuartermasterCommand(int key, qboolean gamepad) { return NULL; }
+qboolean Key_GameBirdUltimateChord(int key, int local_player)
+{
+	return key == K_SHOULDER_RIGHT && local_player == 1 && SS_GetSlot(1)->moveleft_down;
+}
 void SCR_QuartermasterInput(int slot, const player_state_t *ps, usercmd_t *cmd) {}
 int CL_UserCommandMsec(void) { return 16; }
 void CL_LadderAimInput(pp_ladder_aim_input_t *in, unsigned short pm_flags, int pm_time, const pmove_state_t *frame, float seconds, float fov_x, float fov_y, qboolean ads) { memset(in, 0, sizeof(*in)); }
@@ -252,6 +256,12 @@ static void test_secondary_gameplay_bindings(void)
 	keybindings[K_BTN_SOUTH] = "+moveup";
 	keybindings[K_BTN_EAST] = "+movedown";
 	keybindings[K_BTN_WEST] = "+use";
+	keybindings[K_BTN_NORTH] = "ultimate";
+	assert(SS_PadActionKey(p2, SS_PAD_ULTIMATE) == K_BTN_NORTH);
+	assert(SS_HandleGameplayKey(K_BTN_NORTH, true));
+	assert(SS_HandleGameplayKey(K_BTN_NORTH, false));
+	assert(p2->pressed_buttons == BUTTON_ULTIMATE && !p1->pressed_buttons);
+	p2->pressed_buttons = 0;
 	assert(SS_HandleGameplayKey(K_TRIG_RIGHT, true));
 	assert(SS_HandleGameplayKey(K_TRIG_LEFT, true));
 	assert(SS_HandleGameplayKey(K_BTN_SOUTH, true));
@@ -400,6 +410,17 @@ static void test_secondary_gamebird_controls(void)
 	keybindings[K_BTN_NORTH] = "+ads";
 	keybindings[K_BTN_EAST] = "+moveup";
 	keybindings[K_BTN_BACK] = "+gb_grenade";
+	keybindings[K_SHOULDER_LEFT] = "+moveleft";
+	keybindings[K_SHOULDER_RIGHT] = "+moveright";
+	assert(SS_HandleGameplayKey(K_SHOULDER_LEFT, true));
+	assert(!p2->pressed_buttons);
+	assert(SS_HandleGameplayKey(K_SHOULDER_RIGHT, true));
+	assert(p2->pressed_buttons == BUTTON_ULTIMATE && !p1->pressed_buttons);
+	SS_BuildSlotCmd(p2, cls.nframetime);
+	assert(!p2->cmd.sidemove);
+	assert(SS_HandleGameplayKey(K_SHOULDER_LEFT, false));
+	assert(SS_HandleGameplayKey(K_SHOULDER_RIGHT, false));
+	p2->pressed_buttons = 0;
 	before = transmitted;
 	assert(SS_HandleGameplayKey(K_BTN_BACK, true));
 	assert(transmitted == before + 1 && sent_slot == 1 && !strcmp(sent_command, "quickgrenade"));

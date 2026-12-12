@@ -666,9 +666,10 @@ CL_SpawnMuzzleFlashSprite(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up
 			PP_MODEL_ADS_SSHOTGUN : weapon == MZ_SHOTGUN ? PP_MODEL_ADS_SHOTGUN :
 			weapon == MZ_BLASTER ? PP_MODEL_ADS_PISTOL : PP_MODEL_ADS_RIFLE);
 		float blend = CL_GetModelADSBlend(PP_ModelADSSlotForEffectScope(cl_effect_only_slot));
-		if (weapon == MZ_BFG || (SS_IsSessionActive() && cl_effect_only_slot > 0))
+		if (weapon == MZ_BFG || (weapon == MZ_BLASTER && CL_DualPistols(&cl.frame.playerstate)) ||
+			(SS_IsSessionActive() && cl_effect_only_slot > 0))
 		{
-			/* Use the final gun transform for the mortar and split-screen flashes. */
+			/* Follow the final pose, including the firing hand for a pair. */
 			view_gun = cl.frame.playerstate.gunindex;
 			VectorSet(model_muzzle, pose.muzzle_forward, pose.muzzle_right, pose.muzzle_up);
 		}
@@ -1131,6 +1132,34 @@ static const byte plastic_impact_shades[][4] = {
 static const byte insect_impact_shades[4] = {
 	PP_RGB_INDEX(1, 3, 0), PP_RGB_INDEX(1, 4, 0), PP_RGB_INDEX(2, 4, 0), PP_RGB_INDEX(2, 5, 1)
 };
+
+/* Two expanding bands of light. Keep the ring continuous at low particle
+ * counts by spacing it evenly instead of sampling random velocities. */
+static void
+CL_Shockwave(const vec3_t origin)
+{
+	int count = CL_UseCompactWeaponEffects() ? 24 : 48;
+	for (int ring = 0; ring < 2; ring++)
+	{
+		for (int i = 0; i < count; i++)
+		{
+			cparticle_t *p = CL_AllocParticle();
+			if (!p)
+				return;
+			float a = (i + 0.5f * ring) * 2 * M_PI / count;
+			vec3_t radial = {cosf(a), sinf(a), 0};
+			VectorMA(origin, 18, radial, p->org);
+			p->org[2] += ring ? -14 : 6;
+			VectorScale(radial, (DM_SHOCKWAVE_RADIUS - 18) / 0.4f, p->vel);
+			p->vel[2] = ring ? 30 : 60;
+			VectorClear(p->accel);
+			p->time = cl.time;
+			p->color = ring ? PP_RGB_INDEX(5, 4, 1) : PP_RGB_INDEX(5, 5, 4);
+			p->alpha = 1;
+			p->alphavel = -2.5f;
+		}
+	}
+}
 #undef PP_RGB_INDEX
 
 enum
@@ -1312,6 +1341,12 @@ CL_ParseTEnt(void)
 			MSG_ReadDir(&net_message, dir);
 			r = MSG_ReadByte(&net_message);
 
+			if (r == SPLASH_SHOCKWAVE)
+			{
+				CL_Shockwave(pos);
+				CL_Shake_Explosion(pos, 1.2f, DM_SHOCKWAVE_RADIUS * 1.5f, 260);
+				break;
+			}
 			if (r >= SPLASH_PLASTIC_GREEN && r <= SPLASH_PLASTIC_WHITE)
 			{
 				CL_ParticleEffectShades(pos, dir, plastic_impact_shades[r - SPLASH_PLASTIC_GREEN], cnt);
@@ -2549,7 +2584,7 @@ CL_AddExplosions(const entity_t *view_weapon)
 				VectorMA(forward, sinf(elevation), up, forward);
 			}
 			CL_OrientMuzzleCone(&entity, ex->type, forward);
-			entity.flags |= RF_WEAPONMODEL | RF_DEPTHHACK;
+			entity.flags |= RF_WEAPONMODEL | RF_DEPTHHACK | (view_weapon->flags & RF_OFFHAND);
 		}
 		if (ex->muzzle_entity)
 		{
