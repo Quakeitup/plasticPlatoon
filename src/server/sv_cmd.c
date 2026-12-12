@@ -28,7 +28,8 @@
 
 #include "header/server.h"
 
-static qboolean SV_AddBot(const char *requested_name, const char *requested_color);
+static qboolean SV_AddBot(const char *requested_name, const char *requested_color,
+		const char *personality);
 
 /*
  * Specify a list of master servers
@@ -336,7 +337,7 @@ SV_Map_f(void)
 	SV_GameMap(map);
 	for (int i = 0; i < bot_count; i++)
 	{
-		if (!SV_AddBot("", ""))
+		if (!SV_AddBot("", "", ""))
 			break;
 	}
 }
@@ -886,7 +887,8 @@ SV_BotSkin(const char *requested, char *skin, size_t size)
 }
 
 static qboolean
-SV_AddBot(const char *requested_name, const char *requested_color)
+SV_AddBot(const char *requested_name, const char *requested_color,
+		const char *personality)
 {
 	char skin[MAX_QPATH];
 	client_t *cl;
@@ -922,6 +924,13 @@ SV_AddBot(const char *requested_name, const char *requested_color)
 		Info_SetValueForKey(cl->userinfo, "name", name);
 	SV_BotSkin(requested_color, skin, sizeof(skin));
 	Info_SetValueForKey(cl->userinfo, "skin", skin);
+	/* The game knows the personalities and warns about an unknown one. */
+	if (*personality)
+	{
+		char style[17];
+		Q_strlcpy(style, personality, sizeof(style));
+		Info_SetValueForKey(cl->userinfo, "personality", style);
+	}
 	cl->bot = true;
 	ent->svflags |= SVF_BOT;
 	if (!ge->ClientConnect(ent, cl->userinfo))
@@ -940,7 +949,7 @@ SV_AddBot(const char *requested_name, const char *requested_color)
 static void
 SV_AddBot_f(void)
 {
-	SV_AddBot(Cmd_Argv(1), Cmd_Argv(2));
+	SV_AddBot(Cmd_Argv(1), Cmd_Argv(2), Cmd_Argv(3));
 }
 
 void
