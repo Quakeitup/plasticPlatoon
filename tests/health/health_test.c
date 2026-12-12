@@ -14,6 +14,11 @@ cvar_t *deathmatch=&zero,*coop=&zero,*maxclients=&one;
 static int links,unlinks;
 
 int randk(void) { return 0; }
+/* G_FreeEdict also handles vehicle occupants. A health pickup has none. */
+edict_t *PP_HelicopterForPilot(const edict_t *pilot) { assert(!pilot); return NULL; }
+qboolean PP_HelicopterExit(edict_t *pilot, qboolean forced) { assert(!pilot); return false; }
+void PP_Tank_ReleaseDriver(edict_t *player) { assert(!player); }
+void PP_Jeep_ReleaseDriver(edict_t *player) { assert(!player); }
 static void link_entity(edict_t *e) { ++links; ++e->linkcount; }
 static void unlink_entity(edict_t *e) { (void)e;++unlinks; }
 static void near(float actual,float expected) { assert(fabsf(actual-expected)<.001f); }

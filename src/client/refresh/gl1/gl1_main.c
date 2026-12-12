@@ -178,13 +178,13 @@ R_RotateForEntity(entity_t *e)
 }
 
 void
-R_PushWeaponProjection(void)
+R_PushWeaponProjection(int flags)
 {
 	extern void R_SetPerspective(GLdouble fovy, qboolean weapon_model);
 	glMatrixMode(GL_PROJECTION);
 	glPushMatrix();
 	glLoadIdentity();
-	if (gl_lefthand->value == 1.0f)
+	if (R_WeaponMirrored(flags, gl_lefthand->value))
 	{
 		glScalef(-1, 1, 1);
 		glCullFace(GL_BACK);
@@ -194,12 +194,12 @@ R_PushWeaponProjection(void)
 }
 
 void
-R_PopWeaponProjection(void)
+R_PopWeaponProjection(int flags)
 {
 	glMatrixMode(GL_PROJECTION);
 	glPopMatrix();
 	glMatrixMode(GL_MODELVIEW);
-	if (gl_lefthand->value == 1.0f)
+	if (R_WeaponMirrored(flags, gl_lefthand->value))
 	{
 		glCullFace(GL_FRONT);
 	}
@@ -321,7 +321,7 @@ R_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 	glTexCoordPointer( 2, GL_FLOAT, 0, tex );
 	if (currententity->flags & RF_WEAPONMODEL)
 	{
-		R_PushWeaponProjection();
+		R_PushWeaponProjection(currententity->flags);
 		glDepthRange(gldepthmin, gldepthmin + 0.3 * (gldepthmax - gldepthmin));
 	}
 	if (currententity->flags & (RF_ORIENTED_SPRITE | RF_WEAPONMODEL))
@@ -337,7 +337,7 @@ R_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 	if (currententity->flags & RF_WEAPONMODEL)
 	{
 		glDepthRange(gldepthmin, gldepthmax);
-		R_PopWeaponProjection();
+		R_PopWeaponProjection(currententity->flags);
 	}
 
 	glDisableClientState( GL_VERTEX_ARRAY );

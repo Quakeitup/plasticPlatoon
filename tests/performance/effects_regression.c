@@ -572,6 +572,64 @@ static void TestMovingSplitViewMuzzle(void)
     puts("PASS split muzzle placement: follows the owner's rendered weapon pose and FOV");
 }
 
+static void TestDualPistolViews(void)
+{
+    refdef_t view={0};
+    for (int player=0; player<2; ++player) {
+        SetupSplitMuzzleObservers(2,player+1);
+        ss_local_player_t *slot=&ss_state.slots[player];
+        player_state_t *ps=player ? &slot->frame.playerstate : &cl.frame.playerstate;
+        strcpy(cl.configstrings[CS_MODELS+1],"models/weapons/v_blast/tris.md2");
+        cl.model_draw[1]=(struct model_s *)(uintptr_t)1;
+        ps->gunindex=1;
+        slot->viewmodel_raise=1;
+        ps->stats[STAT_DM_PERKS]=1<<PERK_DUAL_PISTOLS;
+        assert(CL_DualPistols(ps) && CL_KeepsADSCrosshair(ps));
+        pp_model_ads_config_t pose=CL_GetModelADSConfig(ps);
+        assert(pose.right<0 && pose.right+pose.muzzle_right>3);
+
+        entity_t gun;
+        for (int offhand=0; offhand<2; ++offhand) {
+            ResetOutput();
+            ps->gunframe=offhand ? 5 : 11;
+            slot->viewmodel_recoil=.8f;
+            slot->model_ads.progress=(float)offhand;
+            assert(SS_AddSlotViewWeapon(player,&view,ps,&gun));
+            assert(submitted_entities==2);
+            for (int i=0; i<2; ++i) {
+                entity_t *e=&entity_submissions[i];
+                assert(e->model==cl.model_draw[1] && e->flags&RF_WEAPONMODEL);
+                assert(R_WeaponMirrored(e->flags,0)==i && R_WeaponMirrored(e->flags,1)!=i);
+                assert(VectorCompare(e->origin,e->oldorigin));
+            }
+            assert(gun.origin[0]<entity_submissions[1-offhand].origin[0]);
+            assert(R_WeaponMirrored(gun.flags,0)==offhand);
+        }
+
+        /* The left flash follows the left gun even on the primary viewport. */
+        ResetOutput();
+        cl.frame.playerstate=*ps;
+        CL_SetEffectScope(player,-1,false);
+        CL_PlayMuzzleFlash(1,MZ_BLASTER);
+        CL_PrepareTEnts();
+        cl_effect_render_slot=player;
+        CL_AddViewTEnts(&gun);
+        assert(submitted_entities>=2);
+        for (unsigned i=0;i<submitted_entities;++i)
+            assert(entity_submissions[i].flags&RF_OFFHAND);
+
+        strcpy(cl.configstrings[CS_MODELS+1],"models/weapons/v_smg/tris.md2");
+        assert(!CL_DualPistols(ps));
+        strcpy(cl.configstrings[CS_MODELS+1],"models/weapons/v_blast/tris.md2");
+        ps->stats[STAT_DM_PERKS]=0;
+        assert(!CL_DualPistols(ps) && !CL_KeepsADSCrosshair(ps));
+        ResetOutput();
+        assert(SS_AddSlotViewWeapon(player,&view,ps,&gun));
+        assert(submitted_entities==1 && !(gun.flags&RF_OFFHAND));
+    }
+    puts("PASS dual pistols: per-player mirrored hands, aimed spacing, alternating kick and attached flash");
+}
+
 static void TestPrimaryViewHistory(void)
 {
     SetupSplitMuzzleObservers(2,1);
@@ -1303,6 +1361,21 @@ static void TestBulletImpacts(void)
         for (unsigned int j=0; j<submitted_particles; ++j)
             assert(memchr(shades,submissions[j].color,4));
     }
+    ResetEffects();
+    SZ_Init(&net_message,buffer,sizeof(buffer));
+    MSG_WriteByte(&net_message,TE_SPLASH); MSG_WriteByte(&net_message,96);
+    MSG_WritePos(&net_message,pos); MSG_WriteDir(&net_message,normal);
+    MSG_WriteByte(&net_message,SPLASH_SHOCKWAVE);
+    MSG_BeginReading(&net_message); CL_ParseTEnt();
+    assert(net_message.readcount==net_message.cursize && cl_effect_stats.particles_created==96);
+    cl.time+=200;
+    CL_PrepareParticles(); CL_AddParticles();
+    assert(submitted_particles==96);
+    for (unsigned int j=0; j<submitted_particles; ++j) {
+        particle_t *p=&submissions[j];
+        float radius=hypotf(p->origin[0]-pos[0],p->origin[1]-pos[1]);
+        assert(fabsf(radius-(18+DM_SHOCKWAVE_RADIUS)*.5f)<.01f && fabsf(p->alpha-.5f)<.001f);
+    }
     /* Handheld four-player impacts retain a dust burst and both hit sprites. */
     ResetEffects(); ResetRecipients(); ss_state.requested_players=4;
     viddef.width=viddef.height=240;
@@ -1459,7 +1532,8 @@ static void TestWidePlayerState(void)
 int main(void)
 {
     Swap_Init();
-    TestOccurrences(); TestParticleFrame(); TestAuthoredWeaponADS(); TestPlayerMuzzleFlashes(); TestCompactMuzzleLight(); TestScopedModelMuzzleFlashes(); TestMovingSplitViewMuzzle(); TestPrimaryViewHistory(); TestFlamethrowerAndMortarPresentation(); TestSniperSplitZoom(); TestGrenadeLauncherAndHandGrenadeFlashes(); TestSplitMuzzleScopes(); TestMuzzleModelMatrix(); TestAttachedPlayerMuzzleFlashes(); TestSoldierPlayerReports(); TestHeavyMuzzleFlash(); TestHelicopterMuzzleFlash(); TestFriendlyDropshipPresentation(); TestProjectilePresentation(); TestTrailInputs(); TestSpritePreparation(); TestBulletImpacts(); TestBeamViews(); TestMapTransition(); TestWidePlayerState();
+    TestOccurrences(); TestParticleFrame(); TestAuthoredWeaponADS(); TestPlayerMuzzleFlashes(); TestDualPistolViews();
+    TestCompactMuzzleLight(); TestScopedModelMuzzleFlashes(); TestMovingSplitViewMuzzle(); TestPrimaryViewHistory(); TestFlamethrowerAndMortarPresentation(); TestSniperSplitZoom(); TestGrenadeLauncherAndHandGrenadeFlashes(); TestSplitMuzzleScopes(); TestMuzzleModelMatrix(); TestAttachedPlayerMuzzleFlashes(); TestSoldierPlayerReports(); TestHeavyMuzzleFlash(); TestHelicopterMuzzleFlash(); TestFriendlyDropshipPresentation(); TestProjectilePresentation(); TestTrailInputs(); TestSpritePreparation(); TestBulletImpacts(); TestBeamViews(); TestMapTransition(); TestWidePlayerState();
     puts("All shared-effect production regressions passed.");
     return 0;
 }

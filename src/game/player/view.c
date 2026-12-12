@@ -1022,6 +1022,17 @@ G_SetClientEffects(edict_t *ent)
 		}
 	}
 
+	if (DM_UltimateActive(ent, ULT_HARD_SHELL) || DM_UltimateActive(ent, ULT_POWER_SURGE))
+	{
+		remaining = ent->client->deathmatch_round.ultimate_end - level.framenum;
+		if (remaining > 20 || (remaining & 2))
+		{
+			ent->s.effects |= EF_COLOR_SHELL;
+			ent->s.renderfx |= ent->client->loadout.ultimate == ULT_HARD_SHELL ?
+				RF_SHELL_BLUE : RF_SHELL_RED | RF_SHELL_GREEN;
+		}
+	}
+
 	if (DM_SpawnProtected(ent))
 	{
 		remaining = ent->client->spawn_protect_framenum - level.framenum;

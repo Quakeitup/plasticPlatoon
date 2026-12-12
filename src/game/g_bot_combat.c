@@ -128,6 +128,8 @@ BotCombat_WeaponPreference(const edict_t *ent, const gitem_t *weapon)
 	const bot_weapon_t *profile = BotCombat_Profile(weapon);
 	if (!profile)
 		return 0;
+	if (weapon->weapmodel == WEAP_BLASTER && DM_HasPerk(ent, PERK_DUAL_PISTOLS))
+		return profile->value + 0.8f;
 	return profile->value + (weapon->weapmodel == favorites[(ent - g_edicts) % ARRLEN(favorites)] ? 1.1f : 0);
 }
 
@@ -154,16 +156,36 @@ BotCombat_Sniper(const edict_t *ent)
 static void
 BotCombat_Eye(const edict_t *ent, vec3_t eye)
 {
+	edict_t *helicopter = PP_HelicopterForPilot(ent);
+	if (helicopter)
+	{
+		PP_HelicopterCamera(helicopter, ent->client->v_angle, eye);
+		return;
+	}
 	VectorCopy(ent->s.origin, eye);
 	eye[2] += ent->viewheight;
+}
+
+/* Drivers are hidden. Visibility and hits belong to the visible hull. */
+static edict_t *
+BotCombat_Body(edict_t *player)
+{
+	if (player->client->tank)
+		return player->client->tank;
+	if (player->client->jeep)
+		return player->client->jeep;
+	edict_t *heli = PP_HelicopterForPilot(player);
+	return heli ? heli : player;
 }
 
 static qboolean
 BotCombat_Hostile(edict_t *ent, edict_t *other)
 {
-	return other != ent && other->inuse && other->health > 0 && !other->deadflag &&
-		other->client && other->takedamage && other->solid != SOLID_NOT && !other->client->resp.spectator &&
-		!(other->flags & FL_NOTARGET) && !OnSameTeam(ent, other);
+	if (other == ent || !other->inuse || other->health <= 0 || other->deadflag ||
+		!other->client || other->client->resp.spectator || (other->flags & FL_NOTARGET))
+		return false;
+	edict_t *body = BotCombat_Body(other);
+	return body->inuse && body->takedamage && body->solid != SOLID_NOT && !OnSameTeam(ent, other);
 }
 
 static qboolean
@@ -171,15 +193,16 @@ BotCombat_Sight(edict_t *ent, edict_t *other, vec3_t eye, vec3_t aim)
 {
 	trace_t trace;
 
-	VectorCopy(other->s.origin, aim);
-	aim[2] += Q_min(10, other->viewheight);
-	trace = gi.trace(eye, NULL, NULL, aim, ent, MASK_SHOT);
-	if (trace.ent == other)
+	edict_t *pass = BotCombat_Body(ent), *target = BotCombat_Body(other);
+	VectorCopy(target->s.origin, aim);
+	aim[2] += Q_min(10, target->viewheight);
+	trace = gi.trace(eye, NULL, NULL, aim, pass, MASK_SHOT);
+	if (trace.ent == target)
 		return true;
 
-	BotCombat_Eye(other, aim);
-	trace = gi.trace(eye, NULL, NULL, aim, ent, MASK_SHOT);
-	return trace.ent == other;
+	BotCombat_Eye(target, aim);
+	trace = gi.trace(eye, NULL, NULL, aim, pass, MASK_SHOT);
+	return trace.ent == target;
 }
 
 /* A mortar fired now: where it bursts, and whether a roof is in the way. */
@@ -344,6 +367,82 @@ BotCombat_Select(edict_t *ent, const bot_combat_t *combat)
 	return best ? best : melee;
 }
 
+static qboolean
+Bot_NeedsResupply(const edict_t *ent, qboolean fighting)
+{
+	const gclient_t *client = ent->client;
+	if ((int)dmflags->value & DF_INFINITE_AMMO)
+		return false;
+	for (int i = 1; i < game.num_items; i++)
+	{
+		const gitem_t *weapon = &itemlist[i];
+		if (!client->pers.inventory[i] || !(weapon->flags & IT_WEAPON) || !weapon->ammo)
+			continue;
+		gitem_t *ammo = FindItem(weapon->ammo);
+		if (!ammo)
+			continue;
+		int count = client->pers.inventory[ITEM_INDEX(ammo)];
+		int cap = Ammo_Cap(client, ammo);
+		if (count < weapon->quantity || (fighting && count * 2 < cap) || count * 6 < cap)
+			return true;
+	}
+	return false;
+}
+
+static qboolean
+Bot_NeedsMedic(edict_t *ent)
+{
+	if (ent->max_health - ent->health >= 25)
+		return true;
+	if (!DM_IsTeamMatch())
+		return false;
+
+	for (int i = 1; i <= game.maxclients; i++)
+	{
+		edict_t *ally = &g_edicts[i];
+		if (ally->max_health - ally->health >= 30 && DM_MedicTarget(ent, ally))
+			return true;
+	}
+	return false;
+}
+
+/* Timed effects and Shockwave require no aiming or change of move. Share
+ * the player's readiness and activation path, including normal kill credit. */
+void
+BotCombat_UseUltimate(edict_t *ent, const bot_combat_t *combat)
+{
+	if (!DM_UltimateReady(ent))
+		return;
+	qboolean contact = combat->visible && combat->enemy && level.framenum >= combat->react_frame;
+	qboolean use = false;
+	switch (ent->client->loadout.ultimate)
+	{
+		case ULT_MEDIC:
+			use = Bot_NeedsMedic(ent);
+			break;
+		case ULT_RESUPPLY:
+			use = Bot_NeedsResupply(ent, contact);
+			break;
+		case ULT_ULTRASPEED:
+			use = contact && ent->groundentity && ent->waterlevel < 2;
+			break;
+		case ULT_HARD_SHELL:
+			use = contact && !DM_SpawnProtected(ent) &&
+				(combat->distance < 650 || ent->health < ent->max_health);
+			break;
+		case ULT_POWER_SURGE:
+			use = contact && !DM_SpawnProtected(&g_edicts[combat->enemy]) &&
+				BotCombat_Select(ent, combat) != NULL;
+			break;
+		case ULT_SHOCKWAVE:
+			use = contact && combat->distance <= DM_SHOCKWAVE_RADIUS * 0.8f &&
+				DM_ShockwaveTarget(ent, &g_edicts[combat->enemy]);
+			break;
+	}
+	if (use)
+		DM_UseUltimate(ent);
+}
+
 void
 BotCombat_Equip(edict_t *ent, bot_combat_t *combat, gitem_t *weapon)
 {
@@ -372,7 +471,7 @@ BotCombat_Direction(const vec3_t eye, const vec3_t aim, vec3_t angles)
 	angles[ROLL] = 0;
 }
 
-static qboolean
+qboolean
 BotCombat_ClearBlast(edict_t *ent, const vec3_t landing, int radius)
 {
 	for (int slot = 1; slot <= game.maxclients; slot++)
@@ -547,6 +646,35 @@ BotCombat_Aim(edict_t *ent, const bot_combat_t *combat, const bot_weapon_t *prof
 	desired[PITCH] = Q_clamp(desired[PITCH] + error * 0.75f * combat->aim_bias[1], -89, 89);
 }
 
+static void
+BotCombat_Look(edict_t *ent, const bot_difficulty_t *settings, const vec3_t desired,
+		usercmd_t *cmd, vec3_t angles)
+{
+	angles[YAW] = BotCombat_Turn(ent->client->v_angle[YAW], desired[YAW], settings->yaw_rate * cmd->msec / 1000);
+	angles[PITCH] = BotCombat_Turn(ent->client->v_angle[PITCH], desired[PITCH], settings->pitch_rate * cmd->msec / 1000);
+	angles[ROLL] = 0;
+	for (int i = 0; i < 3; i++)
+		cmd->angles[i] = (short)(ANGLE2SHORT(angles[i]) - ent->client->ps.pmove.delta_angles[i]);
+}
+
+/* Deployed players use the ordinary reaction delay, tracking and turn rates. */
+qboolean
+BotCombat_DeployAim(edict_t *ent, const bot_combat_t *combat, usercmd_t *cmd, vec3_t angles)
+{
+	const bot_difficulty_t *settings = &difficulties[combat->difficulty];
+	vec3_t eye, desired;
+	float distance;
+	BotCombat_Eye(ent, eye);
+	edict_t *enemy = BotCombat_ConfirmTarget(ent, combat, eye, &distance);
+	if (enemy)
+		BotCombat_Aim(ent, combat, NULL, eye, settings->scoped_error, desired);
+	else
+		VectorSet(desired, 0, ent->client->v_angle[YAW] + 60 * cmd->msec / 1000.f, 0);
+	BotCombat_Look(ent, settings, desired, cmd, angles);
+	return enemy && fabsf(remainderf(angles[YAW] - desired[YAW], 360)) < 3 &&
+		fabsf(remainderf(angles[PITCH] - desired[PITCH], 360)) < 3;
+}
+
 static qboolean
 BotCombat_DetailedLog(void)
 {
@@ -670,12 +798,7 @@ BotCombat_Run(edict_t *ent, bot_combat_t *combat, edict_t *perch)
 			BotCombat_Aim(ent, combat, profile, eye, scoped ? settings->scoped_error : settings->hip_error, desired);
 		else
 			VectorSet(desired, 12, perch->s.angles[YAW] + level.time * 85, 0);
-		angles[YAW] = BotCombat_Turn(ent->client->v_angle[YAW], desired[YAW], settings->yaw_rate * BOT_MOVE_MSEC / 1000);
-		angles[PITCH] = BotCombat_Turn(ent->client->v_angle[PITCH], desired[PITCH], settings->pitch_rate * BOT_MOVE_MSEC / 1000);
-		angles[ROLL] = 0;
-		cmd.angles[YAW] = (short)(ANGLE2SHORT(angles[YAW]) - ent->client->ps.pmove.delta_angles[YAW]);
-		cmd.angles[PITCH] = (short)(ANGLE2SHORT(angles[PITCH]) - ent->client->ps.pmove.delta_angles[PITCH]);
-		cmd.angles[ROLL] = (short)-ent->client->ps.pmove.delta_angles[ROLL];
+		BotCombat_Look(ent, settings, desired, &cmd, angles);
 
 		if (!throwing && opponent && weapon && weapon->weapmodel != WEAP_KNIFE && distance >= 140)
 			cmd.buttons |= BUTTON_ADS;

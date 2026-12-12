@@ -539,6 +539,8 @@ extern int gibsthisframe;
 #define MOD_TANK_DESTROYED 40
 #define MOD_JEEP_DESTROYED 41
 #define MOD_MORTAR 42
+#define MOD_AIR_SUPPORT 43
+#define MOD_SHOCKWAVE 44
 #define MOD_FRIENDLY_FIRE 0x8000000
 
 /* Easier handling of AI skill levels */
@@ -674,6 +676,7 @@ void Bot_ServerCommand(const char *command);
 void SP_info_bot_vantage(edict_t *ent);
 void ClientUpdateWeaponFov(gclient_t *client);
 void SP_pp_vehicle_tank(edict_t *tank);
+void SP_vehicle_plastic_helicopter(edict_t *helicopter);
 edict_t *PP_Tank_BoardingTarget(edict_t *player);
 qboolean PP_Tank_ClientThink(edict_t *player, usercmd_t *cmd);
 void PP_Tank_DriverView(edict_t *player);
@@ -876,6 +879,8 @@ void Mortar_FindTarget(edict_t *self, vec3_t eye, vec3_t aimdir, vec3_t target);
 qboolean Mortar_PredictBlast(edict_t *self, vec3_t start, vec3_t eye, vec3_t aimdir, vec3_t blast);
 #define MORTAR_DAMAGE_RADIUS 480.0f
 #define MORTAR_IMPACT_TIME 1.6f /* from the shot to the strike */
+void Mortar_StartStrike(edict_t *strike, edict_t *self, int damage, float radius,
+		float delay, qboolean air_support);
 void fire_rocket(edict_t *self, vec3_t start, vec3_t dir, int damage,
 		int speed, float damage_radius, int radius_damage);
 void fire_mounted_rocket(edict_t *mount, edict_t *attacker, vec3_t start, vec3_t dir,
@@ -946,9 +951,13 @@ void Coop_RedeployAt(edict_t *ent, edict_t *spot);
 void SP_target_platoon_checkpoint(edict_t *ent);
 qboolean QM_IsOpen(void);
 void QM_Precache(void);
+void G_PlayerSound(edict_t *player, char *sound);
+#define DM_ULT_READY_SOUND "misc/ultimate_ready.wav"
+#define DM_SHOCKWAVE_SOUND "misc/shockwave.wav"
 void QM_ClearMapWeapons(void);
 void QM_RecordMapWeapon(const gitem_t *item);
 void QM_Enter(edict_t *ent);
+const char *QM_UltimateName(int id);
 void QM_Shortcut(edict_t *ent, const char *action);
 void QM_Input(edict_t *ent, const usercmd_t *cmd);
 qboolean QM_Frame(void);
@@ -958,6 +967,30 @@ void QM_ApplyDeathmatchUpgrades(edict_t *ent);
 int QM_DeathmatchArmorBonus(const gclient_t *client);
 void QM_CreditSprues(edict_t *player, int amount, qboolean discovery);
 qboolean DM_SpawnProtected(const edict_t *ent);
+qboolean DM_HasPerk(const edict_t *player, int perk);
+float DM_SpreadScale(const edict_t *player);
+qboolean DM_UltimateActive(const edict_t *player, int ultimate);
+void DM_LoadoutSpawn(edict_t *player);
+void DM_LoadoutFrame(edict_t *player);
+void DM_LoadoutStats(edict_t *player);
+qboolean DM_UltimateReady(const edict_t *player);
+qboolean DM_MedicTarget(edict_t *player, edict_t *ally);
+qboolean DM_ShockwaveTarget(edict_t *player, edict_t *foe);
+void DM_UseUltimate(edict_t *player);
+void DM_DropSprues(edict_t *victim);
+void DM_DropFirecracker(edict_t *player);
+#define DM_FIRECRACKER_MODEL "models/objects/firecracker/tris.md2"
+void DM_DeployPrecache(void);
+qboolean DM_DeployUltimate(edict_t *player, int ultimate);
+edict_t *DM_NearbyMount(edict_t *player);
+qboolean DM_MountedThink(edict_t *player, usercmd_t *cmd);
+void DM_LeaveMount(edict_t *player);
+void DM_DeployDisconnect(edict_t *player);
+#define DM_PARACHUTE_MODEL "models/objects/parachute/tris.md2"
+void DM_UseGrapple(edict_t *player, gitem_t *item);
+qboolean DM_PreviewGrapple(edict_t *player, const vec3_t angles, short *stats);
+void DM_MobilityInput(edict_t *player, pmove_t *pm);
+void DM_MobilityResult(edict_t *player, const pmove_t *pm);
 
 /* lagcomp.c */
 void LagComp_Reset(void);
@@ -1003,7 +1036,7 @@ qboolean DM_IsTeamMatch(void);
 int DM_TeamScore(pp_team_t team);
 void DM_ResetTeamScores(void);
 void DM_ChangeScore(edict_t *player, int delta);
-void DM_RewardFrag(edict_t *player, const edict_t *victim);
+void DM_RewardFrag(edict_t *player, edict_t *victim);
 void DM_RecordPickup(edict_t *player, int metric, int amount);
 void DM_AwardMatchSprues(void);
 qboolean DM_ShowAwards(const edict_t *player);
@@ -1147,6 +1180,14 @@ typedef struct
 	char feedback[40];
 } quartermaster_t;
 
+/* Lives as long as the player's deathmatch wallet, outside campaign saves. */
+typedef struct
+{
+	unsigned int owned_perks, owned_ultimates;
+	unsigned int perks;
+	int ultimate;
+} dm_loadout_t;
+
 typedef struct
 {
 	int bleedout_frame;
@@ -1165,6 +1206,9 @@ typedef struct
 	int ended_streak; /* the streak this player's last death ended */
 	unsigned int awards;
 	int sprues_before_awards;
+	int ultimate_charge; /* in server frames, preserved through respawns */
+	int ultimate_end;
+	qboolean verifying_navigation; /* sv bot_verify measures unassisted routes */
 } deathmatch_round_t;
 
 /* Events collected during one server frame and published as STAT_FB_* by
@@ -1288,9 +1332,18 @@ struct gclient_s
 	/* Deathmatch only, never saved. */
 	int spawn_protect_framenum; /* damage from others is absorbed until then */
 	unsigned int shop_visit_upgrades; /* upgrade tracks bought this shop visit */
+	dm_loadout_t loadout;
+	float grapple_ready;
+	float grapple_end;
+	int grapple_frame;
 
 	/* Transient combat feedback (player/pp_feedback.c); never saved. */
 	pp_feedback_t feedback;
+
+	/* Temporary deathmatch station. Preserve the handheld animation on exit. */
+	edict_t *dm_mount;
+	int dm_gunframe;
+	int dm_skinnum;
 };
 
 struct edict_s

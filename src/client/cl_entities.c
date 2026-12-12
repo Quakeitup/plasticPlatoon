@@ -445,15 +445,31 @@ CL_UsesModelADS(const player_state_t *ps)
 }
 
 qboolean
+CL_DualPistols(const player_state_t *ps)
+{
+	return ps && (ps->stats[STAT_DM_PERKS] & (1 << PERK_DUAL_PISTOLS)) &&
+		PP_DetectWeaponType(ps) == PP_WEAPON_M9_PISTOL;
+}
+
+qboolean
 CL_KeepsADSCrosshair(const player_state_t *ps)
 {
-	return PP_DetectWeaponType(ps) == PP_WEAPON_MORTAR;
+	return PP_DetectWeaponType(ps) == PP_WEAPON_MORTAR || CL_DualPistols(ps);
 }
 
 pp_model_ads_config_t
 CL_GetModelADSConfig(const player_state_t *ps)
 {
 	pp_weapon_type_t weapon = PP_DetectWeaponType(ps);
+	if (weapon == PP_WEAPON_M9_PISTOL && CL_DualPistols(ps))
+	{
+		/* Bring the two hands halfway in, leaving the reticle clear. */
+		pp_model_ads_config_t pose = PP_ModelADSConfig(PP_MODEL_ADS_PISTOL);
+		pose.forward *= 0.5f;
+		pose.right *= 0.5f;
+		pose.up *= 0.5f;
+		return pose;
+	}
 	return PP_ModelADSConfig(weapon == PP_WEAPON_MORTAR ? PP_MODEL_ADS_MORTAR :
 		weapon == PP_WEAPON_SMG ? PP_MODEL_ADS_SMG :
 		weapon == PP_WEAPON_THUNDERHEAD ? PP_MODEL_ADS_THUNDERHEAD :
@@ -1704,6 +1720,44 @@ CL_AddPacketEntities(frame_t *frame)
 	}
 }
 
+/* The view model includes the soldier's hand. Reflect the entire casting,
+ * including its authored lateral offset, and kick only the firing hand.
+ * Return that pose for the attached muzzle flash in this viewport. */
+void
+CL_AddDualPistols(entity_t *gun, const refdef_t *view, const pp_ladder_aim_t *aim,
+	float ads_blend, float recoil, const player_state_t *ps)
+{
+	const pp_recoil_config_t *cfg = &pp_recoil_configs[PP_WEAPON_M9_PISTOL];
+	entity_t pair[2] = {*gun, *gun};
+	/* Weapon_Blaster advances to 11 after the first shot, then back
+	 * to idle (5) after the second. A predicted press starts on the
+	 * main hand even though the latest snapshot still shows idle. */
+	qboolean offhand = ps->gunframe == 5 && (SS_IsSessionActive() || !CL_FirePredict_Pending());
+	entity_t *active = &pair[offhand ? 1 : 0];
+	pp_ladder_aim_t mirrored = {0};
+	vec3_t forward, up;
+	float push = cfg->push_back * (1.0f - ads_blend) +
+		PP_ModelADSConfig(PP_MODEL_ADS_PISTOL).recoil_back * ads_blend;
+
+	AngleVectors(view->viewangles, forward, NULL, up);
+	VectorMA(active->origin, -recoil * push, forward, active->origin);
+	VectorMA(active->origin, recoil * (1.0f - ads_blend), up, active->origin);
+	active->angles[PITCH] -= recoil * cfg->pitch_kick * (1.0f - ads_blend);
+	pair[1].flags |= RF_OFFHAND;
+	if (aim)
+	{
+		mirrored = *aim;
+		mirrored.offset[YAW] *= -1.0f;
+	}
+	for (int i = 0; i < 2; i++)
+	{
+		CL_AimViewWeapon(&pair[i], view, i ? &mirrored : aim, ads_blend);
+		VectorCopy(pair[i].origin, pair[i].oldorigin);
+		V_AddEntity(&pair[i]);
+	}
+	*gun = *active;
+}
+
 static void
 CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops, entity_t *view_weapon)
 {
@@ -1714,6 +1768,7 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops, entity_t *view_w
 	float gun_lerp = cl.lerpfrac;
 	int predicted_frame, predicted_oldframe;
 	qboolean knife = CL_IsKnifeEquipped(ps);
+	qboolean dual = CL_DualPistols(ps);
 	qboolean model_ads = CL_UsesModelADS(ps);
 	pp_model_ads_config_t ads_config = CL_GetModelADSConfig(ps);
 	int i;
@@ -1873,7 +1928,7 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops, entity_t *view_w
 			pp_viewmodel_recoil = 0.0f;
 		}
 		else if ((muzzle_seq != pp_viewmodel_last_muzzle_seq) &&
-			((current_time - pp_viewmodel_last_fire_time) >= recoil_cfg->interval))
+			(dual || (current_time - pp_viewmodel_last_fire_time) >= recoil_cfg->interval))
 		{
 			pp_viewmodel_recoil = recoil_cfg->strength;
 			pp_viewmodel_last_fire_time = current_time;
@@ -1889,9 +1944,11 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops, entity_t *view_w
 			pp_viewmodel_pending_rounds--;
 			pp_viewmodel_next_round_time += pp_viewmodel_round_spacing;
 		}
+		if (!dual || muzzle_seq == pp_viewmodel_last_muzzle_seq)
+		{
+			pp_viewmodel_recoil -= dt * recoil_cfg->recovery;
+		}
 		pp_viewmodel_last_muzzle_seq = muzzle_seq;
-
-		pp_viewmodel_recoil -= dt * recoil_cfg->recovery;
 		if (pp_viewmodel_recoil < 0.0f)
 		{
 			pp_viewmodel_recoil = 0.0f;
@@ -1917,7 +1974,7 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops, entity_t *view_w
 
 		raise = pp_viewmodel_raise_progress;
 
-		recoil = pp_viewmodel_recoil;
+		recoil = dual ? 0.0f : pp_viewmodel_recoil;
 		recoil *= raise;
 
 		t = current_time;
@@ -2024,12 +2081,19 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops, entity_t *view_w
 		pp_recoil_configs[pp_current_weapon].push_back, cl.v_forward, cl.v_right, cl.v_up,
 		base_origin, base_angles, gun.origin, gun.angles);
 
-	CL_AimViewWeapon(&gun, &cl.refdef, CL_LadderAim(), ads_blend);
-
 	gun.flags = RF_MINLIGHT | RF_DEPTHHACK | RF_WEAPONMODEL;
 	gun.backlerp = 1.0f - gun_lerp;
-	VectorCopy(gun.origin, gun.oldorigin); /* don't lerp at all */
-	V_AddEntity(&gun);
+	if (dual)
+	{
+		CL_AddDualPistols(&gun, &cl.refdef, CL_LadderAim(), ads_blend,
+			pp_viewmodel_recoil * pp_viewmodel_raise_progress, ps);
+	}
+	else
+	{
+		CL_AimViewWeapon(&gun, &cl.refdef, CL_LadderAim(), ads_blend);
+		VectorCopy(gun.origin, gun.oldorigin); /* don't lerp at all */
+		V_AddEntity(&gun);
+	}
 	if (view_weapon)
 	{
 		*view_weapon = gun;

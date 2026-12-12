@@ -1414,7 +1414,8 @@ Weapon_Blaster_Fire(edict_t *ent)
 	VectorCopy(right, muzzle_right);
 
 	VectorScale(forward, -2, ent->client->kick_origin);
-	VectorSet(offset, 0, 8, ent->viewheight - 8);
+	qboolean offhand = ent->client->ps.gunframe == PP_BLASTER_GF_FIRE_BASE + 1;
+	VectorSet(offset, 0, offhand ? -8 : 8, ent->viewheight - 8);
 	P_ProjectSource(ent, offset, muzzle_forward, muzzle_right, start);
 	VectorAdd(ent->s.origin, ent->client->ps.viewoffset, view_start);
 	VectorMA(view_start, 8192, forward, end);
@@ -1535,7 +1536,10 @@ Weapon_Blaster(edict_t *ent)
 
 	if (ent->client->weaponstate == WEAPON_FIRING)
 	{
-		if (ent->client->ps.gunframe == PP_BLASTER_GF_FIRE_BASE &&
+		/* The second pistol fires on the recovery frame of the same cycle. */
+		if ((ent->client->ps.gunframe == PP_BLASTER_GF_FIRE_BASE ||
+			(DM_HasPerk(ent, PERK_DUAL_PISTOLS) &&
+			 ent->client->ps.gunframe == PP_BLASTER_GF_FIRE_BASE + 1)) &&
 			(!(ent->svflags & SVF_BOT) || Bot_CanFire(ent)))
 		{
 			Weapon_Blaster_Fire(ent);

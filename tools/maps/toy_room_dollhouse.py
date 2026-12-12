@@ -80,7 +80,7 @@ def build(block, prism, light):
     block((448, -520, 0, 800, -56, 12), 'porcelain', overrides=top)
     for z in floors[1:]:
         for x, y, X, Y in ((456, -500, 668, -76), (668, -500, 780, -372), (668, -204, 780, -76)):
-            block((x, y, z - 12, X, Y, z), 'porcelain', overrides=top)
+            block((x, y, z - 12, X, Y, z), 'porcelain', overrides=top, structural=x == 456)
         block((452, -512, z - 12, 456, -64, z - 8), 'brass')
 
     # Construct the solid panels around real window and door openings.
@@ -97,7 +97,9 @@ def build(block, prism, light):
                 bounds = (780 + v, u, z + h, 780 + V, U, z + H)
                 face = 0
             override = {face: {'texture': 'toyroom/' + paper, 'scale': 0.75}} if inside else None
-            block(bounds, color, overrides=override)
+            # Keep only the large solid spans between the east windows structural.
+            solid_span = side == 'east' and (u, U) == (-408, -168)
+            block(bounds, color, overrides=override, structural=solid_span)
 
         start, end = (-512, -64) if side == 'east' else (456, 780)
         height = 100
@@ -107,16 +109,14 @@ def build(block, prism, light):
             wall(left, 0, head, right, 12, height, 'lapboard', True)
             if sill:
                 wall(left, 0, 0, right, 12, sill, 'lapboard', True)
-                # Divided lights, projecting sill and a pair of painted shutters.
+                # One upright crossbar and a projecting sill.
                 m = (left + right) // 2
                 wall(m - 2, 5, sill, m + 2, 9, head, 'porcelain')
-                wall(left, 5, (sill + head) // 2 - 2, right, 9, (sill + head) // 2 + 2, 'porcelain')
                 wall(left - 9, -3, sill - 5, right + 9, 21, sill, 'cream')
-                for u in (left - 22, right + 6):
-                    wall(u, 12, sill, u + 16, 16, head, 'moss')
-            for u in (left - 5, right):
-                wall(u, 12, sill, u + 5, 18, head, 'porcelain')
-            wall(left - 6, 12, head, right + 6, 19, head + 5, 'porcelain')
+            else:
+                for u in (left - 5, right):
+                    wall(u, 12, sill, u + 5, 18, head, 'porcelain')
+                wall(left - 6, 12, head, right + 6, 19, head + 5, 'porcelain')
             cursor = right
         wall(cursor, 0, 0, end, 12, height, 'lapboard', True)
         for u in (start, end - 8):
@@ -134,8 +134,10 @@ def build(block, prism, light):
     for z, paper in zip(floors, ('rose', 'aqua', 'custard')):
         entry = (528, 616, 0, 86) if z < 236 else (520, 592, 24, 84)
         facade('north', z, paper, [entry, (664, 736, 24, 84)])
-        facade('south', z, paper, [(512, 584, 24, 84), (664, 736, 24, 84)])
-        facade('east', z, paper, [(-480, -408, 24, 84), (-168, -96, 24, 84)])
+        # Two attic windows open onto the rulers from the tall shelves.
+        sill, head = (0, 86) if z == 236 else (24, 84)
+        facade('south', z, paper, [(512, 584, 24, 84), (664, 736, sill, head)])
+        facade('east', z, paper, [(-480, -408, sill, head), (-168, -96, 24, 84)])
         # Floor edge trim on the two end walls.
         if z < 236:
             for y in (-512, -76):
@@ -158,12 +160,11 @@ def build(block, prism, light):
         for i in range(7):
             y = -204 - 24 * i
             h = z + 16 * (i + 1)
-            block((668, y - 24, h - 16, 780, y, h - 4), 'cream')
-            block((668, y - 24, h - 4, 780, y, h), 'birch')
+            block((668, y - 24, h - 16, 780, y, h), 'cream', overrides={5: {'texture': 'toyroom/birch'}})
         for x in (668, 768):
             section = [(-372, z + 96), (-204, z - 16), (-204, z), (-372, z + 112)]
             prism([(x, a, b) for a, b in section], [(x + 12, a, b) for a, b in section], 'birch')
-        for y in range(-364, -203, 32):
+        for y in range(-364, -203, 48):
             block((660, y, z + 112, 668, y + 6, z + 144), 'porcelain')
         block((657, -372, z + 144, 670, -204, z + 150), 'birch')
 
@@ -177,15 +178,15 @@ def build(block, prism, light):
 
     # Balcony over the front door. No ground-floor support posts in the
     # east/west crossing. The two corbels sit against the exterior wall.
-    block((486, -64, 112, 656, 48, 124), 'porcelain', overrides=top)
+    block((486, -64, 112, 656, 48, 124), 'porcelain', overrides=top, structural=True)
     for x in (492, 638):
         triangle = [(-64, 76), (-64, 112), (-16, 112)]
         prism([(x, y, h) for y, h in triangle], [(x + 12, y, h) for y, h in triangle], 'birch')
     for x in (486, 648):
-        for y in range(-60, 41, 20):
+        for y in range(-60, 41, 25):
             block((x, y, 124, x + 8, y + 6, 160), 'porcelain')
         block((x - 2, -64, 160, x + 10, 42, 166), 'moss')
-    for x in range(506, 647, 20):
+    for x in range(514, 641, 31):
         block((x, 40, 124, x + 6, 48, 160), 'porcelain')
     block((484, 40, 160, 658, 50, 166), 'moss')
 

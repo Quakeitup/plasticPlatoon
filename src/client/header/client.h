@@ -576,6 +576,7 @@ void CL_PlayMuzzleFlash(int entnum, int weapon);
 void CL_FirePredict_Init(void);
 void CL_FirePredict_Reset(void);
 void CL_FirePredict_Press(void);
+qboolean CL_FirePredict_Pending(void);
 void CL_FirePredict_Frame(void);
 int CL_FirePredict_Confirm(int entnum, int weapon);
 /* The view weapon's frames while a predicted shot plays; false otherwise. */
@@ -613,6 +614,7 @@ qboolean CL_IsADSActive(void);
 int CL_CameraClientNum(const player_state_t *ps);
 qboolean CL_UsesModelADS(const player_state_t *ps);
 qboolean CL_KeepsADSCrosshair(const player_state_t *ps);
+qboolean CL_DualPistols(const player_state_t *ps);
 qboolean CL_IsSniperEquipped(const player_state_t *ps);
 pp_model_ads_config_t CL_GetModelADSConfig(const player_state_t *ps);
 float CL_GetModelADSBlend(int slot_index);
@@ -663,6 +665,8 @@ void SCR_DrawScopeMask(int x, int y, int w, int h, float progress);
 const pp_ladder_aim_t *CL_LadderAim(void);
 const pp_ladder_aim_t *CL_ViewLadderAim(int local_index);
 void CL_AimViewWeapon(entity_t *gun, const refdef_t *view, const pp_ladder_aim_t *aim, float ads_blend);
+void CL_AddDualPistols(entity_t *gun, const refdef_t *view, const pp_ladder_aim_t *aim,
+	float ads_blend, float recoil, const player_state_t *ps);
 void CL_LadderAimInput(pp_ladder_aim_input_t *in, unsigned short pm_flags, int pm_time,
 	const pmove_state_t *frame, float seconds, float fov_x, float fov_y, qboolean ads);
 void CL_RefreshCmd(void);
@@ -672,6 +676,7 @@ void CL_RefreshMove(void);
 void CL_ClearState (void);
 void CL_ClearGameBirdInput(void);
 void CL_ReleaseGameBirdKeys(void);
+const char *CL_UltimateHint(int local_player);
 
 /* Keep the handheld's 110 degrees/s turn rate at the default gamepad yaw of 160. */
 static inline float
@@ -680,11 +685,13 @@ CL_GameBirdYawSpeed(void)
 	return Cvar_VariableValue("joy_yawspeed") * (110.0f / 160.0f);
 }
 
-/* Driving and flying already use the modifier for vehicle controls. */
+/* Reserve the modifier for vehicle controls and weapon switching. With a
+ * hook equipped, Mod alone would launch it on every modifier shortcut. */
 static inline qboolean
 CL_GameBirdUseNeedsJump(const player_state_t *ps)
 {
-	return ps->pmove.pm_type == PM_VEHICLE || (ps->stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_PILOT);
+	return ps->pmove.pm_type == PM_VEHICLE || (ps->stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_PILOT) ||
+		(ps->stats[STAT_DM_PERKS] & (1 << PERK_GRAPPLING_HOOK));
 }
 
 void CL_ReadPackets (void);

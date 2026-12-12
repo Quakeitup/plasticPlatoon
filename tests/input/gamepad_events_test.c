@@ -13,6 +13,8 @@ extern qboolean menubound[K_LAST];
 static qboolean lobby, session, secondary_attack;
 static qboolean shop_visible;
 static qboolean profile_override;
+static qboolean gamebird;
+gamepad_labels_t joy_current_lbls = LBL_XBOX;
 static ss_local_player_t primary;
 static int menu_events[SS_MAX_LOCAL_PLAYERS + 1], last_menu_key;
 static int starts[SS_MAX_LOCAL_PLAYERS], commands;
@@ -36,6 +38,16 @@ ss_local_player_t *SS_GetSlot(int index) { return index == 0 ? &primary : NULL; 
 const char *SS_PadBindingOverride(const ss_local_player_t *slot, int key)
 {
     return profile_override && slot == &primary && key == K_BTN_WEST ? "+attack" : NULL;
+}
+int SS_PadActionKey(const ss_local_player_t *slot, ss_pad_action_t action)
+{
+    assert(action == SS_PAD_ULTIMATE);
+    return slot ? K_BTN_WEST : K_BTN_NORTH;
+}
+float Cvar_VariableValue(const char *name)
+{
+    assert(!strcmp(name, "scr_gamebird_hud"));
+    return gamebird;
 }
 qboolean SS_HandleSessionKey(int key, qboolean down, qboolean text)
 {
@@ -248,6 +260,53 @@ static void test_quartermaster_controls(void)
     event(0, K_TRIG_RIGHT, true);
     assert(!strcmp(command_text, "cmd qm_nav prev\ncmd qm_nav prev\ncmd qm_nav next\n"
         "cmd qm_nav select\ncmd qm_nav select\n"));
+    assert(!strcmp(Key_QuartermasterCommand('3', false), "qm_nav 3"));
+    assert(!strcmp(Key_QuartermasterCommand(K_ENTER, false), "qm_nav select"));
+}
+
+static void test_ultimate_chord(void)
+{
+    session = lobby = false;
+    cls.key_dest = key_game;
+    cls.state = ca_active;
+    cl.frame.playerstate.stats[STAT_LAYOUTS] = LAYOUT_DEATHMATCH;
+    keybindings['q'] = "ultimate";
+    keybindings[K_SHOULDER_LEFT] = "+moveleft";
+    keybindings[K_SHOULDER_RIGHT] = "+moveright";
+    Key_MarkAllUp();
+    command_text[0] = '\0';
+    Key_SetInputGamepad(-1);
+    assert(!strcmp(CL_UltimateHint(-1), "Q"));
+    event(0, K_SHOULDER_LEFT, true);
+    assert(!strcmp(CL_UltimateHint(-1), "Y"));
+    primary.device_index = 2;
+    assert(!strcmp(CL_UltimateHint(0), "X"));
+    event(0, K_SHOULDER_RIGHT, true);
+    assert(!strstr(command_text, "ultimate")); /* no handheld profile */
+    Key_MarkAllUp();
+    gamebird = true;
+    command_text[0] = '\0';
+    event(0, K_SHOULDER_LEFT, true);
+    assert(!strcmp(CL_UltimateHint(-1), "L+R"));
+    event(1, K_SHOULDER_RIGHT, true);
+    assert(!strstr(command_text, "ultimate")); /* two different pads */
+    event(1, K_SHOULDER_RIGHT, false);
+    event(0, K_SHOULDER_RIGHT, true);
+    assert(strstr(command_text, "ultimate\n"));
+    command_text[0] = '\0';
+    event(0, K_SHOULDER_RIGHT, true);
+    assert(!command_text[0]); /* no repeat */
+    event(0, K_SHOULDER_LEFT, false);
+    event(0, K_SHOULDER_LEFT, true);
+    assert(strstr(command_text, "ultimate\n"));
+    Key_MarkAllUp();
+    command_text[0] = '\0';
+    cl.frame.playerstate.stats[STAT_LAYOUTS] = LAYOUT_QUARTERMASTER;
+    event(0, K_SHOULDER_LEFT, true);
+    event(0, K_SHOULDER_RIGHT, true);
+    assert(!strcmp(command_text, "cmd qm_nav prev\ncmd qm_nav next\n"));
+    Key_MarkAllUp();
+    gamebird = false;
 }
 
 static void test_primary_profile_binding(void)
@@ -279,6 +338,7 @@ int main(void)
     test_registry();
     test_input_source();
     test_quartermaster_controls();
+    test_ultimate_chord();
     test_primary_profile_binding();
     puts("gamepad event isolation, launch shortcut, releases, ownership and hotplug slots passed");
     return 0;

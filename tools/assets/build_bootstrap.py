@@ -295,6 +295,7 @@ bind s +back
 bind a +moveleft
 bind d +moveright
 bind e +use
+bind q ultimate
 bind h cyclegrenade
 bind SPACE +moveup
 bind CTRL +movedown
@@ -306,7 +307,7 @@ bind TRIG_RIGHT +attack
 bind BTN_SOUTH +moveup
 bind BTN_EAST +movedown
 bind BTN_WEST +use
-bind BTN_NORTH quickgrenade
+bind BTN_NORTH ultimate
 bind SHOULDR_LEFT weapprev
 bind SHOULDR_RIGHT quickgrenade
 bind STICK_LEFT +walk

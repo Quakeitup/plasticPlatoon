@@ -986,8 +986,8 @@ GL3_DrawAliasModel(entity_t *entity, const gl3model_t *model)
 	if (entity->flags & RF_WEAPONMODEL)
 	{
 		origProjViewMat = gl3state.uni3DData.transProjViewMat4;
-		gl3state.uni3DData.transProjViewMat4 = GL3_WeaponProjection();
-		if (gl_lefthand->value == 1.0f)
+		gl3state.uni3DData.transProjViewMat4 = GL3_WeaponProjection(entity->flags);
+		if (R_WeaponMirrored(entity->flags, gl_lefthand->value))
 		{
 			glCullFace(GL_BACK);
 		}
@@ -1065,7 +1065,7 @@ GL3_DrawAliasModel(entity_t *entity, const gl3model_t *model)
 	{
 		gl3state.uni3DData.transProjViewMat4 = origProjViewMat;
 		GL3_UpdateUBO3D();
-		if(gl_lefthand->value == 1.0F)
+		if (R_WeaponMirrored(entity->flags, gl_lefthand->value))
 			glCullFace(GL_FRONT);
 	}
 

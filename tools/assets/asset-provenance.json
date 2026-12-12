@@ -14,6 +14,112 @@
   ],
   "generated_assets": [
     {
+      "files": [
+        "baseq2/pics/pp_qm_perk_magnet.jpg",
+        "baseq2/pics/pp_qm_perk_spree.jpg",
+        "baseq2/pics/pp_qm_perk_boots.jpg",
+        "baseq2/pics/pp_qm_perk_salvage.jpg",
+        "baseq2/pics/pp_perk_magnet.png",
+        "baseq2/pics/pp_perk_spree.png",
+        "baseq2/pics/pp_perk_boots.png",
+        "baseq2/pics/pp_perk_salvage.png"
+      ],
+      "tool": "OpenAI ImageGen (built-in)",
+      "source": "tools/assets/sources/quartermaster/perks-1.png",
+      "references": [
+        "baseq2/pics/pp_qm_supply_armor.jpg",
+        "baseq2/pics/pp_qm_vest_1.jpg",
+        "baseq2/pics/pp_qm_supply_health.jpg",
+        "baseq2/pics/i_sprues.png"
+      ],
+      "prompt": "For the original game Plastic Platoon, create one square 2x2 Quartermaster sprite sheet matching the supplied reference portraits. Use their photographic style, subdued greenish black backdrop (#0b120f), tactile cast-plastic material, slightly worn edges, fine injection seams, warm amber rim light from top right, soft pale olive studio fill and subtle grounding shadow. The result must look like four more photographs by the same photographer of the same lightly scuffed toy kit. Simple, iconic silhouettes and high local contrast for tiny thumbnails, slight three-quarter view. Each quadrant is its own independent square studio portrait, its subject centered exactly in that quarter and as large as possible with 8–10% clear background around it on all sides. Exact 2x2 grid for midpoint crops, equal quarters, no lines or gutters. Completely uniform nearly black green studio background. Only miniature molded plastic toy props in moss olive, ochre gold and a touch of cream. No people, hands, brand names, writing, letters, numerals, UI, logos, icon frames, scenery or watermarks. All toy props are solid inert one-piece sculpts with rounded edges. Images 1–3 are style references. The last tiny image shows the shape of the game's golden sprue currency for the upper right only. Upper left quadrant – a chunky U-shaped horseshoe magnet accessory, aged red plastic with two ivory square tips pointing up, slight jaunty tilt, attracting two small golden washers. Upper right – three golden ochre plastic model-kit sprues, slightly fanned like a stack of cards, each an open rectangular plastic runner frame containing a thick round washer and a little square part connected by skinny rods like the currency reference. Lower left – a pair of sturdy olive toy combat boots with chunky bright ochre suction cups on the soles, one boot upright and the other tilted showing the bottom with round yellow suction cups. Lower right – compact olive soldier vest like the second reference, with a very clear large ivory repair plus mounted on a contrasting square riveted patch on its chest, and a small ochre wrench laid diagonally against the vest. Each silhouette bold and unique.",
+      "notes": "The loadout asset builder exports the four quadrants in reading order as Quartermaster portraits and matching HUD thumbnails."
+    },
+    {
+      "files": [
+        "baseq2/pics/pp_qm_perk_parachute.jpg",
+        "baseq2/pics/pp_qm_perk_strapped.jpg",
+        "baseq2/pics/pp_qm_perk_grenadier.jpg",
+        "baseq2/pics/pp_qm_perk_hook.jpg",
+        "baseq2/pics/pp_perk_parachute.png",
+        "baseq2/pics/pp_perk_strapped.png",
+        "baseq2/pics/pp_perk_grenadier.png",
+        "baseq2/pics/pp_perk_hook.png"
+      ],
+      "tool": "OpenAI ImageGen (built-in)",
+      "source": "tools/assets/sources/quartermaster/perks-2.png",
+      "references": [
+        "baseq2/pics/pp_qm_supply_grenades.jpg",
+        "baseq2/pics/pp_qm_bandolier_1.jpg",
+        "baseq2/pics/pp_qm_vest_1.jpg"
+      ],
+      "prompt": "For the original game Plastic Platoon, create one square 2x2 Quartermaster sprite sheet matching the supplied reference portraits. Use their photographic style, subdued greenish black backdrop (#0b120f), tactile cast-plastic material, slightly worn edges, fine injection seams, warm amber rim light from top right, soft pale olive studio fill and subtle grounding shadow. The result must look like four more photographs by the same photographer of the same lightly scuffed toy kit. Simple, iconic silhouettes and high local contrast for tiny thumbnails, slight three-quarter view. Each quadrant is its own independent square studio portrait, its subject centered exactly in that quarter and as large as possible with 8–10% clear background around it on all sides. Exact 2x2 grid for midpoint crops, equal quarters, no lines or gutters. Completely uniform nearly black green studio background. Only miniature molded plastic toy props in moss olive, ochre gold and a touch of cream. No people, hands, brand names, writing, letters, numerals, UI, logos, icon frames, scenery or watermarks. All toy props are solid inert one-piece sculpts with rounded edges. Images 1–3 are style references. Upper left – an open domed toy parachute with olive green and cream alternating panels and short taut khaki lines joining a small hanging olive crate below. Upper right – a single plump scarlet toy firecracker with two cream stripes, slanted diagonally, a short curved cord ending in one molded golden starburst spark. Lower left – four little olive green plastic toy grenades identical to the first reference with warm yellow caps arranged as a snug square group two by two, viewed slightly from above so all four silhouettes are visible. Lower right – a chunky three-pronged olive green toy grappling hook with rounded amber tips lying diagonally with a coil of khaki molded rope at its ring. Make the hook large, an unmistakable silhouette.",
+      "notes": "The loadout asset builder exports the four quadrants in reading order as Quartermaster portraits and matching HUD thumbnails."
+    },
+    {
+      "files": [
+        "baseq2/pics/pp_qm_perk_pistols.jpg",
+        "baseq2/pics/pp_qm_perk_crackshot.jpg",
+        "baseq2/pics/pp_qm_ult_resupply.jpg",
+        "baseq2/pics/pp_qm_ult_medic.jpg",
+        "baseq2/pics/pp_perk_pistols.png",
+        "baseq2/pics/pp_perk_crackshot.png",
+        "baseq2/pics/pp_ult_resupply.png",
+        "baseq2/pics/pp_ult_medic.png"
+      ],
+      "tool": "OpenAI ImageGen (built-in)",
+      "source": "tools/assets/sources/quartermaster/perks-ultimates.png",
+      "references": [
+        "baseq2/pics/pp_qm_weapon_machinegun.jpg",
+        "baseq2/pics/pp_qm_supply_heavy.jpg",
+        "baseq2/pics/pp_qm_body_2.jpg"
+      ],
+      "prompt": "For the original game Plastic Platoon, create one square 2x2 Quartermaster sprite sheet matching the supplied reference portraits. Use their photographic style, subdued greenish black backdrop (#0b120f), tactile cast-plastic material, slightly worn edges, fine injection seams, warm amber rim light from top right, soft pale olive studio fill and subtle grounding shadow. The result must look like four more photographs by the same photographer of the same lightly scuffed toy kit. Simple, iconic silhouettes and high local contrast for tiny thumbnails, slight three-quarter view. Each quadrant is its own independent square studio portrait, its subject centered exactly in that quarter and as large as possible with 8–10% clear background around it on all sides. Exact 2x2 grid for midpoint crops, equal quarters, no lines or gutters. Completely uniform nearly black green studio background. Only miniature molded plastic toy props in moss olive, ochre gold and a touch of cream. No people, hands, brand names, writing, letters, numerals, UI, logos, icon frames, scenery or watermarks. All toy props are solid inert one-piece sculpts with rounded edges. Images 1–3 are style references only. Upper left – a matched pair of stubby, unmistakably toy olive-green plastic play pistols with molded grips and orange tips, in two parallel diagonals, both fully visible in side view. Upper right – one freestanding toy target on short olive pedestal, round broad ivory and deep olive alternating rings, red center with one golden plastic suction dart stuck exactly in the bullseye pointing towards the upper right. Lower left – an open green toy supply chest filled with rows of blunt golden plastic toy ammunition pieces, with two toy refill pieces leaning against the front. Lower right – olive green plastic toy medic helmet at a three-quarter angle with a prominent raised ivory cross on the forehead and a small cream bandage roll tucked alongside. Keep these four toys clearly separated in four quadrants.",
+      "notes": "The loadout asset builder exports the four quadrants in reading order as Quartermaster portraits and matching HUD thumbnails."
+    },
+    {
+      "files": [
+        "baseq2/pics/pp_qm_ult_speed.jpg",
+        "baseq2/pics/pp_qm_ult_mounted.jpg",
+        "baseq2/pics/pp_qm_ult_shell.jpg",
+        "baseq2/pics/pp_qm_ult_shockwave.jpg",
+        "baseq2/pics/pp_ult_speed.png",
+        "baseq2/pics/pp_ult_mounted.png",
+        "baseq2/pics/pp_ult_shell.png",
+        "baseq2/pics/pp_ult_shockwave.png"
+      ],
+      "tool": "OpenAI ImageGen (built-in)",
+      "source": "tools/assets/sources/quartermaster/ultimates-1.png",
+      "references": [
+        "baseq2/pics/pp_qm_supply_armor.jpg",
+        "baseq2/pics/pp_qm_weapon_chaingun.jpg",
+        "baseq2/pics/pp_qm_body_2.jpg"
+      ],
+      "prompt": "For the original game Plastic Platoon, create one square 2x2 Quartermaster sprite sheet matching the supplied reference portraits. Use their photographic style, subdued greenish black backdrop (#0b120f), tactile cast-plastic material, slightly worn edges, fine injection seams, warm amber rim light from top right, soft pale olive studio fill and subtle grounding shadow. The result must look like four more photographs by the same photographer of the same lightly scuffed toy kit. Simple, iconic silhouettes and high local contrast for tiny thumbnails, slight three-quarter view. Each quadrant is its own independent square studio portrait, its subject centered exactly in that quarter and as large as possible with 8–10% clear background around it on all sides. Exact 2x2 grid for midpoint crops, equal quarters, no lines or gutters. Completely uniform nearly black green studio background. Only miniature molded plastic toy props in moss olive, ochre gold and a touch of cream. No people, hands, brand names, writing, letters, numerals, UI, logos, icon frames, scenery or watermarks. All toy props are solid inert one-piece sculpts with rounded edges. Images 1–3 are style references for this equipment sprite sheet. Upper left – one low-profile olive army toy running shoe with a chunky ochre sole and a very prominent wing of three golden molded feathers attached at the heel sweeping back like a winged shoe of speed. Upper right – a small toy replica of the second reference toy blaster with the green body, blunt end and mustard yellow box, mounted horizontally atop a squat wide three-legged olive toy tripod, posed side-on. Lower left – a bulky convex triangular shield with rounded corners tapering to a point below, layered dark olive plastic, thick raised ochre gold border and a single embossed cream five-point toy star at its center, stood upright. Lower right – a toy shockwave effect piece from a miniature playset, a small central sculpted golden impact burst rising up from three rippling concentric chunky raised yellow-gold plastic rings spreading out horizontally on a flat olive green disc, seen from slightly above to see the rings clearly. Solid tactile plastic, no digital glow.",
+      "notes": "The loadout asset builder exports the four quadrants in reading order as Quartermaster portraits and matching HUD thumbnails."
+    },
+    {
+      "files": [
+        "baseq2/pics/pp_qm_ult_surge.jpg",
+        "baseq2/pics/pp_qm_ult_air.jpg",
+        "baseq2/pics/pp_qm_ult_tank.jpg",
+        "baseq2/pics/pp_qm_ult_heli.jpg",
+        "baseq2/pics/pp_ult_surge.png",
+        "baseq2/pics/pp_ult_air.png",
+        "baseq2/pics/pp_ult_tank.png",
+        "baseq2/pics/pp_ult_heli.png"
+      ],
+      "tool": "OpenAI ImageGen (built-in)",
+      "source": "tools/assets/sources/quartermaster/ultimates-2.png",
+      "references": [
+        "baseq2/pics/pp_qm_supply_armor.jpg",
+        "baseq2/pics/pp_qm_weapon_machinegun.jpg",
+        "baseq2/pics/pp_qm_body_2.jpg"
+      ],
+      "prompt": "For the original game Plastic Platoon, create one square 2x2 Quartermaster sprite sheet matching the supplied reference portraits. Use their photographic style, subdued greenish black backdrop (#0b120f), tactile cast-plastic material, slightly worn edges, fine injection seams, warm amber rim light from top right, soft pale olive studio fill and subtle grounding shadow. The result must look like four more photographs by the same photographer of the same lightly scuffed toy kit. Simple, iconic silhouettes and high local contrast for tiny thumbnails, slight three-quarter view. Each quadrant is its own independent square studio portrait, its subject centered exactly in that quarter and as large as possible with 8–10% clear background around it on all sides. Exact 2x2 grid for midpoint crops, equal quarters, no lines or gutters. Completely uniform nearly black green studio background. Only miniature molded plastic toy props in moss olive, ochre gold and a touch of cream. No people, hands, brand names, writing, letters, numerals, UI, logos, icon frames, scenery or watermarks. All toy props are solid inert one-piece sculpts with rounded edges. Images 1–3 are style and material references only. Upper left – a compact chunky olive green toy battery power pack with ochre caps, an oversized projecting bright golden zigzag lightning bolt molded onto its front face, tilted a little diagonally to emphasize the lightning bolt. Upper right – a small olive toy ground support jet plane with a pale ochre cockpit, wide swept wings, cream wing stripes and twin toy engines, viewed from above at an angle, flying diagonally up to the right, reads clearly as an airplane. Lower left – a chunky olive miniature toy battle tank with prominent molded dark tracks, rounded turret and single short blunt cannon, a cream star on the side, three-quarter view. Lower right – a compact olive-green toy scout helicopter with smoked green canopy, twin landing skids, ochre tail rotor and a long single main rotor with ochre tips, fully visible and stationary in side view. Keep each miniature simple and instantly recognizable.",
+      "notes": "The loadout asset builder exports the four quadrants in reading order as Quartermaster portraits and matching HUD thumbnails."
+    },
+    {
       "files": ["baseq2/pics/demo_complete.png"],
       "tool": "OpenAI ImageGen (built-in)",
       "prompt": "Use case: stylized-concept. Asset type: wide 16:9 end card for the original Plastic Platoon toy-soldier game demo. Cinematic miniature diorama at golden hour in an oversized backyard. Small molded olive-green plastic toy soldiers stand at rest on the stone rim of a garden birdbath, looking toward their compact toy-green rescue helicopter lifting off, with tall grass and a wooden swing set softly out of focus. Friendly, triumphant, playful; authentic molded plastic and shallow depth of field. Rich olive and warm amber colors, deliberate dark background behind text. Keep the main details and typography within the middle 80% for display safe areas. Only this exact text, set in legible cream block type in the upper portion: “PLASTIC PLATOON” and below it “DEMO COMPLETE”. No watermark, no real insignia, no combat, no extra text."

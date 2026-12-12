@@ -1,0 +1,235 @@
+/* Use the vehicle fixture's level floor and real entity factories. */
+#include "../../src/game/header/bot_combat.h"
+
+static edict_t *deployment_player(int ultimate)
+{
+    edict_t *player = &g_edicts[1];
+    memset(g_edicts, 0, game.maxentities * sizeof(*g_edicts));
+    memset(game.clients, 0, sizeof(*game.clients));
+    memset(&level, 0, sizeof(level));
+    globals.num_edicts = 1 + game.maxclients + BODY_QUEUE_SIZE;
+    for (int i = 0; i < globals.num_edicts; ++i)
+        G_InitEdict(&g_edicts[i]);
+    no_floor = bullet_rays = 0;
+    level.time = 10;
+    player->client = game.clients;
+    player->client->pers.connected = true;
+    player->client->loadout.ultimate = ultimate;
+    player->client->deathmatch_round.ultimate_charge = 1200;
+    player->health = 100;
+    player->viewheight = 22;
+    player->groundentity = g_edicts;
+    player->movetype = MOVETYPE_WALK;
+    VectorSet(player->mins, -16, -16, -24);
+    VectorSet(player->maxs, 16, 16, 32);
+    VectorSet(player->s.origin, 0, 0, 24);
+    return player;
+}
+
+static void test_deployments(void)
+{
+    deathmatch = &one;
+    PP_Weapon_Init();
+    DM_DeployPrecache();
+
+    edict_t *player = deployment_player(ULT_HELICOPTER);
+    gclient_t *client = player->client;
+    int empty = globals.num_edicts;
+    no_floor = 1;
+    DM_UseUltimate(player);
+    assert(globals.num_edicts == empty && client->deathmatch_round.ultimate_charge == 1200);
+    no_floor = 0;
+    int capacity = game.maxentities;
+    game.maxentities = empty + 2; /* Body fits but both rotors do not. */
+    DM_UseUltimate(player);
+    assert(globals.num_edicts == empty && client->deathmatch_round.ultimate_charge == 1200);
+    game.maxentities = capacity;
+    DM_UseUltimate(player);
+    edict_t *heli = PP_HelicopterBoardingTarget(player);
+    assert(heli && heli->chain && heli->chain->chain);
+    assert(client->deathmatch_round.ultimate_charge == 0);
+    assert(!DM_DeployUltimate(player, ULT_HELICOPTER));
+    assert(PP_HelicopterTryBoard(player));
+    DM_DeployDisconnect(player);
+    rotor_thinks();
+    assert(!heli->inuse && !PP_HelicopterForPilot(player));
+    assert(!rotor(heli, MAIN_ROTOR) && !rotor(heli, TAIL_ROTOR));
+
+    player = deployment_player(ULT_BATTLE_TANK);
+    DM_UseUltimate(player);
+    edict_t *tank = PP_Tank_BoardingTarget(player);
+    assert(tank && tank->chain && tank->groundentity);
+    usercmd_t use = {.buttons = BUTTON_USE};
+    assert(PP_Tank_ClientThink(player, &use));
+    level.time += 50;
+    G_RunEntity(tank);
+    assert(tank->inuse && client->tank == tank);
+    PP_Tank_ReleaseDriver(player);
+    level.time += 50;
+    G_RunEntity(tank);
+    assert(!tank->inuse && !client->tank);
+
+    player = deployment_player(ULT_MOUNTED);
+    client->pers.weapon = FindItem("Pistol");
+    client->ps.gunframe = 5;
+    DM_UseUltimate(player);
+    ClientThink(player, &use);
+    ClientThink(player, &use); /* Holding use should not immediately exit. */
+    edict_t *mount = client->dm_mount;
+    assert(mount && mount->activator == player && client->ps.gunframe != 5);
+    usercmd_t attack = {.buttons = BUTTON_ATTACK};
+    ClientThink(player, &attack);
+    ClientThink(player, &attack);
+    assert(bullet_rays == 1); /* One game tick, no ammo in inventory. */
+    advance();
+    ClientThink(player, &attack);
+    assert(bullet_rays == 2);
+    ClientThink(player, &use);
+    assert(!client->dm_mount && !mount->activator && client->ps.gunframe == 5);
+    client->buttons = 0;
+    ClientThink(player, &use);
+    assert(client->dm_mount == mount);
+    player->s.origin[0] -= 90;
+    ClientThink(player, &attack);
+    assert(!client->dm_mount && !mount->activator && client->ps.gunframe == 5);
+    player->s.origin[0] += 90;
+    ClientThink(player, &use);
+    assert(client->dm_mount == mount);
+    level.time = 10 + DM_ULT_DURATION;
+    G_RunEntity(mount);
+    assert(!mount->inuse && !client->dm_mount && client->ps.gunframe == 5);
+
+    player = deployment_player(ULT_AIR_SUPPORT);
+    client->v_angle[PITCH] = 45;
+    DM_UseUltimate(player);
+    edict_t *strike = G_Find(NULL, FOFS(classname), "dm_air_support");
+    assert(strike && strike->owner == player && strike->timestamp > level.time);
+    assert(fabsf(strike->s.origin[0] - 46) < .01f);
+    assert(globals.num_edicts == empty + 6);
+    DM_DeployDisconnect(player);
+    assert(!G_Find(NULL, FOFS(classname), "dm_air_support"));
+    puts("Ultimate deployment, boarding, use and cleanup passed");
+}
+
+static qboolean deployment_pvs(vec3_t a, vec3_t b)
+{
+    (void)a; (void)b;
+    return true;
+}
+
+/* The on-foot activation command is stationary on the test floor. */
+static void deployment_pmove(pmove_t *pm)
+{
+    pm->groundentity = g_edicts;
+    pm->viewheight = 22;
+    VectorSet(pm->mins, -16, -16, -24);
+    VectorSet(pm->maxs, 16, 16, 32);
+    for (int i = 0; i < 3; i++)
+        pm->viewangles[i] = SHORT2ANGLE((short)(pm->cmd.angles[i] + pm->s.delta_angles[i]));
+}
+
+static void test_bot_deployments(void)
+{
+    static gclient_t clients[3];
+    const int ultimates[] = {ULT_MOUNTED, ULT_AIR_SUPPORT, ULT_BATTLE_TANK, ULT_HELICOPTER};
+    game.clients = clients;
+    max_clients.value = game.maxclients = 3;
+    gi.inPVS = deployment_pvs;
+    gi.Pmove = deployment_pmove;
+    for (size_t i = 0; i < ARRLEN(ultimates); i++)
+    {
+        int ultimate = ultimates[i];
+        bot_combat_t combat = {0};
+        edict_t *bot = deployment_player(ultimate), *enemy = &g_edicts[2];
+        gclient_t *client = bot->client;
+        bot->svflags |= SVF_BOT;
+        bot->s.modelindex = 255;
+        enemy->client = &clients[1];
+        enemy->client->pers.connected = true;
+        enemy->health = 100;
+        enemy->solid = SOLID_BBOX;
+        enemy->takedamage = DAMAGE_AIM;
+        enemy->viewheight = 22;
+        VectorSet(enemy->s.origin, 880, 0, 24);
+
+        assert(!Bot_DeployThink(bot, &combat)); /* no contact */
+        ranged_shot_target = enemy;
+        BotCombat_Observe(bot, &combat);
+        assert(combat.visible && !Bot_DeployThink(bot, &combat)); /* still reacting */
+        while (level.framenum < combat.react_frame) advance();
+        client->deathmatch_round.ultimate_charge--;
+        assert(!Bot_DeployThink(bot, &combat));
+        client->deathmatch_round.ultimate_charge++;
+        blocked_shots = 1;
+        assert(!Bot_DeployThink(bot, &combat)); /* cover since the last observation */
+        blocked_shots = 0;
+        if (ultimate == ULT_AIR_SUPPORT)
+        {
+            cvar_t teams = {.value = DF_SKINTEAMS};
+            dmflags = &teams;
+            edict_t *ally = &g_edicts[3];
+            ally->client = &clients[2];
+            strcpy(client->pers.userinfo, "\\skin\\soldier/green");
+            strcpy(ally->client->pers.userinfo, client->pers.userinfo);
+            VectorSet(ally->s.origin, 880, -300, 24);
+            assert(!Bot_DeployThink(bot, &combat)); /* ally near an outer marker */
+            dmflags = &zero;
+        }
+        assert(Bot_DeployThink(bot, &combat));
+        assert(!client->deathmatch_round.ultimate_charge);
+        if (ultimate == ULT_AIR_SUPPORT)
+        {
+            assert(G_Find(NULL, FOFS(classname), "dm_air_support"));
+            assert(!combat.board_pending);
+            ranged_shot_target = NULL;
+            continue;
+        }
+
+        advance();
+        assert(combat.board_pending && Bot_DeployThink(bot, &combat));
+        assert(client->buttons == BUTTON_USE);
+        edict_t *heli = PP_HelicopterForPilot(bot);
+        for (int frame = 0; frame < 5; frame++)
+        {
+            advance();
+            BotCombat_Observe(bot, &combat);
+            assert(Bot_DeployThink(bot, &combat));
+            if (heli) G_RunEntity(heli);
+        }
+        if (ultimate == ULT_MOUNTED)
+            assert(client->dm_mount && bullet_rays > 0);
+        else if (ultimate == ULT_BATTLE_TANK)
+            assert(client->tank && client->tank->timestamp > level.time && bullet_rays > 0);
+        else
+            assert(heli && !PP_HelicopterLanded(heli) && heli->wait > level.time && bullet_rays > 0);
+
+        if (client->tank || heli)
+        {
+            bot_combat_t observer = {0};
+            ranged_shot_target = heli ? heli : client->tank;
+            enemy->client->v_angle[YAW] = 180;
+            BotCombat_Observe(enemy, &observer);
+            assert(observer.visible && observer.enemy == 1); /* sight of an occupied hull */
+        }
+        ranged_shot_target = NULL;
+        advance();
+        BotCombat_Observe(bot, &combat);
+        assert(!combat.visible && Bot_DeployThink(bot, &combat));
+        assert(!(client->buttons & (BUTTON_ATTACK | BUTTON_ADS)));
+        for (int frame = 0; frame < 60; frame++) advance();
+        if (heli)
+        {
+            for (int frame = 0; frame < 30 && !PP_HelicopterLanded(heli); frame++)
+            {
+                advance();
+                assert(Bot_DeployThink(bot, &combat));
+                assert(heli->movedir[2] < 0 && PP_HelicopterForPilot(bot));
+                G_RunEntity(heli);
+            }
+            assert(PP_HelicopterLanded(heli));
+        }
+        assert(Bot_DeployThink(bot, &combat));
+        assert(!client->dm_mount && !client->tank && !PP_HelicopterForPilot(bot));
+    }
+    puts("Bot deployment, charge, reaction, visibility, boarding, operation and exit passed");
+}
