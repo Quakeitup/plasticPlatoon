@@ -6,7 +6,7 @@
 #include <string.h>
 #include "../../src/client/refresh/gl1/gl1_surf.c"
 
-enum { ATLASES = 3, SURFACES = 6, ATLAS_BYTES = BLOCK_WIDTH * BLOCK_HEIGHT * LIGHTMAP_BYTES };
+enum { ATLASES = 17, SURFACES = 6, ATLAS_BYTES = BLOCK_WIDTH * BLOCK_HEIGHT * LIGHTMAP_BYTES };
 glconfig_t gl_config;
 glstate_t gl_state;
 refdef_t r_newrefdef;
@@ -62,6 +62,15 @@ static void test_TexSubImage2D(GLenum target, GLint level, GLint x, GLint y, GLs
 	assert(target == GL_TEXTURE_2D && level == 0 && format == GL_RGBA && type == GL_UNSIGNED_BYTE);
 	int relative = bound_texture - gl_state.lightmap_textures;
 	int copy = relative / MAX_LIGHTMAPS, atlas = relative % MAX_LIGHTMAPS - 1;
+	if (gl_lms.packed)
+	{
+		/* Recover the CPU page independently, including the wrap onto a
+		 * second physical texture. A dirty subimage must fit just one page. */
+		assert(copy == 0 && x >= 0 && x < 512 && y >= 0 && y < 512);
+		atlas = atlas * 16 + (y / 128) * 4 + x / 128;
+		x %= 128;
+		y %= 128;
+	}
 	assert(copy >= 0 && copy < 3 && atlas >= 0 && atlas < ATLASES);
 	assert(x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= BLOCK_WIDTH && y + height <= BLOCK_HEIGHT);
 	int pitch = (unpack_stride ? unpack_stride : width) * 4;
@@ -116,8 +125,10 @@ int main(void)
 	r_newrefdef.lightstyles = styles; styles[0].white = 3;
 	unsigned long baseline_texels[2] = {0}; int baseline_uploads[2] = {0};
 	for (int optimized = 0; optimized <= 1; ++optimized)
-	for (int copies = 0; copies <= 1; ++copies)
+	for (int mode = 0; mode <= 2; ++mode)
 	{
+		int copies = mode == 1;
+		gl_lms.packed = mode == 2;
 		optimization.value = optimized; int initial_uploads = uploads;
 		unsigned long initial_texels = upload_texels;
 		view_number = 0; cur_lm_copy = 0;
@@ -143,7 +154,7 @@ int main(void)
 		int quiet = uploads;
 		for (int view = 0; view < 4; ++view) render_view(true, true);
 		assert(uploads == quiet);
-		if (!optimized)
+		if (!optimized && !gl_lms.packed)
 		{
 			baseline_texels[copies] = upload_texels - initial_texels;
 			baseline_uploads[copies] = uploads - initial_uploads;
@@ -155,7 +166,7 @@ int main(void)
 		}
 	}
 	assert(uploads && upload_texels);
-	puts("PASS real lightmap uploads: sparse/edge rectangles, atlas strides, 256 scoped views, changing styles, full GPU atlas bytes, optimization on/off, three-copy history and quiet restoration"
+	puts("PASS real lightmap uploads: sparse/edge rectangles, atlas strides, 384 scoped views, packed pages, changing styles, full GPU atlas bytes, optimization on/off, three-copy history and quiet restoration"
 #ifdef YQ2_GL1_GLES
 		" (GLES full-width strips)"
 #else

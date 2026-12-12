@@ -1000,7 +1000,7 @@ static const float pickup_directions[PICKUP_VIEW_SECTORS][2] = {
 };
 
 unsigned short *
-Mod_BuildPickupIndices(pp_alias_cache_t *cache, const char *name, unsigned *count)
+Mod_BuildPickupIndices(pp_alias_cache_t *cache, const char *name, unsigned *count, qboolean octants)
 {
 	const pp_alias_topology_t *mesh = cache->topology;
 	*count = mesh->num_indices;
@@ -1008,12 +1008,12 @@ Mod_BuildPickupIndices(pp_alias_cache_t *cache, const char *name, unsigned *coun
 		strncmp(name, "models/weapons/g_", 17))) return NULL;
 
 	if (cache->occlusion_radius <= 0) return NULL;
-	unsigned short *indices = malloc((PICKUP_VIEW_SECTORS + 1) * mesh->num_indices * sizeof(*indices));
+	unsigned sectors = PICKUP_VIEW_SECTORS + (octants ? PICKUP_VIEW_OCTANTS : 0);
+	unsigned short *indices = malloc((sectors + 1) * mesh->num_indices * sizeof(*indices));
 	if (!indices) return NULL;
 	memcpy(indices, mesh->indices, mesh->num_indices * sizeof(*indices));
-	for (unsigned sector = 0; sector < PICKUP_VIEW_SECTORS; ++sector)
+	for (unsigned sector = 0; sector < sectors; ++sector)
 	{
-		const float *dir = pickup_directions[sector];
 		pp_alias_range_t *range = &cache->pickup_sectors[sector];
 		range->first = *count;
 		for (unsigned i = 0; i < mesh->num_indices; i += 3)
@@ -1028,8 +1028,23 @@ Mod_BuildPickupIndices(pp_alias_cache_t *cache, const char *name, unsigned *coun
 			CrossProduct(ab, ac, normal);
 			/* GL_FRONT is culled. A CCW normal pointing toward the eye
 			 * therefore describes a triangle the driver will discard. */
-			float dot = normal[0]*dir[0] + normal[1]*dir[1];
-			if (dot > 0 && dot*dot > (.61f*.61f)*DotProduct(normal, normal)) continue;
+			if (sector < PICKUP_VIEW_SECTORS)
+			{
+				const float *dir = pickup_directions[sector];
+				float dot = normal[0]*dir[0] + normal[1]*dir[1];
+				if (dot > 0 && dot*dot > (.61f*.61f)*DotProduct(normal, normal)) continue;
+			}
+			else
+			{
+				/* Outside the model on all three axes, every vertex-to-eye
+				 * vector has the same signs. If every nonzero component of
+				 * the normal agrees, its dot product is strictly positive. */
+				unsigned octant = sector - PICKUP_VIEW_SECTORS;
+				float x = octant & 1 ? normal[0] : -normal[0];
+				float y = octant & 2 ? normal[1] : -normal[1];
+				float z = octant & 4 ? normal[2] : -normal[2];
+				if (x >= 0 && y >= 0 && z >= 0 && x + y + z > 0) continue;
+			}
 			memcpy(indices + *count, tri, 3 * sizeof(*indices));
 			*count += 3;
 		}
@@ -1040,7 +1055,7 @@ Mod_BuildPickupIndices(pp_alias_cache_t *cache, const char *name, unsigned *coun
 }
 
 pp_alias_range_t
-Mod_PickupIndexRange(const pp_alias_cache_t *cache, const entity_t *entity, const vec3_t eye)
+Mod_PickupIndexRange(const pp_alias_cache_t *cache, const entity_t *entity, const vec3_t eye, qboolean octants)
 {
 	pp_alias_range_t full = {0, cache->topology->num_indices};
 	if (!cache->pickup_min_distance2 || entity->angles[PITCH] || entity->angles[ROLL] ||
@@ -1049,7 +1064,7 @@ Mod_PickupIndexRange(const pp_alias_cache_t *cache, const entity_t *entity, cons
 	vec3_t delta;
 	VectorSubtract(eye, entity->origin, delta);
 	float d2 = DotProduct(delta, delta);
-	if (d2 < cache->pickup_min_distance2) return full;
+	if (!isfinite(d2) || d2 < cache->pickup_min_distance2) return full;
 	float yaw = entity->angles[YAW] * (float)(M_PI / 180.0);
 	float cs = cosf(yaw), sn = sinf(yaw);
 	float x = cs*delta[0] + sn*delta[1], y = cs*delta[1] - sn*delta[0];
@@ -1063,9 +1078,22 @@ Mod_PickupIndexRange(const pp_alias_cache_t *cache, const entity_t *entity, cons
 	/* Within 30 degrees of the sector and at least eight radii away, the
 	 * eye direction from any vertex deviates by at most 30 + asin(1/8)
 	 * degrees. Its sine is below the conservative .61 threshold above. */
+	pp_alias_range_t range = full;
 	if (best_dot*best_dot > .75f*d2 && cache->pickup_sectors[best].count)
-		return cache->pickup_sectors[best];
-	return full;
+		range = cache->pickup_sectors[best];
+	if (octants)
+	{
+		/* Keep a one-unit margin for yaw-transform rounding. Empty ranges
+		 * also cover models registered without the optional octants. */
+		float limit = cache->occlusion_radius + 1.0f;
+		if (fabsf(x) > limit && fabsf(y) > limit && fabsf(delta[2]) > limit)
+		{
+			unsigned octant = (x > 0) | ((y > 0) << 1) | ((delta[2] > 0) << 2);
+			pp_alias_range_t candidate = cache->pickup_sectors[PICKUP_VIEW_SECTORS + octant];
+			if (candidate.count && candidate.count < range.count) range = candidate;
+		}
+	}
+	return range;
 }
 
 void

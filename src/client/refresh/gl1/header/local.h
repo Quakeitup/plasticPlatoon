@@ -183,7 +183,6 @@ extern int numgltextures;
 
 extern image_t *r_notexture;
 extern image_t *r_particletexture;
-extern int r_visframecount;
 extern int r_framecount;
 extern cplane_t frustum[4];
 extern int c_brush_polys, c_alias_polys;
@@ -196,7 +195,7 @@ extern vec3_t vright;
 extern vec3_t r_origin;
 
 /* screen size info */
-extern int r_viewcluster, r_viewcluster2, r_oldviewcluster, r_oldviewcluster2;
+extern int r_viewcluster, r_viewcluster2;
 
 extern qboolean IsHighDPIaware;
 
@@ -306,7 +305,8 @@ void R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel);
 void R_DrawBrushModel(entity_t *currententity, const model_t *currentmodel);
 void R_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel);
 void R_DrawBeam(entity_t *e);
-void R_DrawWorld(void);
+struct pp_occlusion_view_s;
+void R_DrawWorld(const struct pp_occlusion_view_s *occluders);
 void R_RenderDlights(void);
 void R_DrawAlphaSurfaces(void);
 void R_InitParticleTexture(void);
@@ -482,6 +482,7 @@ typedef struct
 typedef struct
 {
 	int current_lightmap_texture;
+	qboolean packed;
 
 	msurface_t *lightmap_surfaces[MAX_LIGHTMAPS];
 
@@ -491,6 +492,25 @@ typedef struct
 	   main memory so texsubimage can update properly */
 	byte *lightmap_buffer[MAX_LIGHTMAPS];
 } gllightmapstate_t;
+
+extern gllightmapstate_t gl_lms;
+
+/* Keep CPU lightmaps and their dirty rectangles in 128x128 pages. Only the
+ * texture binding, upload destination and UVs use the larger GPU atlas.
+ * Slot zero stays reserved for the single-texture dynamic lightmap. */
+enum { LM_GRID = 4 };
+static inline int LM_Texture(int page)
+{
+	return gl_lms.packed && page > 0 ? 1 + (page - 1) / (LM_GRID * LM_GRID) : page;
+}
+static inline int LM_PageX(int page)
+{
+	return gl_lms.packed && page > 0 ? (page - 1) % LM_GRID * BLOCK_WIDTH : 0;
+}
+static inline int LM_PageY(int page)
+{
+	return gl_lms.packed && page > 0 ? (page - 1) / LM_GRID % LM_GRID * BLOCK_HEIGHT : 0;
+}
 
 extern glconfig_t gl_config;
 extern glstate_t gl_state;

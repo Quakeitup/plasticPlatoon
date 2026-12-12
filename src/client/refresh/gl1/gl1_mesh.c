@@ -125,7 +125,14 @@ R_DrawAliasFrameLerp(entity_t *currententity, const model_t *model, dmdl_t *pali
 	}
 
 	if (static_pose && model->alias_ebo && r_cull->value)
-		gl_buf.alias_range = Mod_PickupIndexRange(cache, currententity, r_newrefdef.vieworg);
+	{
+		static cvar_t *r_gl1_pickup_octants;
+		if (!r_gl1_pickup_octants)
+			r_gl1_pickup_octants = ri.Cvar_Get("r_gl1_pickup_octants", "1", 0);
+		qboolean small_view = r_newrefdef.width <= 160 && r_newrefdef.height <= 160;
+		gl_buf.alias_range = Mod_PickupIndexRange(cache, currententity, r_newrefdef.vieworg,
+			small_view && r_gl1_pickup_octants->value);
+	}
 	const byte *prepared_colors = R_AliasPreparedColors(model, mesh, verts, alpha,
 		currententity->flags & (RF_SHELL_RED | RF_SHELL_GREEN | RF_SHELL_BLUE), static_pose);
 	if (prepared_colors)

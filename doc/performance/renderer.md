@@ -121,26 +121,45 @@ Asset simplification is independent of these equivalent-content reductions.
 
 ## Visibility cache correctness
 
-A four-entry cache retains the actual marked BSP node/leaf pointer sets for
-cluster pairs. Switching to a cached pair applies a new shared visibility
-stamp to every member of that set. Remembering cluster IDs alone would leave
-the other camera's stamps active and is not sufficient.
+GL1/GLES1 stores up to eight cluster pairs. Each slot owns one bit in
+every BSP node and leaf's visibility field. A cache hit selects the
+corresponding bit for the current camera. On a miss the renderer clears
+that bit and marks the new pair's visible leaves and ancestors. The
+second cluster accounts for views near the water surface. The cache
+resets at registration and map teardown. The first use of each slot
+clears its bit even when the engine reuses the previous map allocation.
 
-The existing same-cluster fast path remains. Area portals and frustum rejection
-are still evaluated during each view's traversal, so changing area bits does
-not reuse an area-filtered surface list. Registration/free clears the pointer
-cache. `r_novis` changes cannot accidentally retain an all-visible stamp set
-when normal visibility resumes. `r_lockpvs` keeps its existing diagnostic
-behavior.
+GL3/GLES3 retains four sets of node and leaf pointers. Switching cameras
+restamps the matching set. Both implementations reevaluate area portals
+and the frustum for each view. `r_novis` bypasses the cached PVS and
+`r_lockpvs` freezes the current selection.
 
 ```text
-set r_viscache 0   // disable cross-cluster stamp-set reuse
+set r_viscache 0   // keep only consecutive-view reuse
 set r_viscache 1   // default
 ```
 
-Dynamic light marking and GL1 lightmap regeneration still run per view. This
-preserves distinct per-view light sets and identities. Sharing that work needs
-evidence that the full light and style inputs match; it is not assumed here.
+## GL1 and GLES1 handheld rendering
+
+- `r_gl1_world_occlusion 1` uses up to four of the visible
+  [authored occluders](../../maps/README-tile-tide.md#visibility) with
+  the largest angular spans. A single cone must cover the entire padded
+  face bounds. Sky, translucent and warped faces keep their existing
+  paths. Stereo separation, underwater views, shadows and disabled
+  culling bypass this test. Set it to 0 to compare with only model
+  occlusion. `r_occluders 0` disables both.
+- `r_gl1_lightmap_pack 1` groups up to sixteen 128×128 CPU pages per
+  512×512 GPU texture on framebuffers up to 320×320. Set it to 0 to
+  disable packing or 2 to test larger framebuffers. Reload the map
+  after changing it. Packing requires multitexturing, 512×512 texture
+  support and disabled lightmap copies. Dynamic lights and styles still
+  update each view independently. Dirty rectangle uploads and the draw
+  profiler's atlas counts use the original CPU pages.
+- `r_gl1_pickup_octants 1` enables additional precomputed triangle
+  ranges for small views up to 160×160 on framebuffers up to 320×320.
+  The renderer uses the shorter range only when it can prove the skipped
+  triangles face away from the camera. Set it to 0 for the existing
+  horizontal sectors. The original models and textures are unchanged.
 
 ## Texture-size policy
 

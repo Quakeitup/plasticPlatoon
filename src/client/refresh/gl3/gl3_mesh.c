@@ -116,7 +116,7 @@ GL3_CreateAliasBuffers(gl3model_t *model)
 	glGenBuffers(1, &model->alias_ebo);
 	GL3_BindEBO(model->alias_ebo);
 	unsigned index_count;
-	unsigned short *indices = Mod_BuildPickupIndices(model->aliascache, model->name, &index_count);
+	unsigned short *indices = Mod_BuildPickupIndices(model->aliascache, model->name, &index_count, false);
 	glBufferData(GL_ELEMENT_ARRAY_BUFFER, index_count * sizeof(GLushort), indices ? indices : mesh->indices, GL_STATIC_DRAW);
 	free(indices);
 	pp_static_index_total += index_count * sizeof(GLushort);
@@ -190,7 +190,7 @@ DrawAliasCached(const gl3model_t *model, const entity_t *entity, const dtrivertx
 	GL3_BindEBO(model->alias_ebo);
 	pp_alias_range_t range = {0, mesh->num_indices};
 	if (static_pose && r_cull->value)
-		range = Mod_PickupIndexRange(model->aliascache, entity, r_newrefdef.vieworg);
+		range = Mod_PickupIndexRange(model->aliascache, entity, r_newrefdef.vieworg, false);
 	PP_DrawElements(GL_TRIANGLES, range.count, GL_UNSIGNED_SHORT, (const void *)((size_t)range.first * sizeof(GLushort)));
 	PP_RENDER_COUNT(model_triangles, range.count/3);
 	/* Shadow and fallback paths use the original interleaved layout. */

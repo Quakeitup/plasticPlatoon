@@ -110,12 +110,12 @@ static void TestPickupIndices(void)
 	pp_alias_topology_t mesh = {.num_vertices = 6, .num_indices = 24, .indices = tris};
 	pp_alias_cache_t cache = {.topology = &mesh, .static_xyz = xyz, .occlusion_radius = 5};
 	unsigned count;
-	assert(!Mod_BuildPickupIndices(&cache, "models/monsters/soldier/tris.md2", &count));
-	unsigned short *indices = Mod_BuildPickupIndices(&cache, "models/items/test.md2", &count);
+	assert(!Mod_BuildPickupIndices(&cache, "models/monsters/soldier/tris.md2", &count, true));
+	unsigned short *indices = Mod_BuildPickupIndices(&cache, "models/items/test.md2", &count, true);
 	assert(indices && !memcmp(indices, tris, sizeof(tris)));
 	entity_t ent = {0};
 	VectorSet(ent.origin, 5, -3, 8);
-	unsigned skipped = 0;
+	unsigned skipped = 0, improved = 0, octants = 0;
 	for (int yaw = 0; yaw < 360; yaw += 37)
 	for (int angle = 0; angle < 360; angle += 5)
 	for (int z = -75; z <= 75; z += 5)
@@ -126,8 +126,17 @@ static void TestPickupIndices(void)
 		vec3_t eye = {ent.origin[0] + distance*cos(pitch)*cos(azimuth),
 		              ent.origin[1] + distance*cos(pitch)*sin(azimuth),
 		              ent.origin[2] + distance*sin(pitch)};
-		pp_alias_range_t range = Mod_PickupIndexRange(&cache, &ent, eye);
+		pp_alias_range_t range = Mod_PickupIndexRange(&cache, &ent, eye, true);
+		pp_alias_range_t legacy = Mod_PickupIndexRange(&cache, &ent, eye, false);
 		assert(range.first + range.count <= count);
+		assert(range.count <= legacy.count);
+		if (range.count < legacy.count)
+		{
+			++improved;
+			for (unsigned k = 0; k < PICKUP_VIEW_OCTANTS; ++k)
+				if (cache.pickup_sectors[PICKUP_VIEW_SECTORS + k].first == range.first)
+					octants |= 1u << k;
+		}
 		azimuth -= yaw * (M_PI / 180);
 		vec3_t local_eye = {distance*cos(pitch)*cos(azimuth),
 		                    distance*cos(pitch)*sin(azimuth), distance*sin(pitch)};
@@ -150,14 +159,26 @@ static void TestPickupIndices(void)
 		}
 		assert(next == range.first + range.count);
 	}
-	assert(skipped);
+	assert(skipped && improved && octants == 255);
+	ent.angles[YAW] = 0;
+	vec3_t on_boundary = {ent.origin[0] + 6, 60, 90};
+	assert(!Mod_PickupIndexRange(&cache, &ent, on_boundary, true).first);
+	on_boundary[0] += .01f;
+	assert(Mod_PickupIndexRange(&cache, &ent, on_boundary, true).first);
+	assert(!Mod_PickupIndexRange(&cache, &ent, on_boundary, false).first);
+	pp_alias_cache_t legacy = {.topology = &mesh, .static_xyz = xyz, .occlusion_radius = 5};
+	unsigned legacy_count;
+	unsigned short *previous = Mod_BuildPickupIndices(&legacy, "models/items/test.md2", &legacy_count, false);
+	assert(previous && legacy_count < count && !memcmp(indices, previous, legacy_count * sizeof(*indices)));
+	assert(!Mod_PickupIndexRange(&legacy, &ent, on_boundary, true).first);
+	free(previous);
 	vec3_t far_eye = {1000, 0, 8};
-	assert(!Mod_PickupIndexRange(&cache, &ent, ent.origin).first);
+	assert(!Mod_PickupIndexRange(&cache, &ent, ent.origin, true).first);
 	ent.flags = RF_WEAPONMODEL;
-	assert(!Mod_PickupIndexRange(&cache, &ent, far_eye).first);
+	assert(!Mod_PickupIndexRange(&cache, &ent, far_eye, true).first);
 	ent.flags = 0;
 	ent.angles[PITCH] = 15;
-	assert(!Mod_PickupIndexRange(&cache, &ent, far_eye).first);
+	assert(!Mod_PickupIndexRange(&cache, &ent, far_eye, true).first);
 	free(indices);
 }
 
@@ -167,6 +188,6 @@ int main(void)
 	TestWhitelist();
 	TestViews();
 	TestCanonicalRadius();
-	puts("PASS: conservative pickup triangle subsets, five-path whitelist, close/high detail, per-camera LOD, projection/zoom, flags and invalid inputs");
+	puts("PASS: conservative pickup triangle subsets and eight handheld octants, five-path whitelist, close/high detail, per-camera LOD, projection/zoom, flags and invalid inputs");
 	return 0;
 }

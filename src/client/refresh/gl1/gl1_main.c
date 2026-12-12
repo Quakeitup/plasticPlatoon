@@ -32,7 +32,7 @@
 #include "../view_weapon_clip.h"
 
 static cvar_t *r_pickup_lod;
-static cvar_t *r_occluders;
+static cvar_t *r_occluders, *r_gl1_world_occlusion;
 static pp_occlusion_view_t occlusion_view;
 static qboolean occlusion_eye_valid;
 #include "draw_profile_impl.h"
@@ -51,7 +51,6 @@ image_t *r_particletexture; /* little dot for particles */
 
 cplane_t frustum[4];
 
-int r_visframecount; /* bumped when going to a new PVS */
 int r_framecount; /* used for dlight push checking */
 
 int c_brush_polys, c_alias_polys;
@@ -70,7 +69,7 @@ float r_world_matrix[16];
 float r_base_world_matrix[16];
 
 /* screen size info */
-int r_viewcluster, r_viewcluster2, r_oldviewcluster, r_oldviewcluster2;
+int r_viewcluster, r_viewcluster2;
 unsigned r_rawpalette[256];
 
 cvar_t *r_norefresh;
@@ -425,10 +424,6 @@ R_DrawEntitiesOnList(void)
 	const pp_pickup_lod_view_t pickup_view = PP_PickupLODView(
 		r_pickup_lod->value != 0, r_newrefdef.vieworg, vpn,
 		r_newrefdef.height, r_newrefdef.fov_y);
-	PP_PrepareOcclusionView(&occlusion_view, r_newrefdef.vieworg, vpn,
-		PP_RenderNearClip(gl_znear->value, false), frustum,
-		occlusion_eye_valid && r_occluders->value && r_cull->value && r_drawworld->value && !gl_shadows->value &&
-		!(r_newrefdef.rdflags & RDF_NOWORLDMODEL) && !gl_state.camera_separation);
 
 	/* draw non-transparent first */
 	for (i = 0; i < r_newrefdef.num_entities; i++)
@@ -805,8 +800,6 @@ R_SetupFrame(void)
 			return;
 		}
 
-		r_oldviewcluster = r_viewcluster;
-		r_oldviewcluster2 = r_viewcluster2;
 		leaf = Mod_PointInLeaf(r_origin, r_worldmodel->nodes);
 		r_viewcluster = r_viewcluster2 = leaf->cluster;
 		occlusion_eye_valid = leaf->cluster >= 0 && !(leaf->contents & CONTENTS_SOLID);
@@ -1271,7 +1264,12 @@ R_RenderView(refdef_t *fd)
 	PP_PERF(visibility_ms, PP_PerfNow() - vis_started);
 
 	PP_DPEnter(DP_WORLD, NULL);
-	R_DrawWorld();
+	PP_PrepareOcclusionView(&occlusion_view, r_newrefdef.vieworg, vpn,
+		PP_RenderNearClip(gl_znear->value, false), frustum,
+		occlusion_eye_valid && r_occluders->value && r_cull->value && r_drawworld->value && !gl_shadows->value &&
+		!(r_newrefdef.rdflags & RDF_NOWORLDMODEL) && !gl_state.camera_separation);
+	R_DrawWorld(r_gl1_world_occlusion->value && !(r_newrefdef.rdflags & RDF_UNDERWATER)
+		? &occlusion_view : NULL);
 	PP_DPLeave();
 
 	R_DrawEntitiesOnList();
@@ -1442,6 +1440,7 @@ R_Register(void)
 	gl_finish = ri.Cvar_Get("gl_finish", "0", CVAR_ARCHIVE);
 	r_clear = ri.Cvar_Get("r_clear", "0", 0);
 	r_cull = ri.Cvar_Get("r_cull", "1", 0);
+	r_gl1_world_occlusion = ri.Cvar_Get("r_gl1_world_occlusion", "1", 0);
 	r_occluders = ri.Cvar_Get("r_occluders", "1", 0);
 	gl_polyblend = ri.Cvar_Get("gl_polyblend", "1", 0);
 	gl1_flashblend = ri.Cvar_Get("gl1_flashblend", "0", 0);

@@ -228,13 +228,14 @@ typedef struct
 } pp_alias_range_t;
 
 #define PICKUP_VIEW_SECTORS 8
+#define PICKUP_VIEW_OCTANTS 8
 
 typedef struct pp_alias_cache_s
 {
 	pp_alias_topology_t *topology;
 	float *static_xyz; /* expanded frame zero, only for one-frame models */
 	float occlusion_radius; /* encloses every vertex about the entity origin */
-	pp_alias_range_t pickup_sectors[PICKUP_VIEW_SECTORS];
+	pp_alias_range_t pickup_sectors[PICKUP_VIEW_SECTORS + PICKUP_VIEW_OCTANTS];
 	float pickup_min_distance2;
 	pp_alias_pose_key_t pose_keys[2];
 	float *poses[2]; /* bounded cache, four floats per source position */
@@ -242,8 +243,8 @@ typedef struct pp_alias_cache_s
 	int num_positions;
 } pp_alias_cache_t;
 extern pp_alias_cache_t *Mod_BuildAliasCache(const dmdl_t *header);
-extern unsigned short *Mod_BuildPickupIndices(pp_alias_cache_t *cache, const char *name, unsigned *count);
-extern pp_alias_range_t Mod_PickupIndexRange(const pp_alias_cache_t *cache, const entity_t *entity, const vec3_t eye);
+extern unsigned short *Mod_BuildPickupIndices(pp_alias_cache_t *cache, const char *name, unsigned *count, qboolean octants);
+extern pp_alias_range_t Mod_PickupIndexRange(const pp_alias_cache_t *cache, const entity_t *entity, const vec3_t eye, qboolean octants);
 extern void Mod_FreeAliasCache(pp_alias_cache_t *cache);
 extern const float *Mod_FindAliasPose(const pp_alias_cache_t *cache, const pp_alias_pose_key_t *key);
 extern void Mod_SaveAliasPose(pp_alias_cache_t *cache, const pp_alias_pose_key_t *key, const float *pose);

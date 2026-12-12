@@ -48,6 +48,9 @@ static cvar_t *cl_hitmarker;
 static cvar_t *cl_damagedir;
 static cvar_t *cl_killnotice;
 static cvar_t *cl_lowcues;
+static const char *const fb_colors[] = {
+	"blue", "gray", "green", "orange", "pink", "purple", "red", "skin", "tan", "white"
+};
 
 void
 CL_Feedback_Init(void)
@@ -68,6 +71,57 @@ static qboolean
 FB_Enabled(const cvar_t *var)
 {
 	return !var || var->value != 0;
+}
+
+/* Load once per registration, shared by all views. In particular the large
+ * vignette would otherwise be decoded and uploaded on the first low-health
+ * frame, stalling the entire display even when only one player is hurt. */
+void
+CL_Feedback_RegisterPics(void)
+{
+	if (FB_Enabled(cl_lowcues))
+	{
+		Draw_FindPic("fb/vignette.png");
+		Draw_FindPic("fb/low_ammo.png");
+	}
+	if (FB_Enabled(cl_damagedir))
+	{
+		Draw_FindPic("fb/damage_indicator.png");
+	}
+	if (FB_Enabled(cl_hitmarker))
+	{
+		Draw_FindPic("fb/hit.png");
+		Draw_FindPic("fb/hit_armor.png");
+		Draw_FindPic("fb/hit_kill.png");
+	}
+	if (FB_Enabled(cl_killnotice))
+	{
+		Draw_FindPic("fb/sprue.png");
+		Draw_FindPic("fb/streak.png");
+		Draw_FindPic("fb/kill_generic.png");
+		Draw_FindPic("fb/kill_monster.png");
+		Draw_FindPic("fb/kill_spider.png");
+		for (size_t i = 0; i < ARRLEN(fb_colors); ++i)
+		{
+			Draw_FindPic(va("fb/kill_%s.png", fb_colors[i]));
+		}
+	}
+}
+
+void
+CL_Feedback_RegisterSounds(void)
+{
+	if (FB_Enabled(cl_lowcues))
+	{
+		S_RegisterSound("fb/heartbeat.wav");
+		S_RegisterSound("fb/low_ammo.wav");
+	}
+	if (FB_Enabled(cl_hitmarker))
+	{
+		S_RegisterSound("fb/hit.wav");
+		S_RegisterSound("fb/hit_armor.wav");
+		S_RegisterSound("fb/kill.wav");
+	}
 }
 
 static float
@@ -318,9 +372,6 @@ FB_DrawHit(const fb_view_t *view, int cx, int cy, float scale)
 static const char *
 FB_VictimPic(int victim, pp_fb_kill_kind_t kind)
 {
-	static const char *colors[] = {
-		"blue", "gray", "green", "orange", "pink", "purple", "red", "skin", "tan", "white"
-	};
 	const clientinfo_t *ci;
 	size_t i;
 
@@ -336,11 +387,11 @@ FB_VictimPic(int victim, pp_fb_kill_kind_t kind)
 	}
 
 	ci = &cl.clientinfo[victim - 1];
-	for (i = 0; i < sizeof(colors) / sizeof(colors[0]); i++)
+	for (i = 0; i < ARRLEN(fb_colors); i++)
 	{
-		if (!strcmp(ci->weaponcolor, colors[i]))
+		if (!strcmp(ci->weaponcolor, fb_colors[i]))
 		{
-			return va("fb/kill_%s.png", colors[i]);
+			return va("fb/kill_%s.png", fb_colors[i]);
 		}
 	}
 

@@ -406,6 +406,7 @@ CL_PrepRefresh(void)
 	Com_Printf("pics\r");
 	SCR_UpdateScreen();
 	SCR_TouchPics();
+	CL_Feedback_RegisterPics();
 
 	CL_RegisterTEntModels();
 

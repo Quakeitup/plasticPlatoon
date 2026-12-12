@@ -501,7 +501,9 @@ R_CreateAliasBuffers(model_t *model)
 	qglGenBuffers(1, &model->alias_ebo);
 	qglBindBuffer(GL_ELEMENT_ARRAY_BUFFER, model->alias_ebo);
 	unsigned index_count;
-	unsigned short *indices = Mod_BuildPickupIndices(model->aliascache, model->name, &index_count);
+	/* Only allocate the additional index ranges for handheld framebuffers. */
+	qboolean handheld = vid.width > 0 && vid.width <= 320 && vid.height > 0 && vid.height <= 320;
+	unsigned short *indices = Mod_BuildPickupIndices(model->aliascache, model->name, &index_count, handheld);
 	qglBufferData(GL_ELEMENT_ARRAY_BUFFER, index_count * sizeof(GLushort), indices ? indices : mesh->indices, GL_STATIC_DRAW);
 	free(indices);
 	pp_static_index_total += index_count * sizeof(GLushort);

@@ -19,7 +19,7 @@ static int counted_box(const vec3_t mins, const vec3_t maxs, const cplane_t *p)
 #include "../../src/client/refresh/files/surf.c"
 
 cplane_t frustum[4];
-int r_visframecount, registration_sequence;
+int registration_sequence;
 static cvar_t culling = {.value=1}, hierarchical = {.value=1};
 cvar_t *r_cull = &culling;
 static unsigned sky_count;
@@ -47,16 +47,16 @@ static void activate(tree_t *t)
 	world.leafs=t->leaves;world.numleafs=t->leaf_count;
 	world.surfaces=t->marks;world.numsurfaces=t->leaf_count;
 	r_worldmodel=&world;ri.Cvar_Get=cull_cvar;
-	++registration_sequence;r_visframecount=8;r_framecount=16;
+	++registration_sequence;world_vismask=8;r_framecount=16;
 	culling.value=hierarchical.value=1;
 	fail_allocation=-1;allocation_number=0;
 	r_newrefdef.areabits=NULL;
 	for(int i=0;i<3;++i){textures[i].image=images+i;images[i].texturechain=NULL;}
 	textures[0].flags=0;textures[1].flags=SURF_SKY;textures[2].flags=SURF_TRANS33;
 	gl_config.multitexture=false;
-	for(int i=0;i<t->node_count;++i){t->nodes[i].visframe=r_visframecount;t->nodes[i].firstsurface=i;t->nodes[i].numsurfaces=1;}
+	for(int i=0;i<t->node_count;++i){t->nodes[i].visframe=world_vismask;t->nodes[i].firstsurface=i;t->nodes[i].numsurfaces=1;}
 	for(int i=0;i<t->leaf_count;++i) {
-		t->leaves[i].visframe=r_visframecount;
+		t->leaves[i].visframe=world_vismask;
 		t->leaves[i].firstmarksurface=t->mark_pointers+i;
 		t->leaves[i].nummarksurfaces=1;t->mark_pointers[i]=t->marks+i;
 		for (int a=0;a<3;++a) {t->marks[i].mins[a]=-65536;t->marks[i].maxs[a]=65536;}
@@ -156,7 +156,7 @@ static void synthetic(void)
 	/* Invisible PVS nodes and closed areas remain invisible. */
 	t.nodes[1].visframe=0;byte areas[1]={1};r_newrefdef.areabits=areas;
 	for(int i=0;i<t.leaf_count;++i)t.leaves[i].area=i&1;
-	compare(&t);r_newrefdef.areabits=NULL;t.nodes[1].visframe=r_visframecount;
+	compare(&t);r_newrefdef.areabits=NULL;t.nodes[1].visframe=world_vismask;
 	/* Disabling culling bypasses even cached unsafe child edges. */
 	t.nodes[1].minmaxs[0]=-3000;++registration_sequence;culling.value=0;
 	assert(R_WorldClipFlags()==WORLD_CLIP_DISABLED);compare(&t);culling.value=1;
@@ -280,8 +280,84 @@ static void face_bounds(void)
 	destroy_tree(&t);
 }
 
+int r_viewcluster, r_viewcluster2;
+static cvar_t novis, lockpvs, viscache;
+cvar_t *r_novis = &novis, *r_lockpvs = &lockpvs;
+static int decompress_calls;
+const byte *Mod_ClusterPVS(int cluster, const model_t *model)
+{
+	static byte bits[4];
+	assert(model == &world && cluster >= 0 && cluster < 12);
+	memset(bits, 0, sizeof(bits));
+	bits[cluster / 8] = 1 << (cluster % 8);
+	++decompress_calls;
+	return bits;
+}
+static void check_pvs(int a, int b)
+{
+	r_viewcluster = a;
+	r_viewcluster2 = b;
+	R_MarkLeaves();
+	assert(world_vismask);
+	for (int i = 0; i < 12; ++i)
+	{
+		assert(!!(world.leafs[i].visframe & world_vismask) == (i == a || i == b));
+		assert(!!(world.nodes[i].visframe & world_vismask) == (i == a || i == b || i == 0));
+	}
+}
+static void check_camera_switches(void)
+{
+	tree_t t = allocate_tree(12, 12);
+	activate(&t);
+	static dvis_t map_vis;
+	world.vis = &map_vis;
+	for (int i = 0; i < 12; ++i)
+	{
+		t.leaves[i].cluster = i;
+		t.leaves[i].parent = t.nodes + i;
+		if (i) t.nodes[i].parent = t.nodes;
+	}
+	r_viscache = &viscache;
+	viscache.value = 1;
+	R_ClearVisibilityCache();
+	for (int i = 0; i < 80; ++i) check_pvs(i % 4, i % 4 + 4);
+	assert(decompress_calls == 8);
+	int mask = world_vismask;
+	lockpvs.value = 1;
+	r_viewcluster = r_viewcluster2 = 9;
+	R_MarkLeaves();
+	assert(world_vismask == mask);
+	lockpvs.value = 0;
+	r_newrefdef.rdflags = RDF_NOWORLDMODEL;
+	r_worldmodel = NULL;
+	R_MarkLeaves();
+	assert(world_vismask == mask);
+	r_worldmodel = &world;
+	r_newrefdef.rdflags = 0;
+	check_pvs(9, 9);
+	novis.value = 1;
+	R_MarkLeaves();
+	assert(!world_vismask);
+	novis.value = 0;
+	check_pvs(3, 7);
+	for (int i = 0; i < 36; ++i) check_pvs(i % 12, i % 12);
+	viscache.value = 0;
+	for (int i = 0; i < 16; ++i) check_pvs(i % 4, i % 4);
+	viscache.value = 1;
+	for (int i = 0; i < 12; ++i) check_pvs(i, i);
+	R_ClearVisibilityCache();
+	check_pvs(2, 2);
+	r_viewcluster = -1;
+	R_MarkLeaves();
+	assert(!world_vismask);
+	R_ClearVisibilityCache();
+	world.vis = NULL;
+	destroy_tree(&t);
+	puts("PASS GL1 PVS camera switches, merged water clusters, eviction, lock, bypass and map reset");
+}
 int main(int argc,char **argv)
 {
+	check_camera_switches();
 	face_bounds();synthetic();puts("PASS world face bounds, underwater/stereo bypass and hierarchical culling: exact sets, 4 plane tests for fully enclosed tree, PVS/areas, invalid bounds, disabled culling, reload/free and allocation fallback");
 	for(int i=1;i<argc;++i)real_bsp(argv[i]);return 0;
 }

@@ -27,7 +27,7 @@
 #include <assert.h>
 
 #include "header/local.h"
-#include "../files/visibility_cache.h"
+#include "header/world_occlusion.h"
 
 typedef struct
 {
@@ -36,10 +36,27 @@ typedef struct
 
 int c_visible_lightmaps;
 int c_visible_textures;
-static pp_visibility_cache_t visibility_cache;
+/* Keep a bit per recent cluster pair in the existing node/leaf visframe.
+ * Four split views can switch PVS without rewriting thousands of stamps.
+ * Spare slots keep nearby clusters hot while crossing a boundary. Surface
+ * stamps, frustum and area portal checks are still per rendered view. */
+typedef struct
+{
+	int cluster, cluster2;
+	uint64_t used;
+} world_pvs_slot_t;
+static world_pvs_slot_t world_pvs[8];
+static uint64_t world_pvs_clock;
+static int world_vismask; /* zero bypasses the PVS */
 static cvar_t *r_viscache;
-static qboolean previous_allvisible;
-void R_ClearVisibilityCache(void) { PP_ClearVisibilityCache(&visibility_cache); previous_allvisible = true; }
+
+void
+R_ClearVisibilityCache(void)
+{
+	memset(world_pvs, 0, sizeof(world_pvs));
+	world_pvs_clock = 0;
+	world_vismask = 0;
+}
 
 static cvar_t *r_gl1_batch_inline, *inline_static_world;
 static cvar_t *r_gl1_batch_world, *world_static_world;
@@ -72,8 +89,8 @@ R_InlineMaterialCompare(const msurface_t *a, const msurface_t *b)
 {
 	int color_a = a->texinfo->image->texnum, color_b = b->texinfo->image->texnum;
 	if (color_a != color_b) return color_a < color_b ? -1 : 1;
-	if (a->lightmaptexturenum != b->lightmaptexturenum)
-		return a->lightmaptexturenum < b->lightmaptexturenum ? -1 : 1;
+	int light_a = LM_Texture(a->lightmaptexturenum), light_b = LM_Texture(b->lightmaptexturenum);
+	if (light_a != light_b) return light_a < light_b ? -1 : 1;
 	if (a->polys->static_vbo != b->polys->static_vbo)
 		return a->polys->static_vbo < b->polys->static_vbo ? -1 : 1;
 	return 0;
@@ -368,7 +385,7 @@ R_DrawWorldBucketRange(image_t *image, world_batch_range_t *range)
 		{
 			msurface_t *next = surface->world_batch_next;
 			surface->world_batch_next = NULL;
-			R_UpdateGLBuffer(buf_mtex, image->texnum, surface->lightmaptexturenum, 0, 1);
+			R_UpdateGLBuffer(buf_mtex, image->texnum, LM_Texture(surface->lightmaptexturenum), 0, 1);
 			R_RenderLightmappedPoly(surface);
 			surface = next;
 		}
@@ -1093,13 +1110,13 @@ dynamic_surf:
 #ifdef YQ2_GL1_GLES
 		base += (best.top * BLOCK_WIDTH) * LIGHTMAP_BYTES;
 
-		R_Bind(gl_state.lightmap_textures + i + lmtex);
+		R_Bind(gl_state.lightmap_textures + LM_Texture(i) + lmtex);
 		PP_DP_WORLD_ADD(DPW_LM_UPLOAD_SETUP_MS, PP_DPClock() - dp_setup_started);
 		PP_DP_WORLD_ADD(DPW_LM_REGEN_UPLOAD_TEXELS, BLOCK_WIDTH*(best.bottom-best.top));
 
 		{
 			double upload_started = PP_DPClock();
-			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, best.top,
+			glTexSubImage2D(GL_TEXTURE_2D, 0, LM_PageX(i), LM_PageY(i) + best.top,
 			BLOCK_WIDTH, best.bottom - best.top,
 			GL_LIGHTMAP_FORMAT, GL_UNSIGNED_BYTE, base);
 			PP_DP_WORLD_ADD(DPW_LM_UPLOAD_MS, PP_DPClock() - upload_started);
@@ -1110,13 +1127,13 @@ dynamic_surf:
 #else
 		base += (best.top * BLOCK_WIDTH + best.left) * LIGHTMAP_BYTES;
 
-		R_Bind(gl_state.lightmap_textures + i + lmtex);
+		R_Bind(gl_state.lightmap_textures + LM_Texture(i) + lmtex);
 		PP_DP_WORLD_ADD(DPW_LM_UPLOAD_SETUP_MS, PP_DPClock() - dp_setup_started);
 		PP_DP_WORLD_ADD(DPW_LM_REGEN_UPLOAD_TEXELS, (best.right-best.left)*(best.bottom-best.top));
 
 		{
 			double upload_started = PP_DPClock();
-			glTexSubImage2D(GL_TEXTURE_2D, 0, best.left, best.top,
+			glTexSubImage2D(GL_TEXTURE_2D, 0, LM_PageX(i) + best.left, LM_PageY(i) + best.top,
 			best.right - best.left, best.bottom - best.top,
 			GL_LIGHTMAP_FORMAT, GL_UNSIGNED_BYTE, base);
 			PP_DP_WORLD_ADD(DPW_LM_UPLOAD_MS, PP_DPClock() - upload_started);
@@ -1212,7 +1229,7 @@ R_DrawTextureChains(void)
 				if (range.active_first) R_DrawWorldBucketRange(image, &range);
 				if (!(s->flags & SURF_DRAWTURB))
 				{
-					R_UpdateGLBuffer(buf_mtex, image->texnum, s->lightmaptexturenum, 0, 1);
+					R_UpdateGLBuffer(buf_mtex, image->texnum, LM_Texture(s->lightmaptexturenum), 0, 1);
 					R_RenderLightmappedPoly(s);
 				}
 			}
@@ -1304,7 +1321,7 @@ R_DrawInlineBModel(entity_t *currententity, const model_t *currentmodel)
 				if (gl_config.multitexture && !(psurf->flags & SURF_DRAWTURB))
 				{
 					// Dynamic lighting already generated in R_GetBrushesLighting()
-					R_UpdateGLBuffer(buf_mtex, image->texnum, psurf->lightmaptexturenum, 0, 1);
+					R_UpdateGLBuffer(buf_mtex, image->texnum, LM_Texture(psurf->lightmaptexturenum), 0, 1);
 					R_RenderLightmappedPoly(psurf);
 				}
 				else
@@ -1420,6 +1437,7 @@ R_DrawBrushModel(entity_t *currententity, const model_t *currentmodel)
  * all four plane tests, preserving the original visible-surface decisions. */
 enum { WORLD_CLIP_ALL = 15, WORLD_CLIP_LEGACY = 16, WORLD_CLIP_DISABLED = 32 };
 static cvar_t *r_gl1_hierarchical_cull;
+static pp_world_occlusion_t world_occlusion;
 static const model_t *world_cull_owner;
 static const mnode_t *world_cull_nodes;
 static int world_cull_count, world_cull_registration;
@@ -1497,7 +1515,7 @@ R_RecursiveWorldNode(entity_t *currententity, mnode_t *node, unsigned clipflags)
 		return; /* solid */
 	}
 
-	if (node->visframe != r_visframecount)
+	if (world_vismask && !(node->visframe & world_vismask))
 	{
 		return;
 	}
@@ -1606,6 +1624,13 @@ R_RecursiveWorldNode(entity_t *currententity, mnode_t *node, unsigned clipflags)
 		{
 			continue;
 		}
+
+		/* BSP nodes and leaf marks can span a different extent than the actual
+		 * polygons. Cull only fully covered, opaque, non-deforming faces. */
+		if (world_occlusion.count &&
+			!(surf->texinfo->flags & (SURF_SKY | SURF_TRANS33 | SURF_TRANS66 | SURF_WARP)) &&
+			PP_WorldBoxOccluded(&world_occlusion, surf->mins, surf->maxs))
+			continue;
 
 		PP_DP_WORLD_ADD(DPW_WORLD_VISIBLE_SURFACES, 1);
 		if (surf->texinfo->flags & SURF_SKY)
@@ -1734,7 +1759,7 @@ R_GetBrushesLighting(void)
 }
 
 void
-R_DrawWorld(void)
+R_DrawWorld(const pp_occlusion_view_t *occluders)
 {
 	entity_t ent;
 
@@ -1764,6 +1789,7 @@ R_DrawWorld(void)
 	R_ClearSkyBox();
 	{
 		double started = PP_DPClock();
+		PP_PrepareWorldOcclusion(&world_occlusion, occluders);
 		R_RecursiveWorldNode(&ent, r_worldmodel->nodes, R_WorldClipFlags());
 		PP_DP_WORLD_ADD(DPW_WORLD_MARK_MS, PP_DPClock() - started);
 	}
@@ -1816,49 +1842,36 @@ R_MarkLeaves(void)
 	int cluster;
 	if (!r_viscache) r_viscache = ri.Cvar_Get("r_viscache", "1", 0);
 
-	if ((r_oldviewcluster == r_viewcluster) &&
-		(r_oldviewcluster2 == r_viewcluster2) &&
-		!r_novis->value && !previous_allvisible &&
-		(r_viewcluster != -1))
+	if (r_lockpvs->value || !r_worldmodel || (r_newrefdef.rdflags & RDF_NOWORLDMODEL)) return;
+	if (r_novis->value || r_viewcluster == -1 || !r_worldmodel->vis)
 	{
-		PP_PERF(pvs_hits, 1);
+		world_vismask = 0;
+		PP_PERF(pvs_builds, 1);
 		return;
 	}
 
-	/* development aid to let you run around
-	   and see exactly where the pvs ends */
-	if (r_lockpvs->value)
+	/* With caching disabled, retain only the consecutive-view shortcut. */
+	int slots = r_viscache->value ? ARRLEN(world_pvs) : 1;
+	int oldest = 0;
+	for (i = 0; i < slots; ++i)
 	{
-		return;
+		world_pvs_slot_t *entry = &world_pvs[i];
+		if (entry->used && entry->cluster == r_viewcluster && entry->cluster2 == r_viewcluster2)
+		{
+			world_vismask = 1 << i;
+			entry->used = ++world_pvs_clock;
+			PP_PERF(pvs_hits, 1);
+			return;
+		}
+		if (entry->used < world_pvs[oldest].used) oldest = i;
 	}
 
-	r_visframecount++;
-	r_oldviewcluster = r_viewcluster;
-	r_oldviewcluster2 = r_viewcluster2;
-	previous_allvisible = r_novis->value || (r_viewcluster == -1) || !r_worldmodel->vis;
-	if (!previous_allvisible && r_viscache->value &&
-		PP_RestoreVisibility(&visibility_cache, r_viewcluster, r_viewcluster2, r_visframecount))
-	{
-		PP_PERF(pvs_hits, 1);
-		return;
-	}
 	PP_PERF(pvs_builds, 1);
-
-	if (r_novis->value || (r_viewcluster == -1) || !r_worldmodel->vis)
-	{
-		/* mark everything */
-		for (i = 0; i < r_worldmodel->numleafs; i++)
-		{
-			r_worldmodel->leafs[i].visframe = r_visframecount;
-		}
-
-		for (i = 0; i < r_worldmodel->numnodes; i++)
-		{
-			r_worldmodel->nodes[i].visframe = r_visframecount;
-		}
-
-		return;
-	}
+	world_vismask = 1 << oldest;
+	/* Clear only the evicted bit. A registration can reuse the same world
+	 * allocation, so clear it even on the first fill after a cache reset. */
+	for (i = 0; i < r_worldmodel->numnodes; ++i)
+		r_worldmodel->nodes[i].visframe &= ~world_vismask;
 
 	vis = Mod_ClusterPVS(r_viewcluster, r_worldmodel);
 
@@ -1881,6 +1894,7 @@ R_MarkLeaves(void)
 		 i < r_worldmodel->numleafs;
 		 i++, leaf++)
 	{
+		leaf->visframe &= ~world_vismask;
 		cluster = leaf->cluster;
 
 		if (cluster == -1)
@@ -1894,18 +1908,16 @@ R_MarkLeaves(void)
 
 			do
 			{
-				if (node->visframe == r_visframecount)
+				if (node->visframe & world_vismask)
 				{
 					break;
 				}
 
-				node->visframe = r_visframecount;
+				node->visframe |= world_vismask;
 				node = node->parent;
 			}
 			while (node);
 		}
 	}
-	if (r_viscache->value)
-		PP_SaveVisibility(&visibility_cache, r_viewcluster, r_viewcluster2,
-			r_worldmodel->nodes, r_worldmodel->numnodes, r_worldmodel->leafs, r_worldmodel->numleafs, r_visframecount);
+	world_pvs[oldest] = (world_pvs_slot_t){r_viewcluster, r_viewcluster2, ++world_pvs_clock};
 }

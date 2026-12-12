@@ -26,6 +26,7 @@
 
 #include "header/client.h"
 #include "input/header/input.h"
+#include "cl_feedback.h"
 #include "cl_splitscreen.h"
 
 void CL_DownloadFileName(char *dest, int destlen, char *fn);
@@ -112,6 +113,7 @@ CL_RegisterSounds(void)
 
 	S_BeginRegistration();
 	CL_RegisterTEntSounds();
+	CL_Feedback_RegisterSounds();
 
 	for (i = 1; i < MAX_SOUNDS; i++)
 	{

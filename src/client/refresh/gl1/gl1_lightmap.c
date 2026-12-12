@@ -26,8 +26,6 @@
 
 #include "header/local.h"
 
-extern gllightmapstate_t gl_lms;
-
 void R_SetCacheState(msurface_t *surf);
 void R_BuildLightMap(msurface_t *surf, byte *dest, int stride);
 
@@ -84,7 +82,7 @@ LM_UploadBlock(qboolean dynamic)
 	int height = 0, i;
 	double dp_setup_started = pp_drawprofile_active ? PP_DPClock() : 0;
 
-	R_Bind(gl_state.lightmap_textures + texture);
+	R_Bind(gl_state.lightmap_textures + LM_Texture(texture));
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	if (dynamic) PP_DP_WORLD_ADD(DPW_LM_UPLOAD_SETUP_MS, PP_DPClock() - dp_setup_started);
@@ -110,10 +108,22 @@ LM_UploadBlock(qboolean dynamic)
 	}
 	else
 	{
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_LIGHTMAP_FORMAT,
-				BLOCK_WIDTH, BLOCK_HEIGHT,
-				0, GL_LIGHTMAP_FORMAT, GL_UNSIGNED_BYTE,
+		if (gl_lms.packed)
+		{
+			int x = LM_PageX(texture), y = LM_PageY(texture);
+			if (!x && !y)
+				glTexImage2D(GL_TEXTURE_2D, 0, GL_LIGHTMAP_FORMAT,
+					BLOCK_WIDTH * LM_GRID, BLOCK_HEIGHT * LM_GRID,
+					0, GL_LIGHTMAP_FORMAT, GL_UNSIGNED_BYTE, NULL);
+			glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, BLOCK_WIDTH, BLOCK_HEIGHT,
+				GL_LIGHTMAP_FORMAT, GL_UNSIGNED_BYTE, gl_lms.lightmap_buffer[buffer]);
+		}
+		else
+		{
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_LIGHTMAP_FORMAT,
+				BLOCK_WIDTH, BLOCK_HEIGHT, 0, GL_LIGHTMAP_FORMAT, GL_UNSIGNED_BYTE,
 				gl_lms.lightmap_buffer[buffer]);
+		}
 
 		if (gl_config.lightmapcopies && buffer != 0)
 		{
@@ -250,6 +260,11 @@ LM_BuildPolygonFromSurface(model_t *currentmodel, msurface_t *fa)
 		t += 8;
 		t /= BLOCK_HEIGHT * 16; /* fa->texinfo->texture->height; */
 
+		if (gl_lms.packed && fa->lightmaptexturenum > 0)
+		{
+			s = (s + LM_PageX(fa->lightmaptexturenum) / BLOCK_WIDTH) / LM_GRID;
+			t = (t + LM_PageY(fa->lightmaptexturenum) / BLOCK_HEIGHT) / LM_GRID;
+		}
 		poly->verts[i][5] = s;
 		poly->verts[i][6] = t;
 	}
@@ -321,6 +336,18 @@ LM_BeginBuildingLightmaps(model_t *m)
 	}
 
 	gl_lms.current_lightmap_texture = 1;
+
+	/* Decide once per map, before constructing any UVs or draw batches.
+	 * Mode 1 selects handhelds, 2 lets desktop captures exercise the path. */
+	cvar_t *pack = ri.Cvar_Get("r_gl1_lightmap_pack", "1", 0);
+	gl_lms.packed = false;
+	if (gl_config.multitexture && !gl_config.lightmapcopies && pack->value > 0 &&
+		(pack->value >= 2 || (vid.width > 0 && vid.width <= 320 && vid.height > 0 && vid.height <= 320)))
+	{
+		GLint limit = 0;
+		glGetIntegerv(GL_MAX_TEXTURE_SIZE, &limit);
+		gl_lms.packed = limit >= BLOCK_WIDTH * LM_GRID && limit >= BLOCK_HEIGHT * LM_GRID;
+	}
 
 	if (gl_config.multitexture)
 	{

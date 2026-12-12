@@ -14,7 +14,14 @@
 glbuffer_t gl_buf;
 glstate_t gl_state;
 pp_refperf_t pp_refperf;
-cvar_t *r_perf, *r_cull;
+static cvar_t cull = {.value = 1}, pickup_octants = {.value = 1};
+cvar_t *r_perf, *r_cull = &cull;
+static cvar_t *get_octants(const char *name, const char *value, int flags)
+{
+    assert(!strcmp(name, "r_gl1_pickup_octants") && !strcmp(value, "1") && !flags);
+    return &pickup_octants;
+}
+refimport_t ri = {.Cvar_Get = get_octants};
 refdef_t r_newrefdef;
 static cvar_t alias_colors;
 cvar_t *r_gl1_alias_colors = &alias_colors;
@@ -156,6 +163,30 @@ int main(int argc, char **argv)
             R_DrawAliasFrameLerp(&entity, &model, header, entity.backlerp);
         printf("%s: %u expanded vertices, %.3f us/draw (%u)\n", argv[arg], mesh->num_vertices,
                (seconds()-started)*1e6/iterations, checksum);
+        /* Exercise the handheld GL1 draw gate with the actual static pickup.
+         * Steep views have no legacy horizontal index subset. */
+        if (header->num_frames == 1)
+        {
+            unsigned count;
+            unsigned short *indices = Mod_BuildPickupIndices(model.aliascache,
+                "models/items/test.md2", &count, true);
+            assert(indices);
+            model.alias_ebo = 1;
+            entity = (entity_t){0};
+            VectorSet(r_newrefdef.vieworg, 300, 400, 800);
+            for (int test = 0; test < 4; ++test)
+            {
+                r_newrefdef.width = r_newrefdef.height = test == 1 ? 240 : 120;
+                pickup_octants.value = test != 2;
+                cull.value = test != 3;
+                gl_buf.alias_range = (pp_alias_range_t){0};
+                R_DrawAliasFrameLerp(&entity, &model, header, 0);
+                assert(!!gl_buf.alias_range.first == (test == 0));
+                if (test == 0) assert(gl_buf.alias_range.count < mesh->num_indices);
+            }
+            cull.value = pickup_octants.value = 1;
+            free(indices);
+        }
         Mod_FreeAliasCache(model.aliascache);
         free(header);
     }

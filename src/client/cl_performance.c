@@ -432,7 +432,8 @@ CL_PerfSettings(void)
 		"gl1_overbrightbits", "gl3_overbrightbits", "gl3_intensity", "gl1_multitexture", "gl1_lightmapcopies",
 		"r_perf_static_vertex_total", "r_perf_static_index_total", "r_perf_gpu_supported",
 		"cl_entities", "cl_particles", "cl_lights", "cl_blend", "paused", "timescale",
-		"skill", "coop", "deathmatch", "maxclients", "ss_active", "ss_players", "r_drawprofile", "r_gl1_batch_inline", "r_gl1_batch_world", "r_gl1_lightmap_opt"
+		"skill", "coop", "deathmatch", "maxclients", "ss_active", "ss_players", "r_drawprofile", "r_gl1_batch_inline", "r_gl1_batch_world", "r_gl1_lightmap_opt",
+		"r_occluders", "r_gl1_world_occlusion", "r_gl1_pickup_octants", "r_gl1_lightmap_pack"
 	};
 	size_t i;
 	fprintf(perf_meta, "map=%s\nframebuffer=%dx%d\n", cl.configstrings[CS_MODELS + 1], viddef.width, viddef.height);

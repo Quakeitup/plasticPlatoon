@@ -1,4 +1,5 @@
 #include "../../src/client/refresh/files/model_occluders.h"
+#include "../../src/client/refresh/gl1/header/world_occlusion.h"
 #include <assert.h>
 #include <stdio.h>
 
@@ -79,7 +80,31 @@ int main(void)
 	PP_PrepareOcclusionView(&view, eye, forward, 4, planes, true);
 	assert(!view.count);
 
-	unsigned hidden = 0;
+	pp_world_occlusion_t world;
+	PP_PrepareWorldOcclusion(&world, NULL);
+	assert(!world.count);
+	/* Select the widest blockers, even when smaller ones load first. */
+	for (unsigned i = 0; i < PP_WORLD_CONES + 2; ++i)
+	{
+		float size = 2 + i * 2;
+		pp_occluder_box_t b = {{40,-size,-size},{60,size,size}};
+		assert(PP_OcclusionCone(&b, eye, forward, 4, view.cones+i));
+	}
+	view.count = PP_WORLD_CONES + 2;
+	PP_PrepareWorldOcclusion(&world, &view);
+	assert(world.count == PP_WORLD_CONES && world.cones[0] == view.cones + view.count - 1);
+	vec3_t mins = {100, -2, -2}, maxs = {120, 25, 2};
+	assert(PP_WorldBoxOccluded(&world, mins, maxs));
+	maxs[1] = 30; /* far edge is visible */
+	assert(!PP_WorldBoxOccluded(&world, mins, maxs));
+	maxs[1] = 2;
+	mins[0] = 40; /* touches the face */
+	assert(!PP_WorldBoxOccluded(&world, mins, maxs));
+	view.count = 0;
+	PP_PrepareWorldOcclusion(&world, &view);
+	assert(!world.count);
+
+	unsigned hidden = 0, boxes = 0;
 	for (int sample = 0; sample < 3000; sample++)
 	{
 		pp_occluder_box_t box;
@@ -99,6 +124,23 @@ int main(void)
 		VectorNormalize(forward);
 		view.count = PP_OcclusionCone(&box, eye, forward, 4, view.cones);
 		model.occlusion_radius = 0.1f + 20 * random_unit();
+		PP_PrepareWorldOcclusion(&world, &view);
+		for (int j = 0; j < 3; ++j)
+		{
+			mins[j] = entity.origin[j] - random_unit() * 24;
+			maxs[j] = entity.origin[j] + random_unit() * 24;
+		}
+		if (PP_WorldBoxOccluded(&world, mins, maxs))
+		{
+			++boxes;
+			for (int corner = 0; corner < 8; ++corner)
+			{
+				vec3_t point;
+				for (int j = 0; j < 3; ++j)
+					point[j] = (corner & (1 << j)) ? mins[j] : maxs[j];
+				assert(blocks_ray(&box, eye, point));
+			}
+		}
 		if (!PP_ModelOccluded(&view, &entity, &model)) continue;
 		hidden++;
 		for (int n = 0; n < 100; n++)
@@ -110,6 +152,7 @@ int main(void)
 			assert(blocks_ray(&box, eye, point));
 		}
 	}
-	assert(hidden > 250);
+	assert(hidden > 250 && boxes > 250);
+	printf("PASS all corner rays of %u hidden world bounds, partial cover, ranking and resets\n", boxes);
 	printf("PASS conservative face cones, view resets, bypasses and %u occluded spheres checked with 100 rays each\n", hidden);
 }

@@ -12,7 +12,7 @@ typedef struct
 	float sign;
 } pp_occlusion_cone_t;
 
-typedef struct
+typedef struct pp_occlusion_view_s
 {
 	vec3_t eye;
 	unsigned count;

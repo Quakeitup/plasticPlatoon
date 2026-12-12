@@ -62,6 +62,28 @@ The first build was checked in four-player local deathmatch. The packaged
 arena loaded and all four views rendered. Both tub ramps were walked in
 both directions, and the vanity underpass was walked from south to north.
 
+### Visibility
+
+The 27 hint brushes at the end of worldspawn split visibility at the
+shower partition, shelf openings, vanity and tank. Each uses `common/caulk`
+with surface flag 256 (hint) on the cut plane and 512 (skip) on the other
+five faces. The last two shower cuts line up with the divider seam at
+Y −208. The tank cut extends from the north edge of the tank body at Y 750
+to the east wall. Keep the tank body, lid and teal vanity side structural
+so full VIS can exclude geometry behind them. Moving fixtures may require
+adjusting the cuts and rebuilding with full VIS.
+
+The 25 `func_occluder` boxes at the end of the MAP let each camera skip
+fully hidden stationary models and, in GL1, opaque world surfaces.
+Two overlapping boxes cover the tank body while keeping its beveled
+corners clear. The lid, shelves and backing panels have separate boxes.
+Keep each box inside opaque solid cover, clear of water, gaps and
+passageways. The renderer shrinks each box by one unit on each face.
+After rebuilding, check the renderer log for
+`Loaded 25 of 25 authored model occluders`. Compare the same view
+with `r_occluders 0` and `r_occluders 1`. To isolate world culling in GL1,
+leave `r_occluders 1` and toggle `r_gl1_world_occlusion` between 0 and 1.
+
 ### Indoor mortars
 
 Tile Tide uses two `func_mortar_sky` brush entities to cover the L-shaped

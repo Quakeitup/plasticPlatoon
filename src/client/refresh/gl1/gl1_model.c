@@ -811,7 +811,6 @@ RI_BeginRegistration(const char *model)
 
 	R_ClearVisibilityCache();
 	registration_sequence++;
-	r_oldviewcluster = -1; /* force markleafs */
 
 	Com_sprintf(fullname, sizeof(fullname), "maps/%s.bsp", model);
 
