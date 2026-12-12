@@ -1,6 +1,8 @@
 #ifndef PP_BOT_COMBAT_H
 #define PP_BOT_COMBAT_H
 
+enum { BOT_HEARD_NONE, BOT_HEARD_NOISE, BOT_HEARD_HIT };
+
 typedef struct
 {
 	int enemy;
@@ -19,6 +21,11 @@ typedef struct
 	float distance;
 	float strafe_since, strafe_until;
 	int strafe_dir, strafe_health;
+	/* Where the bot thinks a sound or a hit came from, and until when. */
+	unsigned int heard_seq;
+	int heard_kind;
+	float heard_at, heard_until;
+	vec3_t heard;
 } bot_combat_t;
 
 float BotCombat_WeaponPreference(const edict_t *ent, const gitem_t *weapon);
@@ -32,6 +39,8 @@ qboolean Bot_DeployThink(edict_t *ent, bot_combat_t *combat);
 gitem_t *BotCombat_Select(edict_t *ent, const bot_combat_t *combat);
 void BotCombat_Equip(edict_t *ent, bot_combat_t *combat, gitem_t *weapon);
 int BotCombat_Strafe(edict_t *ent, bot_combat_t *combat);
+void BotCombat_OnDamage(edict_t *ent, bot_combat_t *combat, edict_t *attacker);
+qboolean BotCombat_FaceHit(edict_t *ent, bot_combat_t *combat);
 void BotCombat_Run(edict_t *ent, bot_combat_t *combat, edict_t *perch);
 qboolean BotCombat_CanFire(edict_t *ent, const bot_combat_t *combat);
 void BotCombat_RecordHitscan(edict_t *ent, int mod, const trace_t *trace);

@@ -9,18 +9,36 @@ typedef struct
 	int reaction_min, reaction_max;
 	float yaw_rate, pitch_rate;
 	float tracking, hip_error, scoped_error;
+	float hearing, locate_error;
 } bot_difficulty_t;
 
 /* A break in sight this short is the same contact. */
 #define BOT_REACQUIRE_SECONDS 0.5f
 
-/* Reaction in server frames, turning in degrees per second, error in degrees. */
+/* Reaction in server frames, turning in degrees per second, error in degrees;
+   hearing scales how far sounds carry, locate_error how badly a sound or a
+   hit is placed. */
 static const bot_difficulty_t difficulties[] = {
-	{"easy",   7, 10, 150, 120, 0.30f, 15.0f, 5.8f},
-	{"normal", 4,  6, 250, 210, 0.51f,  8.0f, 3.2f},
-	{"hard",   3,  4, 350, 290, 0.68f,  4.8f, 1.9f},
-	{"brutal", 2,  2, 470, 390, 0.84f,  2.85f, 1.3f},
+	{"easy",   7, 10, 150, 120, 0.30f, 15.0f, 5.8f,  0.7f, 1.5f},
+	{"normal", 4,  6, 250, 210, 0.51f,  8.0f, 3.2f,  1.0f, 1.0f},
+	{"hard",   3,  4, 350, 290, 0.68f,  4.8f, 1.9f,  1.15f, 0.8f},
+	{"brutal", 2,  2, 470, 390, 0.84f,  2.85f, 1.3f, 1.3f, 0.6f},
 };
+
+/* The last sound each player made: weapon fire, and anything else (jumps,
+   pickups, water). Kept apart so a jump never erases a gunshot. The counter
+   orders sounds across a frame: players fire after the bots have looked. */
+typedef struct
+{
+	unsigned int seq;
+	float time;
+	vec3_t origin;
+} bot_sound_t;
+
+enum { BOT_SOUND_WEAPON, BOT_SOUND_OTHER, BOT_SOUND_KINDS };
+static const float sound_range[BOT_SOUND_KINDS] = {1280, 420};
+static bot_sound_t sounds[MAX_CLIENTS][BOT_SOUND_KINDS];
+static unsigned int sound_seq;
 
 static int
 BotCombat_Difficulty(void)
@@ -60,6 +78,33 @@ BotCombat_Random(edict_t *ent, bot_combat_t *combat)
 	value ^= value << 5;
 	combat->random_state = value;
 	return value;
+}
+
+void
+BotCombat_ResetSounds(void)
+{
+	memset(sounds, 0, sizeof(sounds));
+	sound_seq = 0;
+}
+
+/* From PlayerNoise, for every game mode: deathmatch has no monsters to
+   alert, but bots listen. A bullet impact is where the shot landed, not
+   where the shooter is, so it tells a bot nothing. */
+void
+BotCombat_Noise(edict_t *who, int type)
+{
+	int slot;
+	bot_sound_t *sound;
+
+	if (type == PNOISE_IMPACT || !who || !who->client || (who->flags & FL_NOTARGET))
+		return;
+	slot = who - g_edicts - 1;
+	if (slot < 0 || slot >= game.maxclients || slot >= MAX_CLIENTS)
+		return;
+	sound = &sounds[slot][type == PNOISE_WEAPON ? BOT_SOUND_WEAPON : BOT_SOUND_OTHER];
+	sound->seq = ++sound_seq;
+	sound->time = level.time;
+	VectorCopy(who->s.origin, sound->origin);
 }
 
 static void
@@ -252,6 +297,79 @@ BotCombat_CanFire(edict_t *ent, const bot_combat_t *combat)
 	return BotCombat_KnifeReach(ent, enemy, eye, forward);
 }
 
+/* Where a bot thinks a sound or a hit came from: the bearing a little off,
+   the distance more so, as people judge them. The guess is moved back to a
+   spot a player could stand in, so a route can be planned to it. */
+static void
+BotCombat_Locate(edict_t *ent, bot_combat_t *combat, edict_t *source, const vec3_t origin,
+		float bearing_error, float range_error, vec3_t guess)
+{
+	unsigned int roll = BotCombat_Random(ent, combat);
+	float angle = ((roll & 0xffff) / 32767.5f - 1) * bearing_error * (float)M_PI / 180;
+	float scale = 1 + ((roll >> 16) / 32767.5f - 1) * range_error;
+	vec3_t delta, start, end;
+	trace_t trace;
+
+	VectorSubtract(origin, ent->s.origin, delta);
+	end[0] = ent->s.origin[0] + (delta[0] * cosf(angle) - delta[1] * sinf(angle)) * scale;
+	end[1] = ent->s.origin[1] + (delta[0] * sinf(angle) + delta[1] * cosf(angle)) * scale;
+	end[2] = origin[2];
+	VectorCopy(origin, start);
+	trace = gi.trace(start, ent->mins, ent->maxs, end, source, MASK_PLAYERSOLID);
+	if (trace.startsolid)
+		VectorCopy(start, guess);
+	else
+		VectorCopy(trace.endpos, guess);
+}
+
+/* Sounds made since the bot last listened, by opponents in earshot. The
+   loudest near one wins; weapon fire beats footfalls. A hit outranks any
+   sound for a second, so another fight cannot turn the bot away from it. */
+static void
+BotCombat_Listen(edict_t *ent, bot_combat_t *combat, vec3_t eye, const bot_difficulty_t *settings)
+{
+	const bot_sound_t *best = NULL;
+	edict_t *source = NULL;
+	float best_score = 0, best_distance = 0;
+
+	for (int slot = 0; slot < game.maxclients && slot < MAX_CLIENTS; slot++)
+	{
+		edict_t *other = &g_edicts[slot + 1];
+		for (int kind = 0; kind < BOT_SOUND_KINDS; kind++)
+		{
+			const bot_sound_t *sound = &sounds[slot][kind];
+			float range = sound_range[kind] * settings->hearing, distance, score;
+			vec3_t delta, origin;
+
+			if (sound->seq <= combat->heard_seq || level.time - sound->time > 0.5f ||
+				!BotCombat_Hostile(ent, other))
+				continue;
+			VectorSubtract(sound->origin, eye, delta);
+			distance = VectorLength(delta);
+			VectorCopy(sound->origin, origin);
+			if (distance > range || !gi.inPHS(eye, origin))
+				continue;
+			score = 1 - distance / range + (kind == BOT_SOUND_WEAPON ? 0.5f : 0);
+			if (score > best_score)
+			{
+				best = sound;
+				source = other;
+				best_score = score;
+				best_distance = distance;
+			}
+		}
+	}
+	combat->heard_seq = sound_seq;
+	if (!best || (combat->heard_kind == BOT_HEARD_HIT && level.time < combat->heard_at + 1))
+		return;
+	BotCombat_Locate(ent, combat, source, best->origin,
+		(6 + 10 * Q_min(1, best_distance / 1280)) * settings->locate_error,
+		0.18f * settings->locate_error, combat->heard);
+	combat->heard_kind = BOT_HEARD_NOISE;
+	combat->heard_at = level.time;
+	combat->heard_until = level.time + 2;
+}
+
 void
 BotCombat_Observe(edict_t *ent, bot_combat_t *combat)
 {
@@ -291,8 +409,12 @@ BotCombat_Observe(edict_t *ent, bot_combat_t *combat)
 	if (!best)
 	{
 		combat->difficulty = difficulty;
+		BotCombat_Listen(ent, combat, eye, &difficulties[difficulty]);
 		return;
 	}
+	/* What the bot sees replaces what it heard. */
+	combat->heard_seq = sound_seq;
+	combat->heard_kind = BOT_HEARD_NONE;
 	/* Losing sight of the same opponent for a moment, behind a post or a
 	   strafe past a doorframe, keeps the fight: a human keeps the sight
 	   picture too. Only a longer break starts the reaction over. */
@@ -305,6 +427,26 @@ BotCombat_Observe(edict_t *ent, bot_combat_t *combat)
 	combat->visible = true;
 	combat->distance = best_distance;
 	VectorCopy(best->s.origin, combat->last_seen);
+}
+
+/* Shot by someone it cannot see: the bot learns roughly where from, not
+   who or exactly where, and has to turn and find them. */
+void
+BotCombat_OnDamage(edict_t *ent, bot_combat_t *combat, edict_t *attacker)
+{
+	const bot_difficulty_t *settings = &difficulties[BotCombat_Difficulty()];
+	vec3_t delta;
+
+	if (!ent || !combat || !attacker || !attacker->client || combat->visible ||
+		!BotCombat_Hostile(ent, attacker))
+		return;
+	VectorSubtract(attacker->s.origin, ent->s.origin, delta);
+	BotCombat_Locate(ent, combat, attacker, attacker->s.origin,
+		(4 + 8 * Q_min(1, VectorLength(delta) / 1280)) * settings->locate_error,
+		0.25f * settings->locate_error, combat->heard);
+	combat->heard_kind = BOT_HEARD_HIT;
+	combat->heard_at = level.time;
+	combat->heard_until = level.time + 3;
 }
 
 gitem_t *
@@ -759,6 +901,48 @@ BotCombat_FindFooting(edict_t *ent, vec3_t angles, usercmd_t *cmd)
 			return;
 	}
 	cmd->forwardmove = cmd->sidemove = 0;
+}
+
+/* After a hit from out of sight, the bot reacts in its usual time and turns
+   toward where it thinks the shot came from at its usual rate, strafing,
+   for up to 1.5 s. Seeing the shooter ends it: then it is a fight. */
+qboolean
+BotCombat_FaceHit(edict_t *ent, bot_combat_t *combat)
+{
+	const bot_difficulty_t *settings = &difficulties[BotCombat_Difficulty()];
+	vec3_t eye, desired;
+
+	if (combat->visible || combat->heard_kind != BOT_HEARD_HIT ||
+		level.time < combat->heard_at + settings->reaction_min * FRAMETIME ||
+		level.time >= combat->heard_at + 1.5f)
+		return false;
+	BotCombat_Eye(ent, eye);
+	BotCombat_Direction(eye, combat->heard, desired);
+	desired[PITCH] = Q_clamp(desired[PITCH], -45, 45);
+	for (int i = 0; i < BOT_MOVES_PER_FRAME && ent->health > 0; i++)
+	{
+		usercmd_t cmd = {0};
+		vec3_t angles;
+
+		cmd.msec = BOT_MOVE_MSEC;
+		angles[YAW] = BotCombat_Turn(ent->client->v_angle[YAW], desired[YAW],
+			settings->yaw_rate * BOT_MOVE_MSEC / 1000);
+		angles[PITCH] = BotCombat_Turn(ent->client->v_angle[PITCH], desired[PITCH],
+			settings->pitch_rate * BOT_MOVE_MSEC / 1000);
+		angles[ROLL] = 0;
+		cmd.angles[YAW] = (short)(ANGLE2SHORT(angles[YAW]) - ent->client->ps.pmove.delta_angles[YAW]);
+		cmd.angles[PITCH] = (short)(ANGLE2SHORT(angles[PITCH]) - ent->client->ps.pmove.delta_angles[PITCH]);
+		cmd.angles[ROLL] = (short)-ent->client->ps.pmove.delta_angles[ROLL];
+		if (ent->groundentity)
+		{
+			short wanted = cmd.sidemove = 125 * BotCombat_Strafe(ent, combat);
+			BotCombat_FindFooting(ent, angles, &cmd);
+			if (cmd.sidemove && (cmd.sidemove > 0) != (wanted > 0))
+				BotCombat_StrafeTurn(ent, combat, -combat->strafe_dir);
+		}
+		ClientThink(ent, &cmd);
+	}
+	return true;
 }
 
 void

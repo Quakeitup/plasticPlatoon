@@ -242,6 +242,8 @@ PlayerNoise(edict_t *who, vec3_t where, int type)
 		}
 	}
 
+	BotCombat_Noise(who, type);
+
 	if (deathmatch->value)
 	{
 		return;

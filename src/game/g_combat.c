@@ -774,6 +774,11 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 			{
 				MatchLog_Damage(targ, attacker, take);
 			}
+			if ((targ->svflags & SVF_BOT) && targ->health > 0 && take > 0 &&
+				attacker && attacker != targ)
+			{
+				Bot_OnDamage(targ, attacker);
+			}
 			targ->health -= take;
 			if (bot_hit)
 				Bot_CombatDamage(attacker, targ, mod, take);

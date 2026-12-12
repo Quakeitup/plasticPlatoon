@@ -278,6 +278,144 @@ CheckStrafe(void)
 		assert(BotCombat_Strafe(bot, &combat) == dir);
 }
 
+static void
+Place(edict_t *ent, float x, float y)
+{
+	VectorSet(ent->s.origin, x, y, 24);
+	gi.linkentity(ent);
+}
+
+static float
+Miss(const vec3_t guess, const edict_t *ent)
+{
+	return hypotf(guess[0] - ent->s.origin[0], guess[1] - ent->s.origin[1]);
+}
+
+static void
+Forget(void)
+{
+	combat.heard_kind = BOT_HEARD_NONE;
+	combat.heard_until = 0;
+}
+
+/* Shot from behind: the bot is told roughly where from, never who, turns
+ * after its reaction time and finds the shooter by looking. */
+static void
+CheckHitFromBehind(void)
+{
+	Start();
+	Place(target, -400, 0);
+	Look();
+	assert(!combat.visible && !combat.enemy);
+	BotCombat_OnDamage(bot, &combat, target);
+	assert(combat.heard_kind == BOT_HEARD_HIT && !combat.enemy && !combat.visible);
+	assert(Miss(combat.heard, target) < 200);
+	assert(!BotCombat_FaceHit(bot, &combat)); /* still reacting */
+	int seen_after = 0;
+	for (int step = 1; step <= 20 && !combat.visible; step++)
+	{
+		Look();
+		BotCombat_FaceHit(bot, &combat);
+		seen_after = step;
+	}
+	assert(combat.visible && combat.enemy == target - g_edicts);
+	assert(seen_after >= 4); /* 400 ms reaction plus the turn at normal */
+	assert(!BotCombat_FaceHit(bot, &combat));
+}
+
+/* Gunfire behind a wall: heard, placed roughly, no enemy and no shooting. */
+static void
+CheckHearing(void)
+{
+	Start();
+	wall_up = true;
+	Look();
+	assert(!combat.visible);
+	/* fired after the bot looked this frame: heard on its next look */
+	PlayerNoise(target, target->s.origin, PNOISE_WEAPON);
+	assert(combat.heard_kind == BOT_HEARD_NONE);
+	Look();
+	assert(combat.heard_kind == BOT_HEARD_NOISE && !combat.enemy && !combat.visible);
+	assert(Miss(combat.heard, target) < 150);
+	vec3_t first;
+	VectorCopy(combat.heard, first);
+	Look(); /* the same shot is not placed twice */
+	assert(VectorCompare(first, combat.heard));
+
+	/* a jump right after a shot does not erase it for a bot out of jump range */
+	Forget();
+	Place(target, 800, 0);
+	PlayerNoise(target, target->s.origin, PNOISE_WEAPON);
+	PlayerNoise(target, target->s.origin, PNOISE_SELF);
+	Look();
+	assert(combat.heard_kind == BOT_HEARD_NOISE && Miss(combat.heard, target) < 300);
+
+	/* a jump alone at 800 is too far; a sound older than 0.5 s is gone */
+	Forget();
+	PlayerNoise(target, target->s.origin, PNOISE_SELF);
+	Look();
+	assert(combat.heard_kind == BOT_HEARD_NONE);
+	PlayerNoise(target, target->s.origin, PNOISE_WEAPON);
+	combat.heard_seq = 0;
+	Looks(0.6f);
+	Forget();
+	combat.heard_seq = 0;
+	Look();
+	assert(combat.heard_kind == BOT_HEARD_NONE);
+
+	/* silenced shots, notarget and impacts are not heard */
+	Place(target, 400, 0);
+	target->client->silencer_shots = 1;
+	PlayerNoise(target, target->s.origin, PNOISE_WEAPON);
+	Look();
+	assert(combat.heard_kind == BOT_HEARD_NONE && !target->client->silencer_shots);
+	target->flags |= FL_NOTARGET;
+	PlayerNoise(target, target->s.origin, PNOISE_WEAPON);
+	Look();
+	assert(combat.heard_kind == BOT_HEARD_NONE);
+	target->flags &= ~FL_NOTARGET;
+	vec3_t wall_point = {150, 0, 40};
+	PlayerNoise(target, wall_point, PNOISE_IMPACT);
+	Look();
+	assert(combat.heard_kind == BOT_HEARD_NONE);
+
+	/* seeing someone replaces what was heard */
+	PlayerNoise(target, target->s.origin, PNOISE_WEAPON);
+	Look();
+	assert(combat.heard_kind == BOT_HEARD_NOISE);
+	wall_up = false;
+	Look();
+	assert(combat.visible && combat.heard_kind == BOT_HEARD_NONE);
+}
+
+/* A hit outranks a sound for a second; a new map forgets every sound. */
+static void
+CheckHitOutranksNoise(void)
+{
+	Start();
+	edict_t *third = Spawn(3, -1000);
+	Place(third, 0, 600);
+	Place(target, -400, 0);
+	Look();
+	BotCombat_OnDamage(bot, &combat, target);
+	vec3_t hit;
+	VectorCopy(combat.heard, hit);
+	PlayerNoise(third, third->s.origin, PNOISE_WEAPON);
+	Look();
+	assert(combat.heard_kind == BOT_HEARD_HIT && VectorCompare(hit, combat.heard));
+	Looks(1.0f);
+	PlayerNoise(third, third->s.origin, PNOISE_WEAPON);
+	Look();
+	assert(combat.heard_kind == BOT_HEARD_NOISE && Miss(combat.heard, third) < 200);
+
+	PlayerNoise(third, third->s.origin, PNOISE_WEAPON);
+	Bot_ResetLevel();
+	memset(&combat, 0, sizeof(combat));
+	level.framenum = 10;
+	Look();
+	assert(combat.heard_kind == BOT_HEARD_NONE);
+}
+
 int
 main(void)
 {
@@ -304,5 +442,11 @@ main(void)
 	puts("A bot keeps its reaction through a short break in sight");
 	CheckStrafe();
 	puts("Bots strafe for random lengths and reverse when hit");
+	CheckHitFromBehind();
+	puts("A bot shot from behind turns toward the shot and finds the shooter by sight");
+	CheckHearing();
+	puts("Bots hear gunfire once, roughly placed, never silenced shots, notarget or impacts");
+	CheckHitOutranksNoise();
+	puts("A hit outranks other gunfire for a second; a new map forgets all sounds");
 	return 0;
 }

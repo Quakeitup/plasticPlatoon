@@ -151,6 +151,7 @@ Bot_ResetLevel(void)
 	next_slot = 0;
 	escapes_started = escapes_completed = escapes_failed = 0;
 	BotNav_Reset();
+	BotCombat_ResetSounds();
 }
 
 void
@@ -968,6 +969,13 @@ Bot_FightOrChoosePerch(edict_t *ent, bot_actor_t *actor, qboolean was_fighting)
 
 	if (level.time < actor->disengage_until)
 		return false;
+	if (BotCombat_FaceHit(ent, &actor->combat))
+	{
+		int resume = actor->target;
+		Bot_ClearRoute(ent, actor);
+		actor->target = resume;
+		return true;
+	}
 	weapon = BotCombat_Select(ent, &actor->combat);
 	if ((!going_to_perch || actor->combat.distance < BOT_PERCH_DEFENSE_RANGE) &&
 		(BotCombat_PrepareThrow(ent, &actor->combat) || weapon))
@@ -994,14 +1002,21 @@ Bot_FightOrChoosePerch(edict_t *ent, bot_actor_t *actor, qboolean was_fighting)
 static void
 Bot_StartPursuit(edict_t *ent, bot_actor_t *actor)
 {
+	const bot_combat_t *combat = &actor->combat;
+	const float *where = NULL;
 	vec3_t delta;
 
-	if (!actor->combat.enemy || level.framenum < actor->combat.react_frame || actor->pursue_after > level.time)
+	/* An opponent it lost sight of, or else what it last heard or was hit from. */
+	if (combat->enemy && level.framenum >= combat->react_frame)
+		where = combat->last_seen;
+	else if (!combat->enemy && combat->heard_kind != BOT_HEARD_NONE && level.time < combat->heard_until)
+		where = combat->heard;
+	if (!where || actor->pursue_after > level.time)
 		return;
-	VectorSubtract(actor->combat.last_seen, ent->s.origin, delta);
+	VectorSubtract(where, ent->s.origin, delta);
 	if (DotProduct(delta, delta) <= 72 * 72)
 		return;
-	VectorCopy(actor->combat.last_seen, actor->pursuit_origin);
+	VectorCopy(where, actor->pursuit_origin);
 	actor->pursuing = true;
 }
 
@@ -1754,4 +1769,14 @@ Bot_ServerCommand(const char *command)
 	}
 	gi.dprintf("bot_verify start %s total=%d spawn=%.1f %.1f %.1f\n",
 		level.mapname, verification.total, ent->s.origin[0], ent->s.origin[1], ent->s.origin[2]);
+}
+
+void
+Bot_OnDamage(edict_t *self, edict_t *attacker)
+{
+	int slot = (int)(self - g_edicts) - 1;
+
+	if (!(self->svflags & SVF_BOT) || slot < 0 || slot >= game.maxclients || !actors[slot])
+		return;
+	BotCombat_OnDamage(self, &actors[slot]->combat, attacker);
 }
