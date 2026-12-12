@@ -320,7 +320,27 @@ CheckHitFromBehind(void)
 	}
 	assert(combat.visible && combat.enemy == target - g_edicts);
 	assert(seen_after >= 4); /* 400 ms reaction plus the turn at normal */
+	/* it expected someone there: half the normal 400-600 ms reaction */
+	assert(combat.react_frame - combat.contact_frame == 2);
 	assert(!BotCombat_FaceHit(bot, &combat));
+}
+
+/* A hit from one side does not prime the bot for someone on the other. */
+static void
+CheckUnexpectedContact(void)
+{
+	Start();
+	edict_t *third = Spawn(3, -1000);
+	Place(third, -400, 0);
+	Place(target, 400, 0);
+	wall_up = true;
+	Look();
+	BotCombat_OnDamage(bot, &combat, third); /* from behind */
+	assert(combat.heard_kind == BOT_HEARD_HIT);
+	wall_up = false;
+	Look(); /* the target ahead comes into view instead */
+	assert(combat.visible && combat.enemy == target - g_edicts);
+	assert(combat.react_frame - combat.contact_frame >= 4);
 }
 
 /* Gunfire behind a wall: heard, placed roughly, no enemy and no shooting. */
@@ -444,6 +464,8 @@ main(void)
 	puts("Bots strafe for random lengths and reverse when hit");
 	CheckHitFromBehind();
 	puts("A bot shot from behind turns toward the shot and finds the shooter by sight");
+	CheckUnexpectedContact();
+	puts("Only an opponent where the hit came from gets the shorter reaction");
 	CheckHearing();
 	puts("Bots hear gunfire once, roughly placed, never silenced shots, notarget or impacts");
 	CheckHitOutranksNoise();

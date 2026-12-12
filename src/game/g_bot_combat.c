@@ -370,6 +370,23 @@ BotCombat_Listen(edict_t *ent, bot_combat_t *combat, vec3_t eye, const bot_diffi
 	combat->heard_until = level.time + 2;
 }
 
+/* Whether an opponent appears where the bot, just hit, expects its shooter:
+   within 35 degrees of where it thinks the shot came from. */
+static qboolean
+BotCombat_Expected(edict_t *ent, const bot_combat_t *combat, const edict_t *other)
+{
+	vec3_t to_other, to_hit;
+
+	if (combat->heard_kind != BOT_HEARD_HIT || level.time >= combat->heard_at + 1.5f)
+		return false;
+	VectorSubtract(other->s.origin, ent->s.origin, to_other);
+	VectorSubtract(combat->heard, ent->s.origin, to_hit);
+	to_other[2] = to_hit[2] = 0;
+	if (VectorNormalize(to_other) < 1 || VectorNormalize(to_hit) < 1)
+		return false;
+	return DotProduct(to_other, to_hit) > 0.82f;
+}
+
 void
 BotCombat_Observe(edict_t *ent, bot_combat_t *combat)
 {
@@ -412,15 +429,20 @@ BotCombat_Observe(edict_t *ent, bot_combat_t *combat)
 		BotCombat_Listen(ent, combat, eye, &difficulties[difficulty]);
 		return;
 	}
-	/* What the bot sees replaces what it heard. */
-	combat->heard_seq = sound_seq;
-	combat->heard_kind = BOT_HEARD_NONE;
 	/* Losing sight of the same opponent for a moment, behind a post or a
 	   strafe past a doorframe, keeps the fight: a human keeps the sight
 	   picture too. Only a longer break starts the reaction over. */
-	BotCombat_Track(ent, combat, difficulty, best != &g_edicts[combat->enemy] ||
-		difficulty != combat->difficulty || !combat->sighted ||
-		level.time - combat->sighted > BOT_REACQUIRE_SECONDS);
+	qboolean contact = best != &g_edicts[combat->enemy] || difficulty != combat->difficulty ||
+		!combat->sighted || level.time - combat->sighted > BOT_REACQUIRE_SECONDS;
+	BotCombat_Track(ent, combat, difficulty, contact);
+	if (contact && BotCombat_Expected(ent, combat, best))
+	{
+		/* Turned toward a hit and someone is there: half the reaction. */
+		combat->react_frame = level.framenum + (difficulties[difficulty].reaction_min + 1) / 2;
+	}
+	/* What the bot sees replaces what it heard. */
+	combat->heard_seq = sound_seq;
+	combat->heard_kind = BOT_HEARD_NONE;
 	combat->enemy = best - g_edicts;
 	combat->sighted = level.time;
 	combat->seen_until = level.time + 4;
