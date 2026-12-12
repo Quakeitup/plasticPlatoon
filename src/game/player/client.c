@@ -450,6 +450,9 @@ ClientObituary(edict_t *self, edict_t *inflictor /* unused */,
 				case MOD_MORTAR:
 					message = "called a mortar strike on their own position";
 					break;
+				case MOD_AIR_SUPPORT:
+					message = "ran into their own air strike";
+					break;
 				case MOD_HG_SPLASH:
 				case MOD_G_SPLASH:
 
@@ -612,6 +615,14 @@ ClientObituary(edict_t *self, edict_t *inflictor /* unused */,
 				case MOD_MORTAR:
 					message = "was shelled by";
 					message2 = "'s mortar";
+					break;
+				case MOD_AIR_SUPPORT:
+					message = "was caught in";
+					message2 = "'s air strike";
+					break;
+				case MOD_SHOCKWAVE:
+					message = "was swept away by";
+					message2 = "'s shockwave";
 					break;
 				case MOD_HELD_GRENADE:
 					message = "feels";
@@ -799,6 +810,7 @@ player_die(edict_t *self, edict_t *inflictor, edict_t *attacker,
 	}
 
 	PP_Tank_ReleaseDriver(self);
+	DM_LeaveMount(self);
 	PP_Jeep_ReleaseDriver(self);
 	PP_HelicopterExit(self, true);
 	int mod = meansOfDeath & ~MOD_FRIENDLY_FIRE;
@@ -813,6 +825,7 @@ player_die(edict_t *self, edict_t *inflictor, edict_t *attacker,
 	self->movetype = MOVETYPE_TOSS;
 
 	self->s.modelindex2 = 0; /* remove linked weapon model */
+	self->s.modelindex3 = 0; /* fold the parachute before copying the body */
 
 	self->s.angles[0] = 0;
 	self->s.angles[2] = 0;
@@ -945,6 +958,7 @@ InitClientPersistant(gclient_t *client)
 
 	memset(&client->pers, 0, sizeof(client->pers));
 	memset(&client->quartermaster, 0, sizeof(client->quartermaster));
+	memset(&client->loadout, 0, sizeof(client->loadout));
 	client->weapon_state.selected_throwable = AMMO_THROWABLE_GRENADE;
 
 	item = FindItem("Blaster");
@@ -1741,11 +1755,13 @@ PutClientAtSpawn(edict_t *ent, const vec3_t origin, const vec3_t angles)
 	client_persistant_t saved;
 	client_respawn_t resp;
 	quartermaster_progress_t progress;
+	dm_loadout_t loadout;
 	deathmatch_round_t deathmatch_round;
 	pp_ammo_id_t selected_throwable;
 	unsigned int tips_seen;
 	qboolean recovering = Coop_IsIncapacitated(ent);
 
+	DM_LeaveMount(ent);
 	PP_Tank_ReleaseDriver(ent);
 	PP_Jeep_ReleaseDriver(ent);
 	PP_HelicopterExit(ent, true);
@@ -1768,6 +1784,7 @@ PutClientAtSpawn(edict_t *ent, const vec3_t origin, const vec3_t angles)
 	index = ent - g_edicts - 1;
 	client = ent->client;
 	progress = client->quartermaster.progress;
+	loadout = client->loadout;
 	deathmatch_round = client->deathmatch_round;
 
 	/* deathmatch wipes most client data every spawn */
@@ -1822,6 +1839,7 @@ PutClientAtSpawn(edict_t *ent, const vec3_t origin, const vec3_t angles)
 		InitClientPersistant(client);
 	}
 	client->quartermaster.progress = progress;
+	client->loadout = loadout;
 	client->deathmatch_round = deathmatch_round;
 
 	client->resp = resp;
@@ -1894,6 +1912,7 @@ PutClientAtSpawn(edict_t *ent, const vec3_t origin, const vec3_t angles)
 	ent->s.effects = 0;
 	ent->s.modelindex = 255; /* will use the skin specified model */
 	ent->s.modelindex2 = 255; /* custom gun model */
+	ent->s.modelindex3 = 0;
 
 	/* sknum is player num and weapon number
 	   weapon number will be added in changeweapon */
@@ -1950,6 +1969,7 @@ PutClientAtSpawn(edict_t *ent, const vec3_t origin, const vec3_t angles)
 		float seconds = Q_clamp(gi.cvar("sv_spawn_protect", "1.5", 0)->value, 0.0f, 10.0f);
 
 		client->spawn_protect_framenum = level.framenum + (int)(seconds / FRAMETIME + 0.5f);
+		DM_LoadoutSpawn(ent);
 	}
 
 	/* force the current weapon up */
@@ -2426,6 +2446,10 @@ ClientDisconnect(edict_t *ent)
 	}
 	PP_RemoveOwnedMines(ent);
 	PP_ClearMountedRocketCredit(ent);
+	if (deathmatch->value)
+	{
+		DM_DeployDisconnect(ent);
+	}
 
 	/* send effect */
 	gi.WriteByte(svc_muzzleflash);
@@ -2465,6 +2489,7 @@ ClientDisconnect(edict_t *ent)
 	if (deathmatch->value)
 	{
 		memset(&ent->client->quartermaster, 0, sizeof(ent->client->quartermaster));
+		memset(&ent->client->loadout, 0, sizeof(ent->client->loadout));
 		memset(&ent->client->deathmatch_round, 0, sizeof(ent->client->deathmatch_round));
 	}
 
@@ -2763,6 +2788,12 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 		return;
 	}
 
+	if (!client->tank && !client->jeep && !PP_HelicopterForPilot(ent) &&
+		DM_MountedThink(ent, ucmd))
+	{
+		return;
+	}
+
 	/* Use grabs or lets go of a ladder; nothing below sees that press. */
 	if (PP_Ladder_Use(ent, ucmd))
 	{
@@ -2771,6 +2802,7 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 
 	if (ClientThinkHelicopter(ent, ucmd))
 	{
+		ent->s.modelindex3 = 0;
 		return;
 	}
 	int boarding = 0;
@@ -2782,6 +2814,7 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 	if (((client->tank || boarding == LAYOUT_TANK_BOARD) && PP_Tank_ClientThink(ent, ucmd)) ||
 		((client->jeep || boarding == LAYOUT_JEEP_BOARD) && PP_Jeep_ClientThink(ent, ucmd)))
 	{
+		ent->s.modelindex3 = 0;
 		return;
 	}
 
@@ -2835,12 +2868,20 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 		/* Plastic Platoon: ADS slows movement. The client predicts the same
 		 * scale from STAT_ADS_MOVE_SCALE. */
 		PM_ScaleADSMove(&pm.cmd, pm.s.pm_flags, PP_Weapon_ADSMoveScaleMilli(ent));
+		if (deathmatch->value)
+		{
+			DM_MobilityInput(ent, &pm);
+		}
 
 		pm.trace = PM_trace; /* adds default parms */
 		pm.pointcontents = gi.pointcontents;
 
 		/* perform a pmove */
 		gi.Pmove(&pm);
+		if (deathmatch->value)
+		{
+			DM_MobilityResult(ent, &pm);
+		}
 
 		/* save results of pmove */
 		client->ps.pmove = pm.s;
@@ -2947,6 +2988,11 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 	client->oldbuttons = client->buttons;
 	client->buttons = ucmd->buttons;
 	client->latched_buttons |= client->buttons & ~client->oldbuttons;
+	if (client->latched_buttons & BUTTON_ULTIMATE)
+	{
+		client->latched_buttons &= ~BUTTON_ULTIMATE;
+		DM_UseUltimate(ent);
+	}
 	PP_AimAssist_Update(ent, ucmd);
 
 	ClientUpdateWeaponFov(client);
@@ -3083,13 +3129,14 @@ ClientBeginServerFrame(edict_t *ent)
 		return;
 	}
 
+	DM_LoadoutFrame(ent);
 	if (client->tank || client->jeep || PP_HelicopterForPilot(ent))
 	{
 		return;
 	}
 
 	/* run weapon animations if it hasn't been done by a ucmd_t */
-	if (!client->weapon_thunk && !client->resp.spectator)
+	if (!client->weapon_thunk && !client->resp.spectator && !client->dm_mount)
 	{
 		Think_Weapon(ent);
 	}

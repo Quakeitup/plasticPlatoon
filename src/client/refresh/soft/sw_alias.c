@@ -265,7 +265,7 @@ R_AliasPreparePoints (const entity_t *currententity, finalvert_t *verts, const f
 	pstverts = (dstvert_t *)((byte *)s_pmdl + s_pmdl->ofs_st);
 	ptri = (dtriangle_t *)((byte *)s_pmdl + s_pmdl->ofs_tris);
 
-	if ( ( currententity->flags & RF_WEAPONMODEL ) && ( r_lefthand->value == 1.0F ) )
+	if ((currententity->flags & RF_WEAPONMODEL) && R_WeaponMirrored(currententity->flags, r_lefthand->value))
 	{
 		for (i=0 ; i<s_pmdl->num_tris ; i++, ptri++)
 		{
@@ -766,7 +766,7 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 			aliasyscale = aliasxscale;
 		}
 
-		if ( r_lefthand->value == 1.0F )
+		if (R_WeaponMirrored(currententity->flags, r_lefthand->value))
 			aliasxscale = -aliasxscale;
 	}
 

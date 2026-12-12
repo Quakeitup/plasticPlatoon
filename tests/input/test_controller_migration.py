@@ -39,13 +39,14 @@ class ControllerMigrationTest(unittest.TestCase):
             self.assertIn('"TRIG_LEFT" = "+ads"', output)
             self.assertIn('"SHOULDR_RIGHT" = "quickgrenade"', output)
             saved = config.read_text()
-            self.assertIn('set pp_controller_bindings "4"', saved)
+            self.assertIn('set pp_controller_bindings "5"', saved)
             self.assertIn('bind TRIG_RIGHT "+attack"', saved)
             self.assertIn('bind h "cyclegrenade"', saved)
+            self.assertIn('bind q "ultimate"', saved)
             for key, command in {
                 'TRIG_RIGHT': '+attack', 'BTN_SOUTH': '+moveup',
                 'BTN_EAST': '+movedown', 'BTN_WEST': '+use',
-                'BTN_NORTH': 'quickgrenade', 'SHOULDR_LEFT': 'weapprev',
+                'BTN_NORTH': 'ultimate', 'SHOULDR_LEFT': 'weapprev',
                 'STICK_LEFT': '+walk', 'STICK_RIGHT': 'cyclegrenade',
                 'DP_UP': 'invuse', 'DP_DOWN': 'inven',
                 'DP_LEFT': 'weapprev', 'DP_RIGHT': 'weapnext', 'BTN_BACK': 'score',
@@ -93,6 +94,14 @@ class ControllerMigrationTest(unittest.TestCase):
             config.write_text('unbindall\nset pp_controller_bindings "3"\nbind STICK_LEFT "+use"\n')
             launch()
             self.assertIn('bind STICK_LEFT "+use"', config.read_text())
+            config.write_text('unbindall\nset pp_controller_bindings "4"\nbind q "weapprev"\n'
+                              'bind BTN_NORTH "quickgrenade"\nbind SHOULDR_RIGHT "+moveright"\n')
+            launch()
+            self.assertIn('bind q "weapprev"', config.read_text())
+            self.assertIn('bind BTN_NORTH "quickgrenade"', config.read_text())
+            config.write_text('unbindall\nset pp_controller_bindings "5"\n')
+            launch()
+            self.assertNotIn('bind q "ultimate"', config.read_text())
 
 
 if __name__ == '__main__':

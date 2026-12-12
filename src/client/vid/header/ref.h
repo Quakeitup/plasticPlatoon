@@ -76,6 +76,15 @@ typedef struct entity_s {
 	int		flags;
 } entity_t;
 
+/* Local render flag. Mirror both the second hand and its attached effects
+ * relative to the player's preferred hand, without changing the hand cvar. */
+#define RF_OFFHAND 0x00800000
+static inline qboolean
+R_WeaponMirrored(int flags, float hand)
+{
+	return (hand == 1.0f) != ((flags & RF_OFFHAND) != 0);
+}
+
 typedef struct {
 	vec3_t	origin;
 	vec3_t	color;

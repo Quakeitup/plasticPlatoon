@@ -87,6 +87,7 @@ static kbutton_t in_gb_grenade;
 static qboolean gb_crouched;
 
 static int in_impulse;
+static qboolean in_ultimate;
 
 // New centerview
 static float center_target;	// total rotation needed to achieve a centered view
@@ -528,6 +529,7 @@ CL_ADSLookScale(void)
 void
 CL_ReleaseGameBirdKeys(void)
 {
+	in_ultimate = false;
 	memset(&gb_autolevel, 0, sizeof(gb_autolevel));
 	memset(&in_gb_up, 0, sizeof(in_gb_up));
 	memset(&in_gb_down, 0, sizeof(in_gb_down));
@@ -642,6 +644,13 @@ static void
 IN_Impulse(void)
 {
 	in_impulse = (int)strtol(Cmd_Argv(1), (char **)NULL, 10);
+}
+
+static void
+IN_Ultimate(void)
+{
+	in_ultimate = true;
+	cls.forcePacket = true;
 }
 
 /*
@@ -1019,6 +1028,7 @@ CL_InitInput(void)
 	Cmd_AddCommand("+use", IN_UseDown);
 	Cmd_AddCommand("-use", IN_UseUp);
 	Cmd_AddCommand("impulse", IN_Impulse);
+	Cmd_AddCommand("ultimate", IN_Ultimate);
 	Cmd_AddCommand("+klook", IN_KLookDown);
 	Cmd_AddCommand("-klook", IN_KLookUp);
 	Cmd_AddCommand("+gb_up", IN_GameBirdUpDown);
@@ -1143,6 +1153,21 @@ CL_InitInput(void)
 		}
 		Cvar_Set("pp_controller_bindings", "4");
 	}
+	if (Cvar_Get("pp_controller_bindings", "0", CVAR_ARCHIVE)->value < 5)
+	{
+		if (!keybindings['q'] || !keybindings['q'][0])
+		{
+			Key_SetBinding('q', "ultimate");
+		}
+		/* Stock pads used both Y and RB to throw. Keep a custom layout
+		 * intact, especially when Y is its only grenade button. */
+		if (keybindings[K_BTN_NORTH] && !strcmp(keybindings[K_BTN_NORTH], "quickgrenade") &&
+			keybindings[K_SHOULDER_RIGHT] && !strcmp(keybindings[K_SHOULDER_RIGHT], "quickgrenade"))
+		{
+			Key_SetBinding(K_BTN_NORTH, "ultimate");
+		}
+		Cvar_Set("pp_controller_bindings", "5");
+	}
 }
 
 int
@@ -1264,7 +1289,7 @@ CL_FinalizeCmd(void)
 	const player_state_t *ps = &cl.frame.playerstate;
 	int layouts = ps->stats[STAT_LAYOUTS];
 	qboolean use_needs_jump = CL_GameBirdUseNeedsJump(ps);
-	qboolean vehicle_exit = use_needs_jump && (in_gb_modifier.state & 1) && (in_up.state & 1);
+	qboolean use_chord = use_needs_jump && (in_gb_modifier.state & 1) && (in_up.state & 1);
 	qboolean gamebird_flight = (layouts & LAYOUT_HELICOPTER_PILOT) &&
 		Cvar_VariableValue("scr_gamebird_hud") > 0;
 	qboolean gamebird_rockets = gamebird_flight && (in_gb_modifier.state & 1) &&
@@ -1272,6 +1297,11 @@ CL_FinalizeCmd(void)
 
 	// CMD to fill
 	cmd = &cl.cmds[cls.netchan.outgoing_sequence & (CMD_BACKUP - 1)];
+	if (in_ultimate)
+	{
+		cmd->buttons |= BUTTON_ULTIMATE;
+		in_ultimate = false;
+	}
 	if (SS_IsSessionActive() && SS_GetSlot(0)->menu_open)
 	{
 		cmd->forwardmove = cmd->sidemove = cmd->upmove = 0;
@@ -1298,7 +1328,7 @@ CL_FinalizeCmd(void)
 
 	in_attack.state &= ~2;
 
-	if ((in_use.state & 3) || vehicle_exit || (!use_needs_jump && (in_gb_modifier.state & 3)))
+	if ((in_use.state & 3) || use_chord || (!use_needs_jump && (in_gb_modifier.state & 3)))
 	{
 		cmd->buttons |= BUTTON_USE;
 	}
@@ -1307,7 +1337,7 @@ CL_FinalizeCmd(void)
 	in_gb_modifier.state &= 1;
 	in_gb_modifier.msec = 0;
 
-	if (vehicle_exit)
+	if (use_chord)
 	{
 		cmd->upmove = Q_min(0, cmd->upmove);
 	}

@@ -1,0 +1,470 @@
+/*
+ * Plastic Platoon deathmatch deployments.
+ * Distributed under the GNU General Public License, version 2 or later.
+ */
+
+#include "../header/local.h"
+
+#define MOUNT_BASE "models/objects/field_stand/tris.md2"
+#define MOUNT_RANGE 68.0f
+#define VEHICLE_IDLE_TIME 45.0f
+
+void
+DM_DeployPrecache(void)
+{
+	if (!deathmatch->value)
+	{
+		return;
+	}
+
+	PrecacheItem(FindItemByClassname("weapon_chaingun"));
+	gi.modelindex(MOUNT_BASE);
+	gi.modelindex("models/monsters/plastic_tank/hull.md2");
+	gi.modelindex("models/monsters/plastic_tank/turret.md2");
+	gi.modelindex("models/monsters/plastic_helicopter/body.md2");
+	gi.modelindex("models/monsters/plastic_helicopter/main_rotor.md2");
+	gi.modelindex("models/monsters/plastic_helicopter/tail_rotor.md2");
+	gi.modelindex("models/objects/rocket/tris.md2");
+	gi.modelindex("models/objects/grenade/tris.md2");
+	gi.soundindex("weapons/mortar_whistle.wav");
+	gi.soundindex("weapons/machgf1b.wav");
+	gi.soundindex("weapons/rocklf1a.wav");
+	gi.soundindex("weapons/rockfly.wav");
+	gi.soundindex("weapons/rocklr1b.wav");
+	gi.soundindex("bosshovr/bhvengn1.wav");
+	gi.soundindex("bosshovr/bhvdeth1.wav");
+}
+
+/* The vehicle factories also allocate a turret or two rotors. Check all
+ * slots first so a crowded map can decline a deployment without an error. */
+static qboolean
+DM_HasEntitySpace(int needed)
+{
+	int available = game.maxentities - globals.num_edicts;
+
+	for (int i = game.maxclients + BODY_QUEUE_SIZE + 1;
+		available < needed && i < globals.num_edicts; ++i)
+	{
+		available += !g_edicts[i].inuse;
+	}
+	return available >= needed;
+}
+
+/* Try the aim direction first, then nearby angles. The entire hull must
+ * fit, including the player still standing next to it. */
+static qboolean
+DM_FindPad(edict_t *player, int ultimate, vec3_t point)
+{
+	static const int angles[] = {0, -30, 30, -60, 60};
+	vec3_t mins, maxs, eye;
+	float distance;
+
+	if (ultimate == ULT_HELICOPTER)
+	{
+		VectorSet(mins, -66, -66, -30);
+		/* Leave headroom for the rotor above the collision hull. */
+		VectorSet(maxs, 66, 66, 50);
+		distance = 102;
+	}
+	else if (ultimate == ULT_BATTLE_TANK)
+	{
+		VectorSet(mins, -56, -56, -24);
+		VectorSet(maxs, 56, 56, 48);
+		distance = 98;
+	}
+	else
+	{
+		VectorSet(mins, -16, -16, -15);
+		VectorSet(maxs, 16, 16, 26);
+		distance = 48;
+	}
+
+	VectorCopy(player->s.origin, eye);
+	eye[2] += player->viewheight;
+	for (size_t i = 0; i < ARRLEN(angles); i++)
+	{
+		vec3_t yaw = {0, player->client->v_angle[YAW] + angles[i], 0};
+		vec3_t dir, start, end;
+		trace_t tr;
+
+		AngleVectors(yaw, dir, NULL, NULL);
+		VectorMA(player->s.origin, distance, dir, start);
+		start[2] += player->mins[2] - mins[2] + 16;
+		VectorCopy(start, end);
+		end[2] -= 40;
+		tr = gi.trace(start, mins, maxs, end, NULL, MASK_PLAYERSOLID | MASK_MONSTERSOLID);
+		if (tr.startsolid || tr.allsolid || tr.fraction == 1 || tr.plane.normal[2] < .8f ||
+			tr.ent != g_edicts || (tr.surface && (tr.surface->flags & SURF_SKY)))
+		{
+			continue;
+		}
+		VectorCopy(tr.endpos, point);
+		tr = gi.trace(eye, NULL, NULL, point, player, MASK_PLAYERSOLID);
+		if (!tr.startsolid && tr.fraction == 1 &&
+			!(gi.pointcontents(point) & (CONTENTS_SLIME | CONTENTS_LAVA)))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+/* Map vehicles retain their ordinary lifetime. Never retire a ride while
+ * another player is using it, even when its original caller disconnects. */
+void
+DM_VehicleLifetime(edict_t *vehicle)
+{
+	if (vehicle->deadflag)
+	{
+		vehicle->prethink = NULL;
+	}
+	else if (vehicle->activator)
+	{
+		vehicle->touch_debounce_time = level.time + VEHICLE_IDLE_TIME;
+	}
+	else if (level.time >= vehicle->touch_debounce_time)
+	{
+		vehicle->think = G_FreeEdict;
+		vehicle->nextthink = level.time;
+	}
+}
+
+void
+DM_LeaveMount(edict_t *player)
+{
+	gclient_t *client = player->client;
+	edict_t *mount = client->dm_mount;
+
+	if (!mount)
+	{
+		return;
+	}
+	if (mount->inuse && mount->activator == player)
+	{
+		mount->activator = NULL;
+		mount->s.modelindex2 = gi.modelindex(FindItemByClassname("weapon_chaingun")->world_model);
+	}
+	client->dm_mount = NULL;
+	client->ps.pmove.pm_flags &= ~PMF_NO_PREDICTION;
+	client->ps.gunindex = client->pers.weapon && client->pers.weapon->view_model ?
+		gi.modelindex(client->pers.weapon->view_model) : 0;
+	client->ps.gunframe = client->dm_gunframe;
+	player->s.skinnum = client->dm_skinnum;
+	client->latched_buttons = 0;
+}
+
+void
+DM_ExpireMount(edict_t *mount)
+{
+	if (mount->activator && mount->activator->client &&
+		mount->activator->client->dm_mount == mount)
+	{
+		DM_LeaveMount(mount->activator);
+	}
+	G_FreeEdict(mount);
+}
+
+edict_t *
+DM_NearbyMount(edict_t *player)
+{
+	edict_t *mount = NULL, *nearest = NULL;
+	float best = MOUNT_RANGE;
+	vec3_t eye;
+
+	VectorCopy(player->s.origin, eye);
+	eye[2] += player->viewheight;
+	while ((mount = G_Find(mount, FOFS(classname), "dm_mounted")))
+	{
+		vec3_t delta;
+		trace_t tr;
+		float distance;
+
+		VectorSubtract(mount->s.origin, player->s.origin, delta);
+		distance = VectorLength(delta);
+		if (mount->activator || mount->nextthink <= level.time || distance >= best)
+		{
+			continue;
+		}
+		tr = gi.trace(eye, NULL, NULL, mount->s.origin, player, MASK_PLAYERSOLID);
+		if (!tr.startsolid && tr.fraction == 1)
+		{
+			nearest = mount;
+			best = distance;
+		}
+	}
+	return nearest;
+}
+
+static void
+DM_MountFire(edict_t *player, edict_t *mount)
+{
+	const pp_weapon_params_t *m60 = PP_Weapon_GetParams(WEAP_PP_M60);
+	float spread = m60->hitscan.spread_base * m60->bracing.spread_ads;
+	vec3_t eye, forward;
+	int shots;
+
+	/* Use the same 100 ms clock and fractional cadence as the handheld
+	 * version. Station ammo and bloom never touch the player's inventory. */
+	mount->count = level.framenum + 1;
+	mount->speed += m60->hitscan.rate_rps * FRAMETIME;
+	shots = Q_min((int)mount->speed, 64);
+	mount->speed -= shots;
+	if (!shots)
+	{
+		return;
+	}
+
+	player->client->spawn_protect_framenum = 0;
+	VectorCopy(player->s.origin, eye);
+	eye[2] += player->viewheight;
+	AngleVectors(player->client->v_angle, forward, NULL, NULL);
+	for (int i = 0; i < shots; i++)
+	{
+		fire_mounted_bullet(player, player, eye, forward, m60->hitscan.damage, 2,
+			DEFAULT_BULLET_HSPREAD * spread, DEFAULT_BULLET_VSPREAD * spread, MOD_CHAINGUN);
+	}
+	player->client->ps.gunframe = 15 + level.framenum % 7;
+	gi.WriteByte(svc_muzzleflash);
+	gi.WriteShort(player - g_edicts);
+	gi.WriteByte(MZ_CHAINGUN1 + Q_min(shots, 3) - 1);
+	gi.multicast(eye, MULTICAST_PVS);
+}
+
+qboolean
+DM_MountedThink(edict_t *player, usercmd_t *cmd)
+{
+	gclient_t *client = player->client;
+	edict_t *mount = client->dm_mount;
+	qboolean use = (cmd->buttons & BUTTON_USE) && !(client->buttons & BUTTON_USE);
+
+	if (!deathmatch->value || (!mount && !use))
+	{
+		return false;
+	}
+	if (player->health <= 0 || player->deadflag || client->resp.spectator ||
+		player->movetype != MOVETYPE_WALK || !player->groundentity || client->grenade_time ||
+		(client->ps.pmove.pm_flags & (PMF_ON_LADDER | PMF_GRAPPLING)))
+	{
+		DM_LeaveMount(player);
+		return false;
+	}
+	if (!mount)
+	{
+		mount = DM_NearbyMount(player);
+		if (!mount)
+		{
+			return false;
+		}
+		client->dm_mount = mount;
+		mount->activator = player;
+		mount->s.modelindex2 = 0;
+		client->dm_gunframe = client->ps.gunframe;
+		client->dm_skinnum = player->s.skinnum;
+		player->s.skinnum = (player->s.skinnum & PP_PLAYER_SKINNUM_PLAYER_MASK) |
+			(WEAP_CHAINGUN << PP_PLAYER_SKINNUM_WEAPON_SHIFT);
+		client->ps.pmove.pm_flags |= PMF_NO_PREDICTION;
+		client->ps.gunindex = gi.modelindex(FindItemByClassname("weapon_chaingun")->view_model);
+		client->ps.gunframe = 32;
+		client->weapon_sound = 0;
+		PP_AimAssist_ResetClient(player);
+		use = false;
+	}
+	client->oldbuttons = client->buttons;
+	client->buttons = cmd->buttons;
+	client->latched_buttons = 0;
+	vec3_t delta;
+	VectorSubtract(player->s.origin, mount->s.origin, delta);
+	if (use || !mount->inuse || mount->activator != player || level.time >= mount->nextthink ||
+		VectorLengthSquared(delta) > MOUNT_RANGE * MOUNT_RANGE)
+	{
+		DM_LeaveMount(player);
+		return true;
+	}
+
+	VectorClear(player->velocity);
+	for (int i = 0; i < 3; i++)
+	{
+		client->resp.cmd_angles[i] = SHORT2ANGLE(cmd->angles[i]);
+		client->v_angle[i] = SHORT2ANGLE((short)(cmd->angles[i] + client->ps.pmove.delta_angles[i]));
+	}
+	client->v_angle[PITCH] = Q_clamp(client->v_angle[PITCH], -89, 89);
+	client->v_angle[ROLL] = 0;
+	VectorCopy(client->v_angle, client->ps.viewangles);
+	if (!(cmd->buttons & BUTTON_ATTACK))
+	{
+		client->ps.gunframe = 32;
+	}
+	else if (level.framenum >= mount->count)
+	{
+		DM_MountFire(player, mount);
+	}
+	return true;
+}
+
+static qboolean
+DM_AirSupport(edict_t *player)
+{
+	const pp_airstrike_params_t *strike = &PP_Weapon_GetParams(WEAP_PP_AIRSTRIKE_MARKER)->airstrike;
+	vec3_t eye, forward, right, center;
+	int placed = 0;
+
+	VectorCopy(player->s.origin, eye);
+	eye[2] += player->viewheight;
+	AngleVectors(player->client->v_angle, forward, right, NULL);
+	Mortar_FindTarget(player, eye, forward, center);
+	center[2] += 32;
+	for (int i = 0; i < strike->bombs_count; ++i)
+	{
+		/* The first marker is on the crosshair. Fan out to either side,
+		 * stopping at solid cover instead of piling hits against a wall. */
+		int offset = ((i + 1) / 2) * ((i & 1) ? 1 : -1);
+		vec3_t start, end;
+		edict_t *bomb;
+		trace_t tr;
+
+		VectorMA(center, offset * strike->bomb_spacing_units, right, start);
+		tr = gi.trace(center, NULL, NULL, start, player, MASK_SOLID);
+		if (tr.startsolid || tr.fraction < 1)
+		{
+			continue;
+		}
+		VectorCopy(start, end);
+		end[2] -= 256;
+		tr = gi.trace(start, NULL, NULL, end, player, MASK_SOLID);
+		if (tr.startsolid || tr.fraction == 1 || (tr.surface && (tr.surface->flags & SURF_SKY)))
+		{
+			continue;
+		}
+		bomb = G_SpawnOptional();
+		if (!bomb)
+		{
+			break;
+		}
+		VectorCopy(tr.endpos, bomb->s.origin);
+		/* Overlapping explosions get a smaller footprint and half damage in DM. */
+		Mortar_StartStrike(bomb, player, strike->damage / 2, strike->radius * .6f,
+			strike->telegraph_delay_sec + .5f + placed * .25f, true);
+		/* Mark the incoming pass for players who cannot hear the whistle. */
+		gi.WriteByte(svc_temp_entity);
+		gi.WriteByte(TE_LASER_SPARKS);
+		gi.WriteByte(16);
+		gi.WritePosition(tr.endpos);
+		gi.WriteDir(tr.plane.normal);
+		gi.WriteByte(0xf2);
+		gi.multicast(tr.endpos, MULTICAST_PVS);
+		placed++;
+	}
+	if (!placed)
+	{
+		gi.centerprintf(player, "Aim at open ground");
+		return false;
+	}
+	gi.centerprintf(player, "Air support inbound");
+	return true;
+}
+
+qboolean
+DM_DeployUltimate(edict_t *player, int ultimate)
+{
+	vec3_t point;
+	edict_t *item;
+
+	if (ultimate == ULT_AIR_SUPPORT)
+	{
+		return DM_AirSupport(player);
+	}
+	if (ultimate != ULT_MOUNTED && ultimate != ULT_BATTLE_TANK && ultimate != ULT_HELICOPTER)
+	{
+		return false;
+	}
+	if (!DM_FindPad(player, ultimate, point))
+	{
+		gi.centerprintf(player, "Need open ground ahead");
+		return false;
+	}
+	if (ultimate != ULT_MOUNTED)
+	{
+		for (int i = game.maxclients + 1; i < globals.num_edicts; i++)
+		{
+			edict_t *old = &g_edicts[i];
+			if (old->inuse && old->prethink == DM_VehicleLifetime &&
+				old->target_ent == player && !old->deadflag)
+			{
+				gi.centerprintf(player, "Vehicle already deployed");
+				return false;
+			}
+		}
+	}
+	if (!DM_HasEntitySpace(ultimate == ULT_HELICOPTER ? 3 : ultimate == ULT_BATTLE_TANK ? 2 : 1))
+	{
+		gi.centerprintf(player, "Deployment busy. Try again.");
+		return false;
+	}
+
+	item = G_Spawn();
+	VectorCopy(point, item->s.origin);
+	VectorCopy(point, item->s.old_origin);
+	item->s.angles[YAW] = player->client->v_angle[YAW];
+	item->target_ent = player;
+	if (ultimate == ULT_MOUNTED)
+	{
+		item->classname = "dm_mounted";
+		/* The linked pickup mesh faces local -X. */
+		item->s.angles[YAW] += 180;
+		item->s.modelindex = gi.modelindex(MOUNT_BASE);
+		item->s.modelindex2 = gi.modelindex(FindItemByClassname("weapon_chaingun")->world_model);
+		item->s.renderfx = RF_GLOW;
+		item->think = DM_ExpireMount;
+		item->nextthink = level.time + DM_ULT_DURATION;
+		gi.linkentity(item);
+		gi.centerprintf(player, "Mounted M60\nPress Use to operate or release");
+		return true;
+	}
+
+	item->prethink = DM_VehicleLifetime;
+	item->touch_debounce_time = level.time + VEHICLE_IDLE_TIME;
+	if (ultimate == ULT_HELICOPTER)
+	{
+		item->classname = "vehicle_plastic_helicopter";
+		item->health = 300;
+		SP_vehicle_plastic_helicopter(item);
+	}
+	else
+	{
+		item->classname = "pp_vehicle_tank";
+		item->health = 450;
+		SP_pp_vehicle_tank(item);
+	}
+	return true;
+}
+
+void
+DM_DeployDisconnect(edict_t *player)
+{
+	DM_LeaveMount(player);
+	for (int i = game.maxclients + 1; i < globals.num_edicts; i++)
+	{
+		edict_t *item = &g_edicts[i];
+		if (!item->inuse)
+		{
+			continue;
+		}
+		if (item->target_ent == player && item->think == DM_ExpireMount)
+		{
+			DM_ExpireMount(item);
+		}
+		else if (item->target_ent == player && item->prethink == DM_VehicleLifetime)
+		{
+			item->target_ent = NULL;
+			if (!item->activator || item->activator == player)
+			{
+				G_FreeEdict(item);
+			}
+		}
+		else if (item->owner == player && item->classname &&
+			(!strcmp(item->classname, "dm_air_support") || !strcmp(item->classname, "dm_firecracker")))
+		{
+			G_FreeEdict(item);
+		}
+	}
+}

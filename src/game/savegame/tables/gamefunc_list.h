@@ -229,6 +229,8 @@
 {"plastic_tank_pain", (byte *)plastic_tank_pain},
 {"plastic_tank_die", (byte *)plastic_tank_die},
 {"PP_Tank_Think", (byte *)PP_Tank_Think},
+{"DM_VehicleLifetime", (byte *)DM_VehicleLifetime},
+{"DM_ExpireMount", (byte *)DM_ExpireMount},
 {"PP_Tank_Die", (byte *)PP_Tank_Die},
 {"PP_Jeep_Think", (byte *)PP_Jeep_Think},
 {"PP_Jeep_Die", (byte *)PP_Jeep_Die},

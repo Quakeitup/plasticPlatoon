@@ -2489,6 +2489,7 @@ SS_AddSlotViewWeapon(int slot_index, const refdef_t *refdef,
 	float ads_blend;
 	pp_model_ads_config_t ads_config;
 	qboolean knife = CL_IsKnifeEquipped(ps);
+	qboolean dual = CL_DualPistols(ps);
 	qboolean model_ads = CL_UsesModelADS(ps);
 	int i;
 
@@ -2568,10 +2569,13 @@ SS_AddSlotViewWeapon(int slot_index, const refdef_t *refdef,
 
 	if (slot)
 	{
-		VectorMA(gun.origin, -slot->viewmodel_recoil * recoil_cfg->push_back,
-			forward, gun.origin);
-		VectorMA(gun.origin, slot->viewmodel_recoil, up, gun.origin);
-		gun.angles[PITCH] -= slot->viewmodel_recoil * recoil_cfg->pitch_kick;
+		if (!dual)
+		{
+			VectorMA(gun.origin, -slot->viewmodel_recoil * recoil_cfg->push_back,
+				forward, gun.origin);
+			VectorMA(gun.origin, slot->viewmodel_recoil, up, gun.origin);
+			gun.angles[PITCH] -= slot->viewmodel_recoil * recoil_cfg->pitch_kick;
+		}
 		gun.angles[ROLL] += sinf(current_time * 1.5f) * 0.75f * bob_scale;
 		gun.angles[YAW] += sinf(current_time) * 0.5f * bob_scale;
 	}
@@ -2656,10 +2660,18 @@ SS_AddSlotViewWeapon(int slot_index, const refdef_t *refdef,
 		 * Matching origins also enables the rigid weapons' static cache. */
 		VectorCopy(gun.origin, gun.oldorigin);
 	}
-	CL_AimViewWeapon(&gun, refdef, CL_ViewLadderAim(slot_index), ads_blend);
 	gun.flags = RF_MINLIGHT | RF_DEPTHHACK | RF_WEAPONMODEL;
+	if (dual)
+	{
+		CL_AddDualPistols(&gun, refdef, CL_ViewLadderAim(slot_index), ads_blend,
+			slot->viewmodel_recoil * slot->viewmodel_raise, ps);
+	}
+	else
+	{
+		CL_AimViewWeapon(&gun, refdef, CL_ViewLadderAim(slot_index), ads_blend);
+		V_AddEntity(&gun);
+	}
 	*view_weapon = gun;
-	V_AddEntity(&gun);
 	return true;
 }
 
@@ -2901,7 +2913,7 @@ SS_BuildSlotCmd(ss_local_player_t *slot, float input_time)
 	float flick_yaw = 0.0f;
 	float pitch_speed = Cvar_VariableValue("joy_pitchspeed");
 	qboolean ads_held;
-	qboolean use_needs_jump, vehicle_exit;
+	qboolean use_needs_jump, use_chord;
 	qboolean gamebird_flight;
 	qboolean gamebird_rockets;
 	qboolean driving_ground_vehicle;
@@ -3020,8 +3032,8 @@ SS_BuildSlotCmd(ss_local_player_t *slot, float input_time)
 	}
 
 	use_needs_jump = slot->snapshot_valid && CL_GameBirdUseNeedsJump(&slot->frame.playerstate);
-	vehicle_exit = use_needs_jump && slot->gb_modifier_down && slot->jump_down;
-	if (slot->jump_down && !vehicle_exit)
+	use_chord = use_needs_jump && slot->gb_modifier_down && slot->jump_down;
+	if (slot->jump_down && !use_chord)
 	{
 		cmd->upmove += cl_upspeed->value;
 	}
@@ -3042,7 +3054,7 @@ SS_BuildSlotCmd(ss_local_player_t *slot, float input_time)
 		cmd->buttons |= BUTTON_ATTACK;
 	}
 
-	if (slot->use_down || vehicle_exit || (!use_needs_jump && slot->gb_modifier_down))
+	if (slot->use_down || use_chord || (!use_needs_jump && slot->gb_modifier_down))
 	{
 		cmd->buttons |= BUTTON_USE;
 	}
@@ -3604,6 +3616,14 @@ SS_DrawViewportHUD(int slot_index)
 
 	SCR_DrawGrenadeHUD(ps, right_x, stat_y + row_step, scale);
 	SCR_DrawSpruesHUD(ps, right_x, stat_y + 2 * row_step, scale, false);
+	/* In a small split, keep the meter clear of Sprues and the reticle. */
+	int badge_y = stat_y + 2 * row_step;
+	if (viewport->w < 320 * scale ||
+		(badge_y + 28 * scale >= viewport->y + viewport->h / 2 && viewport->w < 400 * scale))
+	{
+		badge_y += row_step;
+	}
+	SCR_DrawLoadoutHUD(ps, slot_index, left_x, badge_y, scale);
 
 	if (ps->stats[STAT_TIMER] > 0)
 	{
@@ -4369,6 +4389,7 @@ static const struct
 	[SS_PAD_PREV_WEAPON] = {"Prev weapon", "weapprev"},
 	[SS_PAD_INVENTORY] = {"Inventory", "inven"},
 	[SS_PAD_WALK] = {"Hold to walk", "+walk"},
+	[SS_PAD_ULTIMATE] = {"Ultimate", "ultimate"},
 };
 
 qboolean
@@ -4800,6 +4821,18 @@ SS_HandleGameplayKey(int key, qboolean down)
 	if (!binding || !binding[0])
 	{
 		return true;
+	}
+
+	if (down && (!strcmp(binding, "ultimate") ||
+		Key_GameBirdUltimateChord(key, slot->local_index)))
+	{
+		slot->pressed_buttons |= BUTTON_ULTIMATE;
+		cls.forcePacket = true;
+		/* Still process the second shoulder as a strafe so the two cancel. */
+		if (!strcmp(binding, "ultimate"))
+		{
+			return true;
+		}
 	}
 
 	/* Handheld mode controls remain per player, including their toggle and

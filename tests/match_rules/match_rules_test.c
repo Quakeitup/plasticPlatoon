@@ -1,6 +1,7 @@
 /* Match rules on the real game code (deathmatch.c, quartermaster.c, g_combat.c,
  * mission_log.c), one test function per rule. */
 #include "../../src/game/header/local.h"
+#include "../../src/game/header/bot_combat.h"
 #include <assert.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -143,6 +144,130 @@ TestSpawnProtection(edict_t *shooter, edict_t *target)
 	Shoot(shooter, target, 30);
 	assert(target->health == 60);
 	puts("Spawn protection passed");
+}
+
+static qboolean cover;
+static trace_t
+Sight(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, edict_t *pass, int mask)
+{
+	return (trace_t){.fraction = cover ? .5f : 1.f};
+}
+
+static void
+Charge(edict_t *ent, int ultimate)
+{
+	ent->client->loadout.ultimate = ultimate;
+	ent->client->deathmatch_round.ultimate_end = 0;
+	ent->client->deathmatch_round.ultimate_charge = 1200;
+	assert(DM_UltimateReady(ent));
+}
+
+static void
+TestLoadout(edict_t *bot, edict_t *foe, edict_t *ally)
+{
+	static cvar_t teams = {.value = DF_SKINTEAMS};
+	gclient_t *client = bot->client;
+	int *stock = client->pers.inventory;
+	bot_combat_t fight = {.visible = true, .enemy = 2, .distance = 112,
+		.react_frame = level.framenum + 1};
+	game.maxclients = 3;
+	gi.trace = Sight;
+	dmflags = &teams;
+	sv_team_deathmatch = &one;
+	bot->svflags |= SVF_BOT;
+	Info_SetValueForKey(client->pers.userinfo, "skin", "soldier/green");
+	Info_SetValueForKey(foe->client->pers.userinfo, "skin", "soldier/red");
+	Info_SetValueForKey(ally->client->pers.userinfo, "skin", "soldier/green");
+	foe->s.origin[0] = ally->s.origin[1] = 112;
+	foe->mass = 200;
+	foe->movetype = MOVETYPE_WALK;
+	client->loadout.perks = 1 << PERK_SALVAGE;
+	DM_RewardFrag(bot, foe);
+	assert(QM_ArmorPoints(bot) == 15);
+	int armor = ArmorIndex(bot);
+	int cap = ((gitem_armor_t *)itemlist[armor].info)->max_count;
+	stock[armor] = cap - 5;
+	DM_RewardFrag(bot, foe);
+	assert(stock[armor] == cap);
+	stock[armor] = cap + 2;
+	DM_RewardFrag(bot, foe);
+	assert(stock[armor] == cap + 2);
+	stock[armor] = 0;
+	bot->health = 0;
+	DM_RewardFrag(bot, foe);
+	assert(!QM_ArmorPoints(bot));
+	bot->health = 100;
+
+	Charge(bot, ULT_HARD_SHELL);
+	BotCombat_UseUltimate(bot, &fight);
+	assert(DM_UltimateReady(bot)); /* Normal reaction delay still applies. */
+	level.framenum++;
+	BotCombat_UseUltimate(bot, &fight);
+	DM_LoadoutStats(bot);
+	assert(client->ps.stats[STAT_DM_CHARGE] == -15);
+	Shoot(foe, bot, 20);
+	assert(bot->health == 88);
+	Charge(foe, ULT_POWER_SURGE);
+	DM_UseUltimate(foe);
+	Shoot(foe, bot, 20);
+	assert(bot->health == 70); /* Both modifiers before armor. */
+	level.framenum += 150;
+	Shoot(foe, bot, 20);
+	assert(bot->health == 50 && !DM_UltimateActive(bot, ULT_HARD_SHELL));
+
+	gitem_t *pistol = FindItem("Pistol");
+	client->pers.weapon = pistol;
+	stock[ITEM_INDEX(pistol)] = 1;
+	int ammo = ITEM_INDEX(FindItem(pistol->ammo));
+	stock[ammo] = 50;
+	Charge(bot, ULT_POWER_SURGE);
+	fight.visible = false;
+	BotCombat_UseUltimate(bot, &fight);
+	assert(DM_UltimateReady(bot));
+	fight.visible = true;
+	BotCombat_UseUltimate(bot, &fight);
+	Shoot(bot, foe, 20);
+	Shoot(bot, ally, 20);
+	Shoot(bot, bot, 10);
+	assert(foe->health == 70 && ally->health == 80 && bot->health == 40);
+
+	Charge(bot, ULT_SHOCKWAVE);
+	cover = true;
+	BotCombat_UseUltimate(bot, &fight);
+	assert(DM_UltimateReady(bot));
+	cover = false;
+	foe->client->spawn_protect_framenum = level.framenum + 1;
+	BotCombat_UseUltimate(bot, &fight);
+	assert(DM_UltimateReady(bot));
+	level.framenum++;
+	foe->s.origin[0] = 260;
+	assert(!DM_ShockwaveTarget(bot, foe));
+	foe->s.origin[0] = 112;
+	BotCombat_UseUltimate(bot, &fight);
+	assert(foe->health == 25 && foe->velocity[0] > 0 && foe->velocity[2] > 0);
+	assert(ally->health == 80 && !VectorLength(ally->velocity) && bot->health == 40);
+	assert(!client->deathmatch_round.ultimate_charge && !DM_UltimateActive(bot, ULT_SHOCKWAVE));
+
+	Charge(bot, ULT_MEDIC);
+	bot->health = 100;
+	ally->health = 55;
+	cover = true;
+	BotCombat_UseUltimate(bot, &fight);
+	assert(DM_UltimateReady(bot));
+	cover = false;
+	BotCombat_UseUltimate(bot, &fight);
+	assert(DM_UltimateActive(bot, ULT_MEDIC));
+	Charge(bot, ULT_RESUPPLY);
+	stock[ammo] = Ammo_Cap(client, FindItem(pistol->ammo));
+	BotCombat_UseUltimate(bot, &fight);
+	assert(DM_UltimateReady(bot));
+	stock[ammo] = 0;
+	BotCombat_UseUltimate(bot, &fight);
+	assert(DM_UltimateActive(bot, ULT_RESUPPLY));
+	dmflags = &zero;
+	sv_team_deathmatch = NULL;
+	game.maxclients = 0;
+	puts("Salvage, timed damage modifiers, Shockwave and bot ultimate decisions passed");
 }
 
 /* Deathmatch kills and final scores go to match-events.log with the time
@@ -306,6 +431,10 @@ main(void)
 	TestOneTierPerVisit(&edicts[1]);
 	TestSpawnProtection(&edicts[1], &edicts[2]);
 	TestMatchLog(&edicts[1], &edicts[2]);
+	Player(&edicts[1], &clients[0]);
+	Player(&edicts[2], &clients[1]);
+	Player(&edicts[3], &clients[2]);
+	TestLoadout(&edicts[1], &edicts[2], &edicts[3]);
 	TestMissionLog(&edicts[1]);
 	TestMissionLogWriteDir(&edicts[1]);
 	return 0;

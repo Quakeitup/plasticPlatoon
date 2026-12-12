@@ -994,6 +994,7 @@ GAME_OBJS_ = \
 	src/game/g_ai.o \
 	src/game/g_bot.o \
 	src/game/g_bot_combat.o \
+	src/game/g_bot_deploy.o \
 	src/game/g_bot_nav.o \
 	src/game/g_chase.o \
 	src/game/g_cmds.o \
@@ -1044,6 +1045,8 @@ GAME_OBJS_ = \
 	src/game/player/ladder.o \
 	src/game/player/aim_assist.o \
 	src/game/player/deathmatch.o \
+	src/game/player/deploy.o \
+	src/game/player/mobility.o \
 	src/game/player/mission_log.o \
 	src/game/player/pp_feedback.o \
 	src/game/player/hud.o \

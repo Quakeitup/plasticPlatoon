@@ -36,7 +36,7 @@ typedef struct
 	int trail_count, trail_next;
 	vec3_t pursuit_origin, progress_origin, frame_origin;
 	qboolean fine, ordered_vantage, pursuing, sniper_hold, perch_logged, recovering, partial, fighting;
-	qboolean extendable;
+	qboolean extendable, ultraspeed;
 } bot_actor_t;
 
 typedef struct
@@ -125,8 +125,12 @@ Bot_IsVantage(const edict_t *ent)
 static qboolean
 Bot_IsPickup(const edict_t *ent)
 {
-	return ent->inuse && ent->item && ent->item->pickup && ent->solid == SOLID_TRIGGER &&
-		!(ent->spawnflags & (DROPPED_ITEM | DROPPED_PLAYER_ITEM));
+	if (!ent->inuse || !ent->item || !ent->item->pickup || ent->solid != SOLID_TRIGGER)
+		return false;
+	/* Spree drops are open to everyone. Wait for them to settle so the
+	 * planned route still ends at the pickup when the bot gets there. */
+	return !(ent->spawnflags & (DROPPED_ITEM | DROPPED_PLAYER_ITEM)) ||
+		(ent->groundentity && !strcmp(ent->classname, "item_sprue"));
 }
 
 void
@@ -219,6 +223,7 @@ Bot_FinishVerification(qboolean passed)
 		verification.acquired, verification.vantage, verification.ladder, verification.swim,
 		verification.water_exit, verification.jump, verification.step_up, verification.deaths,
 		level.framenum - verification.started);
+	verification.bot->client->deathmatch_round.verifying_navigation = false;
 	verification.finished = true;
 }
 
@@ -297,6 +302,10 @@ static float
 Bot_BaseItemValue(edict_t *ent, const edict_t *item, const bot_loadout_t *loadout)
 {
 	const gitem_t *type = item->item;
+	if (!strcmp(item->classname, "item_sprue_pack"))
+		return 5;
+	if (!strcmp(item->classname, "item_sprue"))
+		return (item->spawnflags & DROPPED_ITEM) ? 1.8f : 1;
 	if (!strcmp(item->classname, "item_pack"))
 		return AmmoPackHasRoom(ent, true) ? 2 : 0;
 	if (!strcmp(item->classname, "item_bandolier"))
@@ -648,6 +657,8 @@ Bot_Idle(edict_t *ent, float yaw, byte buttons)
 	cmd.angles[PITCH] = (short)-delta[PITCH];
 	cmd.angles[ROLL] = (short)-delta[ROLL];
 	cmd.buttons = buttons;
+	if (verification.bot != ent)
+		BotNav_CushionFall(ent, &cmd);
 	ClientThink(ent, &cmd);
 }
 
@@ -759,7 +770,6 @@ Bot_HoldVantage(edict_t *ent, bot_actor_t *actor)
 						(int)(ent - g_edicts - 1), number, target->targetname ? target->targetname : "unnamed",
 						sniper->classname, ent->s.origin[0], ent->s.origin[1], ent->s.origin[2]);
 			}
-			BotCombat_Observe(ent, &actor->combat);
 			BotCombat_Run(ent, &actor->combat, target);
 		}
 		else
@@ -959,10 +969,6 @@ Bot_FightOrChoosePerch(edict_t *ent, bot_actor_t *actor, qboolean was_fighting)
 	gitem_t *weapon, *sniper = BotCombat_Sniper(ent);
 	qboolean going_to_perch = actor->target && Bot_IsVantage(&g_edicts[actor->target]);
 
-	/* Bots see on 100 ms steps whatever the server rate, so a faster
-	 * server leaves their reactions and aim as they were. */
-	if (g_step_frame)
-		BotCombat_Observe(ent, &actor->combat);
 	/* Preserve movement inputs until we can leave a special traversal link. */
 	if (!ent->groundentity || ent->waterlevel >= 2 || (actor->cursor < actor->length &&
 		actor->route[actor->cursor].kind != BOT_MOVE_WALK))
@@ -1269,7 +1275,10 @@ Bot_LocalMove(edict_t *ent, bot_actor_t *actor, const vec3_t goal,
 	if (budget->local_moves > 0 && level.time >= actor->next_approach)
 	{
 		actor->next_approach = level.time + 0.4f;
-		length = BotNav_Approach(ent, goal, &budget->local_moves, actor->route, &actor->lead_end);
+		if (clear_walk)
+			length = BotNav_Climb(ent, goal, &budget->local_moves, actor->route, &actor->lead_end);
+		if (!length)
+			length = BotNav_Approach(ent, goal, &budget->local_moves, actor->route, &actor->lead_end);
 		/* A long, verified walk on the goal's floor can continue
 		 * without reserving a search slot at the end of this segment. */
 		if (clear_walk && length >= 16 && ent->groundentity && ent->waterlevel < 2 &&
@@ -1431,8 +1440,35 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 		Bot_Idle(ent, ent->s.angles[YAW], level.time > ent->client->respawn_time ? BUTTON_ATTACK : 0);
 		return;
 	}
+	if (verification.bot == ent && verification.finished)
+		return;
 	if (!verify)
+	{
+		/* Perception and ability decisions run once per 100 ms step even
+		 * while holding a vantage point or operating a vehicle. */
+		if (g_step_frame)
+		{
+			BotCombat_Observe(ent, &actor->combat);
+			BotCombat_UseUltimate(ent, &actor->combat);
+		}
+		if (Bot_DeployThink(ent, &actor->combat))
+		{
+			actor->recovering = false;
+			actor->hold_target = 0;
+			Bot_ClearRoute(ent, actor);
+			return;
+		}
+		qboolean speed = DM_UltimateActive(ent, ULT_ULTRASPEED);
+		if (actor->ultraspeed != speed)
+		{
+			/* Routes contain predicted positions at the previous speed. */
+			actor->ultraspeed = speed;
+			actor->recovering = false;
+			Bot_ClearRoute(ent, actor);
+			actor->next_decision = 0;
+		}
 		Bot_RecordTrail(ent, actor);
+	}
 	if (actor->recovering)
 	{
 		Bot_RunEscape(ent, actor);
@@ -1446,8 +1482,6 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 		Bot_HoldVantage(ent, actor);
 		return;
 	}
-	if (verification.bot == ent && verification.finished)
-		return;
 	if (actor->cursor == actor->length && ((ent->client->ps.pmove.pm_flags & PMF_ON_LADDER) ||
 		(!actor->length && !ent->groundentity && ent->waterlevel < 2)))
 	{
@@ -1733,8 +1767,11 @@ Bot_ServerCommand(const char *command)
 		return;
 	}
 
+	/* Never alter purchases or selections, even if a map change interrupts verification. */
 	memset(&verification, 0, sizeof(verification));
 	verification.bot = ent;
+	ent->client->deathmatch_round.verifying_navigation = true;
+	ent->client->ps.pmove.pm_flags &= ~(PMF_GRAPPLING | PMF_CHUTE_OPEN | PMF_WALL_RUN | PMF_BOOTS_SPENT);
 	verification.started = level.framenum;
 	for (i = game.maxclients + 1; i < globals.num_edicts; i++)
 	{

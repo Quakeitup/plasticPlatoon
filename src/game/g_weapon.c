@@ -346,7 +346,9 @@ void
 fire_mounted_bullet(edict_t *mount, edict_t *attacker, vec3_t start, vec3_t aimdir,
 		int damage, int kick, int hspread, int vspread, int mod)
 {
-	fire_lead_from(mount, attacker, start, aimdir, damage, kick, TE_GUNSHOT, hspread, vspread, mod);
+	float scale = DM_SpreadScale(attacker);
+	fire_lead_from(mount, attacker, start, aimdir, damage, kick, TE_GUNSHOT,
+		(int)(hspread * scale), (int)(vspread * scale), mod);
 }
 
 /*
@@ -827,8 +829,9 @@ fire_grenade(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int speed,
 	grenade = G_Spawn();
 	VectorCopy(start, grenade->s.origin);
 	VectorScale(aimdir, speed, grenade->velocity);
-	VectorMA(grenade->velocity, 200 + crandom() * 10.0, up, grenade->velocity);
-	VectorMA(grenade->velocity, crandom() * 10.0, right, grenade->velocity);
+	float spread = 10 * DM_SpreadScale(self);
+	VectorMA(grenade->velocity, 200 + crandom() * spread, up, grenade->velocity);
+	VectorMA(grenade->velocity, crandom() * spread, right, grenade->velocity);
 	VectorSet(grenade->avelocity, 300, 300, 300);
 	grenade->movetype = MOVETYPE_BOUNCE;
 	grenade->clipmask = MASK_SHOT;
@@ -867,8 +870,9 @@ fire_grenade2(edict_t *self, vec3_t start, vec3_t aimdir, int damage,
 	grenade = G_Spawn();
 	VectorCopy(start, grenade->s.origin);
 	VectorScale(aimdir, speed, grenade->velocity);
-	VectorMA(grenade->velocity, 200 + crandom() * 10.0, up, grenade->velocity);
-	VectorMA(grenade->velocity, crandom() * 10.0, right, grenade->velocity);
+	float spread = 10 * DM_SpreadScale(self);
+	VectorMA(grenade->velocity, 200 + crandom() * spread, up, grenade->velocity);
+	VectorMA(grenade->velocity, crandom() * spread, right, grenade->velocity);
 	VectorSet(grenade->avelocity, 300, 300, 300);
 	grenade->movetype = MOVETYPE_BOUNCE;
 	grenade->clipmask = MASK_SHOT;
@@ -906,6 +910,35 @@ fire_grenade2(edict_t *self, vec3_t start, vec3_t aimdir, int damage,
 						"weapons/hgrent1a.wav"), 1, ATTN_NORM, 0);
 		gi.linkentity(grenade);
 	}
+}
+
+/* Strapped leaves a flashing toy behind. The owner keeps frag credit, but
+ * contact cannot skip the warning window. */
+void
+DM_DropFirecracker(edict_t *player)
+{
+	edict_t *toy = G_SpawnOptional();
+	if (!toy)
+	{
+		return;
+	}
+	toy->classname = "dm_firecracker";
+	toy->owner = player;
+	toy->movetype = MOVETYPE_BOUNCE;
+	toy->clipmask = MASK_SOLID;
+	toy->solid = SOLID_NOT;
+	VectorCopy(player->s.origin, toy->s.origin);
+	VectorSet(toy->velocity, 0, 0, 80);
+	toy->s.modelindex = gi.modelindex(DM_FIRECRACKER_MODEL);
+	toy->s.effects = EF_GRENADE | EF_COLOR_SHELL;
+	toy->s.renderfx = RF_SHELL_RED | RF_GLOW;
+	toy->s.sound = gi.soundindex("weapons/hgrenc1b.wav");
+	toy->dmg = 110;
+	toy->dmg_radius = 120;
+	toy->spawnflags = 1;
+	toy->think = Grenade_Explode;
+	toy->nextthink = level.time + 1.4f;
+	gi.linkentity(toy);
 }
 
 #define PROX_MINE_TRIGGER_RADIUS 108.0f
@@ -1162,12 +1195,14 @@ void
 Mortar_Explode(edict_t *ent)
 {
 	vec3_t origin;
+	int mod;
 
 	if (!ent)
 	{
 		return;
 	}
 
+	mod = ent->style == MOD_AIR_SUPPORT ? MOD_AIR_SUPPORT : MOD_MORTAR;
 	if (ent->owner && ent->owner->client)
 	{
 		PlayerNoise(ent->owner, ent->s.origin, PNOISE_IMPACT);
@@ -1176,11 +1211,11 @@ Mortar_Explode(edict_t *ent)
 	if (ent->enemy && ent->enemy->takedamage)
 	{
 		T_Damage(ent->enemy, ent, ent->owner, ent->velocity, ent->s.origin,
-				vec3_origin, ent->dmg, 0, 0, MOD_MORTAR);
+				vec3_origin, ent->dmg, 0, 0, mod);
 	}
 
 	T_RadiusDamage(ent, ent->owner, ent->dmg, ent->enemy, ent->dmg_radius,
-			MOD_MORTAR);
+			mod);
 
 	VectorMA(ent->s.origin, -0.02, ent->velocity, origin);
 	gi.WriteByte(svc_temp_entity);
@@ -1437,7 +1472,7 @@ fire_mortar(edict_t *self, vec3_t start, vec3_t eye, vec3_t aimdir,
 {
 	edict_t *shell, *strike;
 	vec3_t hit;
-	float rise, room;
+	float rise;
 	qboolean sky;
 
 	if (!self)
@@ -1488,16 +1523,36 @@ fire_mortar(edict_t *self, vec3_t start, vec3_t eye, vec3_t aimdir,
 	/* The strike: an invisible marker where it will land, until it falls. */
 	strike = G_Spawn();
 	Mortar_FindTarget(self, eye, aimdir, strike->s.origin);
-	room = Mortar_LandOnRoofs(self, strike->s.origin);
+	Mortar_StartStrike(strike, self, damage, damage_radius, MORTAR_IMPACT_TIME, false);
+}
+
+/* Air Support shares the mortar's warnings, fall and impact. Its strike
+ * starts in the same room as the target, including on indoor DM maps. */
+void
+Mortar_StartStrike(edict_t *strike, edict_t *self, int damage, float radius,
+		float delay, qboolean air_support)
+{
+	float room;
+	if (air_support)
+	{
+		vec3_t overhead;
+		Mortar_TraceUp(strike->s.origin, self, overhead);
+		room = overhead[2] - strike->s.origin[2];
+	}
+	else
+	{
+		room = Mortar_LandOnRoofs(self, strike->s.origin);
+	}
 	strike->speed = (room > MORTAR_DROP_HEIGHT + 8.0f ?
 			MORTAR_DROP_HEIGHT + 8.0f : room) - 8.0f;
 	strike->movetype = MOVETYPE_NONE;
 	strike->solid = SOLID_NOT;
 	strike->owner = self;
 	strike->dmg = damage;
-	strike->dmg_radius = damage_radius;
-	strike->classname = "mortar";
-	strike->timestamp = level.time + MORTAR_IMPACT_TIME;
+	strike->dmg_radius = radius;
+	strike->classname = air_support ? "dm_air_support" : "mortar";
+	strike->style = air_support ? MOD_AIR_SUPPORT : MOD_MORTAR;
+	strike->timestamp = level.time + Q_max(delay, MORTAR_WHISTLE_TIME + FRAMETIME);
 	strike->think = Mortar_Whistle;
 	strike->nextthink = strike->timestamp - MORTAR_WHISTLE_TIME;
 	gi.linkentity(strike);
@@ -2654,7 +2709,7 @@ fire_flame(edict_t *self, vec3_t start, vec3_t dir, int damage, int speed)
 	vec3_t angles;
 	vec3_t forward, right, up;
 	vec3_t spread_dir;
-	float spread = 0.05f;
+	float spread = 0.05f * DM_SpreadScale(self);
 
 	if (!self)
 	{

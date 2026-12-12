@@ -353,6 +353,7 @@ set(Game-Source
 	${GAME_SRC_DIR}/g_ai.c
 	${GAME_SRC_DIR}/g_bot.c
 	${GAME_SRC_DIR}/g_bot_combat.c
+	${GAME_SRC_DIR}/g_bot_deploy.c
 	${GAME_SRC_DIR}/g_bot_nav.c
 	${GAME_SRC_DIR}/g_chase.c
 	${GAME_SRC_DIR}/g_cmds.c
@@ -403,6 +404,8 @@ set(Game-Source
 	${GAME_SRC_DIR}/player/ladder.c
 	${GAME_SRC_DIR}/player/aim_assist.c
 	${GAME_SRC_DIR}/player/deathmatch.c
+	${GAME_SRC_DIR}/player/deploy.c
+	${GAME_SRC_DIR}/player/mobility.c
 	${GAME_SRC_DIR}/player/mission_log.c
 	${GAME_SRC_DIR}/player/pp_feedback.c
 	${GAME_SRC_DIR}/player/hud.c

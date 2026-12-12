@@ -275,5 +275,21 @@ main(void)
 		}
 		puts("At 40 Hz the frames are learned and played at the weapon's own pace");
 	}
+	/* A dual-pistol press predicts the first flash. The second one comes
+	 * from the server on the tick that returns the pistol to idle. */
+	CL_FirePredict_Reset();
+	cl.frame.playerstate.gunindex = 7;
+	frame_msec = 100;
+	assert(CL_FirePredict_Confirm(local, MZ_BLASTER) == MZ_BLASTER);
+	FrameAt(true, 5);
+	Press();
+	assert(CL_FirePredict_Pending());
+	FrameAt(false, 10);
+	FrameAt(false, 11);
+	assert(CL_FirePredict_Confirm(local, MZ_BLASTER) == -1);
+	assert(!CL_FirePredict_Pending());
+	FrameAt(true, 5);
+	assert(CL_FirePredict_Confirm(local, MZ_BLASTER) == MZ_BLASTER);
+	puts("Dual pistol press predicts only the main hand");
 	return 0;
 }

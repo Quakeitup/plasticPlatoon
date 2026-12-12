@@ -8,8 +8,15 @@ from random import Random
 
 from PIL import Image, ImageDraw
 
+import toy_room_chest
+import toy_room_couch
+import toy_room_crossing
 import toy_room_dollhouse
+import toy_room_play
 import toy_room_shelves
+import toy_room_train
+import toy_room_visibility
+import toy_room_walls
 from build_endline import BASE, ROOT
 from generate_endline_materials import write_wal
 from generate_switchyard import box, convex, entity
@@ -29,7 +36,7 @@ def materials():
     folder = BASE / 'textures/toyroom'
     folder.mkdir(parents=True, exist_ok=True)
 
-    def save(name, image):
+    def save(name, image, *, anim=''):
         # Fine grain shared by the maple and matte enamel.
         pixels = image.load()
         for y in range(image.height):
@@ -37,7 +44,7 @@ def materials():
                 noise = rng.randrange(-4, 5)
                 pixels[x, y] = tuple(max(0, min(255, v + noise)) for v in pixels[x, y])
         image.save(folder / (name + '.png'))
-        write_wal(folder / (name + '.wal'), 'toyroom/' + name, image)
+        write_wal(folder / (name + '.wal'), 'toyroom/' + name, image, anim=anim)
 
     for name, color in PAINT.items():
         save(name, Image.new('RGB', (64, 64), color))
@@ -165,6 +172,13 @@ def materials():
     save('glass', glass)
     toy_room_dollhouse.materials(save)
     toy_room_shelves.materials(save)
+    toy_room_play.materials(save)
+    toy_room_walls.materials(save)
+    toy_room_couch.materials(save)
+    toy_room_train.materials(save)
+    toy_room_crossing.materials(save)
+    toy_room_chest.materials(save)
+    toy_room_crossing.signal_materials(save)
 
 
 def generate():
@@ -181,10 +195,12 @@ def generate():
             entity('light', (x, y, z), light=round(value * falloff), _wait=falloff, _color=color)
         )
 
-    def prism(front, back, color, *, top_color=None):
+    def prism(front, back, color, *, top_color=None, structural=False):
         sides = [[front[i - 1], front[i], back[i], back[i - 1]] for i in range(len(front))]
         top = 'toyroom/' + top_color if top_color else None
-        brushes.append(convex([front, back, *sides], 'toyroom/' + color, detail=True, top_texture=top))
+        texture = color if '/' in color else 'toyroom/' + color
+        brushes.append(convex([front, back, *sides], texture,
+                              detail=not structural, top_texture=top))
 
     def mirrored(a, b, side):
         return (a, b) if side == 1 else (-b, -a)
@@ -193,11 +209,13 @@ def generate():
     block((-1216, -960, -64, 1216, 960, 0), 'maple', structural=True, scale=1.5)
     block((-1216, -960, 1248, 1216, 960, 1312), 'cream', structural=True)
     for s in (-1, 1):
-        a, b = mirrored(1152, 1216, s)
-        block((a, -960, 0, b, 960, 1248), 'wall', structural=True, scale=2)
+        side = 'west' if s < 0 else 'east'
+        toy_room_walls.panel(block, side, -960, 960, 0, 64, 0, 1248, 'wall',
+                             structural=True, scale=2)
         a, b = mirrored(448, 1152, s)
         block((a, 896, 0, b, 960, 1248), 'wall', structural=True, scale=2)
-    block((-1152, -960, 0, 1152, -896, 1248), 'wall', structural=True, scale=2)
+    toy_room_walls.panel(block, 'south', -1152, 1152, 0, 64, 0, 1248, 'wall',
+                         structural=True, scale=2)
     for z, top in ((0, 384), (1024, 1248)):
         block((-448, 896, z, 448, 960, top), 'wall', structural=True, scale=2)
     block((-448, 896, 384, 448, 960, 1024), 'sandkeep/sky', structural=True)
@@ -218,24 +236,12 @@ def generate():
         block((a, 792, 1094, b, 896, 1106), 'brass')
         a, b = mirrored(628, 652, s)
         block((a, 772, 1088, b, 796, 1112), 'brass')
-        for j in range(6):
-            x = 404 + 32 * j
-            a, b = mirrored(x + 6, x + 26, s)
-            block((a, 772, 1056, b, 784, 1116), 'porcelain')
-            for k in range(2):
-                left = x + 16 * k
-                y, Y = (760, 804) if k == 0 else (804, 760)
-                section = [
-                    (s * left, y),
-                    (s * (left + 16), Y),
-                    (s * (left + 16), Y + 8),
-                    (s * left, y + 8),
-                ]
-                prism(
-                    [(u, v, 348 + 4 * (j % 2)) for u, v in section],
-                    [(u, v, 1076) for u, v in section],
-                    'porcelain',
-                )
+        # Broad fabric folds avoid splitting dozens of narrow angled faces.
+        a, b = mirrored(404, 596, s)
+        block((a, 779, 348, b, 807, 1076), 'porcelain', scale=3)
+        for j in range(3):
+            a, b = mirrored(412 + j * 64, 444 + j * 64, s)
+            block((a, 762, 348, b, 779, 1114), 'porcelain', scale=3)
 
     brushes.append('// Low skirting and crown\n')
     for z, top, width, color in (
@@ -245,14 +251,17 @@ def generate():
         (1216, 1248, 44, 'porcelain'),
     ):
         for s in (-1, 1):
-            a, b = mirrored(1152 - width, 1152, s)
-            block((a, -896, z, b, 896, top), color)
+            side = 'west' if s < 0 else 'east'
+            toy_room_walls.panel(block, side, -896, 896, -width, 0, z, top, color)
             a, b = mirrored(896 - width, 896, s)
             spans = [(-1152 + width, 1152 - width)]
             if s == -1 and z < 58:
                 spans = [(-1152 + width, -248), (248, 1152 - width)]
             for x, X in spans:
-                block((x, a, z, X, b, top), color)
+                if s < 0:
+                    toy_room_walls.panel(block, 'south', x, X, -width, 0, z, top, color)
+                else:
+                    block((x, a, z, X, b, top), color)
 
     brushes.append('// South door and inset panels\n')
     block((-224, -896, 0, 224, -868, 1008), 'porcelain')
@@ -290,31 +299,19 @@ def generate():
             (x, y + r),
         ]
 
-    def slab(bounds, r, color):
+    def slab(bounds, r, color, *, structural=False):
         x, y, z, X, Y, Z = bounds
         edge = octagon(x, y, X, Y, r)
-        prism([(a, b, z) for a, b in edge], [(a, b, Z) for a, b in edge], color)
+        prism([(a, b, z) for a, b in edge], [(a, b, Z) for a, b in edge], color, structural=structural)
 
     def cushion(bounds, r, color, lean=0):
-        # Bevel all twelve edges. Offset the upper ring for a reclining back.
+        # Keep the clipped corners and the rake of the sofa back.
         x, y, z, X, Y, Z = bounds
-        sides = []
-        last = None
-        for height, inset in ((z, r), (z + r, 0), (Z - r, 0), (Z, r)):
-            dx = round(lean * (height - z) / (Z - z))
-            ring = [
-                (a + dx, b, height)
-                for a, b in octagon(x + inset, y + inset, X - inset, Y - inset, r + 2 - inset)
-            ]
-            if last is None:
-                sides.append(ring)
-            else:
-                sides.extend([[last[i - 1], last[i], ring[i], ring[i - 1]] for i in range(8)])
-            last = ring
-        brushes.append(convex([*sides, ring], 'toyroom/' + color, detail=True))
+        edge = octagon(x, y, X, Y, r)
+        prism([(a, b, z) for a, b in edge], [(a + lean, b, Z) for a, b in edge], color)
 
     brushes.append('// Upholstered window bench with a continuous, lit passage below\n')
-    block((-896, 576, 176, 896, 872, 200), 'porcelain')
+    block((-896, 576, 176, 896, 872, 200), 'porcelain', structural=True)
     slab((-896, 576, 200, 896, 872, 222), 12, 'cord')
     slab((-896, 576, 222, 896, 872, 224), 12, 'seam')
     for s in (-1, 1):
@@ -334,8 +331,9 @@ def generate():
 
     brushes.append('// Two ways onto the bench: folding foam wedge and birch slide\n')
 
-    def wedge(x, X, section, color):
-        prism([(x, y, z) for y, z in section], [(X, y, z) for y, z in section], color)
+    def wedge(x, X, section, color, *, structural=False):
+        prism([(x, y, z) for y, z in section], [(X, y, z) for y, z in section], color,
+              structural=structural)
 
     for i in range(4):
         y = 128 + 112 * i
@@ -345,13 +343,18 @@ def generate():
             -640,
             [(y, -4), (y + 112, -4), (y + 112, z + 56), (y, z)],
             'dusk' if i % 2 == 0 else 'cord',
+            structural=True,
         )
-    for x in (-832, -654):
-        wedge(x, x + 14, [(128, 0), (576, 224), (576, 230), (128, 6)], 'cream')
+    # Leave the outer binding open where the railway landing meets the wedge.
+    for x, y, Y in ((-832, 128, 392), (-832, 496, 576), (-654, 128, 576)):
+        low, high = (y - 128) // 2, (Y - 128) // 2
+        wedge(x, x + 14, [(y, low), (Y, high), (Y, high + 6), (y, low + 6)], 'cream')
     # Solid at the toe and open at the high end so a player can cross underneath.
-    wedge(640, 832, [(128, -16), (576, 208), (576, 224), (128, 0)], 'birch')
-    for x in (640, 820):
-        wedge(x, x + 12, [(128, 0), (576, 224), (576, 248), (128, 24)], 'clay')
+    wedge(640, 832, [(128, -16), (576, 208), (576, 224), (128, 0)], 'birch', structural=True)
+    # Break the inside rail where the garage roof meets the slide.
+    for x, y, Y in ((640, 128, 268), (640, 364, 576), (820, 128, 576)):
+        low, high = (y - 128) // 2, (Y - 128) // 2
+        wedge(x, x + 12, [(y, low), (Y, high), (Y, high + 24), (y, low + 24)], 'clay')
     wedge(644, 828, [(160, -8), (312, -8), (312, 76), (160, 0)], 'birch')
 
     brushes.append('// Storybooks with board covers, stamped spines and inset pages\n')
@@ -361,29 +364,17 @@ def generate():
         color = ('dusk', 'ochre', 'clay', 'moss', 'dusk', 'clay', 'ochre')[i % 7]
         offset = (0, 8, -8, 4, -4)[i % 5]
         x, X = offset - 128, offset + 128
-        end = min(y + 192, -192)
-        for h in (0, 14):
-            block((x, y, z + h, X, end, z + h + 2), color)
-        block((x + 3, y + 6, z + 2, X - 3, end - 3, z + 14), 'pages')
-        block(
-            (x, y, z + 2, X, y + 6, z + 14),
-            color,
-            overrides={2: {'texture': 'toyroom/' + color + '_spine', 'shift': (-x, 0)}},
-        )
-        # Back the exposed treads with a second pile. No hollow seams.
-        if end < -192:
-            block(
-                (x + 8, end, z, X - 8, -192, z + 16),
-                'pages',
-                overrides={0: {'texture': 'toyroom/' + color}, 1: {'texture': 'toyroom/' + color}},
-            )
+        block((x, y, z, X, -192, z + 16), color, overrides={
+            0: {'texture': 'toyroom/pages'}, 1: {'texture': 'toyroom/pages'},
+            2: {'texture': 'toyroom/' + color + '_spine', 'shift': (-x, 0)},
+        })
 
     brushes.append('// Cushion fort, lower crossing and quilt canopy\n')
     # Cushion stacks on either side hold the padded deck above the crossing.
     for i in range(3):
         for x, X, y, Y in ((-256, 256, -192, -96), (-256, -104, 128, 192), (104, 256, 128, 192)):
             cushion((x, y, i * 56, X, Y, i * 56 + 56), 9, ('dusk', 'cord', 'moss')[i])
-    slab((-256, -192, 168, 256, 192, 184), 10, 'birch')
+    slab((-256, -192, 168, 256, 192, 184), 10, 'birch', structural=True)
     slab((-256, -192, 184, 256, 192, 218), 10, 'cord')
     slab((-256, -192, 218, 256, 192, 224), 10, 'seam')
     # The ridge runs toward the window. The openings are tall enough for
@@ -418,12 +409,12 @@ def generate():
 
     brushes.append('// Plywood links to the bench, play table and couch\n')
     for x in (-132, 0):
-        block((x, 184, 202, x + 132, 588, 228), 'birch')
+        block((x, 184, 202, x + 132, 588, 228), 'birch', structural=True)
         block((x, 184, 228, x + 3, 588, 229), 'brass')
     for x, y in ((-132, 264), (116, 392)):
         block((x, y, 228, x + 16, y + 120, 260), 'birch')
     # The landing overlaps each support and rises only 12 units off the table.
-    block((-404, -320, 220, -204, -128, 232), 'birch')
+    block((-404, -320, 220, -204, -200, 232), 'birch')
     for y in (-500, -424):
         profile = [
             (-820, 164),
@@ -439,25 +430,7 @@ def generate():
             section = [profile[i], profile[i + 1], profile[-i - 2], profile[-i - 1]]
             prism([(a, y, b) for a, b in section], [(a, y + 76, b) for a, b in section], 'birch')
 
-    brushes.append('// Three-seat couch on the west wall. Keep the space between the feet open.\n')
-    for x in (-1092, -840):
-        for y in (-744, -104):
-            slab((x - 17, y - 17, 0, x + 17, y + 17, 80), 5, 'graphite')
-    slab((-1128, -784, 80, -800, -64, 116), 14, 'slate')
-    slab((-1128, -784, 116, -800, -64, 120), 14, 'seam')
-    block((-1128, -766, 120, -1080, -82, 302), 'slate')
-    for y in (-784, -120):
-        cushion((-1128, y, 120, -800, y + 56, 248), 12, 'slate')
-    for y in (-726, -524, -322):
-        cushion((-1082, y, 120, -796, y + 200, 174), 10, 'slate')
-        block((-797, y + 14, 143, -794, y + 186, 147), 'seam')
-        cushion((-1080, y, 164, -1010, y + 200, 336), 12, 'slate', lean=-24)
-    for y in (-720, -256):
-        cushion((-1016, y, 172, -958, y + 128, 308), 12, 'cord', lean=-24)
-    for y in (-652, -324):
-        cushion((-961, y, 172, -915, y + 108, 278), 10, 'tufts', lean=-18)
-    light(-972, -424, 44, 204, '.83 .91 1')
-    light(-824, -392, 372, 325, '.88 .94 1')
+    toy_room_couch.build(brushes, block, prism, light, slab, cushion)
 
     brushes.append('// Play table with a rolled edge, apron and turned legs\n')
     for x in (-628, -404):
@@ -466,16 +439,7 @@ def generate():
             def ring(z, r):
                 return [(a, b, z) for a, b in octagon(x - r, y - r, x + r, y + r, round(0.58 * r))]
 
-            profile = [
-                (0, 15),
-                (12, 18),
-                (24, 13),
-                (118, 16),
-                (132, 22),
-                (150, 18),
-                (156, 14),
-                (164, 18),
-            ]
+            profile = [(0, 17), (18, 13), (132, 19), (164, 17)]
             for (z, r), (Z, R) in zip(profile, profile[1:]):
                 prism(ring(z, r), ring(Z, R), 'porcelain')
             block((x - 18, y - 18, 164, x + 18, y + 18, 196), 'porcelain')
@@ -483,7 +447,7 @@ def generate():
         block((x, -566, 168, x + 8, -282, 196), 'porcelain')
     for y in (-596, -260):
         block((-610, y, 168, -422, y + 8, 196), 'porcelain')
-    slab((-660, -620, 196, -372, -228, 212), 16, 'cream')
+    slab((-660, -620, 196, -372, -228, 212), 16, 'cream', structural=True)
     slab((-664, -624, 212, -368, -224, 220), 20, 'porcelain')
     light(-516, -424, 124, 208)
 
@@ -500,12 +464,18 @@ def generate():
             block(bounds, color)
 
         top = levels[-1]
-        board(0, 0, 0, span, 10, top, 'cream')
+        first, last = (-(start + span), -start) if wall == 'east' else (start, start + span)
+        toy_room_walls.panel(block, wall, first, last, -34, 0, 0, top, 'cream')
         board(0, 10, 0, span, depth - 12, 4, 'cream')
         pitch = (span - 12) // columns
         for i in range(columns + 1):
             u = i * pitch
-            board(u, 10, 4, u + 12, depth, top)
+            # A passage through the upper divider links the arch to the railway.
+            if wall == 'west' and i == 2:
+                board(u, 10, 4, u + 12, depth, 168)
+                board(u, 10, 280, u + 12, depth, top)
+            else:
+                board(u, 10, 4, u + 12, depth, top)
         for i in range(columns):
             u = i * pitch
             for h in levels[:-1]:
@@ -591,12 +561,20 @@ def generate():
         entity('info_null', (136, -336, 96), targetname='window_sun'),
     ]
 
+    toy_room_walls.build(brushes, block, prism, light)
+    toy_room_chest.build(brushes, block, prism, light)
+    toy_room_crossing.build(brushes, block, prism, light)
+    signals = toy_room_crossing.controls(brushes, block, prism)
+    train = toy_room_train.build(brushes, block, light)
+    markers = toy_room_visibility.add_visibility(brushes)
+    pickups = toy_room_play.build(brushes, block, light)
+
     starts = [
         entity('info_player_start', (-248, -748, 32), angle=86),
         entity('info_player_intermission', (-816, -752, 600), angles='21 48 0'),
         entity('info_player_deathmatch', (-880, -424, 206), angle=8),
         entity('info_player_deathmatch', (144, -128, 256), angle=118),
-        entity('info_player_deathmatch', (-724, -540, 32), angle=90),
+        entity('info_player_deathmatch', (-514, -812, 181), angle=68),
         entity('info_player_deathmatch', (748, -612, 32), angle=182),
     ]
     for s in (-1, 1):
@@ -604,18 +582,23 @@ def generate():
             (272, -512, 0, 60),
             (916, 356, 0, 260),
             (360, 464, 0, 272),
-            (704, 760, 0, 180),
             (752, 728, 224, 255),
             (184, 800, 224, 298),
         ):
+            if s == -1 and x == 916:
+                starts.append(entity('info_player_deathmatch', (-1056, 384, 204), angle=340))
+                continue
             yaw = angle if s == 1 else (180 - angle) % 360
             starts.append(entity('info_player_deathmatch', (s * x, y, z + 32), angle=yaw))
+    starts.append(entity('info_player_deathmatch', (-1296, 60, 32), angle=80))
+    starts.append(entity('info_player_deathmatch', (1296, -24, 32), angle=266))
 
     return (
         '// Game: Quake 2\n// Format: Quake2\n'
         '{\n"classname" "worldspawn"\n"message" "Toy Room"\n"sky" "pp_window_yard"\n'
         '"_sun" "window_sun"\n"_sun_light" "102"\n"_sun_ambient" "12"\n'
         '"_sun_color" "1 .96 .85"\n' + ''.join(brushes) + '}\n' + ''.join(starts) + ''.join(lights)
+        + pickups + markers + train + signals
     )
 
 
@@ -626,4 +609,5 @@ if __name__ == '__main__':
     args = parser.parse_args()
     materials()
     if not args.materials_only:
+        toy_room_crossing.write_bell(BASE)
         args.output.write_text(generate())

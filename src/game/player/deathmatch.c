@@ -46,6 +46,342 @@ DM_IsPlayer(const edict_t *ent)
 		!ent->client->resp.spectator;
 }
 
+/* A full charge takes two minutes of active play. Frags bank twelve seconds
+ * each, even during an effect or after a posthumous kill. The simulation
+ * advances one game step per 100 ms at every supported server tick rate. */
+enum
+{
+	DM_CHARGE_FULL = 1200,
+	DM_CHARGE_FRAG = 120
+};
+
+qboolean
+DM_HasPerk(const edict_t *player, int perk)
+{
+	return player && player->client && deathmatch && deathmatch->value &&
+		!player->client->resp.spectator && !player->client->deathmatch_round.verifying_navigation &&
+		(player->client->loadout.perks & (1u << perk));
+}
+
+float
+DM_SpreadScale(const edict_t *player)
+{
+	return DM_HasPerk(player, PERK_CRACKSHOT) ? 0.67f : 1.0f;
+}
+
+qboolean
+DM_UltimateActive(const edict_t *player, int ultimate)
+{
+	return player && player->client && deathmatch && deathmatch->value &&
+		!player->client->deathmatch_round.verifying_navigation && player->client->loadout.ultimate == ultimate &&
+		player->client->deathmatch_round.ultimate_end > level.framenum;
+}
+
+static void
+DM_Charge(edict_t *player, int amount)
+{
+	int *charge = &player->client->deathmatch_round.ultimate_charge;
+	if (!player->client->loadout.ultimate || *charge >= DM_CHARGE_FULL)
+	{
+		return;
+	}
+	/* If a long streak fills the next meter early, hold its last tick so
+	 * the ready cue and flash coincide with being able to activate it. */
+	int limit = player->client->deathmatch_round.ultimate_end > level.framenum ?
+		DM_CHARGE_FULL - 1 : DM_CHARGE_FULL;
+	*charge = Q_min(*charge + amount, limit);
+	if (*charge == DM_CHARGE_FULL)
+	{
+		G_PlayerSound(player, DM_ULT_READY_SOUND);
+	}
+}
+
+void
+DM_LoadoutStats(edict_t *player)
+{
+	gclient_t *client = player->client;
+	const deathmatch_round_t *round = &client->deathmatch_round;
+	short *stats = client->ps.stats;
+	qboolean show = deathmatch->value && !client->resp.spectator && !level.intermissiontime;
+	int remaining = round->ultimate_end - level.framenum;
+
+	stats[STAT_DM_PERKS] = show ? client->loadout.perks : 0;
+	stats[STAT_DM_ULTIMATE] = show ? client->loadout.ultimate : ULT_NONE;
+	stats[STAT_DM_CHARGE] = !stats[STAT_DM_ULTIMATE] ? 0 : remaining > 0 ?
+		-((remaining + 9) / 10) : round->ultimate_charge * 100 / DM_CHARGE_FULL;
+}
+
+void
+DM_LoadoutSpawn(edict_t *player)
+{
+	gclient_t *client = player->client;
+	if (DM_HasPerk(player, PERK_GRENADIER))
+	{
+		client->pers.inventory[ITEM_INDEX(FindItem("Grenades"))] = 4;
+		client->weapon_state.selected_throwable = AMMO_THROWABLE_GRENADE;
+	}
+	if (DM_HasPerk(player, PERK_DUAL_PISTOLS))
+	{
+		client->pers.inventory[ITEM_INDEX(FindItem("Pistol"))] = 2;
+	}
+	if (DM_HasPerk(player, PERK_GRAPPLING_HOOK))
+	{
+		client->pers.inventory[ITEM_INDEX(FindItem("Grappling Hook"))] = 1;
+	}
+}
+
+/* Use normal pickup rules. Animate a short-lived copy so arena items still
+ * respawn in their authored positions and full pickups stay put. */
+static void
+DM_Magnet(edict_t *player)
+{
+	edict_t *nearby[MAX_EDICTS];
+	vec3_t mins, maxs;
+	const float radius = 128;
+	for (int i = 0; i < 3; i++)
+	{
+		mins[i] = player->s.origin[i] - radius;
+		maxs[i] = player->s.origin[i] + radius;
+	}
+	int count = gi.BoxEdicts(mins, maxs, nearby, MAX_EDICTS, AREA_TRIGGERS);
+	for (int i = 0; i < count && player->health > 0; i++)
+	{
+		edict_t *item = nearby[i];
+		vec3_t delta, origin;
+		if (!item->inuse || item->solid != SOLID_TRIGGER || item->touch != Touch_Item ||
+			!item->item || !item->item->pickup || (item->item->flags & IT_KEY))
+		{
+			continue;
+		}
+		VectorCopy(item->s.origin, origin);
+		VectorSubtract(player->s.origin, origin, delta);
+		if (VectorLength(delta) > radius ||
+			gi.trace(origin, NULL, NULL, player->s.origin, item, MASK_SOLID).fraction < 1)
+		{
+			continue;
+		}
+		int model = item->s.modelindex;
+		Touch_Item(item, player, NULL, NULL);
+		if (model && (!item->inuse || item->solid != SOLID_TRIGGER))
+		{
+			edict_t *copy = G_SpawnOptional();
+			if (!copy)
+			{
+				continue;
+			}
+			copy->classname = "magnet_pickup";
+			copy->movetype = MOVETYPE_NOCLIP;
+			copy->s.modelindex = model;
+			copy->s.effects = EF_ROTATE;
+			VectorCopy(origin, copy->s.origin);
+			VectorCopy(origin, copy->s.old_origin);
+			VectorScale(delta, 5, copy->velocity);
+			copy->think = G_FreeEdict;
+			copy->nextthink = level.time + 0.2f;
+			gi.linkentity(copy);
+		}
+	}
+}
+
+qboolean
+DM_MedicTarget(edict_t *player, edict_t *ally)
+{
+	if (!DM_IsPlayer(ally) || ally->deadflag || ally->health <= 0 || ally->health >= ally->max_health)
+		return false;
+	if (player == ally)
+		return true;
+
+	vec3_t delta;
+	VectorSubtract(ally->s.origin, player->s.origin, delta);
+	return DM_IsTeamMatch() && OnSameTeam(ally, player) && VectorLengthSquared(delta) <= 256 * 256 &&
+		gi.trace(player->s.origin, NULL, NULL, ally->s.origin, player, MASK_SOLID).fraction == 1;
+}
+
+static void
+DM_Medic(edict_t *player)
+{
+	for (int i = 1; i <= game.maxclients; i++)
+	{
+		edict_t *ally = &g_edicts[i];
+		if (DM_MedicTarget(player, ally))
+			ally->health = Q_min(ally->health + 5, ally->max_health);
+	}
+}
+
+/* Regenerate one full stock over 30 pulses for each owned weapon, including
+ * shared ammo only once. A pulse never counts toward the pickup awards. */
+static void
+DM_Resupply(edict_t *player, int pulse)
+{
+	gclient_t *client = player->client;
+	byte added[MAX_ITEMS] = {0};
+
+	for (int i = 1; i < game.num_items; i++)
+	{
+		gitem_t *weapon = &itemlist[i];
+		if (client->pers.inventory[i] <= 0 || !(weapon->flags & IT_WEAPON) || !weapon->ammo)
+		{
+			continue;
+		}
+		gitem_t *ammo = FindItem(weapon->ammo);
+		if (ammo && !added[ITEM_INDEX(ammo)])
+		{
+			int cap = Ammo_Cap(client, ammo);
+			int count = cap * pulse / DM_ULT_DURATION - cap * (pulse - 1) / DM_ULT_DURATION;
+			if (count)
+			{
+				Add_Ammo(player, ammo, count);
+			}
+			added[ITEM_INDEX(ammo)] = 1;
+		}
+	}
+	if (pulse % 10 == 0)
+	{
+		gitem_t *grenades = FindItem("Grenades");
+		if (Add_Ammo(player, grenades, 1))
+		{
+			PP_SelectPickedUpThrowable(client, grenades);
+		}
+	}
+}
+
+void
+DM_LoadoutFrame(edict_t *player)
+{
+	gclient_t *client = player->client;
+	int remaining = client->deathmatch_round.ultimate_end - level.framenum;
+	if (!deathmatch->value || !DM_IsPlayer(player) || player->deadflag ||
+		player->health <= 0 || level.intermissiontime || client->deathmatch_round.verifying_navigation)
+	{
+		return;
+	}
+
+	if (DM_HasPerk(player, PERK_ITEM_MAGNET) && !client->tank && !client->jeep &&
+		!PP_HelicopterForPilot(player))
+	{
+		DM_Magnet(player);
+	}
+	if (remaining <= 0)
+	{
+		DM_Charge(player, 1);
+	}
+	else if (remaining % 10 == 9)
+	{
+		if (client->loadout.ultimate == ULT_MEDIC)
+		{
+			DM_Medic(player);
+		}
+		else if (client->loadout.ultimate == ULT_RESUPPLY)
+		{
+			DM_Resupply(player, DM_ULT_DURATION - remaining / 10);
+		}
+	}
+}
+
+/* Check eligibility before applying either damage or the impulse. */
+qboolean
+DM_ShockwaveTarget(edict_t *player, edict_t *foe)
+{
+	if (foe == player || !DM_IsPlayer(foe) || !foe->takedamage || foe->deadflag ||
+		foe->health <= 0 || OnSameTeam(player, foe) || DM_SpawnProtected(foe) ||
+		foe->client->invincible_framenum > level.framenum || (foe->flags & FL_GODMODE))
+		return false;
+
+	vec3_t delta;
+	VectorSubtract(foe->s.origin, player->s.origin, delta);
+	return VectorLengthSquared(delta) <= DM_SHOCKWAVE_RADIUS * DM_SHOCKWAVE_RADIUS &&
+		gi.trace(player->s.origin, NULL, NULL, foe->s.origin, player, MASK_SOLID).fraction == 1;
+}
+
+static void
+DM_Shockwave(edict_t *player)
+{
+	vec3_t up = {0, 0, 1};
+	gi.sound(player, CHAN_ITEM, gi.soundindex(DM_SHOCKWAVE_SOUND), 1, ATTN_NORM, 0);
+	gi.WriteByte(svc_temp_entity);
+	gi.WriteByte(TE_SPLASH);
+	gi.WriteByte(96);
+	gi.WritePosition(player->s.origin);
+	gi.WriteDir(up);
+	gi.WriteByte(SPLASH_SHOCKWAVE);
+	gi.multicast(player->s.origin, MULTICAST_PVS);
+
+	for (int i = 1; i <= game.maxclients; i++)
+	{
+		edict_t *foe = &g_edicts[i];
+		vec3_t dir;
+		if (!DM_ShockwaveTarget(player, foe))
+			continue;
+		VectorSubtract(foe->s.origin, player->s.origin, dir);
+		float distance = VectorNormalize(dir);
+		float strength = 1.0f - distance / DM_SHOCKWAVE_RADIUS;
+		dir[2] = Q_max(dir[2], 0.45f);
+		T_Damage(foe, player, player, dir, foe->s.origin, up, 25 + (int)(40 * strength),
+			110 + (int)(120 * strength), DAMAGE_RADIUS, MOD_SHOCKWAVE);
+	}
+}
+
+qboolean
+DM_UltimateReady(const edict_t *player)
+{
+	if (!deathmatch->value || !DM_IsPlayer(player) || player->health <= 0 ||
+		player->deadflag || level.intermissiontime)
+	{
+		return false;
+	}
+	const gclient_t *client = player->client;
+	return client->loadout.ultimate && !client->deathmatch_round.verifying_navigation &&
+		client->deathmatch_round.ultimate_charge >= DM_CHARGE_FULL &&
+		client->deathmatch_round.ultimate_end <= level.framenum &&
+		!client->tank && !client->jeep && !client->dm_mount && !PP_HelicopterForPilot(player);
+}
+
+void
+DM_UseUltimate(edict_t *player)
+{
+	if (!DM_UltimateReady(player))
+	{
+		return;
+	}
+	gclient_t *client = player->client;
+	deathmatch_round_t *round = &client->deathmatch_round;
+	int ultimate = client->loadout.ultimate;
+	switch (ultimate)
+	{
+		case ULT_RESUPPLY:
+		case ULT_MEDIC:
+		case ULT_ULTRASPEED:
+		case ULT_HARD_SHELL:
+		case ULT_POWER_SURGE:
+		case ULT_SHOCKWAVE:
+			break;
+		case ULT_MOUNTED:
+		case ULT_AIR_SUPPORT:
+		case ULT_BATTLE_TANK:
+		case ULT_HELICOPTER:
+			if (!DM_DeployUltimate(player, ultimate))
+			{
+				return; /* Blocked placement keeps the full charge. */
+			}
+			break;
+		default:
+			return;
+	}
+	round->ultimate_charge = 0;
+	int duration = DM_UltimateDuration(ultimate);
+	round->ultimate_end = duration ? level.framenum + duration * 10 : 0;
+	client->spawn_protect_framenum = 0;
+	/* Spend first so instant frags count towards the next charge. */
+	if (ultimate == ULT_SHOCKWAVE)
+	{
+		DM_Shockwave(player);
+	}
+	if ((player->svflags & SVF_BOT) && gi.cvar("bot_combat_debug", "0", 0)->value)
+	{
+		gi.dprintf("bot_ultimate slot=%d name=\"%s\"\n", (int)(player - g_edicts - 1), QM_UltimateName(ultimate));
+	}
+}
+
 static void
 DM_CopyAwardName(char *dest, size_t size, const char *name)
 {
@@ -108,6 +444,14 @@ DM_RecordDeath(edict_t *player)
 	{
 		deathmatch_round_t *round = &player->client->deathmatch_round;
 
+		if (player->client->loadout.ultimate != ULT_MOUNTED)
+		{
+			round->ultimate_end = 0;
+		}
+		if (DM_HasPerk(player, PERK_STRAPPED))
+		{
+			DM_DropFirecracker(player);
+		}
 		round->ended_streak = round->streak;
 		round->streak = 0;
 		DM_AddStat(&round->stats[DM_DEATHS], 1);
@@ -122,7 +466,7 @@ DM_SpawnProtected(const edict_t *ent)
 }
 
 void
-DM_RewardFrag(edict_t *player, const edict_t *victim)
+DM_RewardFrag(edict_t *player, edict_t *victim)
 {
 	int reward = 5;
 	deathmatch_round_t *round = &player->client->deathmatch_round;
@@ -138,6 +482,22 @@ DM_RewardFrag(edict_t *player, const edict_t *victim)
 		reward += Q_min(round->streak, INT_MAX - reward);
 		DM_AddStat(&round->streak, 1);
 		round->stats[DM_STREAK] = Q_max(round->stats[DM_STREAK], round->streak);
+		if (DM_HasPerk(player, PERK_SALVAGE))
+		{
+			/* Repair the player's current vest. Preserve excess shard armor. */
+			int index = ArmorIndex(player);
+			if (!index)
+			{
+				index = ITEM_INDEX(FindItem("Jacket Armor"));
+			}
+			const gitem_armor_t *armor = GetItemByIndex(index)->info;
+			int cap = armor->max_count + QM_DeathmatchArmorBonus(player->client);
+			int *points = &player->client->pers.inventory[index];
+			if (*points < cap)
+			{
+				*points = Q_min(*points + 15, cap);
+			}
+		}
 	}
 	/* Ending someone's streak pays a bounty of sv_streak_bounty per kill in it. */
 	if (victim && victim->client && victim != player)
@@ -146,6 +506,11 @@ DM_RewardFrag(edict_t *player, const edict_t *victim)
 		int per_kill = Q_clamp((int)gi.cvar("sv_streak_bounty", "2", 0)->value, 0, 100);
 
 		reward += Q_min(ended * per_kill, INT_MAX - reward);
+	}
+	DM_Charge(player, DM_CHARGE_FRAG);
+	if (victim && victim != player && DM_HasPerk(player, PERK_SPRUE_SPREE))
+	{
+		DM_DropSprues(victim);
 	}
 	DM_AddStat(&round->stats[DM_FRAGS], 1);
 	QM_CreditSprues(player, reward, false);

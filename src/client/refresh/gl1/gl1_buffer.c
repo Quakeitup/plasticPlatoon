@@ -161,7 +161,7 @@ R_ApplyGLBuffer(void)
 
 		if (gl_buf.flags & RF_WEAPONMODEL)
 		{
-			R_PushWeaponProjection();
+			R_PushWeaponProjection(gl_buf.flags);
 		}
 
 		glShadeModel(GL_SMOOTH);
@@ -335,7 +335,7 @@ R_ApplyGLBuffer(void)
 
 		if (gl_buf.flags & RF_WEAPONMODEL)
 		{
-			R_PopWeaponProjection();
+			R_PopWeaponProjection(gl_buf.flags);
 		}
 
 		if (gl_buf.flags & RF_DEPTHHACK)

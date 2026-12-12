@@ -231,6 +231,8 @@ extern void plastic_tank_turret_think ( edict_t * self ) ;
 extern void plastic_tank_pain ( edict_t * self, edict_t * other, float kick, int damage ) ;
 extern void plastic_tank_die ( edict_t * self, edict_t * inflictor, edict_t * attacker, int damage, vec3_t point ) ;
 extern void PP_Tank_Think ( edict_t * tank ) ;
+extern void DM_VehicleLifetime ( edict_t * vehicle ) ;
+extern void DM_ExpireMount ( edict_t * mount ) ;
 extern void PP_Tank_Die ( edict_t * tank, edict_t * inflictor, edict_t * attacker, int damage, vec3_t point ) ;
 extern void PP_Jeep_Think ( edict_t * jeep ) ;
 extern void PP_Jeep_Die ( edict_t * jeep, edict_t * inflictor, edict_t * attacker, int damage, vec3_t point ) ;

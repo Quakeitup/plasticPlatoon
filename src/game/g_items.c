@@ -481,25 +481,19 @@ Sprue_Attract(edict_t *ent)
 	VectorScale(direction, Q_min(260 / distance, 1 / FRAMETIME), ent->velocity);
 }
 
-void
-DropMonsterSprues(edict_t *monster)
+static void
+DropLooseSprues(edict_t *monster, int count)
 {
 	gitem_t *item;
 	vec3_t origin, mins = {-6, -6, -6}, maxs = {6, 6, 6};
 	trace_t trace;
-	int i, count;
-
-	if (!QM_Campaign() || level.intermissiontime)
-	{
-		return;
-	}
+	int i;
 
 	item = FindItemByClassname("item_sprue");
 	VectorCopy(monster->s.origin, origin);
 	origin[2] += Q_min(monster->mins[2] + 12, 0);
 	trace = gi.trace(monster->s.origin, mins, maxs, origin, monster, MASK_SOLID);
 
-	count = monster->max_health >= 400 ? 15 : monster->max_health >= 100 ? 5 : 2;
 	for (i = 0; i < count; ++i)
 	{
 		edict_t *drop = G_SpawnOptional();
@@ -527,10 +521,25 @@ DropMonsterSprues(edict_t *monster)
 		drop->solid = SOLID_TRIGGER;
 		drop->movetype = MOVETYPE_TOSS;
 		drop->touch = Touch_Item;
-		drop->think = Sprue_Attract;
-		drop->nextthink = level.time + 0.4f;
 		drop->timestamp = level.time + 45;
+		drop->think = deathmatch->value ? G_FreeEdict : Sprue_Attract;
+		drop->nextthink = deathmatch->value ? drop->timestamp : level.time + 0.4f;
 		gi.linkentity(drop);
+	}
+}
+
+void
+DM_DropSprues(edict_t *victim)
+{
+	DropLooseSprues(victim, 3);
+}
+
+void
+DropMonsterSprues(edict_t *monster)
+{
+	if (QM_Campaign() && !level.intermissiontime)
+	{
+		DropLooseSprues(monster, monster->max_health >= 400 ? 15 : monster->max_health >= 100 ? 5 : 2);
 	}
 }
 
@@ -3155,6 +3164,28 @@ static const gitem_t gameitemlist[] = {
 		0,
 		NULL,
 		0,
+		0,
+		NULL,
+		0,
+		""
+	},
+
+	/* Perk item. Append to preserve existing inventory and save indices. */
+	{
+		"item_grappling_hook",
+		NULL,
+		DM_UseGrapple,
+		NULL,
+		NULL,
+		NULL,
+		NULL, 0,
+		NULL,
+		"pp_perk_hook",
+		"Grappling Hook",
+		0,
+		0,
+		NULL,
+		IT_POWERUP,
 		0,
 		NULL,
 		0,
