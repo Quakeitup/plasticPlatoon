@@ -216,6 +216,68 @@ CheckReacquire(void)
 	assert(combat.visible && combat.react_frame > level.framenum);
 }
 
+/* Strafing has no beat: runs last 0.35-1.1 s and vary, most end in a
+ * reversal but not all, and a hit reverses at once, never twice in 0.25 s. */
+static void
+CheckStrafe(void)
+{
+	float last_change = 0, shortest = 99, longest = 0;
+	int dir, changes = 0, repeats = 0, runs[12] = {0};
+
+	Start();
+	level.framenum = 0;
+	dir = BotCombat_Strafe(bot, &combat);
+	assert(dir == 1 || dir == -1);
+	last_change = combat.strafe_since;
+	for (int step = 1; step <= 1200; step++)
+	{
+		level.framenum++;
+		level.time = level.framenum * FRAMETIME;
+		BotCombat_Strafe(bot, &combat);
+		if (combat.strafe_since != last_change)
+		{
+			float run = combat.strafe_since - last_change;
+			shortest = Q_min(shortest, run);
+			longest = Q_max(longest, run);
+			runs[Q_min((int)(run * 10 + 0.5f), 11)]++;
+			repeats += combat.strafe_dir == dir;
+			dir = combat.strafe_dir;
+			last_change = combat.strafe_since;
+			changes++;
+		}
+	}
+	assert(shortest >= 0.35f && longest <= 1.21f);
+	assert(changes > 80 && changes < 300);
+	assert(repeats > 0 && repeats < changes / 2);
+	int lengths = 0;
+	for (int i = 0; i < 12; i++)
+		lengths += runs[i] > 0;
+	assert(lengths >= 6);
+
+	/* hit just after a change: no flip; a little later: flip at once */
+	level.framenum++;
+	level.time = level.framenum * FRAMETIME;
+	combat.strafe_until = level.time + 5;
+	combat.strafe_since = level.time;
+	dir = combat.strafe_dir;
+	bot->health -= 10;
+	level.framenum++;
+	level.time = level.framenum * FRAMETIME;
+	assert(BotCombat_Strafe(bot, &combat) == dir);
+	level.framenum += 2;
+	level.time = level.framenum * FRAMETIME;
+	bot->health -= 10;
+	assert(BotCombat_Strafe(bot, &combat) == -dir);
+	assert(combat.strafe_since == level.time);
+	/* healing is not a hit */
+	dir = combat.strafe_dir;
+	level.framenum += 3;
+	level.time = level.framenum * FRAMETIME;
+	bot->health += 25;
+	if (level.time < combat.strafe_until)
+		assert(BotCombat_Strafe(bot, &combat) == dir);
+}
+
 int
 main(void)
 {
@@ -240,5 +302,7 @@ main(void)
 	ge->Init();
 	CheckReacquire();
 	puts("A bot keeps its reaction through a short break in sight");
+	CheckStrafe();
+	puts("Bots strafe for random lengths and reverse when hit");
 	return 0;
 }
