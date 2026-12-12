@@ -1614,6 +1614,117 @@ SCR_DrawHUDStat(int x, int y, int icon_index, const char *label, int value,
 		right_aligned, scale, scale);
 }
 
+/* Pre-filtered thumbnails keep the inventory and HUD legible at 13–24px.
+ * The Quartermaster preview uses the full-size catalog photograph. */
+typedef struct
+{
+	const char *icon, *portrait;
+} loadout_art_t;
+
+#define LOADOUT_ART(key) {"pp_" key ".png", "pp_qm_" key ".jpg"}
+static const loadout_art_t perk_art[PERK_COUNT] = {
+	[PERK_ITEM_MAGNET] = LOADOUT_ART("perk_magnet"),
+	[PERK_SPRUE_SPREE] = LOADOUT_ART("perk_spree"),
+	[PERK_STICKY_BOOTS] = LOADOUT_ART("perk_boots"),
+	[PERK_SALVAGE] = LOADOUT_ART("perk_salvage"),
+	[PERK_PARACHUTE] = LOADOUT_ART("perk_parachute"),
+	[PERK_STRAPPED] = LOADOUT_ART("perk_strapped"),
+	[PERK_GRENADIER] = LOADOUT_ART("perk_grenadier"),
+	[PERK_GRAPPLING_HOOK] = LOADOUT_ART("perk_hook"),
+	[PERK_DUAL_PISTOLS] = LOADOUT_ART("perk_pistols"),
+	[PERK_CRACKSHOT] = LOADOUT_ART("perk_crackshot")
+};
+static const loadout_art_t ultimate_art[ULT_COUNT] = {
+	[ULT_RESUPPLY] = LOADOUT_ART("ult_resupply"),
+	[ULT_MEDIC] = LOADOUT_ART("ult_medic"),
+	[ULT_ULTRASPEED] = LOADOUT_ART("ult_speed"),
+	[ULT_MOUNTED] = LOADOUT_ART("ult_mounted"),
+	[ULT_HARD_SHELL] = LOADOUT_ART("ult_shell"),
+	[ULT_SHOCKWAVE] = LOADOUT_ART("ult_shockwave"),
+	[ULT_POWER_SURGE] = LOADOUT_ART("ult_surge"),
+	[ULT_AIR_SUPPORT] = LOADOUT_ART("ult_air"),
+	[ULT_BATTLE_TANK] = LOADOUT_ART("ult_tank"),
+	[ULT_HELICOPTER] = LOADOUT_ART("ult_heli")
+};
+#undef LOADOUT_ART
+
+void
+SCR_DrawLoadoutHUD(const player_state_t *ps, int slot, int x, int y, float scale)
+{
+	int ultimate = ps->stats[STAT_DM_ULTIMATE];
+	int perks = ps->stats[STAT_DM_PERKS];
+	if (scale <= 0 || (!perks && !ultimate) || !(ps->stats[STAT_LAYOUTS] & LAYOUT_DEATHMATCH))
+	{
+		return;
+	}
+	int side = Q_max(10, (int)(24 * scale));
+	int gap = Q_max(1, side / 8);
+	int left = x;
+	int drawn = 0;
+
+	for (int i = 0; i < PERK_COUNT && drawn < DM_MAX_PERKS; i++)
+	{
+		if (perks & (1 << i))
+		{
+			Draw_StretchPic(x, y, side, side, perk_art[i].icon);
+			x += side + gap;
+			drawn++;
+		}
+	}
+	if (ultimate > ULT_NONE && ultimate < ULT_COUNT)
+	{
+		int duration = DM_UltimateDuration(ultimate);
+		int charge = Q_clamp(ps->stats[STAT_DM_CHARGE], -duration, 100);
+		int percent = charge < 0 ? -charge * 100 / duration : charge;
+		int length = side * 4;
+		int bar = Q_max(2, side / 4);
+		/* Keep the native 8px font intact on a 240px Game Bird screen. */
+		int glyph = Q_max(8, side / 3);
+		int filled = percent * length / 100;
+		qboolean flash = charge == 100 && (cls.realtime / 350) % 2;
+		char label[32];
+
+		Draw_StretchPic(x, y, side, side, ultimate_art[ultimate].icon);
+		x += side + gap;
+		Draw_Fill(x, y, length + 2 * gap, side, PP_UI_SURFACE);
+		x += gap;
+		if (charge < 0)
+		{
+			Com_sprintf(label, sizeof(label), side < 22 ? "ON  %ds" : "ACTIVE  %ds", -charge);
+		}
+		else if (charge == 100)
+		{
+			const char *hint = CL_UltimateHint(slot);
+			if (ps->stats[STAT_SPECTATOR] || ps->pmove.pm_type == PM_VEHICLE ||
+				(ps->stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_PILOT))
+			{
+				Q_strlcpy(label, "READY", sizeof(label));
+			}
+			else
+			{
+				Com_sprintf(label, sizeof(label), strlen(hint) > 6 ? "%.12s" : "READY %s", hint);
+			}
+		}
+		else
+		{
+			Com_sprintf(label, sizeof(label), "ULT  %d%%", charge);
+		}
+		int chars = Q_max(1, (int)strlen(label));
+		glyph = Q_min(glyph, Q_min(length / chars, side - bar - gap));
+		DrawStringScaled(x + (length - chars * glyph) / 2, y + (side - bar - glyph - gap) / 2,
+			label, glyph / 8.0f);
+		Draw_Fill(x, y + side - gap - bar, length, bar, PP_UI_EDGE);
+		if (filled)
+		{
+			Draw_Fill(x, y + side - gap - bar, filled, bar,
+				flash ? 252 : charge < 0 ? 105 : PP_UI_BRASS);
+		}
+		x += length + gap;
+	}
+	SCR_AddDirtyPoint(left, y);
+	SCR_AddDirtyPoint(x, y + side);
+}
+
 void
 SCR_DrawTankHeatHUD(const player_state_t *ps, int x, int y, int w, int h, float scale)
 {
@@ -2106,8 +2217,10 @@ static qboolean
 SCR_QMReadPanel(char *layout, quartermaster_panel_t *panel, qm_page_t page)
 {
 	const char *end = layout + strlen(layout);
-	int stride = page == QM_PAGE_UPGRADES ? 13 : 10;
+	int stride = page == QM_PAGE_UPGRADES ? 13 :
+		(page == QM_PAGE_PERKS || page == QM_PAGE_ULTIMATES) ? 9 : 10;
 	int rows = page == QM_PAGE_WEAPONS ? QM_WEAPON_VISIBLE_ROWS :
+		page == QM_PAGE_PERKS ? PERK_COUNT : page == QM_PAGE_ULTIMATES ? ULT_COUNT - 1 :
 		page == QM_PAGE_RESUPPLY ? QM_RESUPPLY_ROWS : ARRLEN(qm_art_keys);
 
 	memset(panel, 0, sizeof(*panel));
@@ -2196,6 +2309,13 @@ SCR_QMReadPanel(char *layout, quartermaster_panel_t *panel, qm_page_t page)
 					int index = y == 155 ? 0 : 1;
 
 					Q_strlcpy(panel->preview[index], line, sizeof(panel->preview[index]));
+				}
+				break;
+			case 169:
+			case 180:
+				if (page == QM_PAGE_PERKS || page == QM_PAGE_ULTIMATES)
+				{
+					Q_strlcpy(panel->preview[y == 180], line, sizeof(panel->preview[0]));
 				}
 				break;
 			case 192:
@@ -2303,12 +2423,52 @@ SCR_QMHeader(const quartermaster_canvas_t *canvas, qboolean wide, const char *po
 	}
 }
 
+static const loadout_art_t *
+SCR_QMUnlockArt(qm_page_t page, int row)
+{
+	return page == QM_PAGE_PERKS ? &perk_art[row] : &ultimate_art[row + 1];
+}
+
+/* Center the focus in a scrolling list. Reserve a full line for the
+ * description, including in a handheld or split-screen viewport. */
+static void
+SCR_QMUnlocks(const quartermaster_canvas_t *canvas, const quartermaster_panel_t *panel,
+	qboolean gamepad)
+{
+	const int visible = 5;
+	int count = panel->page == QM_PAGE_PERKS ? PERK_COUNT : ULT_COUNT - 1;
+	int first = panel->focus < 0 ? count - visible :
+		Q_clamp(panel->focus - visible / 2, 0, count - visible);
+	int size = Q_max(1, (int)(14 * canvas->y_scale));
+	for (int i = first; i < first + visible; i++)
+	{
+		int y = 103 + (i - first) * 16;
+		const quartermaster_line_t *row = &panel->rows[i];
+		SCR_QMRow(canvas, y, 16, row->selected);
+		Draw_StretchPic(canvas->x + (int)(18 * canvas->scale),
+			canvas->y + (int)(y * canvas->y_scale), size, size, SCR_QMUnlockArt(panel->page, i)->icon);
+		SCR_QMText(canvas, 41, y + 4, row->text + 2, 32, 1.0f, row->selected);
+	}
+	SCR_QMFill(canvas, 305, 103, 3, 79, PP_UI_EDGE);
+	SCR_QMFill(canvas, 305, 103 + 79 * first / count, 3, 79 * visible / count, PP_UI_BRASS);
+	SCR_QMFill(canvas, 12, 184, 296, 17, PP_UI_ROW);
+	SCR_QMFill(canvas, 12, 184, 2, 17, PP_UI_BRASS);
+	const char *description = panel->preview[0];
+	if (panel->page == QM_PAGE_PERKS && panel->focus == PERK_GRAPPLING_HOOK &&
+		SCR_UsingGameBirdControls(gamepad))
+	{
+		description = "Aim and press Mod + B to grapple.";
+	}
+	SCR_QMText(canvas, 18, 188, description, 37, 0.9625f, false);
+}
+
 static void
 SCR_DrawQuartermasterPanel(const quartermaster_panel_t *panel, const cl_qm_purchase_t *purchase,
 	int left, int top, int width, int height, qboolean wide, qboolean gamepad,
 	const char *tiers, const char *weapon)
 {
 	int upgrade = panel->page == QM_PAGE_UPGRADES ? panel->focus : -1;
+	qboolean unlocks = panel->page == QM_PAGE_PERKS || panel->page == QM_PAGE_ULTIMATES;
 	int equipped = upgrade >= 0 ? tiers[upgrade] - '0' : 0;
 	int preview = Q_min(equipped + 1, QM_ART_TIERS);
 	int age = Q_min((unsigned int)cls.realtime - purchase->start_time, QM_PURCHASE_MS);
@@ -2334,6 +2494,13 @@ SCR_DrawQuartermasterPanel(const quartermaster_panel_t *panel, const cl_qm_purch
 		Com_sprintf(tier_label, sizeof(tier_label),
 			just_bought ? "Tier %s acquired" : equipped == preview ? "Tier %s equipped" : "Next tier %s",
 			qm_art_tiers[preview - 1]);
+	}
+	else if (unlocks && panel->focus >= 0)
+	{
+		Q_strlcpy(portrait, SCR_QMUnlockArt(panel->page, panel->focus)->portrait, sizeof(portrait));
+		const char *line = panel->rows[panel->focus].text;
+		Q_strlcpy(tier_label, strstr(line, "EQUIPPED") ? "SELECT TO UNEQUIP" :
+			strstr(line, "OWNED") ? "SELECT TO EQUIP" : "UNLOCK AND EQUIP", sizeof(tier_label));
 	}
 	else if (weapon && panel->focus >= 0)
 	{
@@ -2373,20 +2540,34 @@ SCR_DrawQuartermasterPanel(const quartermaster_panel_t *panel, const cl_qm_purch
 	}
 	SCR_QMText(&canvas, 40, 58, counting ? animated_balance : panel->balance, 20, 1.25f, counting);
 	SCR_QMText(&canvas, 20, 73, panel->earnings, 42, 0.8125f, true);
-	if (panel->has_weapons)
+	if (unlocks)
+	{
+		SCR_QMText(&canvas, 195, 59, panel->preview[1], 13, 1.0f, true);
+	}
+	if (panel->deathmatch)
+	{
+		SCR_QMTab(&canvas, 12, 96, "UPGRADES", panel->page == QM_PAGE_UPGRADES);
+		SCR_QMTab(&canvas, 112, 96, "PERKS", panel->page == QM_PAGE_PERKS);
+		SCR_QMTab(&canvas, 212, 96, "ULTIMATES", panel->page == QM_PAGE_ULTIMATES);
+	}
+	else if (panel->has_weapons)
 	{
 		SCR_QMTab(&canvas, 12, 96, "UPGRADES", panel->page == QM_PAGE_UPGRADES);
 		SCR_QMTab(&canvas, 112, 96, "RESUPPLY", panel->page == QM_PAGE_RESUPPLY);
 		SCR_QMTab(&canvas, 212, 96, "WEAPONS", panel->page == QM_PAGE_WEAPONS);
 	}
-	else if (!panel->deathmatch)
+	else
 	{
 		SCR_QMTab(&canvas, 12, 87, "UPGRADES", panel->page == QM_PAGE_UPGRADES);
 		SCR_QMTab(&canvas, 101, 87, "RESUPPLY", panel->page == QM_PAGE_RESUPPLY);
 		SCR_QMFill(&canvas, 190, 98, 118, 1, PP_UI_EDGE);
 	}
 
-	if (panel->page == QM_PAGE_RESUPPLY)
+	if (unlocks)
+	{
+		SCR_QMUnlocks(&canvas, panel, gamepad);
+	}
+	else if (panel->page == QM_PAGE_RESUPPLY)
 	{
 		SCR_QMText(&canvas, 20, 103, "SUPPLY", 6, 1.0f, true);
 		SCR_QMText(&canvas, 148, 103, "STOCK", 5, 1.0f, true);
@@ -2458,7 +2639,7 @@ SCR_DrawQuartermasterPanel(const quartermaster_panel_t *panel, const cl_qm_purch
 	}
 	SCR_QMText(&canvas, 20, 221, panel->feedback, 36, 1.0f, true);
 	SCR_QMText(&canvas, 20, 232, gamepad ? panel->controls :
-		(panel->deathmatch ? "UP/DN ROW  FIRE SELECT" : "UP/DN ROW  A/D OR 1-3 TAB  FIRE"),
+		(panel->deathmatch ? "UP/DN ROW  A/D OR 1-3 TABS  FIRE" : "UP/DN ROW  A/D OR 1-3 TAB  FIRE"),
 		38, 0.875f, false);
 
 	if (wide && portrait[0])
@@ -2475,6 +2656,11 @@ SCR_DrawQuartermasterPanel(const quartermaster_panel_t *panel, const cl_qm_purch
 		if (upgrade >= 0)
 		{
 			SCR_QMInspect(&inspect, panel, upgrade, equipped, preview, portrait, tier_label);
+		}
+		else if (unlocks)
+		{
+			SCR_QMInspectPickup(&inspect, panel->rows[panel->focus].text + 2,
+				16, portrait, tier_label);
 		}
 		else
 		{
@@ -2497,6 +2683,17 @@ SCR_QMDrawMenu(char *layout, const cl_qm_purchase_t *purchase, int left, int top
 
 	data = layout;
 	page = COM_Parse(&data);
+	if (!strcmp(page, "qmperks") || !strcmp(page, "qmults"))
+	{
+		qm_page_t tab = !strcmp(page, "qmperks") ? QM_PAGE_PERKS : QM_PAGE_ULTIMATES;
+		if (SCR_QMReadPanel(data, &panel, tab))
+		{
+			SCR_DrawQuartermasterPanel(&panel, purchase, left, top, width, height, wide, gamepad, NULL, NULL);
+			return;
+		}
+		SCR_DrawLegacyQuartermaster(layout, left, top, width, height);
+		return;
+	}
 	if (!strcmp(page, "qmres") && SCR_QMReadPanel(data, &panel, QM_PAGE_RESUPPLY))
 	{
 		SCR_DrawQuartermasterPanel(&panel, purchase, left, top, width, height, wide, gamepad, NULL, NULL);
@@ -3297,6 +3494,19 @@ SCR_DrawStats(void)
 	if (cls.state == ca_active && cl.refresh_prepped)
 	{
 		float scale = SCR_GetHUDScale();
+		const player_state_t *ps = &cl.frame.playerstate;
+		float badges = fminf(scale, fminf(viddef.width / 320.0f, viddef.height / 240.0f));
+		int inset = Q_max(4, (int)(8 * badges));
+		int badge_y = inset;
+		if (ps->stats[STAT_LAYOUTS] & LAYOUT_TEAM_DEATHMATCH)
+		{
+			badge_y += Q_max(18, (int)(18 * scale));
+		}
+		if (scr_gamebird_hud && scr_gamebird_hud->value)
+		{
+			badge_y = Q_max(badge_y, 4 + (int)(72 * badges));
+		}
+		SCR_DrawLoadoutHUD(ps, -1, inset, badge_y, badges);
 		SCR_DrawTeamScores(&cl.frame.playerstate, 0, (int)(6 * scale), viddef.width, scale);
 		SCR_DrawTankHeatHUD(&cl.frame.playerstate, 0, 0, viddef.width, viddef.height, scale);
 		SCR_DrawRescueHUD(&cl.frame.playerstate, -1, 0, 0, viddef.width, viddef.height,

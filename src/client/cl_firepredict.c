@@ -355,6 +355,12 @@ CL_FirePredict_Press(void)
 }
 
 qboolean
+CL_FirePredict_Pending(void)
+{
+	return fire.pending;
+}
+
+qboolean
 CL_FirePredict_GunFrame(int gunindex, int *frame, int *oldframe, float *lerp)
 {
 	int elapsed, step, last_step;

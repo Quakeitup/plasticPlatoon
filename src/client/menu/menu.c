@@ -974,6 +974,7 @@ char *bindnames[][2] =
 {
 	{"+attack", "attack"},
 	{"+ads", "aim down sights"},
+	{"ultimate", "use ultimate"},
 	{"quickgrenade", "quick grenade"},
 	{"cyclegrenade", "cycle throwables"},
 	{"weapnext", "next weapon"},
@@ -1504,6 +1505,7 @@ char *controller_bindnames[][2] =
 {
 	{"+attack", "attack"},
 	{"+walk", "hold to walk"},
+	{"ultimate", "use ultimate"},
 	{"quickgrenade", "quick grenade"},
 	{"cyclegrenade", "cycle throwables"},
 	{"+moveup", "up / jump"},

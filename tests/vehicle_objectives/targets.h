@@ -5,6 +5,15 @@ enum { OBJECTIVE_GATE_BOTTOM = 1, OBJECTIVE_GATE_UP = 2 };
 extern void SP_trigger_relay(edict_t *self);
 extern void SP_func_door(edict_t *self);
 
+/* Vehicle hitscan asks for lag compensation settings. Keep rewind off and
+ * use compiled weapon tuning in the headless game fixtures. */
+static cvar_t *vehicle_cvar(const char *name, const char *value, int flags)
+{
+    static cvar_t defaults = {.string = ""};
+    (void)name; (void)value; (void)flags;
+    return &defaults;
+}
+
 static void objective_setmodel(edict_t *ent, char *name)
 {
     (void)name;

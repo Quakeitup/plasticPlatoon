@@ -159,6 +159,23 @@ Nav_BeginTraces(edict_t *ent)
 	trace_passent = ent;
 }
 
+/* Let normal jumps finish. On a longer drop, tap jump before landing
+ * could do damage. Release an earlier jump first if it is still held. */
+static void
+Nav_CushionFall(const pmove_state_t *state, float velocity, usercmd_t *cmd)
+{
+	if (velocity <= -420 && !(state->pm_flags & (PMF_ON_GROUND | PMF_ON_LADDER |
+		PMF_CHUTE_OPEN | PMF_GRAPPLING | PMF_TIME_WATERJUMP | PMF_TIME_TELEPORT)))
+		cmd->upmove = state->pm_flags & PMF_JUMP_HELD ? 0 : 300;
+}
+
+void
+BotNav_CushionFall(const edict_t *ent, usercmd_t *cmd)
+{
+	if (!ent->groundentity && ent->waterlevel < 2 && DM_HasPerk(ent, PERK_PARACHUTE))
+		Nav_CushionFall(&ent->client->ps.pmove, ent->velocity[2], cmd);
+}
+
 static usercmd_t
 Nav_Command(const pmove_state_t *state, const nav_action_t *action, int step)
 {
@@ -173,6 +190,8 @@ Nav_Command(const pmove_state_t *state, const nav_action_t *action, int step)
 		cmd.buttons |= BUTTON_USE;
 	if (action->kind == BOT_MOVE_JUMP)
 		cmd.upmove = step == action->jump_at ? 300 : 0;
+	if ((state->pm_flags & PMF_PARACHUTE) && action->kind != BOT_MOVE_SWIM)
+		Nav_CushionFall(state, state->velocity[2] * 0.125f, &cmd);
 	return cmd;
 }
 
@@ -438,6 +457,12 @@ Nav_Expand(int parent)
 		Nav_QueueAction((nav_action_t){ladder, 0, -200, 0, 12, 0, BOT_MOVE_LADDER, use_at});
 	}
 
+	/* A sustained press, unlike a regular jump, keeps the boots on the
+	 * wall until a ledge clears or the single upward burst runs out. */
+	if (!swimming && ground && (node->state.pm_flags & PMF_STICKY_BOOTS) &&
+		search->goal.origin[2] - node->state.origin[2] * 0.125f > 32)
+		Nav_QueueAction((nav_action_t){direct, 0, 300, 300, 32, 0, BOT_MOVE_CLIMB});
+
 	for (dir = -1; dir < NAV_HEADINGS; dir++)
 	{
 		short yaw = dir < 0 ? direct : (short)(dir * (65536 / NAV_HEADINGS));
@@ -550,6 +575,10 @@ Nav_PlayerMove(edict_t *ent)
 	pm.trace = Nav_Trace;
 	pm.pointcontents = gi.pointcontents;
 	pm.snapinitial = memcmp(&pm.s, &ent->client->old_pmove, sizeof(pm.s)) != 0;
+	/* A bot may equip a perk or activate Ultraspeed before its first move.
+	 * An empty command refreshes flags without pressing Use. */
+	if (deathmatch->value)
+		DM_MobilityInput(ent, &pm);
 	return pm;
 }
 
@@ -758,6 +787,116 @@ Nav_WalkFacing(pmove_t *pm, const nav_action_t *action, short travel_yaw, bot_ro
 	step->cmd = pm->cmd = cmd;
 	gi.Pmove(pm);
 	pm->snapinitial = false;
+}
+
+/* Test the whole ascent, including clearing the lip and landing, against
+ * the normal player hull before sending any input or spending a cooldown. */
+static int
+Nav_TryClimb(edict_t *ent, const vec3_t goal, const vec3_t lip, qboolean hook,
+		int *budget, bot_route_step_t *route, bot_nav_start_t *end)
+{
+	pmove_t pm = Nav_PlayerMove(ent);
+	vec3_t delta;
+	short stats[MAX_STATS] = {0};
+	qboolean airborne = false;
+	nav_action_t action = {.forward = 300, .kind = BOT_MOVE_CLIMB};
+
+	VectorSubtract(lip, ent->s.origin, delta);
+	action.yaw = ANGLE2SHORT(atan2f(delta[1], delta[0]) * 180 / M_PI);
+	if (hook)
+	{
+		/* Aim just below the edge. Check the quantized command angle,
+		 * and respect every interaction that has priority over the hook. */
+		float pitch = -atan2f(delta[2] - ent->viewheight - 2, hypotf(delta[0], delta[1])) * 180 / M_PI;
+		action.pitch = ANGLE2SHORT(Q_clamp(pitch, -89, 89));
+		action.use_at = 1;
+		vec3_t angles = {SHORT2ANGLE(action.pitch), SHORT2ANGLE(action.yaw), 0};
+		pm.cmd = Nav_Command(&pm.s, &action, 0);
+		if ((ent->client->buttons & BUTTON_USE) || DM_NearbyMount(ent) ||
+			PP_HelicopterBoardingTarget(ent) || PP_GroundVehicleBoardingHint(ent) ||
+			PP_Ladder_NavUse(ent, &pm) || !DM_PreviewGrapple(ent, angles, stats))
+			return 0;
+		pm.s.pm_flags |= PMF_GRAPPLING;
+	}
+	VectorSubtract(goal, ent->s.origin, delta);
+	float initial = VectorLength(delta);
+	for (int i = 0; i < BOT_CLIMB_STEPS && *budget > 0; i++)
+	{
+		bot_route_step_t *step = &route[i];
+		if (!hook && !airborne)
+		{
+			/* Hit the wall near the apex of the approach jump. */
+			float distance = hypotf(lip[0] - pm.s.origin[0] * 0.125f, lip[1] - pm.s.origin[1] * 0.125f);
+			float speed = hypotf(pm.s.velocity[0], pm.s.velocity[1]) * 0.125f;
+			action.up = distance < 32 + speed * 0.28f && !(pm.s.pm_flags & PMF_JUMP_HELD) ? 300 : 0;
+		}
+		step->cmd = pm.cmd = Nav_Command(&pm.s, &action, i);
+		step->kind = BOT_MOVE_CLIMB;
+		if (hook)
+			PM_GrapplePull(&pm, stats);
+		--*budget;
+		gi.Pmove(&pm);
+		pm.snapinitial = false;
+		memcpy(step->end, pm.s.origin, sizeof(step->end));
+		if (pm.waterlevel >= 2 || (pm.watertype & (CONTENTS_LAVA | CONTENTS_SLIME)) ||
+			pm.s.origin[2] * 0.125f < ent->s.origin[2] - 20)
+			break;
+		if (!pm.groundentity)
+			airborne = true;
+		else if (airborne)
+		{
+			for (int axis = 0; axis < 3; axis++)
+				delta[axis] = goal[axis] - pm.s.origin[axis] * 0.125f;
+			if (!(pm.s.pm_flags & PMF_GRAPPLING) && pm.s.origin[2] * 0.125f > ent->s.origin[2] + 32 &&
+				VectorLength(delta) < initial - 24)
+			{
+				*end = (bot_nav_start_t){pm.s, pm.waterlevel};
+				return i + 1;
+			}
+			break;
+		}
+	}
+	return 0;
+}
+
+int
+BotNav_Climb(edict_t *ent, const vec3_t goal, int *budget, bot_route_step_t *route,
+		bot_nav_start_t *end)
+{
+	if (!ent->groundentity || ent->waterlevel >= 2 || goal[2] < ent->s.origin[2] + 32 ||
+		(ent->client->ps.pmove.pm_flags & (PMF_ON_LADDER | PMF_GRAPPLING | PMF_TIME_TELEPORT)))
+		return 0;
+	qboolean boots = DM_HasPerk(ent, PERK_STICKY_BOOTS);
+	qboolean hook = DM_HasPerk(ent, PERK_GRAPPLING_HOOK) && ent->client->grapple_ready <= level.time;
+	if ((!boots && !hook) || *budget < 12)
+		return 0;
+
+	/* Locate the first vertical face on the path to a higher goal, then
+	 * probe down just inside it to find the actual top of this ledge. */
+	vec3_t above, inside;
+	VectorSet(inside, goal[0], goal[1], ent->s.origin[2]);
+	trace_t wall = gi.trace(ent->s.origin, NULL, NULL, inside, ent, MASK_SOLID);
+	if (wall.startsolid || wall.fraction == 1 || wall.ent != world || fabsf(wall.plane.normal[2]) > 0.1f)
+		return 0;
+	VectorMA(wall.endpos, -2, wall.plane.normal, inside);
+	VectorCopy(inside, above);
+	above[2] = goal[2] + 8;
+	trace_t top = gi.trace(above, NULL, NULL, inside, ent, MASK_SOLID);
+	if (top.startsolid || top.fraction == 1 || top.ent != world || top.plane.normal[2] < 0.7f)
+		return 0;
+	float rise = top.endpos[2] - ent->s.origin[2] + 24;
+	if (rise < 44)
+		return 0;
+	wall.endpos[2] = top.endpos[2];
+	float run = hypotf(inside[0] - ent->s.origin[0], inside[1] - ent->s.origin[1]);
+	int length = 0;
+	Nav_BeginTraces(ent);
+	if (boots && rise <= 160 && run <= 180)
+		length = Nav_TryClimb(ent, goal, wall.endpos, false, budget, route, end);
+	if (!length && hook && *budget >= 12)
+		length = Nav_TryClimb(ent, goal, wall.endpos, true, budget, route, end);
+	trace_passent = NULL;
+	return length;
 }
 
 int

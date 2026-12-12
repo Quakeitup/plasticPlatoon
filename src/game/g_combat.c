@@ -608,6 +608,21 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 
 	meansOfDeath = mod;
 
+	/* Apply both buffs before armor, only on opposing player hits.
+	 * Keep self damage, friendly fire and forced kills unchanged. */
+	if (deathmatch->value && damage > 0 && attacker != targ && attacker->client &&
+		targ->client && !(mod & MOD_FRIENDLY_FIRE) && !(dflags & DAMAGE_NO_PROTECTION))
+	{
+		if (DM_UltimateActive(attacker, ULT_POWER_SURGE))
+		{
+			damage += (damage + 1) / 2;
+		}
+		if (DM_UltimateActive(targ, ULT_HARD_SHELL))
+		{
+			damage = (damage * 3 + 2) / 5;
+		}
+	}
+
 	if ((targ->flags & FL_FIRE_ONLY) && (mod & ~MOD_FRIENDLY_FIRE) != MOD_FLAME &&
 		(mod & ~MOD_FRIENDLY_FIRE) != MOD_FLAME_SPLASH)
 	{

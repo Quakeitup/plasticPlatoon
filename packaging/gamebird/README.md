@@ -104,6 +104,7 @@ shell's exclusive controller grab before executing the game.
 | D-pad up/down | Forward/back; look up/down while aiming |
 | D-pad left/right | Turn |
 | L/R | Strafe left/right |
+| L + R together | Activate your charged ultimate in deathmatch |
 | SDL A | Fire |
 | SDL B | Jump |
 | Physical north (SDL X / west) | Hold to aim down sights |
@@ -112,7 +113,7 @@ shell's exclusive controller grab before executing the game.
 | Modifier + D-pad down | Toggle crouch |
 | Modifier + D-pad up | Toggle help/objectives (F1) |
 | Hold Modifier | Revive a teammate when the co-op prompt appears |
-| Modifier + B | Exit a vehicle |
+| Modifier + B | Exit a vehicle, or perform Use actions with Grappling Hook equipped |
 | Modifier + Select | Cycle through carried throwables |
 | Select | Throw the selected item |
 | Start | Game menu; use Quit to return to Game Bird |

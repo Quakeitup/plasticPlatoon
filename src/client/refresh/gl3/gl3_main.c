@@ -1019,7 +1019,7 @@ GL3_DrawSpriteModel(entity_t *e, gl3model_t *currentmodel)
 	if (weapon_sprite)
 	{
 		previous_projection = gl3state.uni3DData.transProjViewMat4;
-		gl3state.uni3DData.transProjViewMat4 = GL3_WeaponProjection();
+		gl3state.uni3DData.transProjViewMat4 = GL3_WeaponProjection(e->flags);
 		GL3_UpdateUBO3D();
 		glDepthRange(gl3depthmin, gl3depthmin + 0.3 * (gl3depthmax - gl3depthmin));
 	}
@@ -1506,11 +1506,11 @@ GL3_SetPerspective(GLdouble fovy, qboolean weapon_model)
 }
 
 hmm_mat4
-GL3_WeaponProjection(void)
+GL3_WeaponProjection(int flags)
 {
 	hmm_mat4 projection = GL3_SetPerspective(
 		r_gunfov->value < 0 ? r_newrefdef.fov_y : r_gunfov->value, true);
-	if (gl_lefthand->value == 1.0f)
+	if (R_WeaponMirrored(flags, gl_lefthand->value))
 	{
 		for (int i = 0; i < 4; ++i)
 		{

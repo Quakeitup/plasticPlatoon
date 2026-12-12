@@ -77,12 +77,13 @@ static trace_t trace_world(vec3_t start, vec3_t mins, vec3_t maxs,
     }
     else if (ranged_shot_target && mask == MASK_SHOT && VectorLength(delta) > 300)
     {
-        tr.fraction = .95f;
+        tr.fraction = deathmatch->value && delta[0] > 300 ?
+            Q_clamp((ranged_shot_target->s.origin[0] - 16 - start[0]) / delta[0], 0, 1) : .95f;
         tr.ent = ranged_shot_target;
         VectorMA(start, tr.fraction, delta, tr.endpos);
     }
     else if (!no_floor && end[2] + bottom < 0 && end[2] < start[2] &&
-            mask != MASK_OPAQUE && mask != MASK_SHOT &&
+            mask != MASK_OPAQUE && (mask != MASK_SHOT || deathmatch->value) &&
             mask != (MASK_SHOT | MASK_WATER))
     {
         tr.fraction = fmaxf(0, (start[2] + bottom) / (start[2] - end[2]));
@@ -700,11 +701,13 @@ static void test_player_helicopter(const char *filename)
 }
 
 #include "boss_test.h"
+#include "deploy_test.h"
 
 int main(int argc, char **argv)
 {
     assert(argc == 2);
     gi.configstring = config_string;
+    gi.cvar = vehicle_cvar;
     gi.imageindex = model_index;
     gi.modelindex = model_index; gi.soundindex = sound_index; gi.sound = sound_effect;
     gi.linkentity = link_entity; gi.unlinkentity = unlink_entity; gi.BoxEdicts = box_edicts;
@@ -734,6 +737,8 @@ int main(int argc, char **argv)
     test_savegame(argv[1]);
     test_boss_helicopter(argv[1]);
     test_player_helicopter(argv[1]);
+    test_deployments();
+    test_bot_deployments();
     puts("helicopter AI and player flight, rotors, weapons, boarding, landing, crash physics and save/load passed");
     return 0;
 }

@@ -25,6 +25,7 @@ typedef enum
 	SS_PAD_PREV_WEAPON,
 	SS_PAD_INVENTORY,
 	SS_PAD_WALK,
+	SS_PAD_ULTIMATE,
 	SS_PAD_ACTIONS
 } ss_pad_action_t;
 

@@ -36,6 +36,7 @@ MoveClientToIntermission(edict_t *ent)
 		return;
 	}
 
+	DM_LeaveMount(ent);
 	PP_Tank_ReleaseDriver(ent);
 	PP_Jeep_ReleaseDriver(ent);
 	PP_HelicopterExit(ent, true);
@@ -83,8 +84,11 @@ MoveClientToIntermission(edict_t *ent)
 	/* add the layout */
 	if (DM_ShowAwards(ent))
 	{
-		DM_SendAwards(ent);
-		gi.unicast(ent, true);
+		if (!(ent->svflags & SVF_BOT))
+		{
+			DM_SendAwards(ent);
+			gi.unicast(ent, true);
+		}
 	}
 	else if (level.intermission_state == INTERMISSION_QUARTERMASTER)
 	{
@@ -465,7 +469,7 @@ WeaponReadyToFire(const edict_t *ent)
 		client->resp.spectator || level.intermissiontime || client->newweapon ||
 		client->weaponstate != WEAPON_READY ||
 		(client->ps.pmove.pm_flags & PMF_COOP_DOWNED) ||
-		client->tank || client->jeep || PP_HelicopterForPilot(ent))
+		client->tank || client->jeep || client->dm_mount || PP_HelicopterForPilot(ent))
 	{
 		return false;
 	}
@@ -510,6 +514,7 @@ G_SetStats(edict_t *ent)
 	}
 
 	stats = ent->client->ps.stats;
+	DM_LoadoutStats(ent);
 	stats[STAT_ADS_MOVE_SCALE] = PP_Weapon_ADSMoveScaleMilli(ent);
 	PP_Feedback_SetStats(ent);
 	stats[STAT_WEAPON_READY] = WeaponReadyToFire(ent);
@@ -535,7 +540,7 @@ G_SetStats(edict_t *ent)
 	ent->client->ps.stats[STAT_HEALTH] = (ent->health < -99) ? -99 : ent->health;
 
 	/* ammo */
-	if (!ent->client->ammo_index)
+	if (!ent->client->ammo_index || ent->client->dm_mount)
 	{
 		/* Negative ammo hides the field on stock, compact and split HUDs. */
 		ent->client->ps.stats[STAT_AMMO_ICON] = 0;

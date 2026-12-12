@@ -1912,7 +1912,7 @@ PP_ThrowQuickGrenade(edict_t *ent, const gitem_t *item)
 	vec3_t forward, right;
 	vec3_t start;
 
-	if (!item || ent->health <= 0 || ent->client->resp.spectator)
+	if (!item || ent->health <= 0 || ent->client->resp.spectator || ent->client->dm_mount)
 	{
 		return;
 	}
@@ -2037,7 +2037,7 @@ ClientCommand(edict_t *ent)
 		return;
 	}
 
-	qboolean driving = ent->client->tank || ent->client->jeep;
+	qboolean driving = ent->client->tank || ent->client->jeep || ent->client->dm_mount;
 	if ((driving && (Q_stricmp(cmd, "noclip") == 0 || Q_stricmp(cmd, "teleport") == 0)) ||
 		(Q_stricmp(cmd, "quickgrenade") == 0 && (driving || PP_HelicopterForPilot(ent))))
 	{

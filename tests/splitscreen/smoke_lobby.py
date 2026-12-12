@@ -76,6 +76,8 @@ def main():
         shutil.copy2(source, dest)
     (base/'maps.lst').write_text('pp_sandstorm_briefing "Briefing"\npp_sandbox_coop1 "Backyard test"\n')
     bindings = 'bind F12 "screenshot png 0"\nbind BTN_NORTH "screenshot png 0"\nbind F9 "menu_multiplayer"\n'
+    if args.deathmatch:
+        shutil.copy2(ROOT/'baseq2/operation-tile-tide.pk3', base)
     if args.team_deathmatch:
         bindings += 'set skin soldier/purple\n'
     if use_test_range:
@@ -136,7 +138,7 @@ def main():
         if args.team_deathmatch:
             button(0, 14)  # Select Team Deathmatch from Mode.
         button(0, 12)  # Mode -> Level.
-        button(0, 14)  # Sandbox stays selected with other maps installed.
+        button(0, 14)  # Sandbox -> Tile Tide in the deathmatch level list.
         button(0, 12)  # Time limit.
         button(0, 14); button(0, 14); button(0, 13)  # 0 -> 5 -> 10 -> 5.
         button(0, 12)  # Frag limit.
@@ -433,7 +435,7 @@ def main():
     check(all(s['ready'] for s in state('ready')['slots']), 'ready state not reached by all pads')
     check(state('started')['session'] == 1, 'host Start did not launch match')
     check(state('started')['map'] == ('pp_quartermaster_test' if use_test_range else
-          'pp_sandbox2' if args.deathmatch else 'pp_sandstorm_briefing'),
+          'pp_tile_tide' if args.deathmatch else 'pp_sandstorm_briefing'),
           'session did not launch the expected map')
     if args.deathmatch:
         match = state('started')

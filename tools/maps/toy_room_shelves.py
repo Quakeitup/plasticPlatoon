@@ -1,32 +1,167 @@
-"""Solid miniature toys built in shelf coordinates for Toy Room."""
+"""Painted wooden cutouts and miniature toys in Toy Room shelf coordinates."""
 
 from math import cos, sin, tau
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
-from generate_switchyard import convex
+from generate_switchyard import face
+
+
+ENAMEL = {
+    'toffee': '#c88554', 'blush': '#ef9ba2', 'berry': '#ae435e',
+    'lilac': '#978ac9', 'fleece': '#ffedcf', 'skyblue': '#88cbd8',
+}
+COLORS = dict(ENAMEL, mint='#41bb9e', coral='#e55842', honey='#ffb934', ocean='#2779ae',
+              slate='#414453', dusk='#446886', clay='#bc5940', moss='#428f81',
+              ochre='#e5a43b', cord='#72b9c9')
+INK = '#292639'
+CREAM = '#fff0ce'
+
+
+def plush_art(fur, scarf, animal):
+    """One continuous print across the ears, head and body. Feet at (64, 176)."""
+    base = COLORS[fur]
+    paw = COLORS['slate'] if animal == 'panda' else base
+    accent = COLORS[scarf]
+    lining = '#d45a77' if fur == 'blush' else '#f79898'
+    outline = '#785052' if fur in ('toffee', 'blush') else '#706586'
+    im = Image.new('RGB', (128, 256), paw)
+    d = ImageDraw.Draw(im)
+    for sign in (-1, 1):
+        if animal == 'bunny':
+            x = 64 + sign * 20
+            d.rounded_rectangle((x - 7, 15, x + 7, 61), 7, lining)
+            d.line((x - 4, 26, x - 4, 43), '#ffd2cb', 2)
+        else:
+            x = 64 + sign * 40
+            d.ellipse((x - 10, 48, x + 10, 68), lining if animal != 'panda' else '#797b94')
+    # Belly, paws and a knotted striped scarf.
+    d.rectangle((0, 114, 127, 190), base)
+    d.ellipse((37, 117, 91, 185), CREAM, outline, 2)
+    for x in (33, 95):
+        d.ellipse((x - 16, 121, x + 16, 151), paw, outline, 2)
+        d.ellipse((x - 17, 141, x + 17, 177), paw, outline, 2)
+        d.ellipse((x - 9, 154, x + 9, 171), lining if fur == 'fleece' else CREAM)
+        for offset in (-6, 0, 6):
+            d.ellipse((x + offset - 2, 148, x + offset + 2, 152), CREAM)
+    d.rounded_rectangle((71, 116, 86, 144), 3, accent, INK, 2)
+    for y in (134, 139):
+        d.line((73, y, 84, y), CREAM, 2)
+    d.rectangle((14, 112, 114, 125), accent, INK, 2)
+    for x in range(26, 105, 14):
+        d.polygon([(x, 118), (x + 3, 115), (x + 6, 118), (x + 3, 121)], CREAM)
+    # A rounded, shaded chin and a short seam over the forehead.
+    d.rounded_rectangle((16, 51, 112, 114), 26, base, outline, 2)
+    for y in range(58, 76, 5):
+        d.line((64, y, 64, y + 2), outline, 1)
+    for sign in (-1, 1):
+        x = 64 + sign * 20
+        if animal == 'panda':
+            d.ellipse((x - 13, 70, x + 13, 97), paw)
+        else:
+            cx = x + sign * 10
+            d.ellipse((cx - 7, 87, cx + 7, 95), lining)
+        d.ellipse((x - 7, 74, x + 7, 90), INK)
+        d.ellipse((x - 4, 76, x + 1, 81), 'white')
+        d.ellipse((x + 2, 84, x + 4, 86), '#bbccde')
+    d.ellipse((47, 83, 81, 109), CREAM)
+    d.rounded_rectangle((57, 85, 71, 93), 4, INK)
+    d.line((64, 92, 64, 97), INK, 2)
+    for x in (59, 69):
+        d.arc((x - 5, 92, x + 5, 101), 0, 180, INK, 2)
+    return im
+
+
+def vehicle_art(paint, kind):
+    """Sides of the railway and road toys, including the printed wheel hubs."""
+    im = Image.new('RGB', (256, 128), COLORS[paint])
+    d = ImageDraw.Draw(im)
+    d.rectangle((54, 90, 202, 97), CREAM)
+    d.line((61, 85, 195, 85), INK, 2)
+    d.rounded_rectangle((60, 82, 69, 89), 2, '#fff785')
+    d.rectangle((188, 83, 195, 89), '#a9303b')
+
+    def glass(x, y, X, Y):
+        d.rounded_rectangle((x, y, X, Y), 3, '#335377', INK, 2)
+        d.polygon([(x + 2, y + 2), (X - 3, y + 2), (x + 2, Y - 3)], '#98dcec')
+
+    if kind == 'bus':
+        d.rectangle((57, 37, 199, 44), CREAM)
+        for x in range(68, 188, 24):
+            glass(x, 49, x + 20, 71)
+        d.rectangle((61, 75, 195, 78), INK)
+    elif kind == 'truck':
+        d.rectangle((58, 31, 108, 82), COLORS['honey'])
+        glass(68, 43, 99, 66)
+        d.rectangle((92, 70, 99, 72), INK)
+        for x in range(119, 189, 13):
+            d.line((x, 54, x, 75), '#803e34', 3)
+            d.line((x + 2, 54, x + 2, 75), CREAM, 1)
+        d.rectangle((113, 45, 205, 51), CREAM)
+    elif kind == 'car':
+        for points in ([(90, 79), (110, 58), (125, 58), (125, 79)],
+                       [(131, 79), (131, 58), (150, 58), (166, 79)]):
+            d.polygon(points, '#335377', INK, 2)
+        d.polygon([(98, 76), (111, 61), (122, 61)], '#98dcec')
+    elif kind == 'engine':
+        d.rectangle((137, 30, 190, 82), COLORS['ocean'])
+        glass(145, 39, 180, 66)
+        d.line((162, 40, 162, 65), INK, 3)
+        d.rectangle((59, 69, 137, 75), COLORS['honey'])
+        for x in range(76, 134, 18):
+            d.ellipse((x, 60, x + 5, 65), CREAM)
+    elif kind == 'wagon':
+        d.rectangle((59, 58, 197, 64), '#e5bc85')
+        for x in (73, 110, 146, 181):
+            d.ellipse((x, 69, x + 6, 75), CREAM)
+    for x in (86, 170):
+        for radius, color in ((16, INK), (11, CREAM), (8, '#d48e36'), (4, INK)):
+            d.ellipse((x - radius, 97 - radius, x + radius, 97 + radius), color)
+    return im
+
+
+def robot_art(paint, _kind):
+    im = Image.new('RGB', (128, 256), COLORS[paint])
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((33, 67, 95, 94), 8, INK, CREAM, 2)
+    for x in (49, 79):
+        d.ellipse((x - 7, 73, x + 7, 87), '#71deec')
+        d.ellipse((x - 4, 74, x, 78), 'white')
+    d.rectangle((41, 119, 87, 143), CREAM, INK, 2)
+    for x, color in zip((50, 64, 78), ('coral', 'honey', 'mint')):
+        d.ellipse((x - 5, 126, x + 5, 136), COLORS[color], INK)
+    for y in range(147, 158, 4):
+        d.line((51, y, 77, y), INK, 2)
+    return im
 
 
 def materials(save):
-    for name, color in (
-        ('toffee', '#c88554'),
-        ('blush', '#ef9ba2'),
-        ('berry', '#ae435e'),
-        ('lilac', '#978ac9'),
-        ('fleece', '#ffedcf'),
-        ('skyblue', '#88cbd8'),
-    ):
+    for name, color in ENAMEL.items():
         save(name, Image.new('RGB', (64, 64), color))
+    for color in ('moss', 'clay', 'ochre', 'dusk', 'lilac', 'berry', 'cord'):
+        im = Image.new('RGB', (32, 128), COLORS[color])
+        d = ImageDraw.Draw(im)
+        d.rectangle((0, 0, 31, 127), outline='#423b4b', width=2)
+        for y in (12, 18, 110, 116):
+            d.line((3, y, 28, y), CREAM, 3)
+        d.polygon([(6, 49), (16, 33), (26, 49), (16, 65)], '#ffe58c')
+        save('tale_' + color, im)
+    # Derive the exact print variants from the layout, including shared designs.
+    prints = {}
+    build([], lambda *a, **kw: None, lambda *a: None, prints=prints)
+    for name, (draw, args) in prints.items():
+        save(name, draw(*args))
 
 
 class Shelf:
     """u increases along the wall, v points into the room from the shelf backing."""
 
-    def __init__(self, wall, brushes, block, prism):
+    def __init__(self, wall, brushes, block, prism, prints=None):
         self.wall = wall
         self.brushes = brushes
         self.block = block
         self.prism = prism
+        self.prints = prints
 
     def point(self, u, v, z):
         if self.wall == 'west':
@@ -39,88 +174,55 @@ class Shelf:
         a, b = self.point(u, v, z), self.point(U, V, Z)
         self.block((*map(min, a, b), *map(max, a, b)), paint, **options)
 
-    def profile(self, outline, v, V, paint):
-        self.prism(
-            [self.point(u, v, h) for u, h in outline], [self.point(u, V, h) for u, h in outline], paint
-        )
+    def cutout(self, u, v, z, size, origin, draw, *args):
+        """Extrude convex pieces, sharing one front print in local coordinates.
 
-    def disc(self, u, v, z, w, d, h, paint):
-        n = 8 if min(w, h) < 10 else 12
-        outline = [(u + round(w * cos(tau * i / n)), z + round(h * sin(tau * i / n))) for i in range(n)]
-        self.profile(outline, v, v + d, paint)
+        Only the outer silhouette needs geometry. The varying thickness of
+        the pieces still reads from the sides, especially in the lower bays.
+        """
+        name = '_'.join(args)
+        if self.prints is not None:
+            self.prints[name] = (draw, args)
+        # Keep S increasing with u on every wall so asymmetrical prints
+        # (truck cab vs. cargo bed) always line up with their solid parts.
+        offset = (origin[0] - u / size, origin[1] + z / size)
+
+        def piece(outline, depth, color):
+            # Counterclockwise in (u, z). The west wall mirrors the other two.
+            if self.wall == 'west':
+                outline = outline[::-1]
+
+            def panel(y):
+                return [
+                    self.point(u + round(x * size), v + round(y * size), z + round(h * size))
+                    for x, h in outline
+                ]
+
+            front, back = panel(depth), panel(-depth)
+            faces = [face(front[:3], 'toyroom/' + name, scale=size, shift=offset, detail=True)]
+            side = 'toyroom/' + color
+            faces.append(face(back[-1:-4:-1], side, detail=True))
+            for i in range(len(front)):
+                faces.append(face((front[i], front[i - 1], back[i - 1]), side, detail=True))
+            self.brushes.append('{\n' + ''.join(faces) + '}\n')
+
+        return piece
 
     def plush(self, u, v, z, size, fur, scarf, animal='bear'):
-        # Round the stuffed pieces with three bands of bevels. The cut at
-        # each corner is shared by both axes so the side planes stay flat.
-        def p(x, y, h):
-            return (u + round(x * size), v + round(y * size), z + round(h * size))
-
-        def stuffed(x, y, h, w, d, height, color):
-            cx, cy, cz = p(x, y, h)
-            a, b, c = (round(t * size) for t in (w, d, height))
-            r = min(a, b, c)
-            rings = []
-            for dz, inset, cut in (
-                (-c, 0.50, 0.20),
-                (-round(0.68 * c), 0.14, 0.46),
-                (0, 0, 0.56),
-                (round(0.68 * c), 0.14, 0.46),
-                (c, 0.50, 0.20),
-            ):
-                A, B, k = a - round(r * inset), b - round(r * inset), round(r * cut)
-                rings.append(
-                    [
-                        self.point(cx + i, cy + j, cz + dz)
-                        for i, j in (
-                            (-A + k, -B),
-                            (A - k, -B),
-                            (A, -B + k),
-                            (A, B - k),
-                            (A - k, B),
-                            (-A + k, B),
-                            (-A, B - k),
-                            (-A, -B + k),
-                        )
-                    ]
-                )
-            sides = [
-                [lo[i - 1], lo[i], hi[i], hi[i - 1]]
-                for lo, hi in zip(rings, rings[1:])
-                for i in range(8)
-            ]
-            self.brushes.append(convex([rings[0], *sides, rings[-1]], 'toyroom/' + color, detail=True))
-
-        def patch(x, y, h, w, depth, height, color):
-            self.disc(*p(x, y, h), round(w * size), round(depth * size), round(height * size), color)
-
-        paws = 'slate' if animal == 'panda' else fur
-        stuffed(0, 0, 36, 36, 29, 36, fur)
-        patch(0, 19, 34, 22, 11, 25, 'fleece')
-        for s in (-1, 1):
-            stuffed(s * 34, 6, 43, 14, 15, 21, paws)
-            stuffed(s * 26, 22, 17, 18, 19, 17, paws)
-            patch(s * 26, 36, 17, 10, 6, 11, 'blush' if fur == 'fleece' else 'fleece')
-            if animal == 'bunny':
-                stuffed(s * 21, -4, 132, 13, 12, 35, fur)
-                patch(s * 21, 3, 137, 7, 6, 22, 'berry' if fur == 'blush' else 'blush')
-            else:
-                stuffed(s * 38, 2, 118, 17, 14, 17, paws)
-                patch(s * 38, 11, 119, 10, 6, 10, 'blush' if animal != 'panda' else 'seam')
-        stuffed(0, 0, 62, 36, 30, 9, scarf)
-        stuffed(0, 2, 92, 46, 35, 33, fur)
-        for s in (-1, 1):
-            if animal == 'panda':
-                patch(s * 21, 28, 94, 11, 10, 13, 'slate')
-            patch(s * 19, 32, 95, 6, 8, 7, 'graphite')
-            self.box(*p(s * 19 - 3, 40, 95), *p(s * 19, 42, 99), 'porcelain')
-            if animal != 'panda':
-                patch(s * 29, 26, 85, 7, 10, 4, 'blush')
-        stuffed(0, 33, 83, 17, 10, 12, 'fleece')
-        patch(0, 41, 87, 7, 4, 5, 'graphite')
-        self.box(*p(-1, 42, 79), *p(1, 44, 85), 'graphite')
+        piece = self.cutout(u, v, z, size, (64, 176), plush_art, fur, scarf, animal)
+        piece([(-38, 0), (38, 0), (46, 8), (46, 46), (32, 62), (-32, 62),
+               (-46, 46), (-46, 8)], 29, fur)
+        piece([(-32, 62), (32, 62), (46, 76), (46, 106), (30, 122), (-30, 122),
+               (-46, 106), (-46, 76)], 33, fur)
+        if animal == 'bunny':
+            ear = [(10, 122), (30, 122), (34, 156), (27, 167), (14, 167), (7, 156)]
+        else:
+            ear = [(30, 122), (46, 106), (54, 114), (54, 126), (46, 134), (34, 134)]
+        for outline in (ear, [(-x, h) for x, h in reversed(ear)]):
+            piece(outline, 14, 'slate' if animal == 'panda' else fur)
 
     def stacker(self, u, v, z, r):
-        # Turned wood rings on a peg, widest at the bottom.
+        # One tapered octagon per turned ring.
         def ring(h, radius):
             return [
                 self.point(
@@ -131,10 +233,8 @@ class Shelf:
 
         for i, color in enumerate(('birch', 'lilac', 'ocean', 'mint', 'honey', 'coral')):
             radius = r - i * (r // 7)
-            self.prism(ring(z, radius), ring(z + 13, radius), color)
-            z += 13
-            self.prism(ring(z, radius), ring(z + 2, radius - 3), color)
-            z += 2
+            self.prism(ring(z, radius), ring(z + 15, radius - 3), color)
+            z += 15
         self.prism(ring(z, 7), ring(z + 12, 7), 'birch')
 
     def blocks(self, u, v, z, rows, side=40):
@@ -159,119 +259,73 @@ class Shelf:
                 self.box(x, y, h, x + side, y + side, h + side, 'birch', overrides={front: face})
 
     def books(self, u, v, z, count):
+        front = {'west': 1, 'south': 3, 'east': 0}[self.wall]
         for i in range(count):
             paint = ('moss', 'clay', 'ochre', 'dusk', 'lilac', 'berry', 'cord')[i % 7]
             x = u + (2 * i - count) * 9
-            h = z + (76, 90, 82, 94, 70)[i % 5]
+            h = (76, 90, 82, 94, 70)[i % 5]
             y = v - (i * 5 % 11)
-            self.box(x, y - 68, z, x + 17, y, h, paint)
-            for a in (z + 9, h - 14):
-                self.box(x, y, a, x + 17, y + 1, a + 3, 'cream')
+            spine = dict(texture='toyroom/tale_' + paint, scale=(18 / 32, h / 128),
+                         shift=(-x * 32 / 18, z * 128 / h))
+            self.box(x, y - 68, z, x + 18, y, z + h, paint, overrides={front: spine})
 
     def robot(self, u, v, z, paint):
-        def part(x, y, h, X, Y, H, color):
-            self.box(u + x, v + y, z + h, u + X, v + Y, z + H, color)
-
+        piece = self.cutout(u, v, z, 1, (64, 176), robot_art, paint, 'robot')
         for s in (-1, 1):
             x = s * 17
-            part(x - 13, -18, 0, x + 13, 24, 13, 'dusk')
-            part(x - 8, -10, 13, x + 8, 10, 27, 'trim')
-            x = s * 40
-            part(x - 9, -13, 46, x + 9, 13, 65, paint)
-            part(x - 7, -8, 32, x + 7, 8, 46, 'trim')
-            part(x - 9, -10, 23, x + 9, 10, 33, 'dusk')
-        part(-30, -17, 24, 30, 17, 69, paint)
-        part(-23, 17, 34, 23, 20, 59, 'cream')
-        for dx, color in ((-14, 'coral'), (0, 'honey'), (14, 'mint')):
-            self.disc(u + dx, v + 20, z + 47, 5, 3, 5, color)
-        part(-13, -11, 69, 13, 11, 76, 'trim')
-        part(-36, -19, 76, 36, 19, 114, paint)
-        part(-31, 19, 81, 31, 22, 108, 'graphite')
-        for s in (-1, 1):
-            self.disc(u + 15 * s, v + 22, z + 95, 7, 3, 7, 'skyblue')
-        part(-3, -3, 114, 3, 3, 123, 'brass')
-        part(-6, -6, 123, 6, 6, 130, 'coral')
+            self.box(u + x - 12, v - 16, z, u + x + 12, v + 21, z + 24, 'dusk')
+            x = s * 39
+            self.box(u + x - 9, v - 11, z + 28, u + x + 9, v + 11, z + 65, 'trim')
+        piece([(-30, 24), (30, 24), (30, 72), (-30, 72)], 17, paint)
+        piece([(-36, 72), (36, 72), (36, 114), (-36, 114)], 20, paint)
+        self.box(u - 4, v - 4, z + 114, u + 4, v + 4, z + 130, 'brass')
 
     def vehicle(self, u, v, z, paint, kind):
-        def part(x, y, h, X, Y, H, color):
-            self.box(u + x, v + y, z + h, u + X, v + Y, z + H, color)
-
-        part(-67, -23, 13, 67, 23, 30, paint)
-        part(-70, -24, 15, 70, 24, 21, 'cream')
-        for x in (u - 42, u + 42):
-            self.disc(x, v - 30, z + 15, 15, 60, 15, 'graphite')
-            self.disc(x, v + 30, z + 15, 8, 3, 8, 'honey' if kind == 'engine' else 'birch')
+        piece = self.cutout(u, v, z, 1, (128, 112), vehicle_art, paint, kind)
+        piece([(-67, 15), (67, 15), (67, 30), (-67, 30)], 23, paint)
+        for cx in (-42, 42):
+            piece([(cx + x, h) for x, h in ((-6, 0), (6, 0), (15, 9), (15, 21),
+                                            (6, 30), (-6, 30), (-15, 21), (-15, 9))],
+                  30, 'graphite')
         if kind == 'car':
-            self.profile(
-                [(u + x, z + h) for x, h in ((-47, 30), (-21, 58), (26, 58), (47, 30))],
-                v - 20,
-                v + 20,
-                paint,
-            )
-            for outline in (
-                ((-38, 32), (-19, 53), (-3, 53), (-3, 32)),
-                ((3, 32), (3, 53), (23, 53), (39, 32)),
-            ):
-                self.profile([(u + x, z + h) for x, h in outline], v + 20, v + 22, 'dusk')
-            part(-67, -21, 25, -56, 24, 31, 'honey')
+            piece([(-47, 30), (47, 30), (26, 58), (-21, 58)], 20, paint)
         elif kind == 'bus':
-            part(-65, -22, 30, 65, 22, 68, paint)
-            part(-67, -24, 68, 67, 24, 74, 'cream')
-            for x in range(-60, 60, 24):
-                part(x, 22, 41, x + 20, 24, 63, 'dusk')
-            part(-66, -18, 41, -65, 19, 63, 'dusk')
-            part(-65, 22, 33, 65, 24, 37, 'graphite')
+            piece([(-65, 30), (65, 30), (65, 74), (-65, 74)], 22, paint)
         elif kind == 'truck':
-            part(-65, -20, 30, -22, 20, 73, 'honey')
-            part(-60, 20, 46, -28, 22, 68, 'dusk')
-            part(-66, -16, 46, -65, 16, 68, 'dusk')
-            part(-69, -22, 73, -18, 22, 78, 'honey')
-            self.profile(
-                [(u + x, z + h) for x, h in ((-15, 30), (-15, 60), (74, 60), (62, 30))],
-                v - 24,
-                v + 24,
-                paint,
-            )
-            part(-19, -25, 60, 76, 25, 67, paint)
+            piece([(-65, 30), (-22, 30), (-22, 78), (-65, 78)], 20, 'honey')
+            piece([(-15, 30), (62, 30), (76, 67), (-15, 67)], 24, paint)
         elif kind == 'engine':
-            part(-61, -20, 30, 9, 20, 54, paint)
-            part(-49, -9, 54, -33, 9, 74, 'graphite')
-            part(-53, -12, 74, -29, 12, 82, 'graphite')
-            part(-16, -10, 54, 0, 10, 64, 'brass')
-            part(9, -21, 30, 60, 21, 79, 'ocean')
-            part(18, 21, 47, 51, 23, 72, 'skyblue')
-            part(32, 23, 47, 37, 24, 72, 'ocean')
-            part(3, -25, 79, 66, 25, 87, paint)
-            part(-59, 20, 35, 9, 21, 40, 'honey')
+            piece([(-61, 30), (9, 30), (9, 54), (-61, 54)], 20, paint)
+            self.box(u - 50, v - 10, z + 54, u - 32, v + 10, z + 82, 'graphite')
+            piece([(9, 30), (60, 30), (60, 79), (9, 79)], 21, 'ocean')
+            self.box(u + 3, v - 25, z + 79, u + 66, v + 25, z + 87, paint)
         elif kind == 'wagon':
-            part(-64, -21, 30, 64, 21, 49, paint)
-            part(-67, -24, 49, 67, 24, 54, 'birch')
+            piece([(-64, 30), (64, 30), (64, 54), (-64, 54)], 21, paint)
             self.blocks(u, v, z + 54, ['abc'], 34)
 
 
-def build(brushes, block, prism):
+def build(brushes, block, prism, *, prints=None):
     # Keep the center of the walk-in bottom bays clear on all three walls.
     brushes.append('// West cubbies and wooden railway\n')
-    west = Shelf('west', brushes, block, prism)
+    west = Shelf('west', brushes, block, prism, prints)
     west.vehicle(214, 84, 16, 'mint', 'truck')
-    west.blocks(338, 92, 16, ['b', 'a'])
-    west.blocks(446, 70, 16, ['d', 'e', 'f'], 36)
+    west.blocks(426, 92, 16, ['b', 'a'], 36)
+    west.blocks(450, 51, 16, ['d', 'e', 'f'], 30)
     west.vehicle(566, 67, 16, 'honey', 'bus')
     west.stacker(212, 71, 168, 49)
-    west.robot(390, 82, 168, 'coral')
-    west.blocks(568, 82, 168, ['def', 'bc', 'a'])
-    west.vehicle(213, 86, 316, 'coral', 'engine')
-    west.vehicle(371, 86, 316, 'mint', 'wagon')
-    west.box(280, 80, 333, 304, 92, 340, 'brass')
-    west.plush(558, 68, 316, 1.28, 'blush', 'mint', 'bunny')
+    # The robot and bunny now mark the two railway tunnels.
+    west.robot(120, 216, 360, 'coral')
+    west.plush(-152, 772, 368, 1.10, 'blush', 'mint', 'bunny')
+    if prints is not None:
+        stock(west)
 
     brushes.append('// South picture books, stacking toys and stuffed animals\n')
-    south = Shelf('south', brushes, block, prism)
+    south = Shelf('south', brushes, block, prism, prints)
     south.books(403, 126, 16, 4)
     south.blocks(565, 117, 16, ['e', 'd', 'c'], 48)
     south.vehicle(735, 102, 16, 'coral', 'truck')
-    south.books(694, 133, 212, 8)
-    south.blocks(808, 106, 212, ['b', 'a'])
+    south.books(640, 133, 212, 2)
+    south.blocks(710, 64, 212, ['b', 'a'])
     south.vehicle(510, 111, 212, 'ocean', 'car')
     south.books(400, 111, 212, 3)
     south.vehicle(695, 103, 328, 'mint', 'engine')
@@ -289,13 +343,18 @@ def build(brushes, block, prism):
     south.plush(777, 98, 864, 1.30, 'toffee', 'ocean')
 
     brushes.append('// East media console, toy garage and plush collection\n')
-    east = Shelf('east', brushes, block, prism)
+    east = Shelf('east', brushes, block, prism, prints)
     east.vehicle(-612, 104, 16, 'coral', 'car')
     east.blocks(-465, 86, 16, ['a', 'c'])
-    east.books(-321, 130, 16, 3)
     east.vehicle(-172, 96, 16, 'mint', 'bus')
-    east.plush(-660, 92, 240, 1.05, 'skyblue', 'berry')
-    east.plush(-530, 80, 240, 0.83, 'blush', 'mint', 'bunny')
-    east.stacker(-397, 101, 240, 45)
+    east.plush(-589, 52, 240, .86, 'skyblue', 'berry')
+    east.plush(-487, 48, 240, 0.83, 'blush', 'mint', 'bunny')
+    east.stacker(-394, 57, 240, 37)
     east.plush(-280, 90, 240, 1.02, 'toffee', 'coral')
     east.plush(-152, 78, 240, 1.03, 'fleece', 'honey', 'panda')
+
+
+def stock(west):
+    west.vehicle(197, 66, 324, 'coral', 'engine')
+    west.vehicle(355, 66, 324, 'mint', 'wagon')
+    west.box(264, 60, 341, 288, 72, 348, 'brass')

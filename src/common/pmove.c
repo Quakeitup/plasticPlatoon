@@ -540,6 +540,50 @@ PM_WaterMove(void)
 	PM_StepSlideMove();
 }
 
+/* Hold jump and push forward into a wall. The boots give one burst of
+ * upward momentum with reduced gravity while the wall stays in reach.
+ * Letting go or turning away restores gravity until the next landing. */
+static void
+PM_WallRun(void)
+{
+	vec3_t ahead, dir = {pml.forward[0], pml.forward[1], 0};
+	qboolean running = (pm->s.pm_flags & PMF_WALL_RUN) != 0;
+	trace_t trace;
+
+	pm->s.pm_flags &= ~PMF_WALL_RUN;
+	if (pm->cmd.upmove < 10 || pm->cmd.forwardmove < 100 ||
+		(pml.velocity[2] < -160) || (pm->s.pm_flags & PMF_CHUTE_OPEN) ||
+		(!running && (pm->s.pm_flags & PMF_BOOTS_SPENT)))
+	{
+		return;
+	}
+
+	VectorNormalize(dir);
+	VectorMA(pml.origin, 5, dir, ahead);
+	trace = pm->trace(pml.origin, pm->mins, pm->maxs, ahead);
+	if (trace.fraction == 1 || trace.startsolid || !(trace.contents & CONTENTS_SOLID) ||
+		fabsf(trace.plane.normal[2]) > 0.1f || DotProduct(dir, trace.plane.normal) > -0.65f)
+	{
+		if (running && trace.fraction == 1)
+		{
+			/* Carry the runner onto the ledge as the wall ends. */
+			pml.velocity[0] = dir[0] * 180;
+			pml.velocity[1] = dir[1] * 180;
+		}
+		return;
+	}
+
+	if (!running)
+	{
+		pm->s.pm_flags |= PMF_BOOTS_SPENT;
+		pml.velocity[2] = 310;
+	}
+	if (pml.velocity[2] > 0)
+	{
+		pm->s.pm_flags |= PMF_WALL_RUN;
+	}
+}
+
 static void
 PM_AirMove(void)
 {
@@ -567,6 +611,12 @@ PM_AirMove(void)
 
 	/* clamp to server defined max speed */
 	maxspeed = (pm->s.pm_flags & PMF_DUCKED) ? pm_duckspeed : pm_maxspeed;
+	if (pm->s.pm_flags & PMF_ULTRASPEED)
+	{
+		/* Scale both the analog demand and the running speed limit. */
+		wishspeed *= 1.5f;
+		maxspeed *= 1.5f;
+	}
 	if (pm->s.pm_flags & PMF_COOP_DOWNED)
 	{
 		maxspeed = COOP_CRAWL_SPEED;
@@ -612,8 +662,15 @@ PM_AirMove(void)
 			PM_Accelerate(wishdir, wishspeed, 1);
 		}
 
-		/* add gravity */
-		pml.velocity[2] -= pm->s.gravity * pml.frametime;
+		if (pm->s.pm_flags & PMF_STICKY_BOOTS)
+		{
+			PM_WallRun();
+		}
+		pml.velocity[2] -= (pm->s.pm_flags & PMF_WALL_RUN ? 400 : pm->s.gravity) * pml.frametime;
+		if (pm->s.pm_flags & PMF_CHUTE_OPEN)
+		{
+			pml.velocity[2] = Q_max(-85, pml.velocity[2]);
+		}
 		PM_StepSlideMove();
 	}
 }
@@ -781,7 +838,11 @@ PM_CheckJump(void)
 
 	if (pm->groundentity == NULL)
 	{
-		return; /* in air, so no effect */
+		if ((pm->s.pm_flags & PMF_PARACHUTE) && pml.velocity[2] < 0)
+		{
+			pm->s.pm_flags |= PMF_CHUTE_OPEN | PMF_JUMP_HELD;
+		}
+		return;
 	}
 
 	pm->s.pm_flags |= PMF_JUMP_HELD;
@@ -1525,6 +1586,12 @@ PM_Move(pmove_t *pmove, qboolean presentation)
 
 	pml.frametime = pm->cmd.msec * 0.001f;
 
+	if (pm->s.pm_type != PM_NORMAL || (pm->s.pm_flags &
+		(PMF_ON_LADDER | PMF_COOP_DOWNED | PMF_TIME_WATERJUMP | PMF_TIME_TELEPORT)))
+	{
+		pm->s.pm_flags &= ~(PMF_CHUTE_OPEN | PMF_WALL_RUN | PMF_GRAPPLING);
+	}
+
 	/* death, a vehicle, being downed or a teleport let go of a ladder; a
 	   PMF_TIME flag set over a climb owns pm_time from then on */
 	if ((pm->s.pm_flags & PMF_ON_LADDER) &&
@@ -1584,6 +1651,11 @@ PM_Move(pmove_t *pmove, qboolean presentation)
 	/* set groundentity, watertype, and waterlevel */
 	PM_CatagorizePosition();
 
+	if (pm->groundentity || pm->waterlevel >= 2)
+	{
+		pm->s.pm_flags &= ~(PMF_CHUTE_OPEN | PMF_BOOTS_SPENT | PMF_WALL_RUN);
+	}
+
 	if (pm->s.pm_type == PM_DEAD)
 	{
 		PM_DeadMove();
@@ -1636,6 +1708,18 @@ PM_Move(pmove_t *pmove, qboolean presentation)
 	if (pm->s.pm_flags & PMF_TIME_TELEPORT)
 	{
 		/* teleport pause stays exactly in place */
+	}
+	else if (pm->s.pm_flags & PMF_GRAPPLING)
+	{
+		/* Pull velocity was computed by PM_GrapplePull before the move.
+		 * Keep normal hull collisions and skip friction and gravity. */
+		pm->s.pm_flags &= ~(PMF_CHUTE_OPEN | PMF_WALL_RUN);
+		PM_StepSlideMove_();
+		if (VectorLengthSquared(pml.velocity) < 40 * 40)
+		{
+			/* A ceiling or another solid blocked the pull. */
+			pm->s.pm_flags &= ~PMF_GRAPPLING;
+		}
 	}
 	else if (pm->s.pm_flags & PMF_TIME_WATERJUMP)
 	{
