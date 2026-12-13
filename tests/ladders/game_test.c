@@ -60,7 +60,7 @@ static void Link(edict_t *ent)
 	VectorAdd(ent->s.origin, ent->maxs, ent->absmax);
 }
 static void Unlink(edict_t *ent) {}
-static int Index(char *name) { return name != NULL; }
+static int Index(char *name) { return name && !strcmp(name, PP_PARACHUTE_MODEL) ? 2 : name != NULL; }
 static void Config(int index, char *value) {}
 static void WriteInt(int value) {}
 static void WriteString(char *value) {}
@@ -534,13 +534,24 @@ CheckMobility(void)
 		Think(0, 400, 400, 0, 50);
 		peak = Q_max(peak, player->s.origin[2]);
 	}
-	assert(peak > 120 && peak < 155 && player->velocity[2] < -150);
+	/* At 50 ms per command the previous launch climbed 112 units. */
+	assert(peak > 162 && peak < 168 && player->velocity[2] < -150);
 	assert(!(client->ps.pmove.pm_flags & PMF_CHUTE_OPEN));
 	Think(0, 0, 0, 0, 50);
 	client->oldvelocity[2] = player->velocity[2] = -700;
 	Think(0, 0, 400, 0, 50);
 	assert(player->velocity[2] == -85 && client->oldvelocity[2] == -85);
-	assert((client->ps.pmove.pm_flags & PMF_CHUTE_OPEN) && player->s.modelindex3);
+	assert((client->ps.pmove.pm_flags & PMF_CHUTE_OPEN) && player->s.modelindex3 == 2);
+	Think(0, 0, 400, 0, 50); /* Holding Jump keeps it open. */
+	assert(player->velocity[2] == -85 && player->s.modelindex3 == 2);
+	Think(0, 0, 0, 0, 50);
+	Think(0, 0, 400, 0, 50);
+	assert(!(client->ps.pmove.pm_flags & PMF_CHUTE_OPEN) && !player->s.modelindex3);
+	Think(0, 0, 400, 0, 50);
+	assert(!player->s.modelindex3 && player->velocity[2] < -150);
+	Think(0, 0, 0, 0, 50);
+	Think(0, 0, 400, 0, 50);
+	assert(player->velocity[2] == -85 && player->s.modelindex3 == 2);
 	for (int i = 0; i < 24; ++i)
 		Think(0, 0, 0, 0, 50);
 	assert(!player->s.modelindex3 && player->groundentity);

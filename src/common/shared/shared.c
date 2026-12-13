@@ -135,6 +135,23 @@ AngleVectors(const vec3_t angles, vec3_t forward, vec3_t right, vec3_t up)
 }
 
 void
+PP_MountPivot(const vec3_t origin, vec3_t pivot)
+{
+	VectorCopy(origin, pivot);
+	pivot[2] += PP_MOUNT_HEIGHT;
+}
+
+void
+PP_MountCameraPoint(const vec3_t pivot, const vec3_t angles, vec3_t eye)
+{
+	vec3_t forward, up;
+	AngleVectors(angles, forward, NULL, up);
+	/* Keep the entire offset within the signed quarter-unit wire range. */
+	VectorMA(pivot, -29, forward, eye);
+	VectorMA(eye, 10, up, eye);
+}
+
+void
 PP_GroundVehicleCameraPoints(const vec3_t origin, float yaw, qboolean jeep,
 		vec3_t start, vec3_t end)
 {

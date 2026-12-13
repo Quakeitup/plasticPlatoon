@@ -645,6 +645,15 @@ typedef enum
 	PM_VEHICLE /* Movement and aim are controlled by the occupied vehicle. */
 } pmtype_t;
 
+#define PP_PARACHUTE_MODEL "models/objects/parachute/tris.md2"
+#define PP_MOUNT_MODEL "models/objects/field_stand/tris.md2"
+/* The linked pickup mesh is centered 18 units above its origin, facing -X. */
+#define PP_MOUNT_HEIGHT 18.0f
+#define PP_MOUNT_LENGTH 39.0f
+#define PP_MOUNT_CAMERA_RADIUS 3.0f
+void PP_MountPivot(const vec3_t origin, vec3_t pivot);
+void PP_MountCameraPoint(const vec3_t pivot, const vec3_t angles, vec3_t eye);
+
 #define PP_TANK_TURRET_HEIGHT 24.0f
 #define PP_TANK_CANNON_HEIGHT 8.0f
 #define PP_TANK_CANNON_LENGTH 80.0f
@@ -1403,6 +1412,7 @@ enum
 #define STAT_DM_PERKS 46       /* bit per equipped perk */
 #define STAT_DM_ULTIMATE 47    /* ULT_NONE hides the meter */
 #define STAT_DM_CHARGE 48      /* 0..100 percent, negative seconds while active */
+#define STAT_DM_MOUNT 49       /* occupied stand entity, zero on foot */
 #define STAT_GRAPPLE_X 61      /* hook anchor, in the same eighths as pmove.origin */
 #define STAT_GRAPPLE_Y 62
 #define STAT_GRAPPLE_Z 63
