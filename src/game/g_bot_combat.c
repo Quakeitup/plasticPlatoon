@@ -527,7 +527,9 @@ BotCombat_Observe(edict_t *ent, bot_combat_t *combat)
 	qboolean contact = best != &g_edicts[combat->enemy] || difficulty != combat->difficulty ||
 		!combat->sighted || level.time - combat->sighted > BOT_REACQUIRE_SECONDS;
 	BotCombat_Track(ent, combat, difficulty, contact);
-	if (contact && BotCombat_Expected(ent, combat, best))
+	if (contact)
+		combat->expected = BotCombat_Expected(ent, combat, best);
+	if (contact && combat->expected)
 	{
 		/* Turned toward a hit and someone is there: half the reaction. */
 		combat->react_frame = level.framenum + (difficulties[difficulty].reaction_min + 1) / 2;
@@ -952,11 +954,11 @@ BotCombat_ReportAttack(edict_t *ent, const bot_combat_t *combat, const bot_diffi
 		vec3_t exact;
 		BotCombat_Direction(eye, combat->aim, exact);
 		gi.dprintf("bot_combat aim slot=%d enemy=%d difficulty=%s weapon=%s delay_ms=%d elapsed_ms=%d "
-			"error_deg=%.3f range=%.0f\n", (int)(ent - g_edicts - 1), combat->enemy - 1,
+			"error_deg=%.3f range=%.0f expected=%d\n", (int)(ent - g_edicts - 1), combat->enemy - 1,
 			settings->name, weapon->classname, 100 * (combat->react_frame - combat->contact_frame),
 			100 * (level.framenum - combat->contact_frame),
 			hypotf(remainderf(angles[YAW] - exact[YAW], 360), remainderf(angles[PITCH] - exact[PITCH], 360)),
-			combat->distance);
+			combat->distance, combat->expected);
 	}
 }
 
