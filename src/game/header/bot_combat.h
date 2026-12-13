@@ -17,6 +17,8 @@ typedef struct
 	vec3_t last_seen, aim, tracked_aim;
 	float aim_bias[2], aim_sample[2];
 	float distance;
+	float strafe_since, strafe_until;
+	int strafe_dir, strafe_health;
 } bot_combat_t;
 
 /* A specialist saves for a pair of perks and an ultimate. ULT_NONE
@@ -61,6 +63,7 @@ qboolean BotCombat_ClearBlast(edict_t *ent, const vec3_t landing, int radius);
 qboolean Bot_DeployThink(edict_t *ent, bot_combat_t *combat);
 gitem_t *BotCombat_Select(edict_t *ent, const bot_combat_t *combat);
 void BotCombat_Equip(edict_t *ent, bot_combat_t *combat, gitem_t *weapon);
+int BotCombat_Strafe(edict_t *ent, bot_combat_t *combat);
 void BotCombat_Run(edict_t *ent, bot_combat_t *combat, edict_t *perch);
 qboolean BotCombat_CanFire(edict_t *ent, const bot_combat_t *combat);
 void BotCombat_RecordHitscan(edict_t *ent, int mod, const trace_t *trace);

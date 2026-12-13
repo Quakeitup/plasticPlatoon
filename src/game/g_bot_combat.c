@@ -840,6 +840,36 @@ BotCombat_Footing(edict_t *ent, vec3_t angles, const usercmd_t *cmd)
 		!(gi.pointcontents(down) & (CONTENTS_LAVA | CONTENTS_SLIME));
 }
 
+/* Change strafe direction and hold it for 0.35-1.1 s. */
+static void
+BotCombat_StrafeTurn(edict_t *ent, bot_combat_t *combat, int dir)
+{
+	unsigned int roll = BotCombat_Random(ent, combat) & 0xff;
+	combat->strafe_dir = dir;
+	combat->strafe_since = level.time;
+	combat->strafe_until = level.time + 0.35f + 0.75f * roll / 255.0f;
+}
+
+/* Which way a fighting bot strafes: -1 left, 1 right. Players do not dodge
+   on a beat. Each run lasts a random time, usually ends in a reversal and
+   sometimes in another run the same way; a hit reverses it at once, though
+   not twice within 0.25 s. */
+int
+BotCombat_Strafe(edict_t *ent, bot_combat_t *combat)
+{
+	qboolean hurt = ent->health < combat->strafe_health;
+
+	combat->strafe_health = ent->health;
+	if (!combat->strafe_dir)
+		BotCombat_StrafeTurn(ent, combat, (BotCombat_Random(ent, combat) & 0x100) ? 1 : -1);
+	else if (hurt && level.time >= combat->strafe_since + 0.25f)
+		BotCombat_StrafeTurn(ent, combat, -combat->strafe_dir);
+	else if (level.time >= combat->strafe_until)
+		BotCombat_StrafeTurn(ent, combat,
+			(BotCombat_Random(ent, combat) & 0x300) ? -combat->strafe_dir : combat->strafe_dir);
+	return combat->strafe_dir;
+}
+
 static void
 BotCombat_FindFooting(edict_t *ent, vec3_t angles, usercmd_t *cmd)
 {
@@ -941,10 +971,15 @@ BotCombat_Run(edict_t *ent, bot_combat_t *combat, edict_t *perch)
 			if (weapon && weapon->weapmodel == WEAP_KNIFE)
 				cmd.forwardmove = distance > 36 ? 210 : 0;
 			if (distance < 550 && weapon_range > 76)
-				cmd.sidemove = (short)(((level.framenum / 7 + (ent - g_edicts)) & 1) ? 125 * style->strafe :
-					-125 * style->strafe);
+				cmd.sidemove = (short)(125 * style->strafe * BotCombat_Strafe(ent, combat));
 			if (cmd.forwardmove || cmd.sidemove)
+			{
+				short wanted = cmd.sidemove;
 				BotCombat_FindFooting(ent, angles, &cmd);
+				/* A wall or a ledge on this side: go the other way and stay with it. */
+				if (wanted && cmd.sidemove && (cmd.sidemove > 0) != (wanted > 0))
+					BotCombat_StrafeTurn(ent, combat, -combat->strafe_dir);
+			}
 		}
 		ClientThink(ent, &cmd);
 		if (throwing && !ent->deadflag && fabsf(remainderf(angles[YAW] - desired[YAW], 360)) < 2 &&
