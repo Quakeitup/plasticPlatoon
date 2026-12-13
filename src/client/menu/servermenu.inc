@@ -219,7 +219,7 @@ SM_Cmd_Pers(void)
 	Q_strlcpy(p->description, Cmd_Argv(2), sizeof(p->description));
 	Q_strlcpy(ranking, Cmd_Argv(3), sizeof(ranking));
 	p->ranks = 0;
-	for (token = strtok_r(ranking, " ", &save); token && p->ranks < 13; token = strtok_r(NULL, " ", &save))
+	for (token = Q_strtok(ranking, " ", &save); token && p->ranks < 13; token = Q_strtok(NULL, " ", &save))
 		Q_strlcpy(p->ranking[p->ranks++], token, sizeof(p->ranking[0]));
 }
 
@@ -287,7 +287,7 @@ SM_Cmd_Trait(void)
 	if (sm.stage_trait_count >= SM_MAX_TRAITS)
 		return;
 	Q_strlcpy(info, Cmd_Argv(3), sizeof(info));
-	for (char *token = strtok_r(info, "|", &save); token && n < 7; token = strtok_r(NULL, "|", &save))
+	for (char *token = Q_strtok(info, "|", &save); token && n < 7; token = Q_strtok(NULL, "|", &save))
 		field[n++] = token;
 	if (n < 7)
 		return;
@@ -730,7 +730,7 @@ SM_RotationIndex(const char *map)
 	char list[256], *token, *save = NULL;
 	int i = 0;
 	Q_strlcpy(list, SM_Get("maplist"), sizeof(list));
-	for (token = strtok_r(list, " ,", &save); token; token = strtok_r(NULL, " ,", &save), i++)
+	for (token = Q_strtok(list, " ,", &save); token; token = Q_strtok(NULL, " ,", &save), i++)
 	{
 		if (!Q_stricmp(token, map))
 			return i;

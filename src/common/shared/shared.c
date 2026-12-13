@@ -1257,6 +1257,30 @@ Q_strlwr ( char *s )
 	return ( p );
 }
 
+char *
+Q_strtok(char *str, const char *delims, char **save)
+{
+	char *start = str ? str : *save, *end;
+
+	if (!start)
+	{
+		return NULL;
+	}
+	start += strspn(start, delims);
+	if (!*start)
+	{
+		*save = start;
+		return NULL;
+	}
+	end = start + strcspn(start, delims);
+	if (*end)
+	{
+		*end++ = '\0';
+	}
+	*save = end;
+	return start;
+}
+
 int
 Q_strlcpy(char *dst, const char *src, int size)
 {
