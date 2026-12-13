@@ -17,7 +17,8 @@ BOUT_TICKS = 160
 BOUTS = 12
 
 
-def duel(runtime, override, skill, log, port, timeout):
+def duel(runtime, override, skill, log, port, timeout, setting=None, bots=DUEL_BOTS):
+    """Pistol bouts; skill is the tier the bots must aim at, setting the bot_difficulty to set."""
     contacts = []
     shots = hits = frags = 0
     first_tick = current_tick = None
@@ -48,10 +49,10 @@ def duel(runtime, override, skill, log, port, timeout):
         return False
 
     with sandbox_server(runtime, override, timeout, log, port, DUEL_FLAGS, combat=True) as (process, reader, deadline):
-        send(process, f"set bot_difficulty {skill}", "set bot_combat_debug 2", "set bot_profile 1")
+        send(process, f"set bot_difficulty {setting or skill}", "set bot_combat_debug 2", "set bot_profile 1")
         for bout in range(BOUTS):
             first_tick = None
-            send(process, *(() if bout == 0 else ("removebot all",)), *DUEL_BOTS)
+            send(process, *(() if bout == 0 else ("removebot all",)), *bots)
             wait_for(process, reader, bout_finished, deadline)
 
     assert len(contacts) >= BOUTS and 0 < hits < shots and frags > 0, (skill, len(contacts), hits, shots, frags)
@@ -64,11 +65,27 @@ def duel(runtime, override, skill, log, port, timeout):
     }
 
 
+def check_bot_options(runtime, override, log, timeout):
+    """Exercise both skin spellings, fallback and the optional third argument."""
+    with sandbox_server(runtime, override, timeout, log, 32312, 0) as (process, reader, deadline):
+        send(process, "addbot Red soldier/red hunter", "addbot Blu blue sniper",
+             "addbot Default unknown", "dumpuser Red", "dumpuser Blu", "dumpuser Default",
+             "echo options_complete")
+        wait_for(process, reader, lambda line: line.strip() == "options_complete", deadline)
+    fields = [line.split() for line in log.read_text().splitlines()
+              if line.startswith(("skin ", "personality "))]
+    assert fields == [["skin", "soldier/red"], ["personality", "hunter"],
+                      ["skin", "soldier/blue"], ["personality", "sniper"],
+                      ["skin", "soldier/green"]], fields
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--release", type=Path, default=ROOT / "release")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=60, help="Seconds allowed for each tier")
+    parser.add_argument("--personalities", action="store_true",
+                        help="Check that hunter and recruit bots aim one tier above and below normal")
     args = parser.parse_args()
     pack = args.release / "baseq2/plastic-platoon.pk3"
     override, _, _ = fixture(pack)
@@ -79,6 +96,14 @@ def main():
         duel_pack = runtime / "duel.pk3"
         package_fixture(pack, duel_pack, override, Path(__file__).with_name("sandbox_duel.ent"))
         stage_runtime(runtime, args.release, duel_pack)
+        if args.personalities:
+            check_bot_options(runtime, override, args.output / "bot-options.log", args.timeout)
+            for i, (style, skill) in enumerate((("hunter", "hard"), ("recruit", "easy"))):
+                bots = (f"addbot DuelA green {style}", f"addbot DuelB green {style}")
+                result = duel(runtime, override, skill, args.output / f"sandbox-{style}.log", 32310 + i,
+                              args.timeout, setting="normal", bots=bots)
+                print(style, "aims at", skill, result, flush=True)
+            return
         for i, skill in enumerate(REACTION_MS):
             report[skill] = duel(runtime, override, skill, args.output / f"sandbox-{skill}.log",
                                  32300 + i, args.timeout)

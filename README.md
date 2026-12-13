@@ -152,7 +152,8 @@ more expensive unlocks between rounds. They ready up automatically.
 
 ### Using perks and ultimates
 
-Press Jump while falling to open the Parachute. With Sticky Boots, hold Jump
+Press Jump while falling to open the Parachute. Press Jump again to close it,
+or look up to see the canopy. With Sticky Boots, hold Jump
 and move forward into a wall for one short climb per jump. For the Grappling
 Hook, aim at solid scenery and press Use. Press Use again to release early.
 A successful grapple has a five-second cooldown. On Game Bird, Use changes
@@ -169,7 +170,8 @@ Medic heals 5 HP per second for you and nearby teammates in sight. Resupply
 restores ammo for your weapons and one grenade every ten seconds. Ultraspeed
 adds 50% running speed and steadies your aim. These effects last 30 seconds
 or until death. Mounted lasts 30 seconds even if the caller dies. Press Use
-to operate it or let go. Aim Air Support at the target area. Deploy vehicles
+to operate it or let go. The camera pivots with the gun on its tripod.
+Aim Air Support at the target area. Deploy vehicles
 on clear ground and press Use to board. A blocked deployment keeps your
 charge. Each caller can have one vehicle in play, and an empty vehicle
 despawns after 45 seconds.

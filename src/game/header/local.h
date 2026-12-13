@@ -747,6 +747,7 @@ void Touch_Item(edict_t *ent, edict_t *other, cplane_t *plane, csurface_t *surf)
 
 /* g_utils.c */
 qboolean KillBox(edict_t *ent);
+void P_ProjectSource(edict_t *ent, vec3_t distance, vec3_t forward, vec3_t right, vec3_t result);
 void G_ProjectSource(const vec3_t point, const vec3_t distance, const vec3_t forward,
 		const vec3_t right, vec3_t result);
 edict_t *G_Find(edict_t *from, int fieldofs, const char *match);
@@ -876,6 +877,9 @@ void PP_RemoveOwnedMines(edict_t *owner);
 void fire_mortar(edict_t *self, vec3_t start, vec3_t eye, vec3_t aimdir,
 		int damage, float damage_radius);
 void Mortar_FindTarget(edict_t *self, vec3_t eye, vec3_t aimdir, vec3_t target);
+qboolean Mortar_PredictBlast(edict_t *self, vec3_t start, vec3_t eye, vec3_t aimdir, vec3_t blast);
+#define MORTAR_DAMAGE_RADIUS 480.0f
+#define MORTAR_IMPACT_TIME 1.6f /* from the shot to the strike */
 void Mortar_StartStrike(edict_t *strike, edict_t *self, int damage, float radius,
 		float delay, qboolean air_support);
 void fire_rocket(edict_t *self, vec3_t start, vec3_t dir, int damage,
@@ -983,7 +987,7 @@ edict_t *DM_NearbyMount(edict_t *player);
 qboolean DM_MountedThink(edict_t *player, usercmd_t *cmd);
 void DM_LeaveMount(edict_t *player);
 void DM_DeployDisconnect(edict_t *player);
-#define DM_PARACHUTE_MODEL "models/objects/parachute/tris.md2"
+void DM_MountView(edict_t *player);
 void DM_UseGrapple(edict_t *player, gitem_t *item);
 qboolean DM_PreviewGrapple(edict_t *player, const vec3_t angles, short *stats);
 void DM_MobilityInput(edict_t *player, pmove_t *pm);
@@ -1340,7 +1344,7 @@ struct gclient_s
 	/* Temporary deathmatch station. Preserve the handheld animation on exit. */
 	edict_t *dm_mount;
 	int dm_gunframe;
-	int dm_skinnum;
+	int dm_weapon_model;
 };
 
 struct edict_s

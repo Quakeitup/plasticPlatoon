@@ -681,6 +681,54 @@ CL_MFlashTuneResolveWeaponModel(const clientinfo_t *ci, const char **project_wea
 }
 
 
+static qboolean
+CL_IsMount(const entity_state_t *state)
+{
+	return state->modelindex2 && state->modelindex > 0 && state->modelindex < MAX_MODELS &&
+		!Q_stricmp(cl.configstrings[CS_MODELS + state->modelindex], PP_MOUNT_MODEL);
+}
+
+/* The operator turns immediately with local input. Other views interpolate
+ * the networked angles. Both rotate the weapon about the same fixed pin. */
+static void
+CL_MountPose(const centity_t *cent, vec3_t pivot, vec3_t angles)
+{
+	PP_MountPivot(cent->current.origin, pivot);
+	if (cl.frame.playerstate.stats[STAT_DM_MOUNT] == cent->current.number)
+	{
+		VectorCopy(cl.refdef.viewangles, angles);
+	}
+	else
+	{
+		for (int i = 0; i < 3; ++i)
+			angles[i] = LerpAngle(cent->prev.angles[i], cent->current.angles[i], cl.lerpfrac);
+	}
+}
+
+static void
+CL_AddMount(const centity_t *cent)
+{
+	const entity_state_t *state = &cent->current;
+	entity_t part = {0};
+	vec3_t pivot, up;
+
+	part.flags = RF_GLOW;
+	part.model = cl.model_draw[state->modelindex];
+	VectorCopy(state->origin, part.origin);
+	VectorCopy(part.origin, part.oldorigin);
+	V_AddEntity(&part);
+
+	CL_MountPose(cent, pivot, part.angles);
+	AngleVectors(part.angles, NULL, NULL, up);
+	/* Undo the pickup mesh's built-in lift and reversed facing. */
+	VectorMA(pivot, -PP_MOUNT_HEIGHT, up, part.origin);
+	VectorCopy(part.origin, part.oldorigin);
+	part.angles[PITCH] *= -1;
+	part.angles[YAW] += 180;
+	part.model = cl.model_draw[state->modelindex2];
+	V_AddEntity(&part);
+}
+
 /* Resolve the same linked weapon and MD2 pose used by CL_AddPacketEntities.
  * These authored barrel points move with every frame, including crouch/fire.
  * No eye height, view pitch or velocity extrapolation belongs in this transform. */
@@ -704,6 +752,14 @@ CL_GetThirdPersonMuzzle(int entnum, int weapon, vec3_t origin,
 		return false;
 	cent = &cl_entities[entnum];
 	state = &cent->current;
+	if (cent->serverframe == cl.frame.serverframe && CL_IsMount(state) &&
+		weapon >= MZ_CHAINGUN1 && weapon <= MZ_CHAINGUN3)
+	{
+		CL_MountPose(cent, origin, angles);
+		AngleVectors(angles, forward, right, up);
+		VectorMA(origin, PP_MOUNT_LENGTH, forward, origin);
+		return true;
+	}
 	if (cent->serverframe != cl.frame.serverframe || state->modelindex != 255 ||
 		state->modelindex2 != 255)
 		return false;
@@ -1220,6 +1276,12 @@ CL_AddPacketEntities(frame_t *frame)
 
 		cent = &cl_entities[s1->number];
 
+		if (CL_IsMount(s1))
+		{
+			CL_AddMount(cent);
+			continue;
+		}
+
 		effects = s1->effects;
 		renderfx = s1->renderfx;
 		boss2 = PP_IsBoss2Helicopter(s1);
@@ -1482,6 +1544,28 @@ CL_AddPacketEntities(frame_t *frame)
 			PP_ApplyBoss2HelicopterTransform(s1, cent, &ent);
 		}
 
+		/* A player canopy hangs vertically, independent of the torso's
+		 * aim pitch and animation. Show it even when hiding our own body. */
+		qboolean canopy = s1->modelindex == 255 && s1->modelindex3 &&
+			!Q_stricmp(cl.configstrings[CS_MODELS + s1->modelindex3], PP_PARACHUTE_MODEL);
+		if (canopy)
+		{
+			entity_t chute = {0};
+			chute.model = cl.model_draw[s1->modelindex3];
+			if (s1->number == camera_entity && !CL_MFlashTuneCameraActive())
+			{
+				VectorSubtract(cl.refdef.vieworg, frame->playerstate.viewoffset, chute.origin);
+				chute.angles[YAW] = cl.refdef.viewangles[YAW];
+			}
+			else
+			{
+				VectorCopy(ent.origin, chute.origin);
+				chute.angles[YAW] = ent.angles[YAW];
+			}
+			VectorCopy(chute.origin, chute.oldorigin);
+			V_AddEntity(&chute);
+		}
+
 		if (s1->number == camera_entity)
 		{
 			if (!CL_MFlashTuneCameraActive())
@@ -1689,7 +1773,7 @@ CL_AddPacketEntities(frame_t *frame)
 			V_AddEntity(&linked);
 		}
 
-		if (s1->modelindex3)
+		if (s1->modelindex3 && !canopy)
 		{
 			ent.model = cl.model_draw[s1->modelindex3];
 			ent.skin = CL_EnemyModelSkin(cl.configstrings[CS_MODELS + s1->modelindex3], 0, s1->renderfx);
@@ -2175,7 +2259,8 @@ CL_PreviousPlayerState(const frame_t *frame, const frame_t *frames)
 		return ps;
 	}
 
-	if (ops->stats[STAT_CHASE] != ps->stats[STAT_CHASE] ||
+	if (ops->stats[STAT_DM_MOUNT] != ps->stats[STAT_DM_MOUNT] ||
+		ops->stats[STAT_CHASE] != ps->stats[STAT_CHASE] ||
 		CL_CameraClientNum(ops) != CL_CameraClientNum(ps))
 	{
 		return ps;
@@ -2207,6 +2292,24 @@ CL_GroundVehicleViewPose(const player_state_t *ps, const player_state_t *previou
 			(ps->pmove.origin[i] - previous->pmove.origin[i])) * 0.125f;
 		angles[i] = LerpAngle(previous->viewangles[i], ps->viewangles[i], lerp);
 	}
+}
+
+void
+CL_ApplyMountView(refdef_t *view, const frame_t *frame, const entity_state_t *entities)
+{
+	const player_state_t *ps = &frame->playerstate;
+	vec3_t pivot, end, mins, maxs;
+	float r = PP_MOUNT_CAMERA_RADIUS;
+
+	for (int i = 0; i < 3; i++)
+		pivot[i] = ps->pmove.origin[i] * 0.125f;
+	view->viewangles[ROLL] = 0;
+	PP_MountCameraPoint(pivot, view->viewangles, end);
+	VectorSet(mins, -r, -r, -r);
+	VectorSet(maxs, r, r, r);
+	trace_t trace = CL_TraceSnapshot(frame, entities, ps->stats[STAT_DM_MOUNT],
+		MASK_SOLID, pivot, mins, maxs, end);
+	VectorCopy(trace.endpos, view->vieworg);
 }
 
 void
@@ -2443,6 +2546,10 @@ CL_CalcViewValues(entity_t *view_weapon)
 	if (ps->pmove.pm_type == PM_VEHICLE)
 	{
 		CL_ApplyGroundVehicleView(&cl.refdef, &cl.frame, ops, cl_parse_entities, lerp);
+	}
+	else if (ps->stats[STAT_DM_MOUNT])
+	{
+		CL_ApplyMountView(&cl.refdef, &cl.frame, cl_parse_entities);
 	}
 	else if (CL_MFlashTuneCameraActive())
 	{
