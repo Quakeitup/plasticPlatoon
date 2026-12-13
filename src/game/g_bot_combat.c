@@ -23,25 +23,37 @@ static const bot_personality_t personalities[] = {
 	/* name, skill, slot favourite, favourites, bonus, range, view, memory, chases, hurt,
 	   health, armor, weapons, ammo, throws, strafe, perches, dwell */
 	{"regular", 0, true, {0}, 1.1f, 1.0f, 0.35f, 4, true, 1 / 3.0f,
-		1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, true, 22},
+		1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, true, 22, {{0}, ULT_NONE, {0}}},
 	/* Closes in with shotguns and the flamethrower, chases, fights on while hurt. */
 	{"rusher", 0, false, {WEAP_SUPERSHOTGUN, WEAP_HYPERBLASTER, WEAP_SHOTGUN}, 1.6f, 0.5f, 0.35f, 6, true, 0.2f,
-		0.7f, 0.6f, 1.0f, 1.0f, 1.0f, 0.6f, false, 0},
+		0.7f, 0.6f, 1.0f, 1.0f, 1.0f, 0.6f, false, 0,
+		{{PERK_STICKY_BOOTS, PERK_STRAPPED}, ULT_ULTRASPEED,
+		 {QM_HEALTH, QM_BANDOLIER, QM_ARMOR, QM_DEMOLITION, QM_ORDNANCE}}},
 	/* Wants the rifle and the perch, keeps its distance, never chases. */
 	{"sniper", 0, false, {WEAP_RAILGUN, WEAP_MACHINEGUN}, 2.0f, 1.6f, 0.2f, 2, false, 0.4f,
-		1.0f, 1.0f, 1.0f, 1.2f, 0.5f, 0.8f, true, 40},
+		1.0f, 1.0f, 1.0f, 1.2f, 0.5f, 0.8f, true, 40,
+		{{PERK_CRACKSHOT, PERK_GRAPPLING_HOOK}, ULT_MOUNTED,
+		 {QM_BANDOLIER, QM_ARMOR, QM_HEALTH, QM_ORDNANCE, QM_DEMOLITION}}},
 	/* Rockets, grenade launcher and mortar; throws grenades and mines often. */
 	{"grenadier", 0, false, {WEAP_ROCKETLAUNCHER, WEAP_GRENADELAUNCHER, WEAP_BFG}, 1.6f, 1.2f, 0.35f, 4, true, 1 / 3.0f,
-		1.0f, 1.0f, 1.0f, 1.5f, 2.5f, 1.0f, false, 0},
+		1.0f, 1.0f, 1.0f, 1.5f, 2.5f, 1.0f, false, 0,
+		{{PERK_GRENADIER, PERK_STRAPPED}, ULT_AIR_SUPPORT,
+		 {QM_DEMOLITION, QM_ORDNANCE, QM_HEALTH, QM_ARMOR, QM_BANDOLIER}}},
 	/* Collects health and armor, breaks off early to heal, does not chase. */
 	{"cautious", 0, false, {WEAP_MACHINEGUN, WEAP_CHAINGUN}, 1.1f, 1.3f, 0.25f, 3, false, 0.6f,
-		2.0f, 2.0f, 0.8f, 1.0f, 1.0f, 1.3f, true, 22},
+		2.0f, 2.0f, 0.8f, 1.0f, 1.0f, 1.3f, true, 22,
+		{{PERK_SALVAGE, PERK_ITEM_MAGNET}, ULT_MEDIC,
+		 {QM_ARMOR, QM_HEALTH, QM_BANDOLIER, QM_ORDNANCE, QM_DEMOLITION}}},
 	/* A notch harder: sees almost all around, remembers and chases for long. */
 	{"hunter", 1, false, {WEAP_CHAINGUN, WEAP_MACHINEGUN, WEAP_SMG}, 1.4f, 0.9f, -0.2f, 8, true, 0.25f,
-		0.9f, 1.0f, 1.0f, 1.0f, 1.0f, 1.2f, false, 0},
+		0.9f, 1.0f, 1.0f, 1.0f, 1.0f, 1.2f, false, 0,
+		{{PERK_DUAL_PISTOLS, PERK_GRAPPLING_HOOK}, ULT_POWER_SURGE,
+		 {QM_BANDOLIER, QM_HEALTH, QM_ARMOR, QM_DEMOLITION, QM_ORDNANCE}}},
 	/* A notch easier: narrow view, short memory, no grenades, barely dodges. */
 	{"recruit", -1, false, {0}, 0, 1.0f, 0.6f, 2, true, 1 / 3.0f,
-		1.2f, 1.0f, 0.7f, 1.0f, 0, 0.3f, false, 0},
+		1.2f, 1.0f, 0.7f, 1.0f, 0, 0.3f, false, 0,
+		{{PERK_ITEM_MAGNET, PERK_PARACHUTE}, ULT_HARD_SHELL,
+		 {QM_HEALTH, QM_ARMOR, QM_BANDOLIER, QM_ORDNANCE, QM_DEMOLITION}}},
 };
 
 const bot_personality_t *

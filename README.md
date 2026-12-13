@@ -147,8 +147,10 @@ change your selections for free between rounds. Upgrades, unlocks, selections
 and unspent Sprues last until you disconnect or the server restarts.
 
 Bots collect Sprues and spend their own balances at the Quartermaster.
-They equip up to two perks and one ultimate, buy upgrades and save for
-more expensive unlocks between rounds. They ready up automatically.
+Regular bots vary their purchases by player slot. A bot with a
+[specialized personality](doc/060_multiplayer.md#bot-shopping) saves for
+two favorite perks and an ultimate, then prioritizes upgrades that suit
+its play style. All bots ready up automatically.
 
 ### Using perks and ultimates
 

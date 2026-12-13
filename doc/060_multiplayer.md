@@ -206,11 +206,34 @@ a planned pickup, the bot skips that stop. Low health can interrupt the plan.
 Set `bot_combat_debug 1` to see the destination in `bot_plan`, the ordered
 stops in `bot_objective`, and the pickups the bot actually takes.
 
+### Bot shopping
+
 Bots earn Sprues from pickups, frags and awards. Each spends its own balance
-at the Quartermaster and readies up automatically. Their preferences vary
-by slot. After buying a perk and an ultimate, they mix in upgrades and save
-for more expensive equipment. With `bot_combat_debug 1`, look for `bot_shop`
-to see purchases and remaining balances and `bot_ultimate` to see activations.
+at the Quartermaster and readies up automatically. Regular bots, including
+those added through **Bot Count**, vary their purchases by player slot and
+try new equipment as they unlock it.
+
+Give a bot a personality with a command like `addbot Scout blue sniper`.
+It will work toward the following equipment and keep it across rounds.
+
+| Personality | Preferred perks | Ultimate | Top upgrade priorities |
+|---|---|---|---|
+| Rusher | Sticky Boots, Strapped | Ultraspeed | Reinforced Body, Bandolier |
+| Sniper | Crackshot, Grappling Hook | Mounted | Bandolier, Reinforced Vest |
+| Grenadier | Grenadier, Strapped | Air Support | Demolition Pouch, Heavy Ordnance Pack |
+| Cautious | Salvage, Item Magnet | Medic | Reinforced Vest, Reinforced Body |
+| Hunter | Dual Pistols, Grappling Hook | Power Surge | Bandolier, Reinforced Body |
+| Recruit | Item Magnet, Parachute | Hard Shell | Reinforced Body, Reinforced Vest |
+
+If the first perk is too expensive, bots can start with the cheaper one.
+They buy a tier of their favorite upgrade early, then save for the rest
+of their equipment before buying more tiers. Recruits skip the Demolition
+Pouch because they never throw grenades or mines.
+
+With `bot_combat_debug 1`, look for `bot_shop` to see purchases and remaining
+balances and `bot_ultimate` to see activations.
+
+### Bot tactics
 
 Bots can use Sticky Boots and the Grappling Hook to reach higher ground and
 open a Parachute on long falls. They wait for a suitable moment to spend a
@@ -230,6 +253,8 @@ entity with its `origin` at standing player height and its `angle` set to the
 desired facing direction. The shipped Sandbox hint lives in the entity
 override for the checked-in BSP. That override also corrects two legacy ammo
 classnames and raises a shell box clear of the floor.
+
+### Testing bots
 
 For coverage testing, run `sv bot_verify` with one bot on a private match and
 no time or frag limit. It reports each placement the bot touches, whether the

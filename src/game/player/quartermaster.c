@@ -6,6 +6,7 @@
 #include <limits.h>
 
 #include "../header/local.h"
+#include "../header/bot_combat.h"
 
 #define QM_STAT_STEP 25
 #define QM_STAT_BASE 100
@@ -449,8 +450,51 @@ QM_LogBotPurchase(edict_t *bot, const char *name, int cost)
 	}
 }
 
-/* A stable preference per slot lets a bot save across levels. Only the
- * first purchase in each category falls back to a cheaper alternative. */
+/* The interactive shop toggles equipped items. Keep an existing choice
+ * and only free a slot once the replacement is within budget. */
+static qboolean
+QM_BotEquip(edict_t *bot, qboolean perk, int id, unsigned int keep)
+{
+	dm_loadout_t *kit = &bot->client->loadout;
+	const qm_unlock_t *offer = perk ? &perks[id] : &ultimates[id];
+	unsigned int bit = 1u << id;
+	qboolean buying = !((perk ? kit->owned_perks : kit->owned_ultimates) & bit);
+
+	if (perk ? (kit->perks & bit) != 0 : kit->ultimate == id)
+	{
+		return true;
+	}
+	if (buying && bot->client->quartermaster.progress.sprues < offer->cost)
+	{
+		return false;
+	}
+	if (perk && QM_CountBits(kit->perks) == DM_MAX_PERKS)
+	{
+		/* Perks are listed cheapest first. Preserve the other favorite. */
+		unsigned int replaceable = kit->perks & ~keep;
+		if (!replaceable)
+		{
+			return false;
+		}
+		for (int i = 0; i < PERK_COUNT; ++i)
+		{
+			if (replaceable & (1u << i))
+			{
+				QM_SelectUnlock(bot, true, i);
+				break;
+			}
+		}
+	}
+	QM_SelectUnlock(bot, perk, id);
+	if (buying)
+	{
+		QM_LogBotPurchase(bot, offer->name, offer->cost);
+	}
+	return true;
+}
+
+/* Regular bots have a stable preference per slot. Only the first
+ * purchase in each category falls back to a cheaper alternative. */
 static qboolean
 QM_BotUnlock(edict_t *bot, qboolean perk, int budget)
 {
@@ -476,40 +520,35 @@ QM_BotUnlock(edict_t *bot, qboolean perk, int budget)
 			}
 			continue;
 		}
-		if (perk && QM_CountBits(kit->perks) == DM_MAX_PERKS)
-		{
-			/* Replace the less expensive perk only once its replacement is affordable. */
-			for (int j = 0; j < PERK_COUNT; ++j)
-			{
-				if (kit->perks & (1u << j))
-				{
-					QM_SelectUnlock(bot, true, j);
-					break;
-				}
-			}
-		}
-		QM_SelectUnlock(bot, perk, id);
-		QM_LogBotPurchase(bot, offers[id].name, offers[id].cost);
-		return true;
+		return QM_BotEquip(bot, perk, id, 0);
 	}
 	return false;
 }
 
 static qboolean
-QM_BotUpgrade(edict_t *bot)
+QM_BotUpgrade(edict_t *bot, const bot_personality_t *style)
 {
 	gclient_t *client = bot->client;
-	int best = -1, spent = 0;
+	qboolean regular = style->shop.ultimate == ULT_NONE;
+	int slot = bot - g_edicts - 1;
+	int best = -1, best_rank = INT_MAX, spent = 0;
 
-	/* Balance tracks, breaking ties by slot. Use the same purchase and
-	 * one-tier-per-round checks as the interactive shop. */
+	/* Regulars level evenly, breaking ties by slot. Specialists favor
+	 * their earlier tracks, with each tier costing two priority positions. */
 	for (int i = 0; i < QM_UPGRADE_COUNT; ++i)
 	{
-		int track = ((int)(bot - g_edicts - 1) + i) % QM_UPGRADE_COUNT;
-		if (!(client->shop_visit_upgrades & (1u << track)) &&
-			(best < 0 || QM_Tier(client, track) < QM_Tier(client, best)))
+		int track = regular ? (slot + i) % QM_UPGRADE_COUNT : style->shop.upgrades[i];
+		int tier = QM_Tier(client, track);
+		if (tier == ARRLEN(upgrade_prices) || (client->shop_visit_upgrades & (1u << track)) ||
+			(!style->throws && track == QM_DEMOLITION))
+		{
+			continue;
+		}
+		int rank = regular ? tier : 2 * tier + i;
+		if (rank < best_rank)
 		{
 			best = track;
+			best_rank = rank;
 		}
 	}
 	if (best >= 0)
@@ -523,8 +562,30 @@ QM_BotUpgrade(edict_t *bot)
 	return spent != 0;
 }
 
-static void
-QM_BotShop(edict_t *bot)
+/* Buy one useful tier early. Bank the remaining balance until both
+ * favorite perks and the ultimate are equipped. */
+static qboolean
+QM_BotBuildKit(edict_t *bot, const bot_personality_t *style)
+{
+	const bot_shop_t *plan = &style->shop;
+	unsigned int keep = (1u << plan->perks[0]) | (1u << plan->perks[1]);
+	qboolean primary = QM_BotEquip(bot, true, plan->perks[0], keep);
+
+	if (!primary && !bot->client->loadout.perks)
+	{
+		/* The other perk may already be affordable. */
+		QM_BotEquip(bot, true, plan->perks[1], keep);
+	}
+	qboolean ultimate = QM_BotEquip(bot, false, plan->ultimate, 0);
+	if (!bot->client->quartermaster.progress.tier[plan->upgrades[0]])
+	{
+		QM_BotUpgrade(bot, style);
+	}
+	return primary && ultimate && QM_BotEquip(bot, true, plan->perks[1], keep);
+}
+
+static qboolean
+QM_BotRotateKit(edict_t *bot, const bot_personality_t *style)
 {
 	quartermaster_progress_t *progress = &bot->client->quartermaster.progress;
 	dm_loadout_t *kit = &bot->client->loadout;
@@ -539,12 +600,12 @@ QM_BotShop(edict_t *bot)
 		}
 		if (!QM_BotUnlock(bot, true, budget))
 		{
-			return;
+			return false;
 		}
 	}
 	if (!kit->ultimate && !QM_BotUnlock(bot, false, progress->sprues))
 	{
-		return;
+		return false;
 	}
 
 	/* Alternate basic upgrades with new equipment. Bank the balance for
@@ -555,19 +616,30 @@ QM_BotShop(edict_t *bot)
 	{
 		tiers += progress->tier[i];
 	}
-	if (tiers < np + nu - 1 && !QM_BotUpgrade(bot))
+	if (tiers < np + nu - 1 && !QM_BotUpgrade(bot, style))
 	{
-		return;
+		return false;
 	}
 	if (np < PERK_COUNT || nu < ULT_COUNT - 1)
 	{
 		qboolean perk = np < PERK_COUNT && (np <= nu || nu == ULT_COUNT - 1);
-		if (!QM_BotUnlock(bot, perk, progress->sprues))
-		{
-			return;
-		}
+		return QM_BotUnlock(bot, perk, progress->sprues);
 	}
-	while (QM_BotUpgrade(bot))
+	return true;
+}
+
+static void
+QM_BotShop(edict_t *bot)
+{
+	const bot_personality_t *style = BotCombat_Personality(bot);
+	qboolean surplus = style->shop.ultimate == ULT_NONE ?
+		QM_BotRotateKit(bot, style) : QM_BotBuildKit(bot, style);
+
+	if (!surplus)
+	{
+		return;
+	}
+	while (QM_BotUpgrade(bot, style))
 	{
 		/* Spend surplus on remaining tracks. */
 	}

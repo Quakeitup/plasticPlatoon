@@ -130,6 +130,110 @@ TestOneTierPerVisit(edict_t *player)
 }
 
 static void
+TestBotShopping(edict_t *bot)
+{
+	/* Keep the slot fixed so only the personality can change these purchases.
+	 * Each budget covers one preferred perk, one ultimate and one tier. */
+	static const struct
+	{
+		const char *style;
+		int budget, first, second, ultimate, upgrade;
+	} choices[] = {
+		{"rusher",     650, PERK_STICKY_BOOTS, PERK_STRAPPED,       ULT_ULTRASPEED,  QM_HEALTH},
+		{"sniper",    1000, PERK_CRACKSHOT,    PERK_GRAPPLING_HOOK, ULT_MOUNTED,     QM_BANDOLIER},
+		{"grenadier", 1200, PERK_GRENADIER,    PERK_STRAPPED,       ULT_AIR_SUPPORT, QM_DEMOLITION},
+		{"cautious",   650, PERK_SALVAGE,      PERK_ITEM_MAGNET,    ULT_MEDIC,       QM_ARMOR},
+		{"hunter",    1200, PERK_DUAL_PISTOLS, PERK_GRAPPLING_HOOK, ULT_POWER_SURGE, QM_BANDOLIER},
+		{"recruit",    650, PERK_ITEM_MAGNET,  PERK_PARACHUTE,      ULT_HARD_SHELL,  QM_HEALTH}
+	};
+	gclient_t *client = bot->client;
+	quartermaster_progress_t *wallet = &client->quartermaster.progress;
+	dm_loadout_t *kit = &client->loadout;
+
+	for (size_t i = 0; i < ARRLEN(choices); ++i)
+	{
+		unsigned first = 1u << choices[i].first;
+		unsigned pair = first | (1u << choices[i].second);
+		Player(bot, client);
+		bot->svflags |= SVF_BOT;
+		Info_SetValueForKey(client->pers.userinfo, "personality", choices[i].style);
+		wallet->sprues = choices[i].budget;
+		QM_Enter(bot);
+		assert(client->quartermaster.ready && wallet->sprues == 0);
+		assert(kit->perks == first && kit->owned_perks == first);
+		assert(kit->ultimate == choices[i].ultimate && kit->owned_ultimates == (1u << kit->ultimate));
+		assert(wallet->tier[choices[i].upgrade] == 1);
+
+		/* Small payouts must eventually fill the second slot. A windfall
+		 * must not replace favorites or bypass the one-tier limit. */
+		for (int visit = 1; visit <= 30; ++visit)
+		{
+			wallet->sprues += visit <= 25 ? 50 : 5000;
+			quartermaster_progress_t before = *wallet;
+			QM_Enter(bot);
+			assert(client->quartermaster.ready && wallet->sprues >= 0 && wallet->sprues <= before.sprues);
+			assert(kit->ultimate == choices[i].ultimate && (kit->perks & first));
+			if (visit >= 25)
+				assert(kit->perks == pair && kit->owned_perks == pair &&
+					kit->owned_ultimates == (1u << kit->ultimate));
+			for (int track = 0; track < QM_UPGRADE_COUNT; ++track)
+				assert(wallet->tier[track] <= 4 && wallet->tier[track] <= before.tier[track] + 1);
+		}
+		assert(wallet->tier[choices[i].upgrade] == 4);
+		if (!strcmp(choices[i].style, "recruit"))
+			assert(!(kit->owned_perks & (1u << PERK_GRENADIER)) && !wallet->tier[QM_DEMOLITION]);
+	}
+
+	/* Starting broke, a sniper can bank small payouts for the whole kit
+	 * (500 + 500 + 400) and a Bandolier tier (100). */
+	Player(bot, client);
+	bot->svflags |= SVF_BOT;
+	Info_SetValueForKey(client->pers.userinfo, "personality", "sniper");
+	for (int visit = 0; visit < 15; ++visit)
+	{
+		wallet->sprues += 100;
+		QM_Enter(bot);
+	}
+	assert(!wallet->sprues && wallet->tier[QM_BANDOLIER] == 1);
+	assert(kit->perks == ((1u << PERK_CRACKSHOT) | (1u << PERK_GRAPPLING_HOOK)));
+	assert(kit->ultimate == ULT_MOUNTED);
+	wallet->sprues += 275;
+	QM_Enter(bot);
+	assert(!wallet->sprues && wallet->tier[QM_ARMOR] == 1 && wallet->tier[QM_BANDOLIER] == 2);
+
+	/* A cheaper second choice can go first. Keep it while saving, even
+	 * if the other slot contains a more expensive perk. */
+	Player(bot, client);
+	bot->svflags |= SVF_BOT;
+	Info_SetValueForKey(client->pers.userinfo, "personality", "Cautious");
+	wallet->sprues = 100;
+	QM_Enter(bot);
+	assert(!wallet->sprues && kit->perks == (1u << PERK_ITEM_MAGNET));
+	kit->perks |= 1u << PERK_CRACKSHOT;
+	kit->owned_perks = kit->perks;
+	kit->owned_ultimates = 1u << ULT_MEDIC;
+	wallet->sprues = 99;
+	QM_Enter(bot);
+	assert(kit->perks == kit->owned_perks && kit->ultimate == ULT_MEDIC && wallet->sprues == 99);
+	wallet->sprues += 151;
+	QM_Enter(bot);
+	assert(!wallet->sprues && kit->perks == ((1u << PERK_ITEM_MAGNET) | (1u << PERK_SALVAGE)));
+
+	const char *defaults[] = {"", "regular", "unknown"};
+	for (size_t i = 0; i < ARRLEN(defaults); ++i)
+	{
+		Player(bot, client);
+		bot->svflags |= SVF_BOT;
+		Info_SetValueForKey(client->pers.userinfo, "personality", defaults[i]);
+		wallet->sprues = 400;
+		QM_Enter(bot);
+		assert(kit->perks == (1u << PERK_ITEM_MAGNET) && kit->ultimate == ULT_RESUPPLY);
+		assert(wallet->tier[QM_HEALTH] == 1 && !wallet->sprues);
+	}
+	puts("Bot personality purchases, saving, equipment limits and regular fallback passed");
+}
+
+static void
 TestSpawnProtection(edict_t *shooter, edict_t *target)
 {
 	level.framenum = 100;
@@ -431,6 +535,7 @@ main(void)
 	TestOneTierPerVisit(&edicts[1]);
 	TestSpawnProtection(&edicts[1], &edicts[2]);
 	TestMatchLog(&edicts[1], &edicts[2]);
+	TestBotShopping(&edicts[1]);
 	Player(&edicts[1], &clients[0]);
 	Player(&edicts[2], &clients[1]);
 	Player(&edicts[3], &clients[2]);

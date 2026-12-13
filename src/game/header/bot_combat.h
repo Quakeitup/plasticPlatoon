@@ -18,6 +18,15 @@ typedef struct
 	float distance;
 } bot_combat_t;
 
+/* A specialist saves for a pair of perks and an ultimate. ULT_NONE
+ * keeps the regular bot's rotating, slot-based shopping preferences. */
+typedef struct
+{
+	int perks[DM_MAX_PERKS];
+	int ultimate;
+	int upgrades[QM_UPGRADE_COUNT]; /* highest priority first */
+} bot_shop_t;
+
 /* How one bot plays. "regular" is every bot's behaviour without a personality. */
 typedef struct
 {
@@ -36,6 +45,7 @@ typedef struct
 	float strafe; /* how far it sidesteps in a fight */
 	qboolean perches; /* climbs to a sniper perch while it holds the rifle */
 	float dwell; /* seconds it holds that perch */
+	bot_shop_t shop;
 } bot_personality_t;
 
 const bot_personality_t *BotCombat_Personality(const edict_t *ent);
