@@ -1067,6 +1067,8 @@ SP_worldspawn(edict_t *ent)
 	}
 
 	snd_fry = gi.soundindex("player/fry.wav"); /* standing in lava / slime */
+	snd_rg_hum = 0;
+	snd_bfg_hum = 0;
 
 	PrecacheItem(FindItem("Blaster"));
 

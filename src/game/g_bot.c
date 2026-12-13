@@ -94,6 +94,7 @@ Bot_Actor(edict_t *ent)
 	{
 		actors[slot] = gi.TagMalloc(sizeof(*actors[slot]), TAG_LEVEL);
 		BotCombat_CheckPersonality(ent);
+		actors[slot]->combat.footing_frame = -1;
 	}
 	return actors[slot];
 }
@@ -1603,6 +1604,7 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 		actor->dive_count = 0;
 		actor->surfacing = false;
 		memset(&actor->combat, 0, sizeof(actor->combat));
+		actor->combat.footing_frame = -1;
 		if (actor->target || actor->pursuing || actor->length)
 		{
 			if (verify)
