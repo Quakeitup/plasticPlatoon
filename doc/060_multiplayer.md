@@ -256,6 +256,33 @@ desired facing direction. The shipped Sandbox hint lives in the entity
 override for the checked-in BSP. That override also corrects two legacy ammo
 classnames and raises a shell box clear of the floor.
 
+### Server control menu
+
+Type `servermenu` (or `rconmenu`) in the console of a connected client to open
+the server menu. Bind it to a key with `bind F5 servermenu`. Every player can
+use **Vote**, which shows the running vote and calls one on the map, the next
+map, a restart, the frag or time limit, the number of bots, bot difficulty,
+the game mode, or kicking a player. A vote passes with a majority of the human
+players; it runs for `vote_time` seconds (30). After a failed vote the caller
+waits 30 seconds. Set `vote_allow 0` to turn voting off.
+
+Admins also get **Maps** (change, next, restart, edit the rotation in
+`sv_maplist`), **Limits**, **Players** (kick, ban by address, move teams, bot
+settings), **Game mode and rules** (free for all or teams, and the `dmflags`
+rules), **Bots** and **Server** (name, join password, voting, a message to
+everyone, any console command, and **Save settings as the defaults**, which
+writes `admin.cfg` into the game directory for `server.cfg` to `exec`). The
+host of a listen server is an admin. Anyone else logs in from the menu with
+the server's `admin_password`, or its `rcon_password` when `admin_password` is
+empty. A client logs in by itself when the menu opens if its own
+`rcon_address` is exactly the address it connected to and its `rcon_password`
+is right; no other server is ever sent the password. Three wrong passwords lock the slot out for 30 seconds. Maps offered
+are the shipped deathmatch maps, the rotation and any names in `admin_maps`.
+
+The menu travels over the normal game connection, so it works where rcon is
+blocked. The same requests are console commands: `cmd ppmenu login <password>`,
+`cmd callvote <what> [value]`, `cmd vote yes|no`.
+
 ### Bot roster and personalities (bots.json)
 
 With `bot_fill 1` the server keeps the roster playing by itself: the first
@@ -263,8 +290,8 @@ With `bot_fill 1` the server keeps the roster playing by itself: the first
 `bot_free_slots` slots (1) kept for people. In Team Deathmatch it keeps the
 teams even. The roster and the personalities live in `bots.json` in the game
 directory (`bot_file` names another file); without one the server uses
-built-in ones. `sv bot_reload` reads the file again and `sv bot_save` writes the
-current roster and personalities to it.
+built-in ones. **Bots** in the server menu edits both and saves the file;
+from the console, `sv bot_reload` reads it again and `sv bot_save` writes it.
 
 ```json
 {
@@ -282,7 +309,8 @@ current roster and personalities to it.
 ```
 
 A personality copies `base` and changes only the fields it names. `view` is
-in degrees and `hurt` in percent of health. The weapon
+in degrees and `hurt` in percent of health; the server menu shows every field
+with its range. The weapon
 `ranking` lists favourites first; the rest follow in combat-value order. Each
 rank carries the same weight for every personality, so personalities differ in
 order, not in how much they want weapons overall. In a fight a bot still

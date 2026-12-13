@@ -2337,6 +2337,7 @@ ClientConnect(edict_t *ent, char *userinfo)
 		Info_SetValueForKey(userinfo, "rejmsg", "Banned.");
 		return false;
 	}
+	Admin_ClientConnect(ent, userinfo);
 
 	/* check for a spectator */
 	value = Info_ValueForKey(userinfo, "spectator");
@@ -2435,6 +2436,7 @@ ClientDisconnect(edict_t *ent)
 		return;
 	}
 
+	Admin_ClientDisconnect(ent);
 	PP_Tank_ReleaseDriver(ent);
 	PP_Jeep_ReleaseDriver(ent);
 	PP_HelicopterExit(ent, true);
