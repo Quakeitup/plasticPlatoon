@@ -5,10 +5,15 @@
 
 #define BOT_RETRY_SECONDS 8
 #define BOT_VANTAGE_DWELL 2
-#define BOT_SNIPER_DWELL 22
 #define BOT_PERCH_DEFENSE_RANGE 180
 #define BOT_STALL_MSEC 400
 #define BOT_LOCAL_MOVE_BUDGET 144
+/* Breadcrumbs back to air: one every 48 units while the head is under water. */
+#define BOT_DIVE_POINTS 32
+#define BOT_DIVE_SPACING 48
+/* Full swimming speed is 150 units/s. Turns and walls make the way back slower. */
+#define BOT_SWIM_SPEED 120
+#define BOT_AIR_MARGIN 2.0f
 
 /* Up to two useful stops, followed by the destination. */
 typedef struct
@@ -35,6 +40,9 @@ typedef struct
 	float hold_until, pursue_after, disengage_until, next_direct, next_approach, search_started;
 	vec3_t trail[8];
 	int trail_count, trail_next;
+	vec3_t dive[BOT_DIVE_POINTS], air_origin;
+	int dive_count;
+	qboolean surfacing;
 	vec3_t pursuit_origin, progress_origin, frame_origin;
 	qboolean fine, ordered_vantage, pursuing, sniper_hold, perch_logged, recovering, partial, fighting;
 	qboolean extendable, ultraspeed;
@@ -83,7 +91,10 @@ Bot_Actor(edict_t *ent)
 {
 	int slot = ent - g_edicts - 1;
 	if (!actors[slot])
+	{
 		actors[slot] = gi.TagMalloc(sizeof(*actors[slot]), TAG_LEVEL);
+		BotCombat_CheckPersonality(ent);
+	}
 	return actors[slot];
 }
 
@@ -273,6 +284,13 @@ Bot_ReadLoadout(edict_t *ent, bot_loadout_t *loadout)
 	}
 }
 
+/* Low enough on health to break off for it. The default is a third. */
+static qboolean
+Bot_Hurt(const edict_t *ent)
+{
+	return ent->health <= ent->max_health * BotCombat_Personality(ent)->hurt;
+}
+
 static float
 Bot_AmmoValue(edict_t *ent, const gitem_t *ammo, const bot_loadout_t *loadout)
 {
@@ -290,7 +308,7 @@ Bot_AmmoValue(edict_t *ent, const gitem_t *ammo, const bot_loadout_t *loadout)
 }
 
 static float
-Bot_ItemValue(edict_t *ent, const edict_t *item, const bot_loadout_t *loadout)
+Bot_BaseItemValue(edict_t *ent, const edict_t *item, const bot_loadout_t *loadout)
 {
 	const gitem_t *type = item->item;
 	if (!strcmp(item->classname, "item_sprue_pack"))
@@ -330,15 +348,14 @@ Bot_ItemValue(edict_t *ent, const edict_t *item, const bot_loadout_t *loadout)
 		/* Overhealth is valuable even with only a scratch. Diminishing
 		 * returns keep a well-stocked bot interested in its next weapon. */
 		float value = Q_clamp(25.0f + 0.12f * (ent->max_health - ent->health), 4.0f, 35.0f);
-		return ent->health <= ent->max_health / 3 ? value + 18 : value;
+		return Bot_Hurt(ent) ? value + 18 : value;
 	}
 	if (!strncmp(item->classname, "item_health", 11))
 	{
 		int missing = ent->max_health - ent->health;
 		if (missing <= 0)
 			return (item->style & HEALTH_IGNORE_MAX) ? Q_min(item->count, 100) * 0.05f : 0;
-		return (ent->health <= ent->max_health / 3 ? 10.0f : 0.6f) +
-			Q_min(item->count, missing) * (ent->health <= ent->max_health / 3 ? 1.0f : 0.2f);
+		return (Bot_Hurt(ent) ? 10.0f : 0.6f) + Q_min(item->count, missing) * (Bot_Hurt(ent) ? 1.0f : 0.2f);
 	}
 	if (type->flags & IT_ARMOR)
 	{
@@ -353,6 +370,26 @@ Bot_ItemValue(edict_t *ent, const edict_t *item, const bot_loadout_t *loadout)
 		return 2 + info->base_count * info->normal_protection * (current ? 0.07f : 0.12f);
 	}
 	return 0.8f;
+}
+
+/* The pickup's worth, scaled by how much this bot's personality wants that kind. */
+static float
+Bot_ItemValue(edict_t *ent, const edict_t *item, const bot_loadout_t *loadout)
+{
+	const bot_personality_t *style = BotCombat_Personality(ent);
+	const gitem_t *type = item->item;
+	float value = Bot_BaseItemValue(ent, item, loadout);
+
+	if (!strncmp(item->classname, "item_health", 11))
+		return value * style->health;
+	if (type->flags & IT_ARMOR)
+		return value * style->armor;
+	if ((type->flags & IT_WEAPON) && !ent->client->pers.inventory[ITEM_INDEX(type)])
+		return value * style->weapons;
+	if ((type->flags & (IT_AMMO | IT_WEAPON)) || !strcmp(item->classname, "item_pack") ||
+		!strcmp(item->classname, "item_bandolier"))
+		return value * style->ammo;
+	return value;
 }
 
 static int
@@ -391,14 +428,33 @@ Bot_TravelDistance(const vec3_t from, const vec3_t to)
 	return VectorLength(delta);
 }
 
+/* Whether another bot, nearer to it, is already on its way to this pickup.
+ * Without this every bot that respawns with a pistol makes for the same prize. */
+static qboolean
+Bot_Claimed(const edict_t *ent, int number, float distance)
+{
+	for (int i = 0; i < game.maxclients; i++)
+	{
+		const edict_t *other = &g_edicts[i + 1];
+		const bot_actor_t *actor = actors[i];
+		if (other == ent || !actor || !other->inuse || other->deadflag || !(other->svflags & SVF_BOT))
+			continue;
+		int destination = actor->plan.count ? actor->plan.stops[actor->plan.count - 1] : 0;
+		if ((actor->target == number || destination == number) &&
+			Bot_TravelDistance(other->s.origin, g_edicts[number].s.origin) < distance)
+			return true;
+	}
+	return false;
+}
+
 /* Estimate travel here. Only the selected leg gets a Pmove search. */
 static int
 Bot_Destination(edict_t *ent, bot_actor_t *actor, const bot_loadout_t *loadout, int incumbent)
 {
 	int best = 0;
 	float best_score = 0;
-	qboolean sniper = BotCombat_Sniper(ent) != NULL;
-	qboolean hurt = ent->health <= ent->max_health / 3;
+	qboolean sniper = BotCombat_Sniper(ent) != NULL && BotCombat_Personality(ent)->perches;
+	qboolean hurt = Bot_Hurt(ent);
 	for (int i = game.maxclients + 1; i < globals.num_edicts; i++)
 	{
 		edict_t *item = &g_edicts[i];
@@ -421,6 +477,8 @@ Bot_Destination(edict_t *ent, bot_actor_t *actor, const bot_loadout_t *loadout, 
 			score *= 1.45f;
 		if (score <= best_score)
 			continue;
+		if (Bot_Claimed(ent, i, distance))
+			score *= 0.35f;
 		if (distance < 400)
 		{
 			trace_t tr = gi.trace(ent->s.origin, NULL, NULL, item->s.origin, ent, MASK_SOLID);
@@ -471,7 +529,7 @@ Bot_BuildPlan(edict_t *ent, bot_actor_t *actor, const bot_loadout_t *loadout, in
 	float *from = ent->s.origin;
 	int used = 0;
 	float allowance = Q_min(128, Bot_TravelDistance(from, end) * 0.25f);
-	while (plan->count < ARRLEN(plan->stops) - 1 && ent->health > ent->max_health / 3)
+	while (plan->count < ARRLEN(plan->stops) - 1 && !Bot_Hurt(ent))
 	{
 		float remaining = Bot_TravelDistance(from, end);
 		if (remaining < 140)
@@ -603,9 +661,9 @@ Bot_EndGoal(edict_t *ent, bot_actor_t *actor, qboolean arrived)
 		actor->deferred[number] = 0;
 	if (arrived && Bot_IsVantage(target))
 	{
-		actor->sniper_hold = !verify && BotCombat_Sniper(ent);
+		actor->sniper_hold = !verify && BotCombat_Sniper(ent) && BotCombat_Personality(ent)->perches;
 		actor->perch_logged = false;
-		actor->hold_until = level.time + (actor->sniper_hold ? BOT_SNIPER_DWELL : BOT_VANTAGE_DWELL);
+		actor->hold_until = level.time + (actor->sniper_hold ? BotCombat_Personality(ent)->dwell : BOT_VANTAGE_DWELL);
 		actor->hold_target = number;
 	}
 	if (!arrived && verify && number &&
@@ -946,7 +1004,7 @@ Bot_FightOrChoosePerch(edict_t *ent, bot_actor_t *actor, qboolean was_fighting)
 		actor->route[actor->cursor].kind != BOT_MOVE_WALK))
 		return false;
 
-	qboolean healing = Bot_IsPickup(&g_edicts[actor->target]) && ent->health <= ent->max_health / 3 &&
+	qboolean healing = Bot_IsPickup(&g_edicts[actor->target]) && Bot_Hurt(ent) &&
 		!strncmp(g_edicts[actor->target].classname, "item_health", 11);
 	if (healing && (!actor->combat.visible || actor->combat.distance > BOT_PERCH_DEFENSE_RANGE))
 		return false;
@@ -996,7 +1054,8 @@ Bot_StartPursuit(edict_t *ent, bot_actor_t *actor)
 {
 	vec3_t delta;
 
-	if (!actor->combat.enemy || level.framenum < actor->combat.react_frame || actor->pursue_after > level.time)
+	if (!actor->combat.enemy || level.framenum < actor->combat.react_frame || actor->pursue_after > level.time ||
+		!BotCombat_Personality(ent)->chases)
 		return;
 	VectorSubtract(actor->combat.last_seen, ent->s.origin, delta);
 	if (DotProduct(delta, delta) <= 72 * 72)
@@ -1298,7 +1357,7 @@ static void
 Bot_ReviewGoal(edict_t *ent, bot_actor_t *actor)
 {
 	bot_plan_t *plan = &actor->plan;
-	qboolean hurt = ent->health <= ent->max_health / 3;
+	qboolean hurt = Bot_Hurt(ent);
 	if (actor->ordered_vantage || (actor->hold_target && !hurt) || level.time < actor->next_decision)
 		return;
 	actor->next_decision = level.time + 0.8f;
@@ -1375,6 +1434,151 @@ Bot_ReviewGoal(edict_t *ent, bot_actor_t *actor)
 	}
 }
 
+/* Remember the way back to air while the head is under water. */
+static void
+Bot_TrackDive(edict_t *ent, bot_actor_t *actor)
+{
+	if (ent->waterlevel < 3)
+	{
+		if (actor->surfacing && Bot_CombatLog())
+			gi.dprintf("bot_air breathe slot=%d air=%.1f\n", (int)(ent - g_edicts - 1),
+				ent->air_finished - level.time);
+		VectorCopy(ent->s.origin, actor->air_origin);
+		actor->dive_count = 0;
+		actor->surfacing = false;
+		return;
+	}
+	/* Retrace the outbound path without adding the return trip to it. */
+	if (actor->surfacing)
+		return;
+	if (actor->dive_count)
+	{
+		vec3_t delta;
+		VectorSubtract(ent->s.origin, actor->dive[actor->dive_count - 1], delta);
+		if (VectorLength(delta) < BOT_DIVE_SPACING)
+			return;
+	}
+	if (actor->dive_count == BOT_DIVE_POINTS)
+	{
+		/* Planned routes surface well within this distance. */
+		memmove(actor->dive, actor->dive + 1, (BOT_DIVE_POINTS - 1) * sizeof(*actor->dive));
+		actor->dive_count--;
+	}
+	VectorCopy(ent->s.origin, actor->dive[actor->dive_count]);
+	actor->dive_count++;
+}
+
+/* Seconds needed to swim back along the breadcrumbs to the last breath. */
+static float
+Bot_DiveSeconds(const edict_t *ent, const bot_actor_t *actor)
+{
+	const float *from = ent->s.origin;
+	float distance = 0;
+	vec3_t delta;
+	for (int i = actor->dive_count - 1; i >= 0; i--)
+	{
+		VectorSubtract(actor->dive[i], from, delta);
+		distance += VectorLength(delta);
+		from = actor->dive[i];
+	}
+	VectorSubtract(actor->air_origin, from, delta);
+	distance += VectorLength(delta);
+	return distance / BOT_SWIM_SPEED;
+}
+
+/* Whether the route being followed brings the head out of the water in time. */
+static qboolean
+Bot_RouteBreathes(const edict_t *ent, const bot_actor_t *actor, float seconds)
+{
+	int last = actor->cursor + (int)(seconds * 1000 / BOT_MOVE_MSEC);
+	if (last > actor->length)
+		last = actor->length;
+	for (int i = actor->cursor; i < last; i++)
+	{
+		vec3_t head;
+		for (int axis = 0; axis < 3; axis++)
+			head[axis] = actor->route[i].end[axis] * 0.125f;
+		head[2] += ent->viewheight;
+		if (!(gi.pointcontents(head) & MASK_WATER))
+			return true;
+	}
+	return false;
+}
+
+static qboolean
+Bot_NeedsAir(edict_t *ent, const bot_actor_t *actor)
+{
+	if (ent->waterlevel < 3)
+		return false;
+	if (actor->surfacing)
+		return true;
+	float air = ent->air_finished - level.time;
+	return air <= Bot_DiveSeconds(ent, actor) + BOT_AIR_MARGIN &&
+		!Bot_RouteBreathes(ent, actor, air - 1);
+}
+
+/* Swim back toward the last breath: straight to the earliest point in clear
+ * view, otherwise to the breadcrumb we passed last. Waiting for the planner
+ * with the head under water would drown the bot. */
+static void
+Bot_Surface(edict_t *ent, bot_actor_t *actor)
+{
+	if (!actor->surfacing)
+	{
+		if (Bot_CombatLog())
+			gi.dprintf("bot_air surface slot=%d air=%.1f back=%.1f crumbs=%d at %.0f %.0f %.0f breath %.0f %.0f %.0f\n",
+				(int)(ent - g_edicts - 1), ent->air_finished - level.time, Bot_DiveSeconds(ent, actor),
+				actor->dive_count, ent->s.origin[0], ent->s.origin[1], ent->s.origin[2],
+				actor->air_origin[0], actor->air_origin[1], actor->air_origin[2]);
+		actor->recovering = false;
+		actor->hold_target = 0;
+		if (actor->target || actor->pursuing || actor->length)
+			Bot_EndGoal(ent, actor, false);
+		else
+			BotNav_Stop(ent);
+		actor->surfacing = true;
+	}
+
+	for (int i = 0; i < BOT_MOVES_PER_FRAME && !ent->deadflag && ent->waterlevel >= 3; i++)
+	{
+		const float *goal = actor->dive_count ? actor->dive[actor->dive_count - 1] : actor->air_origin;
+		for (int j = -1; j < actor->dive_count - 1; j++)
+		{
+			const float *point = j < 0 ? actor->air_origin : actor->dive[j];
+			vec3_t end;
+			VectorCopy(point, end);
+			trace_t tr = gi.trace(ent->s.origin, ent->mins, ent->maxs, end, ent, MASK_PLAYERSOLID);
+			if (!tr.startsolid && tr.fraction == 1)
+			{
+				actor->dive_count = j + 1;
+				goal = point;
+				break;
+			}
+		}
+
+		vec3_t delta, angles;
+		usercmd_t cmd = {0};
+		short *base = ent->client->ps.pmove.delta_angles;
+		VectorSubtract(goal, ent->s.origin, delta);
+		if (VectorLength(delta) < 24)
+		{
+			/* At the breadcrumb, or where we last breathed: go straight up. */
+			if (actor->dive_count)
+				actor->dive_count--;
+			else
+				cmd.upmove = 300;
+		}
+		vectoangles(delta, angles);
+		cmd.msec = BOT_MOVE_MSEC;
+		cmd.angles[YAW] = (short)(ANGLE2SHORT(angles[YAW]) - base[YAW]);
+		cmd.angles[PITCH] = (short)(ANGLE2SHORT(angles[PITCH]) - base[PITCH]);
+		cmd.angles[ROLL] = (short)-base[ROLL];
+		if (!cmd.upmove)
+			cmd.forwardmove = 300;
+		ClientThink(ent, &cmd);
+	}
+}
+
 static void
 Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile)
 {
@@ -1398,6 +1602,8 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 		actor->plan.count = 0;
 		actor->next_decision = 0;
 		actor->hold_target = actor->trail_count = 0;
+		actor->dive_count = 0;
+		actor->surfacing = false;
 		memset(&actor->combat, 0, sizeof(actor->combat));
 		if (actor->target || actor->pursuing || actor->length)
 		{
@@ -1440,13 +1646,19 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 		}
 		Bot_RecordTrail(ent, actor);
 	}
+	Bot_TrackDive(ent, actor);
+	if (Bot_NeedsAir(ent, actor))
+	{
+		Bot_Surface(ent, actor);
+		return;
+	}
 	if (actor->recovering)
 	{
 		Bot_RunEscape(ent, actor);
 		return;
 	}
 
-	if (!verify && actor->hold_target && ent->health <= ent->max_health / 3)
+	if (!verify && actor->hold_target && Bot_Hurt(ent))
 		Bot_ReviewGoal(ent, actor);
 	if (actor->hold_target)
 	{

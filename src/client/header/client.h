@@ -810,6 +810,7 @@ void CL_PredictMovement (void);
 trace_t CL_PMTrace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end);
 trace_t CL_TraceSnapshot(const frame_t *frame, const entity_state_t *entities,
 	int ignored_entity, int mask, vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end);
+void CL_ApplyMountView(refdef_t *view, const frame_t *frame, const entity_state_t *entities);
 void CL_ApplyGroundVehicleView(refdef_t *view, const frame_t *frame, const player_state_t *previous,
 	const entity_state_t *entities, float lerp);
 void CL_TankReticleOffset(const refdef_t *view, const frame_t *frame, const player_state_t *previous,
