@@ -124,12 +124,12 @@ def wait_for(proc, path, text):
     raise SystemExit(f"Missing {text!r} in {path.name}\n" + (path / "run.log").read_text(errors="replace"))
 
 
-def check_frames(path, output, scoped=False):
+def check_frames(path, output, scoped=False, shop=False):
     images = {}
     views = ["left", "right"]
     if scoped:
         views.extend(["scope2x", "scope5x"])
-    for label in [*views, "hud"]:
+    for label in [*views, "hud"] + (["shop"] if shop else []):
         with (path / (label + ".rgba")).open("rb") as image:
             size = tuple(map(int, image.readline().split()))
             images[label] = Image.frombytes("RGBA", size, image.read(), "raw", "RGBA", 0, -1)
@@ -146,6 +146,8 @@ def check_frames(path, output, scoped=False):
             raise SystemExit(f"The {label} image was blank")
     if images["hud"].getchannel("A").getextrema() != (0, 255):
         raise SystemExit("Expected a separate transparent HUD with visible UI")
+    if shop and len(images["shop"].getchannel("G").getcolors()) < 16:
+        raise SystemExit("The respawn shop was blank")
 
 
 def smoke(tmp, scenario, captures):
@@ -172,6 +174,8 @@ def smoke(tmp, scenario, captures):
             target, port = connect, ports[2]
         elif scenario in VEHICLES:
             target, port = ["+set", "vr_test_vehicle", scenario, "+map", VEHICLES[scenario]], 0
+            if scenario == "tank":
+                target = ["+set", "crosshair", "0", *target]
         else:
             target, port = ["+map", "pp_bedroom"], 0
 
@@ -186,7 +190,7 @@ def smoke(tmp, scenario, captures):
             raise SystemExit(log)
         if multiplayer:
             wait_for(pc, desktop, "VRuser entered the game")
-        check_frames(vr, captures and captures / scenario, scoped=scenario == "bedroom")
+        check_frames(vr, captures and captures / scenario, scoped=scenario == "bedroom", shop=multiplayer)
         print("Switchyard crossplay" if multiplayer else scenario.title(), "VR smoke passed")
 
 

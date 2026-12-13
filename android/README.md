@@ -66,6 +66,12 @@ steering while allowing you to look around. The tank's controls keep
 steering separate from Touch aim. The helicopter uses headset steering
 and a level cabin view. Use A to rise and B to descend. Land before exiting.
 
+In deathmatch, press the right trigger to respawn or the left controller's
+Menu button to shop while the match continues. In the Quartermaster, use
+the grips to change tabs, either stick to move, and A to select. Press B
+to return to the scoreboard or Menu to respawn. After a round, Menu marks
+you ready instead. Servers with forced respawns skip the mid-match shop.
+
 ## Test a shared match
 
 1. On the PC, start a LAN match from Multiplayer or run a dedicated server

@@ -2631,10 +2631,15 @@ SCR_DrawQuartermasterPanel(const quartermaster_panel_t *panel, const cl_qm_purch
 		SCR_QMText(&canvas, 302 - ready_width * 8, 210, squad, ready_width, 1.0f, true);
 	}
 	SCR_QMText(&canvas, 20, 222, panel->feedback, 36, 1.0f, true);
-	SCR_QMText(&canvas, 20, 232, gamepad ? panel->controls :
+#ifdef PP_VR
+	const char *controls = panel->respawn ? "GRIPS TABS  A SELECT B BACK MENU SPAWN" :
+		"GRIPS TABS  A SELECT  MENU READY";
+#else
+	const char *controls = gamepad ? panel->controls :
 		panel->respawn ? "A/D TABS  ENTER/FIRE SELECT  ESC BACK" :
-		panel->deathmatch ? "UP/DN ROW  A/D OR 1-3 TABS  FIRE" : "UP/DN ROW  A/D OR 1-3 TAB  FIRE",
-		38, 0.875f, false);
+		panel->deathmatch ? "UP/DN ROW  A/D OR 1-3 TABS  FIRE" : "UP/DN ROW  A/D OR 1-3 TAB  FIRE";
+#endif
+	SCR_QMText(&canvas, 20, 232, controls, 38, 0.875f, false);
 
 	if (wide && portrait[0])
 	{
@@ -3816,6 +3821,13 @@ static const char *
 SCR_TipKeyName(int key)
 {
 	static char letter[2];
+#ifdef PP_VR
+	static const char *face_buttons[] = {"A", "B", "X", "Y"};
+	if (key >= K_BTN_SOUTH && key <= K_BTN_NORTH)
+		return face_buttons[key - K_BTN_SOUTH];
+	if (key == K_BTN_BACK) return "Left Grip";
+	if (key == K_SHOULDER_RIGHT) return "Right Grip";
+#else
 	static const char *face_buttons[] = {"South button", "East button", "West button", "North button"};
 
 	if (key >= K_BTN_SOUTH && key <= K_BTN_NORTH)
@@ -3823,6 +3835,7 @@ SCR_TipKeyName(int key)
 		const char *name = Key_KeynumToString_Joy(key);
 		return strncmp(name, "BTN_", 4) ? name : face_buttons[key - K_BTN_SOUTH];
 	}
+#endif
 
 	switch (key)
 	{
@@ -4003,8 +4016,12 @@ SCR_DrawRespawnHint(const player_state_t *ps, qboolean gamepad, int x, int y, in
 	SCR_QMFill(&canvas, 6, 0, 308, 14, PP_UI_SURFACE);
 	SCR_QMFill(&canvas, 6, 0, 308, 1, PP_UI_BRASS);
 	SCR_QMText(&canvas, 12, 3, "Fire to spawn", 13, 0.97f, false);
-	SCR_QMText(&canvas, 128, 3, gamepad ? "Start for Quartermaster" :
-		"Enter for Quartermaster", 23, 0.97f, true);
+#ifdef PP_VR
+	const char *shop_hint = "Menu for Quartermaster";
+#else
+	const char *shop_hint = gamepad ? "Start for Quartermaster" : "Enter for Quartermaster";
+#endif
+	SCR_QMText(&canvas, 128, 3, shop_hint, 23, 0.97f, true);
 }
 
 void

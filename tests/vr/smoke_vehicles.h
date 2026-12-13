@@ -49,6 +49,8 @@ VehicleFrame(void)
 	}
 	if (stage == BOARD)
 	{
+		/* Even with no button presses yet, hints must use Touch bindings. */
+		assert(Key_UsingGamepad());
 		VectorCopy(left_origin, start);
 		heading = eye_yaw;
 		Cbuf_AddText(helicopter ? "-use\n+moveup\n" : "-use\n+forward\n+moveright\n");

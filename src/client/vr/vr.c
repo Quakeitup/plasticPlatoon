@@ -379,6 +379,9 @@ VR_BeginFrame(void)
 void
 VR_PollInput(void)
 {
+	/* Touch uses the gamepad bindings even before the first button press.
+	 * OpenXR stick movement alone doesn't generate a Key_Event. */
+	if (vr.begun && vr.focused) Key_SetInputGamepad(0);
 	VR_InputUpdate(vr.begun && vr.focused && vr.tracked, vr.local,
 		vr.frame.predictedDisplayTime, vr.head.orientation);
 }
@@ -466,7 +469,7 @@ VR_EyeView(refdef_t *eye, int index, float yaw, const vec3_t origin)
 }
 
 static void
-VR_DrawReticle(const refdef_t *eye, const vec3_t target)
+VR_DrawReticle(const refdef_t *eye, const vec3_t target, bool tank)
 {
 	vec3_t delta, forward, right, up;
 	float x, y;
@@ -474,7 +477,13 @@ VR_DrawReticle(const refdef_t *eye, const vec3_t target)
 	AngleVectors(eye->viewangles, forward, right, up);
 	if (VR_Project(eye->vr_tangents, DotProduct(delta, forward), DotProduct(delta, right),
 			DotProduct(delta, up), &x, &y))
-		SCR_DrawEyeCrosshair(x * eye->width, y * eye->height, eye->width);
+	{
+		if (tank)
+			SCR_DrawTankReticle(eye, x * eye->width - eye->width / 2,
+				y * eye->height - eye->height / 2);
+		else
+			SCR_DrawEyeCrosshair(x * eye->width, y * eye->height, eye->width);
+	}
 }
 
 bool
@@ -558,11 +567,11 @@ VR_RenderWorld(refdef_t *view)
 	/* Trace once from the shared player origin. Projecting the same point per
 	 * eye preserves depth when leaning or pointing away from the headset. */
 	vec3_t aim, target;
-	bool reticle = crosshair->value && VR_ControllerAim(aim);
-	if (crosshair->value && VR_TankDriver(ps))
+	bool tank = VR_TankDriver(ps);
+	bool reticle = tank || (crosshair->value && VR_ControllerAim(aim));
+	if (tank)
 	{
 		CL_TankReticleTarget(&cl.frame, previous, cl_parse_entities, lerp, NULL, target);
-		reticle = true;
 	}
 	else if (reticle)
 	{
@@ -585,7 +594,7 @@ VR_RenderWorld(refdef_t *view)
 		glViewport(0, 0, eye.width, eye.height);
 		R_BeginFrame(0);
 		R_RenderFrame(&eye);
-		if (reticle) VR_DrawReticle(&eye, target);
+		if (reticle) VR_DrawReticle(&eye, target, tank);
 		R_EndFrame();
 		if (!VR_Release(&vr.eyes[i])) break;
 		if (i == 1) vr.world_drawn = true;

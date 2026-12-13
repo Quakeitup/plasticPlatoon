@@ -21,12 +21,17 @@ static void *SDL_AndroidGetJNIEnv(void)
 
 /* Inspect the actual camera and scene at the renderer boundary. */
 #define R_RenderFrame ObserveEye
+#define SCR_DrawTankReticle ObserveTankReticle
 #include "../../src/client/vr/vr.c"
+#undef SCR_DrawTankReticle
 #undef R_RenderFrame
 void R_RenderFrame(refdef_t *fd);
+void SCR_DrawTankReticle(const refdef_t *view, float dx, float dy);
 
 #define EYE_SIZE 352
 static unsigned frames, stereo, eye_count, scope_count;
+static unsigned tank_sights;
+static const char *shop_button;
 static int expected_size = EYE_SIZE;
 static float eye_yaw, magnification;
 static vec3_t left_origin;
@@ -34,6 +39,14 @@ static struct model_s *right_hand, *left_hand;
 static enum { NO_ZOOM, EQUIPPING, ZOOM_2X, ZOOM_5X, FAIL_SCOPE, CHECK_FALLBACK, RELEASING } zoom;
 
 static const char *Vehicle(void) { return Cvar_VariableString("vr_test_vehicle"); }
+
+void ObserveTankReticle(const refdef_t *eye, float dx, float dy)
+{
+	assert(VR_TankDriver(&cl.frame.playerstate) && !crosshair->value);
+	assert(vr.eyes[0].acquired || vr.eyes[1].acquired);
+	++tank_sights;
+	SCR_DrawTankReticle(eye, dx, dy);
+}
 
 /* The head turns independently. Lose and recover right aim, then the
  * left grip alone. Neither change should affect the other hand. */
@@ -66,7 +79,7 @@ void ObserveEye(refdef_t *eye)
 {
 	if (!vr.scope.acquired) assert(eye->width == expected_size && eye->height == expected_size);
 	if (*Vehicle()) assert(fabsf(eye->viewangles[ROLL]) < .1f);
-	else if (stereo > 8) CheckHands(eye);
+	else if (stereo > 8 && stereo < 40) CheckHands(eye);
 	if (vr.scope.acquired)
 	{
 		assert(CL_ScopeAvailable() && eye->width == 512 && eye->height == 512);
@@ -241,12 +254,13 @@ XrResult xrGetActionStateBoolean(XrSession s, const XrActionStateGetInfo *get, X
 	state->isActive = XR_TRUE;
 	state->currentState = (zoom == ZOOM_2X || zoom == RELEASING) &&
 		!strcmp(get->action->path, "/user/hand/left/input/trigger/value");
+	if (shop_button && !strcmp(get->action->path, shop_button)) state->currentState = XR_TRUE;
 	return XR_SUCCESS;
 }
 XrResult xrGetActionStateVector2f(XrSession s, const XrActionStateGetInfo *get, XrActionStateVector2f *state)
 {
 	state->isActive = XR_TRUE;
-	if (!*Vehicle() && stereo >= 10 && !strcmp(get->action->path, "/user/hand/left/input/thumbstick"))
+	if (!*Vehicle() && stereo >= 10 && stereo < 40 && !strcmp(get->action->path, "/user/hand/left/input/thumbstick"))
 		state->currentState.y = 1;
 	if (zoom == ZOOM_5X && !CL_ScopeLevel() && !strcmp(get->action->path, "/user/hand/right/input/thumbstick"))
 		state->currentState.y = 1;
@@ -339,6 +353,63 @@ static void Capture(const vr_target_t *target, const char *name)
 
 #include "smoke_vehicles.h"
 
+/* Exercise the real input bindings, network commands and server layouts.
+ * Leave a neutral poll after each mode change before pressing another button. */
+static void ShopFrame(void)
+{
+	static enum { WAIT_DEATH, OPEN, TAB, BACK, REOPEN, SPAWN, ALIVE } step;
+	static int next_kill;
+	const int layouts = cl.frame.playerstate.stats[STAT_LAYOUTS];
+	const bool dead = layouts & LAYOUT_RESPAWN_SHOP;
+	const bool shopping = layouts & LAYOUT_QUARTERMASTER;
+	const char *menu = "/user/hand/left/input/menu/click";
+	switch (step)
+	{
+	case WAIT_DEATH:
+		if (dead)
+			step = OPEN;
+		else if (cls.realtime >= next_kill)
+		{
+			/* The server ignores this during the first five seconds. */
+			Cbuf_AddText("cmd kill\n");
+			next_kill = cls.realtime + 1000;
+		}
+		break;
+	case OPEN:
+		shop_button = menu;
+		step = TAB;
+		break;
+	case TAB:
+		if (!shopping || !strstr(cl.layout, "qmperks")) break;
+		assert(dead && strstr(cl.layout, "qmspawn"));
+		Capture(&vr.hud, "shop.rgba");
+		shop_button = "/user/hand/right/input/squeeze/value";
+		step = BACK;
+		break;
+	case BACK:
+		if (!shopping || !strstr(cl.layout, "qmults")) break;
+		shop_button = "/user/hand/right/input/b/click";
+		step = REOPEN;
+		break;
+	case REOPEN:
+		if (shopping) break;
+		assert(dead);
+		shop_button = menu;
+		step = SPAWN;
+		break;
+	case SPAWN:
+		if (!shopping || !strstr(cl.layout, "qmperks")) break;
+		shop_button = menu;
+		step = ALIVE;
+		break;
+	case ALIVE:
+		if (dead || shopping || cl.frame.playerstate.pmove.pm_type != PM_NORMAL) break;
+		puts("Touch respawn shop and VR smoke passed");
+		Cbuf_AddText("quit\n");
+		break;
+	}
+}
+
 /* Equip on the local map only. Toggle aim with the left trigger and step up
  * with the right stick. Wait for actual magnification rather than a timer. */
 static void ZoomFrame(void)
@@ -375,6 +446,7 @@ XrResult xrEndFrame(XrSession session, const XrFrameEndInfo *info)
 {
 	static float spawn_yaw;
 	static int start_x, start_y;
+	shop_button = NULL;
 	assert(info->displayTime == vr.frame.predictedDisplayTime);
 	if (!vr.frame.shouldRender) assert(!info->layerCount);
 	if (info->layerCount < 2)
@@ -405,6 +477,8 @@ XrResult xrEndFrame(XrSession session, const XrFrameEndInfo *info)
 	eye_count = scope_count = 0;
 	if (*Vehicle())
 	{
+		if (VR_TankDriver(&cl.frame.playerstate)) assert(tank_sights == 2);
+		tank_sights = 0;
 		VehicleFrame();
 		++stereo;
 		return XR_SUCCESS;
@@ -416,6 +490,11 @@ XrResult xrEndFrame(XrSession session, const XrFrameEndInfo *info)
 	}
 
 	const pmove_state_t *pm = &cl.frame.playerstate.pmove;
+	if (stereo == 40 && !Com_ServerState())
+	{
+		ShopFrame();
+		return XR_SUCCESS;
+	}
 	if (stereo == 8)
 	{
 		Capture(&vr.eyes[0], "left.rgba");
@@ -452,6 +531,7 @@ XrResult xrEndFrame(XrSession session, const XrFrameEndInfo *info)
 	if (++stereo == 40)
 	{
 		assert(hypotf(pm->origin[0] - start_x, pm->origin[1] - start_y) > 8);
+		if (!Com_ServerState()) return XR_SUCCESS;
 		puts("VR smoke passed");
 		Cbuf_AddText("quit\n");
 	}
