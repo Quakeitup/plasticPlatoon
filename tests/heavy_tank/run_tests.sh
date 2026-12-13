@@ -9,3 +9,8 @@ ${CC:-cc} -std=c11 -D_DEFAULT_SOURCE -O2 -g -UNDEBUG ${TEST_CFLAGS:-} \
     tests/heavy_tank/game_test.c $(find build/debug/baseq2 -name '*.o' -print) \
     -lm -o "$test_build/game_test"
 "$test_build/game_test" "$test_build/tank.sav"
+${CC:-cc} -std=c11 -D_DEFAULT_SOURCE -DYQ2ARCH='"test"' -DYQ2OSTYPE='"test"' \
+    -O2 -g -UNDEBUG -ffunction-sections -fdata-sections ${TEST_CFLAGS:-} \
+    tests/heavy_tank/client_test.c src/client/cl_entities.c src/common/shared/shared.c \
+    -Wl,--gc-sections -lm -o "$test_build/client_test"
+"$test_build/client_test"

@@ -2159,11 +2159,21 @@ SS_DrawViewportCrosshair(const ss_viewport_t *viewport, const ss_local_player_t 
 	float assist_x, assist_y;
 	refdef_t view = cl.refdef;
 
-	if (!viewport || scale <= 0.0f || !crosshair->value ||
-		(ps->stats[STAT_LAYOUTS] & LAYOUT_JEEP_DRIVER))
+	if (!viewport || scale <= 0.0f || (ps->stats[STAT_LAYOUTS] & LAYOUT_JEEP_DRIVER))
+		return;
+
+	if (ps->pmove.pm_type == PM_VEHICLE)
 	{
+		const frame_t *frame = SS_GetViewFrame(slot);
+		const entity_state_t *entities = slot->local_index == 0 ? cl_parse_entities : slot->parse_entities;
+		SS_ApplyPlayerView(&view, slot, ps, NULL, viewport);
+		CL_TankReticleOffset(&view, frame, SS_GetPreviousPlayerState(slot), entities,
+			SS_GetSlotViewLerp(slot), slot->viewangles, &assist_x, &assist_y);
+		SCR_DrawTankReticle(&view, assist_x, assist_y);
 		return;
 	}
+	if (!crosshair->value)
+		return;
 
 	if (crosshair->value < 0)
 	{
@@ -2191,14 +2201,7 @@ SS_DrawViewportCrosshair(const ss_viewport_t *viewport, const ss_local_player_t 
 	}
 
 	SS_ApplyPlayerView(&view, slot, ps, NULL, viewport);
-	if (ps->pmove.pm_type == PM_VEHICLE)
-	{
-		const frame_t *frame = SS_GetViewFrame(slot);
-		const entity_state_t *entities = slot->local_index == 0 ? cl_parse_entities : slot->parse_entities;
-		CL_TankReticleOffset(&view, frame, SS_GetPreviousPlayerState(slot), entities,
-			SS_GetSlotViewLerp(slot), &assist_x, &assist_y);
-	}
-	else if (CL_ViewLadderAim(slot->local_index) && CL_ViewLadderAim(slot->local_index)->active)
+	if (CL_ViewLadderAim(slot->local_index) && CL_ViewLadderAim(slot->local_index)->active)
 	{
 		PP_LadderAimReticle(CL_ViewLadderAim(slot->local_index), view.viewangles, view.width,
 			view.height, view.fov_x, view.fov_y, &assist_x, &assist_y);
@@ -2453,7 +2456,11 @@ SS_UpdateSlotCombatVisualState(int slot_index, const player_state_t *ps,
 	{
 		qboolean ads_toggle = Cvar_VariableValue("cl_ads_toggle") != 0.0f;
 
-		if ((!ads_toggle && !slot->ads_key_down) ||
+		if (ps->pmove.pm_type == PM_VEHICLE)
+		{
+			slot->ads_down = slot->ads_key_down;
+		}
+		else if ((!ads_toggle && !slot->ads_key_down) ||
 			(ads_toggle && (slot->last_gunindex != ps->gunindex ||
 			ps->pmove.pm_type != PM_NORMAL)))
 		{
@@ -3400,7 +3407,7 @@ SS_ApplyPlayerView(refdef_t *refdef, const ss_local_player_t *slot,
 
 	if (ps->pmove.pm_type == PM_VEHICLE)
 	{
-		CL_ApplyGroundVehicleView(refdef, &slot->frame, ops, slot->parse_entities, lerp);
+		CL_ApplyGroundVehicleView(refdef, &slot->frame, ops, slot->parse_entities, lerp, slot->viewangles);
 	}
 	else if (ps->stats[STAT_DM_MOUNT])
 	{
@@ -3873,9 +3880,9 @@ SS_DrawViewportHUD(int slot_index)
 		}
 	}
 
+	SCR_DrawRespawnHint(ps, slot->device_index >= 2, viewport->x, viewport->y, viewport->w, viewport->h);
 	SCR_DrawRescueHUD(ps, slot_index, viewport->x, viewport->y, viewport->w, viewport->h, scale);
 	SCR_DrawVehicleHint(ps, slot_index, viewport->x, viewport->y, viewport->w, viewport->h, scale);
-	SCR_DrawTankHeatHUD(ps, viewport->x, viewport->y, viewport->w, viewport->h, scale);
 
 	SCR_DrawScreenImageOverlay(slot_index == 0 ? &cl.screen_image : &slot->screen_image,
 		viewport->x, viewport->y, viewport->w, viewport->h);
@@ -4056,6 +4063,7 @@ SS_ClearSlotDeviceInput(ss_local_player_t *slot)
 	slot->scoreboard_down = false;
 	slot->use_down = false;
 	slot->ads_down = false;
+	slot->ads_key_down = false;
 	slot->speed_down = false;
 	slot->walk_down = false;
 	slot->pressed_buttons = 0;
@@ -4996,10 +5004,10 @@ SS_HandleSessionKey(int key, qboolean down, qboolean text)
 	{
 		const frame_t *frame = SS_GetViewFrame(slot);
 
-		if (key == K_BTN_START && !slot->menu_open && frame &&
-			(frame->playerstate.stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER))
+		const char *shop = !slot->menu_open && frame ?
+			Key_QuartermasterCommand(key, device >= 2, frame->playerstate.stats[STAT_LAYOUTS]) : NULL;
+		if (shop)
 		{
-			const char *shop = Key_QuartermasterCommand(key, true);
 			if (shop[0])
 			{
 				if (slot->local_index == 0)
@@ -5104,9 +5112,10 @@ SS_HandleGameplayKey(int key, qboolean down)
 	{
 		const frame_t *frame = SS_GetViewFrame(slot);
 
-		if (frame && (frame->playerstate.stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER))
+		if (frame)
 		{
-			const char *shop = Key_QuartermasterCommand(key, device_index >= 2);
+			const char *shop = Key_QuartermasterCommand(key, device_index >= 2,
+				frame->playerstate.stats[STAT_LAYOUTS]);
 			if (shop)
 			{
 				if (shop[0])
@@ -5199,7 +5208,11 @@ SS_HandleGameplayKey(int key, qboolean down)
 		return true; \
 	}
 	SS_ACTION_BINDING("+attack", attack_down, BUTTON_ATTACK)
-	if (!strcmp(binding, "+ads") && Cvar_VariableValue("cl_ads_toggle"))
+	if (!strcmp(binding, "+ads") && in_tank)
+	{
+		slot->ads_key_down = down;
+	}
+	else if (!strcmp(binding, "+ads") && Cvar_VariableValue("cl_ads_toggle"))
 	{
 		/* Toggled aim: each press flips it, the release does nothing. */
 		if (down && !slot->ads_key_down)

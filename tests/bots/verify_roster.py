@@ -12,7 +12,7 @@ from verify_sandbox import ROOT, fixture, package_fixture, sandbox_server, send,
 PLANS = {
     "rusher": ("Sticky Boots", "Ultraspeed", "Reinforced Body", "Strapped"),
     "sniper": ("Crackshot", "Mounted", "Bandolier", "Grappling Hook"),
-    "grenadier": ("Grenadier", "Air Support", "Demolition Pouch", "Strapped"),
+    "grenadier": ("Grenadier", "Air Support", "Bandolier", "Strapped"),
     "cautious": ("Salvage", "Medic", "Reinforced Vest", "Item Magnet"),
     "hunter": ("Dual Pistols", "Power Surge", "Bandolier", "Grappling Hook"),
     "recruit": ("Item Magnet", "Hard Shell", "Reinforced Body", "Parachute"),

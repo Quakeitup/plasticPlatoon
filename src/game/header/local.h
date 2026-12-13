@@ -125,7 +125,8 @@ typedef enum
 	AMMO_GL_ROUNDS,
 	AMMO_LIGHT_BULLETS,
 	AMMO_MORTAR,
-	AMMO_PROX_MINES
+	AMMO_PROX_MINES,
+	AMMO_TYPE_COUNT
 } ammo_t;
 
 #define PP_PROX_MINE_PICKUP "models/items/ammo/prox_mines/tris.md2"
@@ -680,6 +681,7 @@ void Admin_LevelReset(void);
 void Admin_Frame(void);
 void Admin_ClientConnect(edict_t *ent, const char *userinfo);
 void Admin_ClientDisconnect(edict_t *ent);
+qboolean Admin_IsLocal(const edict_t *ent);
 qboolean Admin_ClientCommand(edict_t *ent, const char *cmd);
 void Roster_ServerCommand(const char *cmd);
 void Roster_Frame(void);
@@ -979,6 +981,8 @@ void G_PlayerSound(edict_t *player, char *sound);
 void QM_ClearMapWeapons(void);
 void QM_RecordMapWeapon(const gitem_t *item);
 void QM_Enter(edict_t *ent);
+qboolean QM_CanShopDead(const edict_t *ent);
+void QM_RespawnShopFrame(edict_t *ent);
 const char *QM_UltimateName(int id);
 void QM_Shortcut(edict_t *ent, const char *action);
 void QM_Input(edict_t *ent, const usercmd_t *cmd);
@@ -986,12 +990,14 @@ qboolean QM_Frame(void);
 qboolean QM_CollectSprue(edict_t *player, qboolean discovery);
 void QM_AwardSprues(int amount, qboolean discovery);
 void QM_ApplyDeathmatchUpgrades(edict_t *ent);
+void QM_TestUltimate(edict_t *ent, int id);
 int QM_DeathmatchArmorBonus(const gclient_t *client);
 void QM_CreditSprues(edict_t *player, int amount, qboolean discovery);
 qboolean DM_SpawnProtected(const edict_t *ent);
 qboolean DM_HasPerk(const edict_t *player, int perk);
 float DM_SpreadScale(const edict_t *player);
 qboolean DM_UltimateActive(const edict_t *player, int ultimate);
+#define DM_CHARGE_FULL 1200
 void DM_LoadoutSpawn(edict_t *player);
 void DM_LoadoutFrame(edict_t *player);
 void DM_LoadoutStats(edict_t *player);
@@ -1065,6 +1071,7 @@ void DM_RecordPickup(edict_t *player, int metric, int amount);
 void DM_AwardMatchSprues(void);
 qboolean DM_ShowAwards(const edict_t *player);
 void DM_SendAwards(const edict_t *player);
+int QM_ApplyBonus(const gclient_t *client, int upgrade, int amount, byte *remainder);
 int QM_AmmoCap(const gclient_t *client, int ammo_tag);
 int QM_ArmorCap(const gclient_t *client);
 int QM_ArmorPoints(edict_t *ent);
@@ -1175,16 +1182,6 @@ typedef struct
 	qboolean spectator; /* client is a spectator */
 } client_respawn_t;
 
-enum
-{
-	QM_HEALTH,
-	QM_ARMOR,
-	QM_BANDOLIER,
-	QM_DEMOLITION,
-	QM_ORDNANCE,
-	QM_UPGRADE_COUNT
-};
-
 typedef struct
 {
 	int sprues;
@@ -1232,8 +1229,14 @@ typedef struct
 	int ended_streak; /* the streak this player's last death ended */
 	unsigned int awards;
 	int sprues_before_awards;
+	int award_sprues[DM_METRIC_COUNT];
+	/* Fractional bonuses in hundredths, retained across respawns. */
+	byte ammo_remainder[AMMO_TYPE_COUNT];
+	byte charge_remainder, sprue_remainder;
+	unsigned int upgrades_bought; /* one tier per track across all visits this round */
 	int ultimate_charge; /* in server frames, preserved through respawns */
 	int ultimate_end;
+	int tank_hint_until; /* zero before first boarding, negative after dismount */
 	qboolean verifying_navigation; /* sv bot_verify measures unassisted routes */
 } deathmatch_round_t;
 
@@ -1357,7 +1360,7 @@ struct gclient_s
 
 	/* Deathmatch only, never saved. */
 	int spawn_protect_framenum; /* damage from others is absorbed until then */
-	unsigned int shop_visit_upgrades; /* upgrade tracks bought this shop visit */
+	qboolean respawn_shop;
 	dm_loadout_t loadout;
 	float grapple_ready;
 	float grapple_end;

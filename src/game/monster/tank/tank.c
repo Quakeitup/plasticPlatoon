@@ -1517,6 +1517,7 @@ SP_monster_plastic_tank(edict_t *self)
 #define PP_TANK_USE_RANGE 120.0f
 #define PP_TANK_FORWARD_SPEED 176.0f
 #define PP_TANK_REVERSE_SPEED 96.0f
+#define PP_TANK_RELOAD_TIME 1.1f
 #define PP_TANK_MACHINE_GUN "weapons/machgf1b.wav"
 #define PP_TANK_MG_HEAT_PER_SHOT 8
 #define PP_TANK_MG_COOL_DELAY_FRAMES 4
@@ -1673,6 +1674,11 @@ PP_Tank_DriverView(edict_t *player)
 	{
 		VectorCopy(turret->s.angles, client->ps.viewangles);
 		VectorCopy(turret->s.angles, client->v_angle);
+		client->ps.stats[STAT_TANK_TURRET] = turret - g_edicts;
+		float remaining = (tank->timestamp - level.time) / PP_TANK_RELOAD_TIME;
+		client->ps.stats[STAT_TANK_HUD] = (short)ceilf(100 * Q_clamp(remaining, 0, 1));
+		if (client->deathmatch_round.tank_hint_until > level.framenum)
+			client->ps.stats[STAT_TANK_HUD] |= TANK_HUD_HINT;
 	}
 	gi.linkentity(player);
 }
@@ -1684,6 +1690,8 @@ PP_Tank_Mount(edict_t *player, edict_t *tank)
 	int buttons = client->buttons;
 
 	client->tank = tank;
+	if (!client->deathmatch_round.tank_hint_until)
+		client->deathmatch_round.tank_hint_until = level.framenum + (int)(6 / FRAMETIME);
 	tank->activator = player;
 	player->owner = tank;
 	player->movetype = MOVETYPE_NONE;
@@ -1732,6 +1740,8 @@ PP_Tank_Unmount(edict_t *player)
 	client->ps.pmove.pm_type = PM_NORMAL;
 	client->ps.pmove.pm_flags &= ~PMF_NO_PREDICTION;
 	client->ps.stats[STAT_TANK_MG_HEAT] = 0;
+	client->ps.stats[STAT_TANK_TURRET] = client->ps.stats[STAT_TANK_HUD] = 0;
+	client->deathmatch_round.tank_hint_until = -1;
 	client->ps.pmove.delta_angles[PITCH] = ANGLE2SHORT(client->v_angle[PITCH] - client->resp.cmd_angles[PITCH]);
 	client->ps.viewoffset[2] = player->viewheight;
 	client->ps.gunindex = client->pers.weapon && client->pers.weapon->view_model ?
@@ -1812,7 +1822,7 @@ PP_Tank_Fire(edict_t *player, edict_t *tank, edict_t *turret, qboolean cannon)
 	{
 		fire_mounted_rocket(tank, player, muzzle, forward, 180, 900, 120, 105);
 		gi.sound(turret, CHAN_WEAPON, gi.soundindex("weapons/rocklf1a.wav"), 1, ATTN_NORM, 0);
-		tank->timestamp = level.time + 1.1f;
+		tank->timestamp = level.time + PP_TANK_RELOAD_TIME;
 	}
 	else
 	{

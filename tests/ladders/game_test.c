@@ -30,6 +30,10 @@ static const box_t boxes[] = {
 	{{16, 168, 0}, {64, 216, 400}, LADDER_VOLUME},
 	/* A short wall with no ladder, too tall for a normal jump. */
 	{{64, 320, 0}, {512, 448, 96}, CONTENTS_SOLID},
+	/* A tall wall alongside two platforms separated by a 280-unit gap. */
+	{{-800, 600, 0}, {800, 640, 512}, CONTENTS_SOLID},
+	{{-400, 512, 0}, {-140, 600, 96}, CONTENTS_SOLID},
+	{{140, 512, 0}, {400, 600, 96}, CONTENTS_SOLID},
 };
 
 static cvar_t vars[128];
@@ -521,6 +525,93 @@ CheckBotInterruptedClimb(void)
 	deathmatch->value = 0;
 }
 
+static void
+CheckWallRuns(void)
+{
+	Start();
+	deathmatch->value = 1;
+	gclient_t *client = player->client;
+	client->loadout.perks = 1 << PERK_STICKY_BOOTS;
+
+	/* Clear the 192-unit ledge from a standing start at a range of frame rates. */
+	const int intervals[] = {8, 16, 50, 100};
+	for (int i = 0; i < ARRLEN(intervals); ++i)
+	{
+		Place(47, -145, 24.125f);
+		for (int ms = 0; ms < 1400; ms += intervals[i])
+			Think(0, 400, 400, 0, intervals[i]);
+		assert(player->groundentity && player->s.origin[2] > 215 && player->s.origin[0] > 64);
+	}
+
+	/* Cross the gap in both directions, with the wall on either shoulder.
+	 * Replay every command from the last server snapshot. */
+	for (int sign = -1; sign <= 1; sign += 2)
+	{
+		Place(-180 * sign, 583, 120.125f);
+		Think(0, 0, 0, 0, 25);
+		pmove_t replay = {.s = client->ps.pmove, .trace = PMTrace, .pointcontents = Contents};
+		usercmd_t cmd = {.forwardmove = 400, .upmove = 400, .msec = 25};
+		cmd.angles[YAW] = ANGLE2SHORT(sign > 0 ? 0 : 180);
+		for (int i = 0; i < 48; ++i)
+		{
+			replay.cmd = cmd;
+			Pmove(&replay);
+			ClientThink(player, &cmd);
+			assert(!memcmp(&replay.s, &client->ps.pmove, sizeof(replay.s)));
+			if (i == 23)
+			{
+				assert(replay.s.pm_flags & PMF_WALL_RUN);
+				assert(fabsf(player->s.origin[0]) < 1 && player->s.origin[2] > 155);
+			}
+		}
+		assert(player->groundentity && sign * player->s.origin[0] > 160);
+		assert(!(replay.s.pm_flags & (PMF_WALL_RUN | PMF_BOOTS_SPENT)));
+	}
+
+	/* Start above the platforms so the run has to time out in midair. */
+	Place(-200, 583, 240);
+	for (int i = 0; i < 24; ++i)
+	{
+		Think(45, 400, 400, 0, 50);
+		assert(client->ps.pmove.pm_flags & PMF_WALL_RUN);
+		assert(player->velocity[0] > 299 && fabsf(player->velocity[1]) < 1);
+	}
+	Think(0, 400, 400, 0, 50);
+	assert(!(client->ps.pmove.pm_flags & PMF_WALL_RUN) && player->velocity[2] < -180);
+
+	/* Turn a climb into a strafe, then let go and try to grab again. */
+	Place(0, 583, 24.125f);
+	for (int i = 0; i < 6; ++i)
+		Think(90, 400, 400, 0, 50);
+	usercmd_t strafe = {.sidemove = 400, .upmove = 400, .msec = 50};
+	strafe.angles[YAW] = ANGLE2SHORT(90);
+	ClientThink(player, &strafe);
+	assert((client->ps.pmove.pm_flags & PMF_WALL_RUN) && player->velocity[0] > 299);
+	assert(player->velocity[2] > 0 && player->velocity[2] < 150);
+	Think(0, 400, 0, 0, 50);
+	assert(!(client->ps.pmove.pm_flags & PMF_WALL_RUN));
+	Think(90, 400, 400, 0, 50);
+	assert(!(client->ps.pmove.pm_flags & PMF_WALL_RUN) && player->velocity[2] < 100);
+
+	/* Losing the wall leaves forward momentum intact. */
+	Place(800, 583, 160);
+	Think(0, 400, 400, 0, 50);
+	Think(0, 400, 400, 0, 50);
+	assert(client->ps.pmove.pm_flags & PMF_WALL_RUN);
+	Think(0, 400, 400, 0, 50);
+	assert(!(client->ps.pmove.pm_flags & PMF_WALL_RUN) && player->velocity[0] == 300);
+
+	/* Ultraspeed applies along the wall. Steering away releases it. */
+	client->loadout.ultimate = ULT_ULTRASPEED;
+	client->deathmatch_round.ultimate_end = level.framenum + 3;
+	Place(0, 583, 160);
+	Think(0, 400, 400, 0, 50);
+	assert((client->ps.pmove.pm_flags & PMF_WALL_RUN) && player->velocity[0] == 450);
+	Think(-45, 400, 400, 0, 50);
+	assert(!(client->ps.pmove.pm_flags & PMF_WALL_RUN) && player->velocity[1] < 0);
+	deathmatch->value = 0;
+}
+
 /* Reuse the ladder test world for the multiplayer movement perks. */
 static void
 CheckMobility(void)
@@ -530,17 +621,15 @@ CheckMobility(void)
 	deathmatch->value = 1;
 	client->loadout.perks = (1 << PERK_STICKY_BOOTS) | (1 << PERK_PARACHUTE);
 
-	/* Push into the wall beside the solid ladder. Holding jump too long
-	 * can't chain a second run on the same wall. */
-	Place(47, -145, 24.125f);
+	/* Holding jump against the tall wall can't chain a second run. */
+	Place(0, 583, 24.125f);
 	float peak = 0;
-	for (int i = 0; i < 24; ++i)
+	for (int i = 0; i < 26; ++i)
 	{
-		Think(0, 400, 400, 0, 50);
+		Think(90, 400, 400, 0, 50);
 		peak = Q_max(peak, player->s.origin[2]);
 	}
-	/* At 50 ms per command the previous launch climbed 112 units. */
-	assert(peak > 162 && peak < 168 && player->velocity[2] < -150);
+	assert(peak > 230 && peak < 236 && player->velocity[2] < -150);
 	assert(!(client->ps.pmove.pm_flags & PMF_CHUTE_OPEN));
 	Think(0, 0, 0, 0, 50);
 	client->oldvelocity[2] = player->velocity[2] = -700;
@@ -557,7 +646,7 @@ CheckMobility(void)
 	Think(0, 0, 0, 0, 50);
 	Think(0, 0, 400, 0, 50);
 	assert(player->velocity[2] == -85 && player->s.modelindex3 == 2);
-	for (int i = 0; i < 24; ++i)
+	for (int i = 0; i < 48; ++i)
 		Think(0, 0, 0, 0, 50);
 	assert(!player->s.modelindex3 && player->groundentity);
 	assert(!(client->ps.pmove.pm_flags & (PMF_BOOTS_SPENT | PMF_CHUTE_OPEN)));
@@ -652,7 +741,16 @@ CheckBotMobility(void)
 	ReplayMobility(route, length, &end, PMF_WALL_RUN);
 	assert(player->s.origin[2] > 119 && !client->grapple_ready);
 
+	/* The taller platform used to require the hook. Save it for later. */
+	Place(-100, -145, 24.125f);
+	budget = 144;
+	length = BotNav_Climb(player, high, &budget, route, &end);
+	assert(length > 0 && !(route[0].cmd.buttons & BUTTON_USE));
+	ReplayMobility(route, length, &end, PMF_WALL_RUN);
+	assert(player->s.origin[2] > 215 && !client->grapple_ready);
+
 	/* A ladder would take this Use, so don't commit to a hook route. */
+	client->loadout.perks = 1 << PERK_GRAPPLING_HOOK;
 	Place(20, -192, 24.125f);
 	vec3_t ladder = {200, -192, 216.125f};
 	assert(!BotNav_Climb(player, ladder, &budget, route, &end));
@@ -774,6 +872,7 @@ main(void)
 	CheckReleases();
 	CheckBotLadderRoute();
 	CheckBotInterruptedClimb();
+	CheckWallRuns();
 	CheckMobility();
 	CheckBotMobility();
 	CheckBotClimbDecision();

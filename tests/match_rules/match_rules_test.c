@@ -41,6 +41,7 @@ static void sound(edict_t *ent, int channel, int index, float volume, float atte
 	(void)ent; (void)channel; (void)index; (void)volume; (void)attenuation; (void)offset;
 }
 static void cprintf(edict_t *ent, int level, const char *fmt, ...) { (void)ent; (void)level; (void)fmt; }
+static void centerprintf(edict_t *ent, const char *fmt, ...) { (void)ent; (void)fmt; }
 static int dprintf_calls;
 static void dprintf_stub(const char *fmt, ...) { (void)fmt; dprintf_calls++; }
 static void pain(edict_t *self, edict_t *other, float kick, int damage)
@@ -68,6 +69,59 @@ Shoot(edict_t *attacker, edict_t *target, int damage)
 
 	T_Damage(target, attacker, attacker, dir, target->s.origin, normal, damage, 0,
 		DAMAGE_NO_KNOCKBACK | DAMAGE_BULLET, MOD_MACHINEGUN);
+}
+
+static void
+TestLocalPlaytest(edict_t *player)
+{
+	gclient_t *client = player->client;
+	dm_loadout_t *kit = &client->loadout;
+	cvar_t *enabled = Cvar("sv_test_loadout", "0", 0);
+	Admin_ClientConnect(player, "\\ip\\[loopback-client1]:1");
+	QM_ApplyDeathmatchUpgrades(player);
+	QM_TestUltimate(player, ULT_MEDIC);
+	assert(!kit->perks && !kit->ultimate);
+
+	enabled->value = 1;
+	Admin_ClientConnect(player, "\\ip\\[192.0.2.1]:26000");
+	QM_ApplyDeathmatchUpgrades(player);
+	QM_TestUltimate(player, ULT_MEDIC);
+	assert(!kit->perks && !kit->ultimate);
+	Admin_ClientConnect(player, "\\ip\\[loopback-client1]:1");
+	player->svflags |= SVF_BOT;
+	QM_ApplyDeathmatchUpgrades(player);
+	assert(!kit->perks && !kit->ultimate);
+	player->svflags &= ~SVF_BOT;
+
+	client->pers.health = client->pers.max_health = 100;
+	QM_ApplyDeathmatchUpgrades(player);
+	DM_LoadoutSpawn(player);
+	assert(player->health == 140 && QM_ArmorPoints(player) == 40);
+	for (int i = 0; i < QM_UPGRADE_COUNT; i++)
+		assert(client->quartermaster.progress.tier[i] == 4);
+	assert(kit->perks == kit->owned_perks && kit->perks == (1u << PERK_COUNT) - 1);
+	assert(client->pers.inventory[ITEM_INDEX(FindItem("Grappling Hook"))] == 1);
+	assert(client->pers.inventory[ITEM_INDEX(FindItem("Pistol"))] == 2);
+	assert(client->pers.inventory[ITEM_INDEX(FindItem("Grenades"))] == 4);
+	assert(kit->ultimate == ULT_RESUPPLY && DM_UltimateReady(player));
+	for (int id = 1; id < ULT_COUNT; id++)
+	{
+		assert(kit->owned_ultimates & (1u << id));
+		client->deathmatch_round.ultimate_charge = 0;
+		client->deathmatch_round.ultimate_end = level.framenum + 100;
+		QM_TestUltimate(player, id);
+		assert(kit->ultimate == id && DM_UltimateReady(player));
+	}
+	QM_TestUltimate(player, ULT_MEDIC);
+	DM_UseUltimate(player);
+	assert(DM_UltimateActive(player, ULT_MEDIC));
+	DM_RecordDeath(player);
+	client->pers.health = client->pers.max_health = 100;
+	QM_ApplyDeathmatchUpgrades(player);
+	assert(kit->ultimate == ULT_MEDIC && DM_UltimateReady(player));
+	enabled->value = 0;
+	Admin_ClientDisconnect(player);
+	puts("Local playtest unlocks, switches, respawn and isolation passed");
 }
 
 static void
@@ -100,7 +154,7 @@ TestBounty(edict_t *killer, edict_t *victim)
 }
 
 static void
-TestOneTierPerVisit(edict_t *player)
+TestOneTierPerRound(edict_t *player)
 {
 	quartermaster_t *shop = &player->client->quartermaster;
 	const usercmd_t release = {0}, buy = {.buttons = BUTTON_ATTACK};
@@ -108,25 +162,26 @@ TestOneTierPerVisit(edict_t *player)
 	level.intermission_state = INTERMISSION_QUARTERMASTER;
 	shop->progress.sprues = 5000;
 	QM_Enter(player);
-	QM_Shortcut(player, "1"); /* Upgrades, first row */
+	QM_Shortcut(player, "3"); /* Upgrades, first row */
 	QM_Input(player, &release);
 	QM_Input(player, &buy);
 	assert(shop->progress.tier[0] == 1);
 	QM_Input(player, &release);
 	QM_Input(player, &buy);
-	assert(shop->progress.tier[0] == 1); /* refused: one tier per visit */
+	assert(shop->progress.tier[0] == 1); /* refused: one tier per round */
 	QM_Shortcut(player, "down");
 	QM_Input(player, &release);
 	QM_Input(player, &buy);
 	assert(shop->progress.tier[1] == 1); /* another track is fine */
 
-	QM_Enter(player); /* next round's visit */
-	QM_Shortcut(player, "1");
+	InitClientResp(player->client); /* next round */
+	QM_Enter(player);
+	QM_Shortcut(player, "3");
 	QM_Input(player, &release);
 	QM_Input(player, &buy);
 	assert(shop->progress.tier[0] == 2);
 	level.intermission_state = 0;
-	puts("One upgrade tier per track per deathmatch shop visit passed");
+	puts("One upgrade tier per track per deathmatch round passed");
 }
 
 static void
@@ -139,12 +194,12 @@ TestBotShopping(edict_t *bot)
 		const char *style;
 		int budget, first, second, ultimate, upgrade;
 	} choices[] = {
-		{"rusher",     650, PERK_STICKY_BOOTS, PERK_STRAPPED,       ULT_ULTRASPEED,  QM_HEALTH},
-		{"sniper",    1000, PERK_CRACKSHOT,    PERK_GRAPPLING_HOOK, ULT_MOUNTED,     QM_BANDOLIER},
-		{"grenadier", 1200, PERK_GRENADIER,    PERK_STRAPPED,       ULT_AIR_SUPPORT, QM_DEMOLITION},
-		{"cautious",   650, PERK_SALVAGE,      PERK_ITEM_MAGNET,    ULT_MEDIC,       QM_ARMOR},
-		{"hunter",    1200, PERK_DUAL_PISTOLS, PERK_GRAPPLING_HOOK, ULT_POWER_SURGE, QM_BANDOLIER},
-		{"recruit",    650, PERK_ITEM_MAGNET,  PERK_PARACHUTE,      ULT_HARD_SHELL,  QM_HEALTH}
+		{"rusher",    165, PERK_STICKY_BOOTS, PERK_STRAPPED,       ULT_ULTRASPEED,  QM_HEALTH},
+		{"sniper",    250, PERK_CRACKSHOT,    PERK_GRAPPLING_HOOK, ULT_MOUNTED,     QM_BANDOLIER},
+		{"grenadier", 275, PERK_GRENADIER,    PERK_STRAPPED,       ULT_AIR_SUPPORT, QM_BANDOLIER},
+		{"cautious",  225, PERK_SALVAGE,      PERK_ITEM_MAGNET,    ULT_MEDIC,       QM_ARMOR},
+		{"hunter",    275, PERK_DUAL_PISTOLS, PERK_GRAPPLING_HOOK, ULT_POWER_SURGE, QM_BANDOLIER},
+		{"recruit",   200, PERK_ITEM_MAGNET,  PERK_PARACHUTE,      ULT_HARD_SHELL,  QM_HEALTH}
 	};
 	gclient_t *client = bot->client;
 	quartermaster_progress_t *wallet = &client->quartermaster.progress;
@@ -170,6 +225,7 @@ TestBotShopping(edict_t *bot)
 		{
 			wallet->sprues += visit <= 25 ? 50 : 5000;
 			quartermaster_progress_t before = *wallet;
+			InitClientResp(client);
 			QM_Enter(bot);
 			assert(client->quartermaster.ready && wallet->sprues >= 0 && wallet->sprues <= before.sprues);
 			assert(kit->ultimate == choices[i].ultimate && (kit->perks & first));
@@ -181,23 +237,25 @@ TestBotShopping(edict_t *bot)
 		}
 		assert(wallet->tier[choices[i].upgrade] == 4);
 		if (!strcmp(choices[i].style, "recruit"))
-			assert(!(kit->owned_perks & (1u << PERK_GRENADIER)) && !wallet->tier[QM_DEMOLITION]);
+			assert(!(kit->owned_perks & (1u << PERK_GRENADIER)) && wallet->tier[QM_FIELD_TRAINING] == 4);
 	}
 
 	/* Starting broke, a sniper can bank small payouts for the whole kit
-	 * (500 + 500 + 400) and a Bandolier tier (100). */
+	 * (125 + 100 + 100) and a Bandolier tier (25). */
 	Player(bot, client);
 	bot->svflags |= SVF_BOT;
 	Info_SetValueForKey(client->pers.userinfo, "personality", "sniper");
-	for (int visit = 0; visit < 15; ++visit)
+	for (int visit = 0; visit < 14; ++visit)
 	{
-		wallet->sprues += 100;
+		wallet->sprues += 25;
+		InitClientResp(client);
 		QM_Enter(bot);
 	}
 	assert(!wallet->sprues && wallet->tier[QM_BANDOLIER] == 1);
 	assert(kit->perks == ((1u << PERK_CRACKSHOT) | (1u << PERK_GRAPPLING_HOOK)));
 	assert(kit->ultimate == ULT_MOUNTED);
-	wallet->sprues += 275;
+	wallet->sprues += 75;
+	InitClientResp(client);
 	QM_Enter(bot);
 	assert(!wallet->sprues && wallet->tier[QM_ARMOR] == 1 && wallet->tier[QM_BANDOLIER] == 2);
 
@@ -206,16 +264,16 @@ TestBotShopping(edict_t *bot)
 	Player(bot, client);
 	bot->svflags |= SVF_BOT;
 	Info_SetValueForKey(client->pers.userinfo, "personality", "Cautious");
-	wallet->sprues = 100;
+	wallet->sprues = 50;
 	QM_Enter(bot);
 	assert(!wallet->sprues && kit->perks == (1u << PERK_ITEM_MAGNET));
 	kit->perks |= 1u << PERK_CRACKSHOT;
 	kit->owned_perks = kit->perks;
 	kit->owned_ultimates = 1u << ULT_MEDIC;
-	wallet->sprues = 99;
+	wallet->sprues = 24;
 	QM_Enter(bot);
-	assert(kit->perks == kit->owned_perks && kit->ultimate == ULT_MEDIC && wallet->sprues == 99);
-	wallet->sprues += 151;
+	assert(kit->perks == kit->owned_perks && kit->ultimate == ULT_MEDIC && wallet->sprues == 24);
+	wallet->sprues += 101;
 	QM_Enter(bot);
 	assert(!wallet->sprues && kit->perks == ((1u << PERK_ITEM_MAGNET) | (1u << PERK_SALVAGE)));
 
@@ -225,7 +283,7 @@ TestBotShopping(edict_t *bot)
 		Player(bot, client);
 		bot->svflags |= SVF_BOT;
 		Info_SetValueForKey(client->pers.userinfo, "personality", defaults[i]);
-		wallet->sprues = 400;
+		wallet->sprues = 125;
 		QM_Enter(bot);
 		assert(kit->perks == (1u << PERK_ITEM_MAGNET) && kit->ultimate == ULT_RESUPPLY);
 		assert(wallet->tier[QM_HEALTH] == 1 && !wallet->sprues);
@@ -569,15 +627,18 @@ main(void)
 	gi.unicast = unicast;
 	gi.sound = sound;
 	gi.cprintf = cprintf;
+	gi.centerprintf = centerprintf;
 	gi.dprintf = dprintf_stub;
 	InitItems();
 	SetItemNames();
 	Cvar("sv_streak_bounty", "2", 0);
 
 	Player(&edicts[1], &clients[1]);
+	TestLocalPlaytest(&edicts[1]);
+	Player(&edicts[1], &clients[1]);
 	Player(&edicts[2], &clients[2]);
 	TestBounty(&edicts[1], &edicts[2]);
-	TestOneTierPerVisit(&edicts[1]);
+	TestOneTierPerRound(&edicts[1]);
 	TestSpawnProtection(&edicts[1], &edicts[2]);
 	TestCoopFriendlyVehicleOnly(&edicts[1], &edicts[2], &edicts[3]);
 	TestMatchLog(&edicts[1], &edicts[2]);

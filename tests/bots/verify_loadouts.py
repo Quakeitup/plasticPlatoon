@@ -51,9 +51,9 @@ def main():
             assert len(purchases) >= 2
             for previous, current in zip(purchases, purchases[1:]):
                 assert int(previous[2]) - int(current[1]) == int(current[2])
-        assert 'slot=3 purchase="Sprue Spree" cost=200' in shop
-        assert 'slot=4 purchase="Dual Pistols" cost=500' in shop
-        assert 'slot=4 purchase="Ultraspeed" cost=350' in shop
+        assert 'slot=3 purchase="Sprue Spree" cost=30' in shop
+        assert 'slot=4 purchase="Dual Pistols" cost=100' in shop
+        assert 'slot=4 purchase="Ultraspeed" cost=100' in shop
         assert " item=item_sprue " in play  # Loose Sprues only come from Spree in this fixture.
         assert 'bot_ultimate slot=4 name="Ultraspeed"' in play
         print("Bots earned, spent, equipped, collected Spree drops and activated Ultraspeed across rounds.")

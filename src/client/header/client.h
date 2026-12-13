@@ -317,6 +317,7 @@ typedef struct
 	int			realtime; /* always increasing, no clamping, etc, in MS */
 	float		rframetime; /* seconds since last render frame */
 	float		nframetime; /* network frame time */
+	int			command_usec; /* elapsed since the last send, including fractional ms */
 
 	/* screen rendering information */
 	float		disable_screen; /* showing loading plaque between levels */
@@ -822,8 +823,8 @@ trace_t CL_TraceSnapshot(const frame_t *frame, const entity_state_t *entities,
 	int ignored_entity, int mask, vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end);
 void CL_ApplyMountView(refdef_t *view, const frame_t *frame, const entity_state_t *entities);
 void CL_ApplyGroundVehicleView(refdef_t *view, const frame_t *frame, const player_state_t *previous,
-	const entity_state_t *entities, float lerp);
+	const entity_state_t *entities, float lerp, const vec3_t input);
 void CL_TankReticleOffset(const refdef_t *view, const frame_t *frame, const player_state_t *previous,
-	const entity_state_t *entities, float lerp, float *x, float *y);
+	const entity_state_t *entities, float lerp, const vec3_t input, float *x, float *y);
 
 #endif

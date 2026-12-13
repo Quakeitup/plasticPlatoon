@@ -561,7 +561,7 @@ VR_RenderWorld(refdef_t *view)
 	bool reticle = crosshair->value && VR_ControllerAim(aim);
 	if (crosshair->value && VR_TankDriver(ps))
 	{
-		CL_TankReticleTarget(&cl.frame, previous, cl_parse_entities, lerp, target);
+		CL_TankReticleTarget(&cl.frame, previous, cl_parse_entities, lerp, NULL, target);
 		reticle = true;
 	}
 	else if (reticle)

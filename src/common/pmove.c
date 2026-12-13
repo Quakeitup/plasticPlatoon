@@ -540,50 +540,105 @@ PM_WaterMove(void)
 	PM_StepSlideMove();
 }
 
-/* Hold jump and push forward into a wall. The boots give one burst of
- * upward momentum with reduced gravity while the wall stays in reach.
- * Letting go or turning away restores gravity until the next landing. */
-static void
-PM_WallRun(void)
+/* Probe in the direction of travel and to either side. Use movement input
+ * so a player can also strafe along a wall while looking at it. */
+static qboolean
+PM_WallContact(const vec3_t dir, vec3_t normal)
 {
-	vec3_t ahead, dir = {pml.forward[0], pml.forward[1], 0};
+	vec3_t probes[] = {
+		{dir[0], dir[1], 0},
+		{-dir[1], dir[0], 0},
+		{dir[1], -dir[0], 0}
+	};
+
+	for (int i = 0; i < 3; ++i)
+	{
+		vec3_t end;
+		VectorMA(pml.origin, 6, probes[i], end);
+		trace_t trace = pm->trace(pml.origin, pm->mins, pm->maxs, end);
+		if (trace.fraction == 1 || trace.startsolid || !(trace.contents & CONTENTS_SOLID) ||
+			(trace.surface && (trace.surface->flags & SURF_SKY)) ||
+			fabsf(trace.plane.normal[2]) > 0.1f)
+		{
+			continue;
+		}
+
+		VectorCopy(trace.plane.normal, normal);
+		normal[2] = 0;
+		VectorNormalize(normal);
+		if (DotProduct(dir, normal) <= 0.15f)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+/* One launch per jump. Vertical speed counts down throughout the run, so
+ * steering from a climb into a traverse never refreshes the boost. */
+static qboolean
+PM_WallRun(const vec3_t dir, float speed)
+{
 	qboolean running = (pm->s.pm_flags & PMF_WALL_RUN) != 0;
-	trace_t trace;
+	vec3_t normal;
 
 	pm->s.pm_flags &= ~PMF_WALL_RUN;
-	if (pm->cmd.upmove < 10 || pm->cmd.forwardmove < 100 ||
-		(pml.velocity[2] < -160) || (pm->s.pm_flags & PMF_CHUTE_OPEN) ||
+	if (!(pm->s.pm_flags & PMF_STICKY_BOOTS) || pm->cmd.upmove < 10 || speed < 100 ||
+		pml.velocity[2] < -160 || (pm->s.pm_flags & PMF_CHUTE_OPEN) ||
 		(!running && (pm->s.pm_flags & PMF_BOOTS_SPENT)))
 	{
-		return;
+		return false;
 	}
 
-	VectorNormalize(dir);
-	VectorMA(pml.origin, 5, dir, ahead);
-	trace = pm->trace(pml.origin, pm->mins, pm->maxs, ahead);
-	if (trace.fraction == 1 || trace.startsolid || !(trace.contents & CONTENTS_SOLID) ||
-		fabsf(trace.plane.normal[2]) > 0.1f || DotProduct(dir, trace.plane.normal) > -0.65f)
+	if (!PM_WallContact(dir, normal))
 	{
-		if (running && trace.fraction == 1)
+		/* Carry a blocked climber over the lip. Keep a side runner's speed. */
+		if (running && pml.velocity[2] > 0 && hypotf(pml.velocity[0], pml.velocity[1]) < 180)
 		{
-			/* Carry the runner onto the ledge as the wall ends. */
 			pml.velocity[0] = dir[0] * 180;
 			pml.velocity[1] = dir[1] * 180;
 		}
-		return;
+		return false;
 	}
 
-	if (!running)
+	float into = -DotProduct(dir, normal);
+	if (into >= 0.75f)
 	{
-		pm->s.pm_flags |= PMF_BOOTS_SPENT;
-		/* Climb height scales with launch speed squared. 346 gives
-		 * about 25% more height than 310 at the same gravity. */
-		pml.velocity[2] = 346;
+		/* A head-on run gains about 210 units from first contact. */
+		if (!running)
+		{
+			pml.velocity[2] = 420;
+		}
+		if (pml.velocity[2] <= 0)
+		{
+			return false;
+		}
+		pml.velocity[0] = dir[0] * speed;
+		pml.velocity[1] = dir[1] * speed;
+		pml.velocity[2] -= 400 * pml.frametime;
 	}
-	if (pml.velocity[2] > 0)
+	else
 	{
-		pm->s.pm_flags |= PMF_WALL_RUN;
+		/* A shallow arc lasts up to 1.2 seconds. Redirect the full input
+		 * speed along the wall even when pushing diagonally into it. */
+		vec3_t along;
+		VectorMA(dir, into, normal, along);
+		VectorNormalize(along);
+		if (!running || pml.velocity[2] > 150)
+		{
+			pml.velocity[2] = 150;
+		}
+		if (pml.velocity[2] <= -150)
+		{
+			return false;
+		}
+		pml.velocity[0] = along[0] * speed;
+		pml.velocity[1] = along[1] * speed;
+		pml.velocity[2] -= 250 * pml.frametime;
 	}
+
+	pm->s.pm_flags |= PMF_BOOTS_SPENT | PMF_WALL_RUN;
+	return true;
 }
 
 static void
@@ -654,6 +709,16 @@ PM_AirMove(void)
 	}
 	else
 	{
+		if (PM_WallRun(wishdir, wishspeed))
+		{
+			/* A slightly inclined face can redirect horizontal speed upward.
+			 * Don't let that refill the run on every collision. */
+			float vertical = pml.velocity[2];
+			PM_StepSlideMove();
+			pml.velocity[2] = Q_min(pml.velocity[2], vertical);
+			return;
+		}
+
 		/* not on ground, so little effect on velocity */
 		if (pm_airaccelerate)
 		{
@@ -664,11 +729,7 @@ PM_AirMove(void)
 			PM_Accelerate(wishdir, wishspeed, 1);
 		}
 
-		if (pm->s.pm_flags & PMF_STICKY_BOOTS)
-		{
-			PM_WallRun();
-		}
-		pml.velocity[2] -= (pm->s.pm_flags & PMF_WALL_RUN ? 400 : pm->s.gravity) * pml.frametime;
+		pml.velocity[2] -= pm->s.gravity * pml.frametime;
 		if (pm->s.pm_flags & PMF_CHUTE_OPEN)
 		{
 			pml.velocity[2] = Q_max(-85, pml.velocity[2]);

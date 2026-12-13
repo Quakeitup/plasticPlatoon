@@ -63,7 +63,7 @@ void Com_Error(int code, const char *fmt, ...) { abort(); }
 void Z_Free(void *ptr) { ++freed_entities; free(ptr); }
 int Key_GetEventGamepadIndex(void) { return event_gamepad; }
 qboolean Key_UsingGamepad(void) { return false; }
-const char *Key_QuartermasterCommand(int key, qboolean gamepad) { return NULL; }
+const char *Key_QuartermasterCommand(int key, qboolean gamepad, int layouts) { return NULL; }
 qboolean Key_GameBirdUltimateChord(int key, int local_player)
 {
 	return key == K_SHOULDER_RIGHT && local_player == 1 && SS_GetSlot(1)->moveleft_down;
@@ -664,6 +664,14 @@ static void test_secondary_ads_toggle(void)
 	ps.pmove.pm_type = PM_DEAD;
 	SS_UpdateSlotCombatVisualState(1, &ps, true);
 	assert(!p2->ads_down);
+	/* A tank's second trigger must stay held across renders, even in toggle mode. */
+	p2->snapshot_valid = true;
+	p2->frame.playerstate.pmove.pm_type = PM_VEHICLE;
+	assert(SS_HandleGameplayKey(K_TRIG_LEFT, true));
+	SS_UpdateSlotCombatVisualState(1, &p2->frame.playerstate, false);
+	assert(p2->ads_down);
+	assert(SS_HandleGameplayKey(K_TRIG_LEFT, false) && !p2->ads_down);
+	p2->frame.playerstate.pmove.pm_type = PM_NORMAL;
 	/* Held again: down with the key, up with it. */
 	ads_toggle_value = 0;
 	assert(SS_HandleGameplayKey(K_TRIG_LEFT, true) && p2->ads_down);

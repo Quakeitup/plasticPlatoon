@@ -55,6 +55,6 @@ bool VR_HelicopterPart(const entity_state_t *state, int helicopter);
 void VR_ApplyHelicopterView(refdef_t *view, const frame_t *frame,
 	const entity_state_t *entities, float lerp);
 void CL_TankReticleTarget(const frame_t *frame, const player_state_t *previous,
-	const entity_state_t *entities, float lerp, vec3_t target);
+	const entity_state_t *entities, float lerp, const vec3_t input, vec3_t target);
 
 #endif

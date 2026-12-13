@@ -132,9 +132,9 @@ int FS_LoadFile(const char *path, void **buffer)
     if (!load_muzzle_profile || strcmp(path,"tuning/default.json")) return -1;
     f=fopen("baseq2/tuning/default.json","rb"); assert(f);
     assert(!fseek(f,0,SEEK_END)); size=ftell(f); assert(size>0);
-    rewind(f); *buffer=malloc((size_t)size+1); assert(*buffer);
+    rewind(f); *buffer=malloc((size_t)size); assert(*buffer);
     assert(fread(*buffer,1,(size_t)size,f)==(size_t)size); fclose(f);
-    ((char *)*buffer)[size]='\0'; return (int)size;
+    return (int)size;
 }
 int FS_LoadFileTrusted(const char *path, void **buffer) { return FS_LoadFile(path, buffer); }
 void FS_FreeFile(void *buffer) { free(buffer); }

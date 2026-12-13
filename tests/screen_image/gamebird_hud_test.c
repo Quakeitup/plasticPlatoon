@@ -19,6 +19,8 @@ static int tier_width;
 static int badges, meter_fill, meter_color;
 static char meter_label[32];
 static char portrait[MAX_QPATH];
+static int tank_icons;
+static char tank_text[256];
 
 void Draw_GetPicSize(int *w, int *h, const char *name)
 {
@@ -64,6 +66,8 @@ void Draw_Fill(int x, int y, int w, int h, int c)
 
 void Draw_StretchPic(int x, int y, int w, int h, const char *name)
 {
+    if (!strcmp(name, "a_rockets")) tank_icons |= 1;
+    if (!strcmp(name, "a_bullets")) tank_icons |= 2;
     if (!strncmp(name, "pp_perk_", 8) || !strncmp(name, "pp_ult_", 7)) badges++;
     if (!strncmp(name, "pp_qm_", 6)) Q_strlcpy(portrait, name, sizeof(portrait));
     if (check_bounds)
@@ -84,7 +88,16 @@ void Draw_CharScaled(int x, int y, int c, float scale)
     rendered_text[text_length++] = c & 0x7f;
     rendered_text[text_length] = 0;
 }
-void DrawStringScaled(int x, int y, const char *s, float scale) { Q_strlcpy(meter_label, s, sizeof(meter_label)); }
+void DrawStringScaled(int x, int y, const char *s, float scale)
+{
+    Q_strlcpy(meter_label, s, sizeof(meter_label));
+    if (cl.frame.playerstate.pmove.pm_type == PM_VEHICLE)
+    {
+        assert(x >= 0 && x + strlen(s) * 8 * scale <= viddef.width);
+        assert(y >= 0 && y + 8 * scale <= viddef.height);
+        Q_strlcat(tank_text, s, sizeof(tank_text));
+    }
+}
 const char *CL_UltimateHint(int slot) { return slot == 1 ? "Y" : "L+R"; }
 void DrawAltStringScaled(int x, int y, const char *s, float scale) {}
 void Com_DPrintf(const char *fmt, ...) {}
@@ -187,8 +200,13 @@ static void test_loadout(void)
     SCR_DrawStats();
     assert(meter_fill == 23 && strstr(meter_label, "5s"));
 
-    char layout[] = "qmperks xv 16 yv 32 string2 \"300 Sprues\" "
-        "yv 159 string2 \"> Crackshot                 500 *\" "
+    ps->stats[STAT_DM_PERKS] = (1 << PERK_COUNT) - 1;
+    badges = 0;
+    SCR_DrawStats();
+    assert(badges == PERK_COUNT + 1 && strstr(meter_label, "5s"));
+
+    char layout[] = "qmperks xv 16 yv 32 string2 \"100 Sprues\" "
+        "yv 159 string2 \"> Crackshot                 125 *\" "
         "yv 169 string \"33% less spread, including vehicles.\" "
         "yv 180 string \"Perks 1/2\" yv 192 string \"  Ready\" qmdm ";
     badges = 0;
@@ -198,12 +216,72 @@ static void test_loadout(void)
     assert(strstr(rendered_text, "Perks 1/2") && strstr(rendered_text, "33% less spread"));
     setup(1152, 648);
     char ultimates[] = "qmults xv 16 yv 32 string2 \"500 Sprues\" "
-        "yv 123 string2 \"> Shockwave                  500\" "
+        "yv 123 string2 \"> Shockwave                   75\" "
         "yv 180 string \"Ultimate 0/1\" yv 192 string \"  Ready\" qmdm ";
     badges = 0;
     SCR_QMDrawMenu(ultimates, &cl.qm_purchase, 0, 0, 1152, 648, true, false);
     assert(badges == 5 && !strcmp(portrait, "pp_qm_ult_shockwave.jpg"));
+    setup(1152, 648);
+    char training[] = "qmup 00000 xv 16 yv 117 string2 \"> Field Training          0>I     25\" "
+        "yv 155 string \"Ultimate charge   +0% -> +5%\" yv 192 string \"  Ready\" qmdm ";
+    SCR_QMDrawMenu(training, &cl.qm_purchase, 0, 0, 1152, 648, true, false);
+    const char *perks = strstr(rendered_text, "PERKS"), *ults = strstr(rendered_text, "ULTIMATES");
+    const char *upgrades = strstr(rendered_text, "UPGRADES");
+    assert(perks && ults && upgrades && perks < ults && ults < upgrades);
+    assert(strstr(rendered_text, "+20%") && !strcmp(portrait, "pp_qm_ult_speed.jpg"));
+    setup(1152, 648);
+    char lucky[] = "qmup 00004 xv 16 yv 130 string2 \"> Lucky Soldier             IV   MAX\" "
+        "yv 155 string \"Sprue earnings   +40%\" yv 192 string \"  Ready\" qmdm ";
+    SCR_QMDrawMenu(lucky, &cl.qm_purchase, 0, 0, 1152, 648, true, false);
+    assert(strstr(rendered_text, "+30%") && !strcmp(portrait, "pp_qm_perk_spree.jpg"));
     puts("Handheld perk selection, charge progress, ready flash and per-view hints passed");
+}
+
+static void test_respawn_shop(void)
+{
+    setup(240, 240);
+    player_state_t *ps = &cl.frame.playerstate;
+    ps->stats[STAT_LAYOUTS] = LAYOUT_DEATHMATCH | LAYOUT_RESPAWN_SHOP;
+    SCR_DrawRespawnHint(ps, true, 0, 0, 240, 240);
+    assert(strstr(rendered_text, "Fire to spawn") && strstr(rendered_text, "Start for Quartermaster"));
+    ps->stats[STAT_LAYOUTS] |= LAYOUT_QUARTERMASTER;
+    usercmd_t cmd = {.buttons = BUTTON_ATTACK};
+    quartermaster_intro.active = false;
+    SCR_QuartermasterInput(1, ps, &cmd);
+    assert(cmd.buttons & BUTTON_ATTACK); /* Secondary shop is independent of the host's intro. */
+    text_rows = text_length = 0;
+    char layout[] = "qmup 00000 xv 16 yv 192 string2 \"> Respawn\" qmdm qmspawn ";
+    SCR_QMDrawMenu(layout, &cl.qm_purchase, 0, 0, 240, 240, false, false);
+    assert(strstr(rendered_text, "MATCH IN PLAY") && strstr(rendered_text, "Respawn"));
+    assert(!strstr(rendered_text, "COMPLETE") && strstr(rendered_text, "ESC BACK"));
+}
+
+static void test_tank_hud(void)
+{
+    setup(240, 240);
+    check_bounds = true;
+    player_state_t *ps = &cl.frame.playerstate;
+    ps->pmove.pm_type = PM_VEHICLE;
+    ps->stats[STAT_TANK_HUD] = TANK_HUD_HINT;
+    keybindings[K_MOUSE1] = "+attack";
+    keybindings[K_MOUSE2] = "+ads";
+    SCR_DrawVehicleHint(ps, -1, 0, 0, 240, 240, 1);
+    assert(tank_icons == 3 && strstr(tank_text, "CANNONMouse 1"));
+    assert(strstr(tank_text, "MACHINE GUNHold Mouse 2"));
+    tank_text[0] = tank_icons = 0;
+    ps->stats[STAT_TANK_HUD] = 60;
+    ps->stats[STAT_TANK_MG_HEAT] = -70;
+    SCR_DrawVehicleHint(ps, 1, 120, 120, 120, 120, 1);
+    assert(tank_icons == 3 && strstr(tank_text, "RELOADING") && strstr(tank_text, "COOLING"));
+    assert(!strstr(tank_text, "Mouse"));
+    ps->stats[STAT_LAYOUTS] = LAYOUT_JEEP_DRIVER;
+    tank_icons = 0;
+    SCR_DrawVehicleHint(ps, -1, 0, 0, 240, 240, 1);
+    assert(!tank_icons);
+    refdef_t view = {.x = 120, .y = 120, .width = 120, .height = 120};
+    fills = 0;
+    SCR_DrawTankReticle(&view, 60, 60);
+    assert(fills > 0);
 }
 
 int main(void)
@@ -277,7 +355,9 @@ int main(void)
     SCR_ExecuteLayoutString("xv 0 yv 54 cstring2 \"Infiltrate Sandcastle One via the broken wall or drainage pipe. Destroy its communications radio.\"");
     assert(text_rows == 1);
     test_quartermaster_purchase();
+    test_respawn_shop();
     test_loadout();
+    test_tank_hud();
     puts("Game Bird HUD bounds, stat columns, grenade placement and word-wrapped mission help passed");
     puts("Quartermaster upgrade pop, balance countdown and consecutive purchases passed");
     return 0;

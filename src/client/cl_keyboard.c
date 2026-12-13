@@ -1354,12 +1354,33 @@ Key_UseGamepadEscape(int key, qboolean down, int gamepad_index)
 	}
 	return key != K_BTN_START || (!SS_IsSessionActive() &&
 		!(cls.key_dest == key_game && cls.state == ca_active &&
-		  (cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER)));
+		  (cl.frame.playerstate.stats[STAT_LAYOUTS] & (LAYOUT_QUARTERMASTER | LAYOUT_RESPAWN_SHOP))));
 }
 
 const char *
-Key_QuartermasterCommand(int key, qboolean gamepad)
+Key_QuartermasterCommand(int key, qboolean gamepad, int layouts)
 {
+	qboolean respawn = (layouts & LAYOUT_RESPAWN_SHOP) != 0;
+
+	if (!(layouts & LAYOUT_QUARTERMASTER))
+	{
+		/* The headset menu button sends gamepad Escape during gameplay. */
+		qboolean open = gamepad ? (key == K_BTN_START || key == K_ESCAPE) :
+			(key == K_ENTER || key == K_KP_ENTER);
+		return respawn && open ? "qm_nav open" : NULL;
+	}
+	if (respawn)
+	{
+		if (key == K_BTN_START)
+		{
+			return "qm_nav spawn";
+		}
+		if (key == K_ESCAPE || key == K_BTN_EAST)
+		{
+			return "qm_nav close";
+		}
+	}
+
 	if (gamepad)
 	{
 		switch (key)
@@ -1378,7 +1399,7 @@ Key_QuartermasterCommand(int key, qboolean gamepad)
 			/* An empty command consumes confirm while the intro is showing. */
 			case K_BTN_START: return SCR_QuartermasterConfirm() ? "qm_nav ready" : "";
 			case K_BTN_SOUTH:
-			case K_TRIG_RIGHT: return SCR_QuartermasterConfirm() ? "qm_nav select" : "";
+			case K_TRIG_RIGHT: return respawn || SCR_QuartermasterConfirm() ? "qm_nav select" : "";
 			default: return NULL;
 		}
 	}
@@ -1395,7 +1416,7 @@ Key_QuartermasterCommand(int key, qboolean gamepad)
 		case '2': return "qm_nav 2";
 		case '3': return "qm_nav 3";
 		case K_ENTER:
-		case K_KP_ENTER: return SCR_QuartermasterConfirm() ? "qm_nav select" : "";
+		case K_KP_ENTER: return respawn || SCR_QuartermasterConfirm() ? "qm_nav select" : "";
 		default: return NULL;
 	}
 }
@@ -1645,10 +1666,10 @@ Key_Event(int key, qboolean down, qboolean special)
 		return;
 	}
 
-	if (down && cls.key_dest == key_game && cls.state == ca_active &&
-		(cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER))
+	if (down && cls.key_dest == key_game && cls.state == ca_active)
 	{
-		const char *shop = Key_QuartermasterCommand(event_key, key_event_gamepad_index >= 0);
+		const char *shop = Key_QuartermasterCommand(event_key, key_event_gamepad_index >= 0,
+			cl.frame.playerstate.stats[STAT_LAYOUTS]);
 
 		if (shop)
 		{

@@ -51,7 +51,7 @@ TestGround(void)
 	player_state_t prev = *ps;
 	prev.viewangles[YAW] = 350;
 	prev.pmove.origin[0] = 0;
-	CL_ApplyGroundVehicleView(&view, &cl.frame, &prev, cl_parse_entities, .5f);
+	CL_ApplyGroundVehicleView(&view, &cl.frame, &prev, cl_parse_entities, .5f, NULL);
 	assert(!VR_TankDriver(ps) && ignored == 9 && traced_mask == MASK_SOLID);
 	CheckPoint(view.vieworg, 10, -4, 54);
 	assert(view.viewangles[PITCH] == 0 && view.viewangles[ROLL] == 0);
@@ -62,10 +62,10 @@ TestGround(void)
 	ps->stats[STAT_VEHICLE_ENTITY] = 10;
 	assert(VR_VehicleYaw(&state, ps, &prev, 0, 45) == 10);
 	fraction = .5f; /* Low ceiling, including on the first frame of a new seat. */
-	CL_ApplyGroundVehicleView(&view, &cl.frame, &prev, cl_parse_entities, 0);
+	CL_ApplyGroundVehicleView(&view, &cl.frame, &prev, cl_parse_entities, 0, NULL);
 	CheckPoint(view.vieworg, 20, -4, 32);
 	blocked = true;
-	CL_ApplyGroundVehicleView(&view, &cl.frame, &prev, cl_parse_entities, 0);
+	CL_ApplyGroundVehicleView(&view, &cl.frame, &prev, cl_parse_entities, 0, NULL);
 	CheckPoint(view.vieworg, 20, -4, 10);
 	blocked = false;
 	fraction = 1;
@@ -74,17 +74,17 @@ TestGround(void)
 	assert(VR_TankDriver(ps));
 	VectorSet(ps->viewangles, 0, 90, 0);
 	assert(VR_VehicleYaw(&state, ps, &prev, 1, -43) == -43 && !state.jeep);
-	CL_ApplyGroundVehicleView(&view, &cl.frame, &prev, cl_parse_entities, 1);
+	CL_ApplyGroundVehicleView(&view, &cl.frame, &prev, cl_parse_entities, 1, NULL);
 	CheckPoint(view.vieworg, 20, -4, 78);
 	vec3_t target;
 	fraction = 0.125f;
-	CL_TankReticleTarget(&cl.frame, &prev, cl_parse_entities, 1, target);
+	CL_TankReticleTarget(&cl.frame, &prev, cl_parse_entities, 1, NULL, target);
 	assert(ignored == 10 && traced_mask == MASK_SHOT);
 	CheckPoint(target, 20, 1020, 42);
 	fraction = 1;
 	/* View movement does not orbit even when the game turns the turret. */
 	VectorSet(ps->viewangles, -24, 176, 0);
-	CL_ApplyGroundVehicleView(&view, &cl.frame, &prev, cl_parse_entities, 1);
+	CL_ApplyGroundVehicleView(&view, &cl.frame, &prev, cl_parse_entities, 1, NULL);
 	CheckPoint(view.vieworg, 20, -4, 78);
 	ps->stats[STAT_VEHICLE_ENTITY] = 0;
 	assert(!VR_TankDriver(ps));

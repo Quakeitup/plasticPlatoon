@@ -702,8 +702,19 @@ CL_LoadMuzzleFlashConfig(void)
 		return;
 	}
 
-	root = JSON_Parse(buffer, error, sizeof(error));
+	/* FS_LoadFileTrusted returns exactly len bytes. JSON_Parse needs
+	 * a terminated string, even for a file without a final newline. */
+	char *text = malloc((size_t)len + 1);
+	if (!text)
+	{
+		FS_FreeFile(buffer);
+		return;
+	}
+	memcpy(text, buffer, len);
+	text[len] = '\0';
 	FS_FreeFile(buffer);
+	root = JSON_Parse(text, error, sizeof(error));
+	free(text);
 
 	if (!root)
 	{

@@ -979,6 +979,21 @@ Pickup_AddAmmo(edict_t *pickup, edict_t *player, gitem_t *ammo, int amount)
 	int *stock = &player->client->pers.inventory[ITEM_INDEX(ammo)];
 	int before = *stock;
 
+	qboolean arena = deathmatch->value && !((int)dmflags->value & DF_INFINITE_AMMO) &&
+		!(pickup->spawnflags & (DROPPED_ITEM | DROPPED_PLAYER_ITEM));
+
+	/* Only map pickups earn a bonus. Dropping and reclaiming ammo must not multiply it. */
+	if (arena && (unsigned)ammo->tag < AMMO_TYPE_COUNT)
+	{
+		int space = Ammo_Cap(player->client, ammo) - before;
+		if (space <= 0)
+		{
+			return false;
+		}
+		amount = QM_ApplyBonus(player->client, QM_BANDOLIER, amount,
+			&player->client->deathmatch_round.ammo_remainder[ammo->tag]);
+		amount = Q_min(amount, space);
+	}
 	if (!Add_Ammo(player, ammo, amount))
 	{
 		return false;
@@ -987,8 +1002,7 @@ Pickup_AddAmmo(edict_t *pickup, edict_t *player, gitem_t *ammo, int amount)
 	{
 		PP_SelectPickedUpThrowable(player->client, ammo);
 	}
-	if (deathmatch->value && !((int)dmflags->value & DF_INFINITE_AMMO) &&
-		!(pickup->spawnflags & (DROPPED_ITEM | DROPPED_PLAYER_ITEM)))
+	if (arena)
 	{
 		DM_RecordPickup(player, DM_AMMO, *stock - before);
 	}

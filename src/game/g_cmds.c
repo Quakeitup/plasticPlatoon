@@ -2034,12 +2034,13 @@ ClientCommand(edict_t *ent)
 	{
 		return;
 	}
-	if (level.intermission_state == INTERMISSION_QUARTERMASTER)
+	if (!strcmp(cmd, "qm_nav") && gi.argc() == 2)
 	{
-		if (!strcmp(cmd, "qm_nav") && gi.argc() == 2)
-		{
-			QM_Shortcut(ent, gi.argv(1));
-		}
+		QM_Shortcut(ent, gi.argv(1));
+		return;
+	}
+	if (level.intermission_state == INTERMISSION_QUARTERMASTER || ent->client->respawn_shop)
+	{
 		return;
 	}
 
@@ -2071,7 +2072,11 @@ ClientCommand(edict_t *ent)
 		return;
 	}
 
-	if (Q_stricmp(cmd, "use") == 0)
+	if (Q_stricmp(cmd, "testult") == 0)
+	{
+		QM_TestUltimate(ent, (int)strtol(gi.argv(1), NULL, 10));
+	}
+	else if (Q_stricmp(cmd, "use") == 0)
 	{
 		Cmd_Use_f(ent);
 	}

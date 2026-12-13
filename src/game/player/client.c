@@ -3070,6 +3070,12 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 
 	client->oldbuttons = client->buttons;
 	client->buttons = ucmd->buttons;
+	if (client->respawn_shop)
+	{
+		/* Keep corpse physics and button releases, but never latch a purchase as fire. */
+		QM_Input(ent, ucmd);
+		return;
+	}
 	client->latched_buttons |= client->buttons & ~client->oldbuttons;
 	if (client->latched_buttons & BUTTON_ULTIMATE)
 	{
@@ -3233,6 +3239,14 @@ ClientBeginServerFrame(edict_t *ent)
 
 	if (ent->deadflag)
 	{
+		if (client->respawn_shop)
+		{
+			QM_RespawnShopFrame(ent);
+			if (client->respawn_shop)
+			{
+				return;
+			}
+		}
 		/* wait for any button just going down */
 		if (level.time > client->respawn_time)
 		{

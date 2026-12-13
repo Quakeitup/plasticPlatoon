@@ -243,15 +243,14 @@ It will work toward the following equipment and keep it across rounds.
 |---|---|---|---|
 | Rusher | Sticky Boots, Strapped | Ultraspeed | Reinforced Body, Bandolier |
 | Sniper | Crackshot, Grappling Hook | Mounted | Bandolier, Reinforced Vest |
-| Grenadier | Grenadier, Strapped | Air Support | Demolition Pouch, Heavy Ordnance Pack |
+| Grenadier | Grenadier, Strapped | Air Support | Bandolier, Field Training |
 | Cautious | Salvage, Item Magnet | Medic | Reinforced Vest, Reinforced Body |
 | Hunter | Dual Pistols, Grappling Hook | Power Surge | Bandolier, Reinforced Body |
 | Recruit | Item Magnet, Parachute | Hard Shell | Reinforced Body, Reinforced Vest |
 
 If the first perk is too expensive, bots can start with the cheaper one.
 They buy a tier of their favorite upgrade early, then save for the rest
-of their equipment before buying more tiers. Recruits skip the Demolition
-Pouch because they never throw grenades or mines.
+of their equipment before buying more tiers.
 
 With `bot_combat_debug 1`, look for `bot_shop` to see purchases and remaining
 balances and `bot_ultimate` to see activations. Run `python3 tests/bots/verify_roster.py`

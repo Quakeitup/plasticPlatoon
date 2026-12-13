@@ -162,7 +162,7 @@ PP_GroundVehicleCameraPoints(const vec3_t origin, float yaw, qboolean jeep,
 	VectorCopy(origin, start);
 	start[2] += jeep ? 24.0f : PP_TANK_TURRET_HEIGHT + PP_TANK_CANNON_HEIGHT;
 	VectorMA(start, jeep ? -130.0f : -176.0f, forward, end);
-	end[2] += jeep ? 49.0f : 46.0f;
+	end[2] += jeep ? 49.0f : 90.0f;
 }
 
 void

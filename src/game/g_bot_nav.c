@@ -940,7 +940,8 @@ BotNav_Climb(edict_t *ent, const vec3_t goal, int *budget, bot_route_step_t *rou
 	float run = hypotf(inside[0] - ent->s.origin[0], inside[1] - ent->s.origin[1]);
 	int length = 0;
 	Nav_BeginTraces(ent);
-	if (boots && rise <= 190 && run <= 180)
+	/* A well-timed jump adds about 40 units before the boots take hold. */
+	if (boots && rise <= 260 && run <= 180)
 		length = Nav_TryClimb(ent, goal, wall.endpos, false, budget, route, end);
 	if (!length && hook && *budget >= 12)
 		length = Nav_TryClimb(ent, goal, wall.endpos, true, budget, route, end);

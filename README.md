@@ -88,6 +88,12 @@ handbrake. On a gamepad, use the movement stick and the jump button. The jeep
 takes on your player color, and the HUD shows its hull health while driving.
 If the jeep explodes, the driver dies.
 
+In the tank, aim with the mouse or right stick. **Fire** (Mouse 1 or right
+trigger) fires the cannon. Hold **Aim** (Mouse 2 or left trigger) to fire the
+machine gun. The sight follows the cannon even with the normal crosshair off.
+The two bars show cannon reload progress and machine-gun heat. Your controls
+appear for six seconds the first time you board each round.
+
 In the helicopter range, take the right exit from the supply bunker to reach
 the parked gunship. Press **E** or gamepad **X** to board. It takes on your
 player color. Use movement to fly, look to turn and aim, jump to climb, and
@@ -112,6 +118,14 @@ Use `map pp_switchyard` or `exec switchyard_dm.cfg`; see
 elevated routes, and indoor mortar fire. Pick **Tile Tide** in the Deathmatch
 level selector or run `exec tile_tide_dm.cfg`.
 See [the Tile Tide guide](maps/README-tile-tide.md) for routes and source.
+
+For a local loadout test on Linux, run `./test_loadout.sh` from the repo root.
+It starts Tile Tide with eight bots and no time or frag limit. You spawn with
+all ten perks active, all five upgrades at Tier IV, and Resupply ready.
+Press **F11** to list ultimates, **F1–F10** to select and fully charge one,
+and **Q** to activate it. Selecting again cancels a timed effect and refills
+the meter. Your selection recharges on respawn. The test bindings and unlocks
+last only for this session.
 
 **Toy Room** is a deathmatch arena with a blanket fort, storybook stairs and a
 toy raceway into a three-story dollhouse. Ring the railway crossing bell,
@@ -139,18 +153,67 @@ players each earn the full payout. Categories with zero activity are skipped.
 Most Ammo counts rounds added by arena pickups, including ammo bundled with
 weapons. Most Healthy counts health actually gained from pickups.
 
-After the awards, use A/D, the arrow keys or the controller shoulders to
-switch Quartermaster tabs. Keys 1–3 jump straight to a tab. Move up or down
-to choose a row and press Enter, Fire or the controller's south button to select.
-The next round starts when everyone is ready or the 45-second timer expires.
+While dead in deathmatch or team deathmatch, press **Fire** to respawn or
+**Enter** (controller **Start**) to open the Quartermaster. The match keeps
+running while you shop. Select **Respawn** or press **Start** to return with
+your new loadout. **Esc** or the controller's east button returns to the
+scoreboard. Servers with forced respawns skip this choice.
 
-- **Upgrades** lets you buy one tier per track each round.
-- **Perks** lets you equip two at once. Select an equipped perk to free its slot.
-- **Ultimates** lets you equip one. Selecting a different ultimate replaces it.
+The Quartermaster also opens after awards. The next round starts when
+everyone is ready or the 45-second timer expires.
+
+In either shop, use A/D, the arrow keys or the controller shoulders to switch
+tabs. Keys 1–3 jump straight to a tab. Move up or down to choose a row and
+press Enter, Fire or the controller's south button to select.
+
+1. **Perks** opens first. Equip up to two and select an equipped perk to free its slot.
+2. **Ultimates** lets you equip one. Selecting a different ultimate replaces it.
+3. **Upgrades** lets you buy one tier per track each round, including visits while dead.
 
 Each perk and ultimate costs Sprues once and equips on purchase. You can
-change your selections for free between rounds. Upgrades, unlocks, selections
+change your selections for free on any visit. Upgrades, unlocks, selections
 and unspent Sprues last until you disconnect or the server restarts.
+
+### Deathmatch upgrades
+
+Each track costs 250 Sprues to finish. The table shows the total effect at each tier
+in deathmatch and team deathmatch. Campaign and co-op keep their own upgrade tracks and prices.
+
+| Upgrade | I (25) | II (50) | III (75) | IV (100) |
+| --- | ---: | ---: | ---: | ---: |
+| Reinforced Body, spawn health | 110 | 120 | 130 | 140 |
+| Reinforced Vest, spawn armor | 10 | 20 | 30 | 40 |
+| Bandolier, ammo per arena pickup | +15% | +30% | +45% | +60% |
+| Field Training, ultimate charge rate | +5% | +10% | +15% | +20% |
+| Lucky Soldier, Sprues earned | +10% | +20% | +30% | +40% |
+
+**Bandolier** also raises carrying capacity for every ammo type. Each tier adds
+50 light and 50 heavy bullets, 10 shells, 5 sniper rounds, 5 GL rounds, 3 rockets,
+25 napalm and 1 mortar round. Grenades and proximity mines each gain two slots
+per tier, going from 4 to 12. The pickup bonus includes ammo bundled with arena
+weapons and excludes dropped items. Fractions carry over by ammo type within a round.
+
+**Field Training** boosts both passive charge and charge from frags. **Lucky Soldier**
+boosts frag rewards, bounties, Sprue pickups and match awards. Most Sprues Found
+counts the original pickup value. Fractional bonuses add up throughout the round.
+
+### Quartermaster prices
+
+The same prices apply during a match and after awards. For 105 Sprues, you
+can fill both perk slots with Parachute and Sprue Spree and equip Resupply.
+
+| Perk | Sprues | Ultimate | Sprues |
+| --- | ---: | --- | ---: |
+| Parachute | 25 | Resupply | 50 |
+| Sprue Spree | 30 | Medic | 75 |
+| Sticky Boots | 40 | Shockwave | 75 |
+| Item Magnet | 50 | Ultraspeed | 100 |
+| Strapped | 50 | Mounted | 100 |
+| Grenadier | 75 | Hard Shell | 125 |
+| Dual Pistols | 100 | Power Surge | 150 |
+| Grappling Hook | 100 | Air Support | 175 |
+| Salvage | 125 | Battle Tank | 250 |
+| Crackshot | 125 | Helicopter | 300 |
 
 Bots collect Sprues and spend their own balances at the Quartermaster.
 Regular bots vary their purchases by player slot. A bot with a
@@ -161,16 +224,24 @@ its play style. All bots ready up automatically.
 ### Using perks and ultimates
 
 Press Jump while falling to open the Parachute. Press Jump again to close it,
-or look up to see the canopy. With Sticky Boots, hold Jump
-and move forward into a wall for one short climb per jump. For the Grappling
-Hook, aim at solid scenery and press Use. Press Use again to release early.
-A successful grapple has a five-second cooldown. On Game Bird, Use changes
-to Modifier + B while the hook is equipped so you can still switch weapons.
-**Salvage** costs 250 Sprues and restores 15 armor for each enemy frag you
+or look up to see the canopy.
+
+With **Sticky Boots**, hold Jump and move straight into a wall to run up it,
+or move alongside it with the wall on either side to run across a gap.
+You can turn from a climb into a sideways run. A straight climb gains about
+210 units from contact, and a sideways run lasts about 1.2 seconds. Release
+Jump or steer away to let go. Land before starting another run.
+
+For the Grappling Hook, aim at solid scenery and press Use. Press Use again
+to release early. A successful grapple has a five-second cooldown. On Game Bird,
+Use changes to Modifier + B while the hook is equipped so you can still switch
+weapons.
+
+**Salvage** restores 15 armor for each enemy frag you
 score while alive, up to your armor cap. It gives you a jacket if you have none.
 
-The ultimate meter fills in two minutes of play while alive. Each enemy frag
-adds 10%, including during an active effect. Charge survives death and resets
+At the base rate, the ultimate meter fills in two minutes of play while alive.
+Each enemy frag adds 10%, including during an active effect. Charge survives death and resets
 each round. When the bar flashes and the chime plays, press **Q**, **Y/Triangle**
 or **L + R together on Game Bird**. You can rebind the `ultimate` command.
 
@@ -186,11 +257,11 @@ despawns after 45 seconds.
 
 Three ultimates are designed for short fights.
 
-| Ultimate | Sprues | Effect |
-| --- | ---: | --- |
-| Hard Shell | 450 | Take 40% less damage from enemies for 15 seconds. |
-| Shockwave | 500 | Instantly knock back enemies in sight within 224 map units. Deals 25–65 damage, strongest up close. |
-| Power Surge | 600 | Deal 50% more damage to enemies for 15 seconds. |
+| Ultimate | Effect |
+| --- | --- |
+| Hard Shell | Take 40% less damage from enemies for 15 seconds. |
+| Shockwave | Instantly knock back enemies in sight within 224 map units. Deals 25–65 damage, strongest up close. |
+| Power Surge | Deal 50% more damage to enemies for 15 seconds. |
 
 ### Respawning
 

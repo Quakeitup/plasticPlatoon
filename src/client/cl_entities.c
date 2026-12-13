@@ -1283,6 +1283,23 @@ CL_EmitQueuedEntityEffects(void)
 	cl_particle_view_mask = saved_mask;
 }
 
+/* The server applies the driver's look command directly. Use the same
+ * quantized angles immediately while the hull follows server snapshots. */
+static void
+CL_LocalTankAim(const player_state_t *ps, const vec3_t input, vec3_t angles)
+{
+#ifndef PP_VR
+	if (!input || cl.attractloop || ps->stats[STAT_SPECTATOR] || ps->stats[STAT_CHASE] ||
+		ps->pmove.pm_type != PM_VEHICLE || (ps->stats[STAT_LAYOUTS] & LAYOUT_JEEP_DRIVER))
+		return;
+
+	for (int i = PITCH; i <= YAW; ++i)
+		angles[i] = SHORT2ANGLE((short)(ANGLE2SHORT(input[i]) + ps->pmove.delta_angles[i]));
+	angles[PITCH] = Q_clamp(angles[PITCH], PP_TANK_PITCH_MIN, PP_TANK_PITCH_MAX);
+	angles[ROLL] = 0;
+#endif
+}
+
 void
 CL_AddPacketEntities(frame_t *frame)
 {
@@ -1581,6 +1598,15 @@ CL_AddPacketEntities(frame_t *frame)
 				ent.angles[i] = LerpAngle(a2, a1, cl.lerpfrac);
 			}
 		}
+
+#ifndef PP_VR
+		if (frame->playerstate.pmove.pm_type == PM_VEHICLE &&
+			s1->number == frame->playerstate.stats[STAT_TANK_TURRET])
+		{
+			const ss_local_player_t *slot = cl_effect_render_slot > 0 ? SS_GetSlot(cl_effect_render_slot) : NULL;
+			CL_LocalTankAim(&frame->playerstate, slot ? slot->viewangles : cl.viewangles, ent.angles);
+		}
+#endif
 
 		/* Use the same pose for body, linked models, canopy and effects. */
 		if (s1->modelindex == 255 && s1->number != camera_entity &&
@@ -2345,7 +2371,7 @@ CL_PreviousPlayerState(const frame_t *frame, const frame_t *frames)
 
 static void
 CL_GroundVehicleViewPose(const player_state_t *ps, const player_state_t *previous,
-	float lerp, vec3_t origin, vec3_t angles)
+	float lerp, const vec3_t input, vec3_t origin, vec3_t angles)
 {
 	if (previous->pmove.pm_type != PM_VEHICLE ||
 		previous->stats[STAT_VEHICLE_ENTITY] != ps->stats[STAT_VEHICLE_ENTITY])
@@ -2359,6 +2385,7 @@ CL_GroundVehicleViewPose(const player_state_t *ps, const player_state_t *previou
 			(ps->pmove.origin[i] - previous->pmove.origin[i])) * 0.125f;
 		angles[i] = LerpAngle(previous->viewangles[i], ps->viewangles[i], lerp);
 	}
+	CL_LocalTankAim(ps, input, angles);
 }
 
 void
@@ -2414,11 +2441,11 @@ VR_ApplyHelicopterView(refdef_t *view, const frame_t *frame, const entity_state_
 
 void
 CL_ApplyGroundVehicleView(refdef_t *view, const frame_t *frame, const player_state_t *previous,
-	const entity_state_t *entities, float lerp)
+	const entity_state_t *entities, float lerp, const vec3_t input)
 {
 	const player_state_t *ps = &frame->playerstate;
 	vec3_t origin, angles;
-	CL_GroundVehicleViewPose(ps, previous, lerp, origin, angles);
+	CL_GroundVehicleViewPose(ps, previous, lerp, input, origin, angles);
 #ifdef PP_VR
 	/* Clear the windscreen or turret, including room to lean downward. */
 	float height = ps->stats[STAT_LAYOUTS] & LAYOUT_JEEP_DRIVER ? 44.0f : 68.0f;
@@ -2437,7 +2464,7 @@ CL_ApplyGroundVehicleView(refdef_t *view, const frame_t *frame, const player_sta
 
 	/* Look ahead of the vehicle so the route stays visible while turning. */
 	AngleVectors(angles, forward, NULL, NULL);
-	VectorMA(start, 230.0f, forward, end);
+	VectorMA(start, (ps->stats[STAT_LAYOUTS] & LAYOUT_JEEP_DRIVER) ? 230.0f : 400.0f, forward, end);
 	VectorSubtract(end, view->vieworg, direction);
 	AngleVectors2(direction, view->viewangles);
 #endif
@@ -2448,12 +2475,12 @@ static
 #endif
 void
 CL_TankReticleTarget(const frame_t *frame, const player_state_t *previous,
-	const entity_state_t *entities, float lerp, vec3_t target)
+	const entity_state_t *entities, float lerp, const vec3_t input, vec3_t target)
 {
 	const player_state_t *ps = &frame->playerstate;
 	vec3_t origin, angles, forward, up, breech, end;
 
-	CL_GroundVehicleViewPose(ps, previous, lerp, origin, angles);
+	CL_GroundVehicleViewPose(ps, previous, lerp, input, origin, angles);
 	AngleVectors(angles, forward, NULL, up);
 	origin[2] += PP_TANK_TURRET_HEIGHT;
 	VectorMA(origin, PP_TANK_CANNON_HEIGHT, up, breech);
@@ -2465,10 +2492,10 @@ CL_TankReticleTarget(const frame_t *frame, const player_state_t *previous,
 
 void
 CL_TankReticleOffset(const refdef_t *view, const frame_t *frame, const player_state_t *previous,
-	const entity_state_t *entities, float lerp, float *x, float *y)
+	const entity_state_t *entities, float lerp, const vec3_t input, float *x, float *y)
 {
 	vec3_t target, forward, right, up, delta;
-	CL_TankReticleTarget(frame, previous, entities, lerp, target);
+	CL_TankReticleTarget(frame, previous, entities, lerp, input, target);
 	VectorSubtract(target, view->vieworg, delta);
 	AngleVectors(view->viewangles, forward, right, up);
 	float depth = DotProduct(delta, forward);
@@ -2675,7 +2702,7 @@ CL_CalcViewValues(entity_t *view_weapon)
 
 	if (ps->pmove.pm_type == PM_VEHICLE)
 	{
-		CL_ApplyGroundVehicleView(&cl.refdef, &cl.frame, ops, cl_parse_entities, lerp);
+		CL_ApplyGroundVehicleView(&cl.refdef, &cl.frame, ops, cl_parse_entities, lerp, cl.viewangles);
 	}
 #ifdef PP_VR
 	else if (VR_HelicopterPilot(ps))
