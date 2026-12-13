@@ -40,6 +40,7 @@ typedef struct
 	float respect;       /* how much respect for a dangerous opponent holds it back */
 	float contest;       /* 0 avoids where it was shot from, 1 goes to contest it */
 	float variation;     /* how far each bot differs from its personality, 0..0.3 */
+	float skill;         /* difficulty steps for a bot outside the roster (hunter +1, recruit -1) */
 } bot_personality_t;
 
 typedef struct
