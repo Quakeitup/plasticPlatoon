@@ -7,7 +7,9 @@
 #define BOT_VANTAGE_DWELL 2
 #define BOT_PERCH_DEFENSE_RANGE 180
 #define BOT_STALL_MSEC 400
-#define BOT_LOCAL_MOVE_BUDGET 144
+/* Simulated steps per 100 ms for short local moves (approach, patrol, wait loops).
+ * Cheap next to route searches; enough that a queued bot always gets a move. */
+#define BOT_LOCAL_MOVE_BUDGET 432
 /* Breadcrumbs back to air: one every 48 units while the head is under water. */
 #define BOT_DIVE_POINTS 32
 #define BOT_DIVE_SPACING 48
@@ -50,6 +52,15 @@ typedef struct
 	qboolean zone_hold, was_dead;
 	float hold_started, hold_contact;
 	int hold_health;
+	/* looking around while waiting for a route */
+	float scan_base;
+	int scan_frame;
+	/* small moves while holding a spot: where it looks, where it shuffles */
+	float hold_look[3], next_look, look_yaw;
+	int hold_looks, look_index;
+	vec3_t shuffle_to;
+	float next_shuffle, shuffle_until;
+	qboolean crouching;
 } bot_actor_t;
 
 typedef struct
@@ -68,12 +79,15 @@ typedef struct
 	bot_nav_metrics_t nav;
 	int active, alive, waiting, planner_slot, goal, direct, partial, deferred, approach, stationary;
 	int patrols, wait_loops, jump_exits, prolonged, lookahead_slices, joined_routes, stationary_combat, stationary_hold;
+	int scanning, walled, searchers;
 } bot_frame_profile_t;
 
 typedef struct
 {
 	int search;
 	int local_moves;
+	long long deadline; /* end of this frame's search time, set by the first search */
+	int searchers;
 } bot_frame_budget_t;
 
 static bot_actor_t *actors[MAX_CLIENTS];
@@ -689,6 +703,9 @@ Bot_EndGoal(edict_t *ent, bot_actor_t *actor, qboolean arrived)
 		actor->hold_started = actor->hold_contact = level.time;
 		actor->hold_health = ent->health;
 		actor->hold_target = number;
+		actor->hold_looks = 0;
+		actor->next_shuffle = level.time + 1 + crandom() * 0.5f;
+		actor->shuffle_until = 0;
 	}
 	if (!arrived && verify && number &&
 		(verification.pickup[number] == 1 || Bot_IsVantage(target)))
@@ -795,13 +812,158 @@ Bot_CombatDamage(edict_t *bot, edict_t *victim, int mod, int damage)
 		victim->health <= 0, perch, VectorLength(delta));
 }
 
+/* Waiting for a route, a person looks around instead of freezing. Only the view
+ * turns: no movement command runs, because even an empty one lets friction move
+ * the bot off the exact state its pending search started from. */
+static void
+Bot_Scan(edict_t *ent, bot_actor_t *actor, bot_frame_profile_t *profile)
+{
+	if (actor->scan_frame < level.framenum - 1)
+	{
+		actor->scan_base = ent->client->v_angle[YAW];
+		if (actor->target || actor->pursuing)
+		{
+			const float *goal = actor->pursuing ? actor->pursuit_origin : g_edicts[actor->target].s.origin;
+			actor->scan_base = atan2f(goal[1] - ent->s.origin[1], goal[0] - ent->s.origin[0]) * 180 / M_PI;
+		}
+	}
+	actor->scan_frame = level.framenum;
+	float yaw = anglemod(actor->scan_base + 55 * sinf(level.time * 1.3f + (ent - g_edicts) * 1.7f));
+	ent->client->v_angle[YAW] = ent->client->ps.viewangles[YAW] = yaw;
+	ent->client->v_angle[PITCH] = ent->client->ps.viewangles[PITCH] = 0;
+	if (profile)
+		profile->scanning++;
+}
+
+/* Up to three directions with a long view from a held spot, best first. */
+static void
+Bot_HoldLooks(edict_t *ent, bot_actor_t *actor, const edict_t *spot)
+{
+	float best[3] = {0}, yaw[3] = {0};
+	vec3_t eye, end, angles = {0};
+	VectorCopy(ent->s.origin, eye);
+	eye[2] += ent->viewheight;
+	for (int i = 0; i < 12; i++)
+	{
+		angles[YAW] = i * 30;
+		vec3_t forward;
+		AngleVectors(angles, forward, NULL, NULL);
+		VectorMA(eye, 1536, forward, end);
+		float open = gi.trace(eye, NULL, NULL, end, ent, MASK_SOLID).fraction * 1536;
+		for (int k = 0; k < 3; k++)
+		{
+			if (open > best[k])
+			{
+				for (int m = 2; m > k; m--)
+				{
+					best[m] = best[m - 1];
+					yaw[m] = yaw[m - 1];
+				}
+				best[k] = open;
+				yaw[k] = angles[YAW];
+				break;
+			}
+		}
+	}
+	actor->hold_looks = 0;
+	for (int k = 0; k < 3; k++)
+	{
+		if (best[k] >= 256)
+			actor->hold_look[actor->hold_looks++] = yaw[k];
+	}
+	if (!actor->hold_looks)
+		actor->hold_look[actor->hold_looks++] = spot->s.angles[YAW];
+	actor->look_index = 0;
+	actor->look_yaw = ent->client->v_angle[YAW];
+	actor->next_look = level.time;
+}
+
+/* A spot within reach of the anchor, on the same floor, with a clear walk to it. */
+static qboolean
+Bot_ShuffleSpot(edict_t *ent, const edict_t *spot, vec3_t out)
+{
+	for (int tries = 0; tries < 4; tries++)
+	{
+		float angle = random() * 2 * M_PI, radius = 6 + random() * 10;
+		vec3_t point, below;
+		VectorSet(point, spot->s.origin[0] + cosf(angle) * radius, spot->s.origin[1] + sinf(angle) * radius,
+			ent->s.origin[2]);
+		trace_t walk = gi.trace(ent->s.origin, ent->mins, ent->maxs, point, ent, MASK_PLAYERSOLID);
+		if (walk.startsolid || walk.fraction < 1)
+			continue;
+		/* the floor must be right under it: no stepping off a ledge */
+		VectorCopy(point, below);
+		below[2] -= 24;
+		trace_t floor = gi.trace(point, ent->mins, ent->maxs, below, ent, MASK_PLAYERSOLID);
+		if (floor.fraction == 1 || floor.plane.normal[2] < 0.7f || floor.endpos[2] < ent->s.origin[2] - 6)
+			continue;
+		VectorCopy(point, out);
+		return true;
+	}
+	return false;
+}
+
+/* Holding a spot with nobody in sight: look over the open directions, shift a
+ * little now and then, sometimes crouch. Never further than 16 units from the anchor. */
+static void
+Bot_HoldIdle(edict_t *ent, bot_actor_t *actor, const edict_t *spot, qboolean verify)
+{
+	if (!actor->hold_looks)
+		Bot_HoldLooks(ent, actor, spot);
+	if (level.time >= actor->next_look)
+	{
+		actor->look_index = (actor->look_index + 1 + (random() < 0.3f)) % actor->hold_looks;
+		actor->next_look = level.time + 1.2f + random() * 1.6f;
+	}
+	if (!verify && level.time >= actor->next_shuffle)
+	{
+		actor->next_shuffle = level.time + 2 + random() * 2.5f;
+		actor->crouching = random() < 0.2f;
+		if (actor->crouching)
+			actor->shuffle_until = level.time + 0.5f + random() * 0.6f;
+		else if (Bot_ShuffleSpot(ent, spot, actor->shuffle_to))
+			actor->shuffle_until = level.time + 0.4f;
+		else
+			actor->shuffle_until = 0;
+	}
+	float target = actor->hold_look[actor->look_index] + 12 * sinf(level.time * 0.9f + (ent - g_edicts));
+	for (int i = 0; i < BOT_MOVES_PER_FRAME; i++)
+	{
+		usercmd_t cmd = {0};
+		short *delta = ent->client->ps.pmove.delta_angles;
+		/* turn like a person, not a snap: at most 150 degrees a second */
+		float turn = remainderf(target - actor->look_yaw, 360);
+		float step = 150.0f * BOT_MOVE_MSEC / 1000;
+		actor->look_yaw += Q_clamp(turn, -step, step);
+		cmd.msec = BOT_MOVE_MSEC;
+		cmd.angles[YAW] = (short)(ANGLE2SHORT(actor->look_yaw) - delta[YAW]);
+		cmd.angles[PITCH] = (short)(ANGLE2SHORT(6) - delta[PITCH]);
+		cmd.angles[ROLL] = (short)-delta[ROLL];
+		if (level.time < actor->shuffle_until)
+		{
+			if (actor->crouching)
+				cmd.upmove = -200;
+			else
+			{
+				float dx = actor->shuffle_to[0] - ent->s.origin[0], dy = actor->shuffle_to[1] - ent->s.origin[1];
+				if (dx * dx + dy * dy > 3 * 3)
+				{
+					float d = (atan2f(dy, dx) * 180 / M_PI - actor->look_yaw) * M_PI / 180;
+					cmd.forwardmove = (short)(110 * cosf(d));
+					cmd.sidemove = (short)(-110 * sinf(d));
+				}
+			}
+		}
+		ClientThink(ent, &cmd);
+	}
+}
+
 static void
 Bot_HoldVantage(edict_t *ent, bot_actor_t *actor)
 {
 	int number = actor->hold_target;
 	edict_t *target = &g_edicts[number];
 	gitem_t *sniper;
-	int i;
 
 	if (!Bot_IsHighGround(target) || !Bot_AtVantage(ent, target))
 	{
@@ -841,13 +1003,13 @@ Bot_HoldVantage(edict_t *ent, bot_actor_t *actor)
 						(int)(ent - g_edicts - 1), number, target->targetname ? target->targetname : "unnamed",
 						sniper->classname, ent->s.origin[0], ent->s.origin[1], ent->s.origin[2]);
 			}
-			BotCombat_Run(ent, &actor->combat, target);
+			if (actor->combat.visible)
+				BotCombat_Run(ent, &actor->combat, target);
+			else
+				Bot_HoldIdle(ent, actor, target, verification.bot == ent);
 		}
 		else
-		{
-			for (i = 0; i < BOT_MOVES_PER_FRAME; i++)
-				Bot_Idle(ent, target->s.angles[YAW], 0);
-		}
+			Bot_HoldIdle(ent, actor, target, verification.bot == ent);
 		return;
 	}
 	actor->hold_target = 0;
@@ -1179,7 +1341,23 @@ Bot_PlanRoute(edict_t *ent, bot_actor_t *actor, bot_frame_budget_t *budget,
 	if (!nav_msec)
 		nav_msec = gi.cvar("bot_nav_msec", "8", 0);
 	float msec = isfinite(nav_msec->value) ? nav_msec->value : 8;
-	long long deadline = BotNav_TimeUS() + (long long)(1000 * Q_clamp(msec, 1, 20));
+	long long now = BotNav_TimeUS();
+	if (!budget->deadline)
+		budget->deadline = now + (long long)(1000 * Q_clamp(msec, 1, 20));
+	if (now >= budget->deadline)
+	{
+		budget->search = 0;
+		return 0;
+	}
+	/* The frame's search time is shared: while another search is in progress, the first
+	 * searcher takes at most half, so one long search never holds every frame. */
+	long long deadline = budget->deadline;
+	int share = budget->search;
+	if (!budget->searchers && BotNav_Active() + !BotNav_Searching(ent) > 1)
+	{
+		deadline = now + (budget->deadline - now) / 2;
+		share = Q_max(1, share / 2);
+	}
 	if (!BotNav_Searching(ent))
 		Bot_SetGoal(ent, actor);
 	if (profile)
@@ -1199,9 +1377,12 @@ Bot_PlanRoute(edict_t *ent, bot_actor_t *actor, bot_frame_budget_t *budget,
 			(g_edicts[actor->target].item && (g_edicts[actor->target].item->flags & IT_WEAPON));
 		retry_time = important ? (deferrals >= 2 ? -1 : 6) : 3;
 	}
-	int result = BotNav_Search(ent, budget->search, deadline, verify ? 0 : level.time - actor->search_started,
+	int result = BotNav_Search(ent, share, deadline, verify ? 0 : level.time - actor->search_started,
 		retry_time, actor->route + actor->lead_steps, partial, &actor->route_end, profile ? &profile->nav : NULL);
-	budget->search = 0;
+	budget->search -= share;
+	budget->searchers++;
+	if (profile)
+		profile->searchers++;
 	return result;
 }
 
@@ -1299,8 +1480,12 @@ Bot_RunLead(edict_t *ent, bot_actor_t *actor, bot_frame_budget_t *budget, bot_fr
 			actor->lead_steps = 0;
 		Bot_Move(ent, actor);
 	}
-	else if (profile)
-		profile->waiting++;
+	else
+	{
+		if (profile)
+			profile->waiting++;
+		Bot_Scan(ent, actor, profile);
+	}
 }
 
 static void
@@ -1368,6 +1553,34 @@ Bot_Patrol(edict_t *ent, bot_actor_t *actor, const vec3_t goal, bot_frame_budget
 	return length;
 }
 
+/* A straight walk toward a goal behind a wall only presses the bot into the
+ * wall. Take it when the goal is close, or the way on from its end is open
+ * (a step up or a ramp counts as open). */
+static qboolean
+Bot_ApproachOpen(edict_t *ent, const vec3_t goal, const bot_nav_start_t *end)
+{
+	vec3_t from, to, direction;
+	for (int i = 0; i < 3; i++)
+		from[i] = end->state.origin[i] * 0.125f;
+	VectorSubtract(goal, from, direction);
+	direction[2] = 0;
+	float distance = VectorNormalize(direction);
+	if (distance <= 48)
+		return true;
+	for (int raise = 18; raise >= 0; raise -= 18)
+	{
+		vec3_t start;
+		VectorCopy(from, start);
+		start[2] += raise;
+		VectorMA(start, Q_min(distance, 96), direction, to);
+		trace_t tr = gi.trace(start, ent->mins, ent->maxs, to, ent, MASK_PLAYERSOLID);
+		if (tr.startsolid)
+			continue;
+		return tr.fraction == 1 || tr.plane.normal[2] >= 0.7f;
+	}
+	return false;
+}
+
 static int
 Bot_LocalMove(edict_t *ent, bot_actor_t *actor, const vec3_t goal,
 		bot_frame_budget_t *budget, bot_frame_profile_t *profile, qboolean *clear_walk)
@@ -1379,7 +1592,15 @@ Bot_LocalMove(edict_t *ent, bot_actor_t *actor, const vec3_t goal,
 		if (clear_walk)
 			length = BotNav_Climb(ent, goal, &budget->local_moves, actor->route, &actor->lead_end);
 		if (!length)
+		{
 			length = BotNav_Approach(ent, goal, &budget->local_moves, actor->route, &actor->lead_end);
+			if (length && !Bot_ApproachOpen(ent, goal, &actor->lead_end))
+			{
+				length = 0;
+				if (profile)
+					profile->walled++;
+			}
+		}
 		/* A long, verified walk on the goal's floor can continue
 		 * without reserving a search slot at the end of this segment. */
 		if (clear_walk && length >= 16 && ent->groundentity && ent->waterlevel < 2 &&
@@ -1844,10 +2065,7 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 			Bot_StartLocalRoute(ent, actor, result, budget, profile, false);
 		}
 		else
-		{
-			for (i = 0; i < BOT_MOVES_PER_FRAME; i++)
-				Bot_Idle(ent, ent->s.angles[YAW], 0);
-		}
+			Bot_Scan(ent, actor, profile);
 		return;
 	}
 	if (!verify && !BotNav_Searching(ent))
@@ -1867,6 +2085,7 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 	{
 		if (profile && (actor->target || actor->pursuing))
 			profile->waiting++;
+		Bot_Scan(ent, actor, profile);
 		return;
 	}
 	if (!actor->target && !actor->pursuing)
@@ -1892,6 +2111,8 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 	}
 	else if (result < 0)
 		Bot_PlanFailed(ent, actor, profile, result);
+	else
+		Bot_Scan(ent, actor, profile);
 }
 
 void
@@ -1957,12 +2178,13 @@ Bot_RunFrame(void)
 		gi.dprintf("bot_profile bots frame=%d active=%d alive=%d work_us=%lld search_us=%lld rebuild_us=%lld "
 			"expanded=%d pmoves=%d traces=%d trace_hits=%d waiting=%d planner=%d goal=%d direct=%d partial=%d deferred=%d "
 			"approach=%d patrols=%d wait_loops=%d jump_exits=%d lookahead=%d joined=%d stationary=%d station_combat=%d station_hold=%d prolonged=%d "
-			"escapes=%d escaped=%d escape_failed=%d\n",
+			"escapes=%d escaped=%d escape_failed=%d scanning=%d walled=%d searchers=%d\n",
 			level.framenum, stats.active, stats.alive, BotNav_TimeUS() - started, stats.nav.search_us,
 			stats.nav.rebuild_us, stats.nav.expanded, stats.nav.pmoves, stats.nav.traces, stats.nav.trace_hits,
 			stats.waiting, stats.planner_slot, stats.goal, stats.direct, stats.partial, stats.deferred,
 			stats.approach, stats.patrols, stats.wait_loops, stats.jump_exits, stats.lookahead_slices, stats.joined_routes, stats.stationary,
-			stats.stationary_combat, stats.stationary_hold, stats.prolonged, escapes_started, escapes_completed, escapes_failed);
+			stats.stationary_combat, stats.stationary_hold, stats.prolonged, escapes_started, escapes_completed, escapes_failed,
+			stats.scanning, stats.walled, stats.searchers);
 }
 
 void
