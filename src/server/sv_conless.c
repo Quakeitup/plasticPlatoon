@@ -218,6 +218,12 @@ SVC_DirectConnect(void)
 
 	/* force the IP key/value pair so the game can filter based on ip */
 	Info_SetValueForKey(userinfo, "ip", NET_AdrToString(net_from));
+	/* Local menu privileges and bans rely on the game seeing this exact address. */
+	if (strcmp(Info_ValueForKey(userinfo, "ip"), NET_AdrToString(net_from)))
+	{
+		Netchan_OutOfBandPrint(NS_SERVER, adr, "print\nInvalid or oversized userinfo.\n");
+		return;
+	}
 
 	/* attractloop servers are ONLY for local clients */
 	if (sv.attractloop)

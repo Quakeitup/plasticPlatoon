@@ -439,6 +439,8 @@ Brain_RosterSet(const char *name, const char *key, const char *value, char *mess
 	}
 	else if (!strcmp(key, "skill"))
 	{
+		if (!Q_stricmp(value, "match"))
+			value = "";
 		static const char *skills[] = {"", "easy", "normal", "hard", "brutal", "-1", "+1", "-2", "+2"};
 		int i;
 		for (i = 0; i < ARRLEN(skills) && Q_stricmp(skills[i], value); i++)
@@ -747,7 +749,8 @@ Brain_SavePersonalities(char *message, size_t size)
 		fprintf(f, "}%s\n", i + 1 < roster_count ? "," : "");
 	}
 	fprintf(f, "  ]\n}\n");
-	if (fclose(f) != 0 || rename(temp, path) != 0)
+	int failed = ferror(f);
+	if (fclose(f) != 0 || failed || !Q_ReplaceFile(temp, path))
 	{
 		remove(temp);
 		Com_sprintf(message, size, "Could not save %s.", path);
@@ -946,7 +949,7 @@ Brain_SkillFor(const edict_t *ent, int match_skill, int levels)
 	if (ent && ent->client)
 	{
 		r = Brain_RosterEntry(ent->client->pers.netname);
-		skill = r && *r->skill ? r->skill : Info_ValueForKey(ent->client->pers.userinfo, "skill");
+		skill = r ? r->skill : Info_ValueForKey(ent->client->pers.userinfo, "skill");
 		/* A bot from outside the roster that names no skill: its personality's
 		   own step, as with addbot <name> <color> hunter. */
 		if (!r && !*skill)
@@ -1252,7 +1255,7 @@ Brain_Damage(edict_t *targ, edict_t *attacker, int take)
 		if (!b->hurt_since && targ->health - take <= targ->max_health * (style->hurt + Brain_RetreatShift(targ)))
 			b->hurt_since = brain_clock;
 	}
-	if (attacker && attacker != targ && (b = Brain_Get(attacker)) != NULL && attacker->health > 0)
+	if (attacker && attacker->client && attacker != targ && (b = Brain_Get(attacker)) != NULL && attacker->health > 0)
 	{
 		const bot_personality_t *style = Brain_Style(attacker);
 		gitem_t *weapon = attacker->client->pers.weapon;

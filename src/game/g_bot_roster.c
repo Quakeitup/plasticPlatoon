@@ -50,7 +50,7 @@ Roster_FillSoon(void)
 static void
 Roster_Fill(void)
 {
-	int humans = 0, bots = 0, want, room;
+	int humans = 0, want, room;
 	char command[160];
 	Roster_Cvars();
 	if (bot_fill->value == 0 || !deathmatch->value || level.intermissiontime ||
@@ -62,9 +62,7 @@ Roster_Fill(void)
 		edict_t *e = &g_edicts[i];
 		if (!e->inuse || !e->client)
 			continue;
-		if (e->svflags & SVF_BOT)
-			bots++;
-		else
+		if (!(e->svflags & SVF_BOT))
 			humans++;
 	}
 	room = game.maxclients - (int)bot_free_slots->value - humans;

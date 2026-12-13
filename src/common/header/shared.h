@@ -388,6 +388,7 @@ char *Q_strchr0(const char *s, char c);
 
 /* Unicode wrappers that also make sure it's a regular file around fopen(). */
 FILE *Q_fopen(const char *file, const char *mode);
+qboolean Q_ReplaceFile(const char *temp, const char *path);
 
 /* Comparator function for qsort(), compares case-insensitive strings. */
 int Q_sort_stricmp(const void *s1, const void *s2);

@@ -500,6 +500,7 @@ BotCombat_Observe(edict_t *ent, bot_combat_t *combat)
 	int i, difficulty = BotCombat_Skill(ent);
 	const bot_personality_t *style = BotCombat_Personality(ent);
 
+	qboolean was_visible = combat->visible;
 	combat->visible = false;
 	if (combat->enemy &&
 		(level.time > combat->seen_until || !BotCombat_Hostile(ent, &g_edicts[combat->enemy])))
@@ -542,7 +543,7 @@ BotCombat_Observe(edict_t *ent, bot_combat_t *combat)
 	   strafe past a doorframe, keeps the fight: a human keeps the sight
 	   picture too. Only a longer break starts the reaction over. */
 	qboolean contact = best != &g_edicts[combat->enemy] || difficulty != combat->difficulty ||
-		!combat->sighted || level.time - combat->sighted > BOT_REACQUIRE_SECONDS;
+		(!was_visible && level.time - combat->sighted > BOT_REACQUIRE_SECONDS);
 	BotCombat_Track(ent, combat, difficulty, contact);
 	if (contact)
 		combat->expected = BotCombat_Expected(ent, combat, best);
@@ -1076,7 +1077,7 @@ BotCombat_FindFooting(edict_t *ent, vec3_t angles, usercmd_t *cmd)
 qboolean
 BotCombat_FaceHit(edict_t *ent, bot_combat_t *combat)
 {
-	const bot_difficulty_t *settings = &difficulties[BotCombat_Difficulty()];
+	const bot_difficulty_t *settings = &difficulties[BotCombat_Skill(ent)];
 	vec3_t eye, desired;
 
 	if (combat->visible || combat->heard_kind != BOT_HEARD_HIT ||

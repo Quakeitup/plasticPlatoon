@@ -123,7 +123,8 @@ SM_Cmd_Auth(void)
 	sm.fresh = !sm.received; /* the page so far was the "waiting" one */
 	sm.received = true;
 	sm.last_server = Sys_Milliseconds();
-	if (!sm.admin && !sm.tried_login && *Cvar_VariableString("rcon_password") &&
+	if (cls.state == ca_active && sm.last_request && !sm.admin && !sm.tried_login &&
+		*Cvar_VariableString("rcon_password") && !strpbrk(Cvar_VariableString("rcon_password"), "\";\n\r$") &&
 		*Cvar_VariableString("rcon_address") && !Q_stricmp(Cvar_VariableString("rcon_address"), cls.servername))
 	{
 		/* The rcon password logs in on its own, once per connection, but only to the server rcon_address
@@ -437,7 +438,7 @@ SM_Info(const char *label, const char *value)
 /* A setting that steps through a list of values on left and right. */
 static sm_row_t *
 SM_Choice(const char *label, const char *current, const char *const *values, const char *const *shown, int count,
-	const char *command_format, const char *hint)
+	const char *command_prefix, const char *hint)
 {
 	sm_row_t *r = SM_Row(R_VALUE, label);
 	int at = -1;
@@ -448,8 +449,8 @@ SM_Choice(const char *label, const char *current, const char *const *values, con
 			at = i;
 	}
 	Q_strlcpy(r->value, at >= 0 ? (shown ? shown[at] : values[at]) : (*current ? current : "-"), sizeof(r->value));
-	Com_sprintf(r->left, sizeof(r->left), command_format, values[at > 0 ? at - 1 : (at < 0 ? 0 : count - 1)]);
-	Com_sprintf(r->right, sizeof(r->right), command_format, values[at >= 0 && at < count - 1 ? at + 1 : 0]);
+	Com_sprintf(r->left, sizeof(r->left), "%s %s", command_prefix, values[at > 0 ? at - 1 : (at < 0 ? 0 : count - 1)]);
+	Com_sprintf(r->right, sizeof(r->right), "%s %s", command_prefix, values[at >= 0 && at < count - 1 ? at + 1 : 0]);
 	Q_strlcpy(r->enter, r->right, sizeof(r->enter));
 	Q_strlcpy(r->hint, hint ? hint : "", sizeof(r->hint));
 	r->locked = !sm.admin;
@@ -457,11 +458,11 @@ SM_Choice(const char *label, const char *current, const char *const *values, con
 }
 
 static sm_row_t *
-SM_Toggle(const char *label, qboolean on, const char *command_format, const char *hint)
+SM_Toggle(const char *label, qboolean on, const char *command_prefix, const char *hint)
 {
 	sm_row_t *r = SM_Row(R_TOGGLE, label);
 	r->on = on;
-	Com_sprintf(r->enter, sizeof(r->enter), command_format, on ? "0" : "1");
+	Com_sprintf(r->enter, sizeof(r->enter), "%s %s", command_prefix, on ? "0" : "1");
 	Q_strlcpy(r->left, r->enter, sizeof(r->left));
 	Q_strlcpy(r->right, r->enter, sizeof(r->right));
 	Q_strlcpy(r->hint, hint ? hint : "", sizeof(r->hint));
@@ -772,12 +773,12 @@ SM_BuildLimits(void)
 	static const char *const times[] = {"0", "5", "10", "15", "20", "30", "45", "60", "90"};
 	static const char *const slots[] = {"4", "6", "8", "10", "12", "14", "16", "20", "24", "32"};
 	SM_Header("Round");
-	SM_Choice("Frag limit", SM_Get("fraglimit"), frags, NULL, ARRLEN(frags), "cmd ppmenu do set fraglimit %s",
+	SM_Choice("Frag limit", SM_Get("fraglimit"), frags, NULL, ARRLEN(frags), "cmd ppmenu do set fraglimit",
 		"First to this many frags wins the round. 0 = no limit.");
-	SM_Choice("Time limit (minutes)", SM_Get("timelimit"), times, NULL, ARRLEN(times), "cmd ppmenu do set timelimit %s",
+	SM_Choice("Time limit (minutes)", SM_Get("timelimit"), times, NULL, ARRLEN(times), "cmd ppmenu do set timelimit",
 		"The round ends after this long. 0 = no limit.");
 	SM_Header("Server");
-	SM_Choice("Player slots", SM_Get("maxclients"), slots, NULL, ARRLEN(slots), "cmd ppmenu do set maxclients %s",
+	SM_Choice("Player slots", SM_Get("maxclients"), slots, NULL, ARRLEN(slots), "cmd ppmenu do set maxclients",
 		"Humans and bots together. Takes effect on the next map.");
 }
 
@@ -880,7 +881,7 @@ SM_BuildModes(void)
 	{
 		char key[32], format[96];
 		Com_sprintf(key, sizeof(key), "flag_%s", rules[i].key);
-		Com_sprintf(format, sizeof(format), "cmd ppmenu do flag %s %%s", rules[i].key);
+		Com_sprintf(format, sizeof(format), "cmd ppmenu do flag %s", rules[i].key);
 		SM_Toggle(rules[i].label, SM_GetInt(key), format, rules[i].hint);
 	}
 }
@@ -890,7 +891,7 @@ SM_BuildBots(void)
 {
 	static const char *const counts[] = {"-1", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12",
 		"14", "16", "20", "24"};
-	static const char *const counts_shown[] = {"Whole roster", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10",
+	static const char *const counts_shown[] = {"All bots", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10",
 		"11", "12", "14", "16", "20", "24"};
 	static const char *const free_slots[] = {"0", "1", "2", "3", "4"};
 	static const char *const grudges[] = {"0", "0.5", "1", "1.5", "2"};
@@ -898,24 +899,24 @@ SM_BuildBots(void)
 	char line[64];
 
 	SM_Header("Population");
-	SM_Toggle("Keep the server filled", SM_GetInt("bot_fill"), "cmd ppmenu do set bot_fill %s",
+	SM_Toggle("Auto-fill bots", SM_GetInt("bot_fill"), "cmd ppmenu do set bot_fill",
 		"The server adds and removes roster bots by itself.");
-	SM_Choice("Bots in the match", SM_Get("bot_count"), counts, counts_shown, ARRLEN(counts),
-		"cmd ppmenu do set bot_count %s", "How many roster bots play, while room is left.");
-	SM_Choice("Slots kept free for people", SM_Get("bot_free_slots"), free_slots, NULL, ARRLEN(free_slots),
-		"cmd ppmenu do set bot_free_slots %s", "Bots leave to make room when people join.");
+	SM_Choice("Bot count", SM_Get("bot_count"), counts, counts_shown, ARRLEN(counts),
+		"cmd ppmenu do set bot_count", "How many roster bots play, while room is left.");
+	SM_Choice("Free human slots", SM_Get("bot_free_slots"), free_slots, NULL, ARRLEN(free_slots),
+		"cmd ppmenu do set bot_free_slots", "Bots leave to make room when people join.");
 	SM_Choice("Difficulty", SM_Get("bot_difficulty"), difficulty_values, difficulty_shown, ARRLEN(difficulty_values),
-		"cmd ppmenu do set bot_difficulty %s", "Reaction, aim and turning speed for every bot.");
+		"cmd ppmenu do set bot_difficulty", "Reaction, aim and turning speed for every bot.");
 
 	SM_Header("Behaviour");
-	SM_Toggle("Learning", SM_GetInt("bot_learning"), "cmd ppmenu do set bot_learning %s",
+	SM_Toggle("Learning", SM_GetInt("bot_learning"), "cmd ppmenu do set bot_learning",
 		"Bots remember where they died, who beat them, which weapons work.");
 	SM_Choice("Grudges", SM_Get("bot_grudges"), grudges, grudges_shown, ARRLEN(grudges),
-		"cmd ppmenu do set bot_grudges %s", "How hard bots go after whoever keeps beating them, or the leader.");
-	SM_Toggle("Chat lines", SM_GetInt("bot_chat"), "cmd ppmenu do set bot_chat %s",
+		"cmd ppmenu do set bot_grudges", "How hard bots go after whoever keeps beating them, or the leader.");
+	SM_Toggle("Chat lines", SM_GetInt("bot_chat"), "cmd ppmenu do set bot_chat",
 		"\"You again.\" and \"Payback.\" now and then.");
 	Com_sprintf(line, sizeof(line), "High ground  (%d spots here)", SM_GetInt("zones"));
-	SM_Toggle(line, SM_GetInt("bot_zones"), "cmd ppmenu do set bot_zones %s",
+	SM_Toggle(line, SM_GetInt("bot_zones"), "cmd ppmenu do set bot_zones",
 		"Bots climb to strong spots on the map with a gun that reaches.");
 
 	SM_Header("Bots");
@@ -976,11 +977,11 @@ SM_BuildBot(const char *name)
 	p = SM_Pers(r->personality);
 	SM_Header(r->name);
 	SM_Info("In the match", r->present ? "yes" : "no");
-	SM_PersonalityChoice("Personality", r->personality, va("cmd ppmenu do botset %s personality %%s", r->name),
+	SM_PersonalityChoice("Personality", r->personality, va("cmd ppmenu do botset %s personality", r->name),
 		p ? p->description : "");
 	SM_Choice("Skill", *r->skill ? r->skill : "match", skill_values, skill_shown, ARRLEN(skill_values),
-		va("cmd ppmenu do botset %s skill %%s", r->name), "Match follows the server's bot difficulty.");
-	SM_Choice("Colour", r->color, colors, NULL, ARRLEN(colors), va("cmd ppmenu do botset %s color %%s", r->name),
+		va("cmd ppmenu do botset %s skill", r->name), "Match follows the server's bot difficulty.");
+	SM_Choice("Colour", r->color, colors, NULL, ARRLEN(colors), va("cmd ppmenu do botset %s color", r->name),
 		"Its soldier's colour (teams use green and red).");
 	SM_Header("Actions");
 	SM_Action("What it learned", va("cmd ppmenu do memory %s", r->name), "Its grudges, the places it fears, its weapons.", true);
@@ -1070,7 +1071,7 @@ SM_BuildPersonality(const char *name)
 		}
 		if (t->boolean)
 		{
-			SM_Toggle(t->label, t->value >= 0.5f, va("cmd ppmenu do trait %s %s %%s", p->name, t->key), "");
+			SM_Toggle(t->label, t->value >= 0.5f, va("cmd ppmenu do trait %s %s", p->name, t->key), "");
 			continue;
 		}
 		r = SM_Row(R_SLIDER, t->label);
@@ -1129,9 +1130,9 @@ SM_BuildServer(void)
 	SM_TextSetting("Join password", SM_GetInt("password_set") ? "set" : "none", "Join password (empty for none)",
 		"cmd ppmenu do set password \"%s\"", true, "People need it to connect.");
 	SM_Header("Voting");
-	SM_Toggle("Players can vote", SM_GetInt("vote_allow"), "cmd ppmenu do set vote_allow %s",
+	SM_Toggle("Players can vote", SM_GetInt("vote_allow"), "cmd ppmenu do set vote_allow",
 		"Map, limits, bots, difficulty, mode and kick votes.");
-	SM_Choice("Vote time (seconds)", SM_Get("vote_time"), times, NULL, ARRLEN(times), "cmd ppmenu do set vote_time %s", "");
+	SM_Choice("Vote time (seconds)", SM_Get("vote_time"), times, NULL, ARRLEN(times), "cmd ppmenu do set vote_time", "");
 	SM_Header("Tools");
 	SM_TextSetting("Message everyone", "", "Message", "cmd ppmenu do say %s", false, "Shows in everyone's chat.");
 	SM_TextSetting("Run a console command", "", "Server console command", "cmd ppmenu do exec %s", false,
@@ -1277,7 +1278,7 @@ SM_Run(const char *command)
 	}
 	if (command[0] == '!')
 	{
-		const char *bar = strchr(command, '|');
+		const char *bar = strrchr(command, '|');
 		if (!bar)
 			return;
 		sm_confirm.active = true;
@@ -1411,13 +1412,13 @@ SM_Draw(void)
 	/* header */
 	SM_Fill(x + 1, y + 3, w - 2, 44, PP_UI_ROW);
 	SM_Fill(x + 12, y + 11, 3, 28, PP_UI_BRASS);
-	SM_Text(x + 22, y + 10, "SERVER CONTROL", false, 30, 2);
+	SM_Text(x + 22, y + 10, "SERVER CONTROL", false, 30, w < 360 ? 1 : 2);
 	if (sm.received)
 	{
-		Com_sprintf(line, sizeof(line), "%s  -  %s  -  %s  -  %d players", SM_Get("hostname"),
+		Com_sprintf(line, sizeof(line), "%s  -  %s  -  %s  -  %d player%s", SM_Get("hostname"),
 			SM_MapTitle(SM_Get("mapname")), !strcmp(SM_Get("mode"), "team") ? "Team deathmatch" : "Free for all",
-			sm.player_count);
-		SM_Text(x + 22, y + 32, line, true, (w - 130) / 8, 1);
+			sm.player_count, sm.player_count == 1 ? "" : "s");
+		SM_Text(x + 22, y + 32, line, true, (w - 36) / 8, 1);
 	}
 	{
 		const char *badge = sm.admin ? "ADMIN" : "PLAYER";
@@ -1477,8 +1478,13 @@ SM_Draw(void)
 			SM_Fill(x + 12, ry, w - 36, row_h - 1, PP_UI_FOCUS);
 			SM_Fill(x + 12, ry, 3, row_h - 1, PP_UI_BRASS);
 		}
+		/* Leave a character of space before the actual value, even at 240px. */
+		int slider_width = w < 360 ? 32 : 96;
+		int value_chars = r->locked ? 5 : r->type == R_TOGGLE ? 4 :
+			r->type == R_SLIDER ? slider_width / 8 + 6 :
+			Q_min((int)strlen(r->value), chars / 2) + (focused && *r->left ? 3 : 0);
 		SM_Text(x + 24, ry + 3, r->label, r->type == R_INFO || r->locked || (r->accent && !focused),
-			r->type == R_INFO && !*r->value ? chars : chars / 2 + 4, 1);
+			Q_max(1, (valx - x - 24) / 8 - value_chars - 1), 1);
 		if (r->locked)
 		{
 			SM_TextRight(valx, ry + 3, "admin", true, 8);
@@ -1497,7 +1503,7 @@ SM_Draw(void)
 			}
 			case R_SLIDER:
 			{
-				int bw = 96, bx = valx - bw - 48;
+				int bw = slider_width, bx = valx - bw - 48;
 				SM_Fill(bx, ry + 5, bw, 4, PP_UI_ROW);
 				SM_Fill(bx, ry + 5, (int)(bw * Q_clamp(r->fraction, 0.0f, 1.0f)), 4, PP_UI_BRASS);
 				SM_Fill(bx + (int)((bw - 2) * Q_clamp(r->fraction, 0.0f, 1.0f)), ry + 2, 3, 10, PP_UI_EDGE);
@@ -1550,7 +1556,7 @@ SM_Draw(void)
 		if (sm_confirm.active)
 		{
 			SM_Text(bx + 14, by + 16, sm_confirm.text, false, (bw - 28) / 8, 1);
-			SM_Text(bx + 14, by + 46, "ENTER: yes      ESC: no", true, 30, 1);
+			SM_Text(bx + 14, by + 46, "ENTER: yes      ESC: no", true, (bw - 28) / 8, 1);
 		}
 		else
 		{
@@ -1568,7 +1574,7 @@ SM_Draw(void)
 			n = SM_Text(bx + 16, by + 32, shown, false, (bw - 40) / 8, 1);
 			if ((Sys_Milliseconds() / 300) & 1)
 				SM_Fill(bx + 17 + n, by + 31, 7, 10, PP_UI_BRASS);
-			SM_Text(bx + 14, by + 52, "ENTER: done      ESC: cancel", true, 30, 1);
+			SM_Text(bx + 14, by + 52, "ENTER: done      ESC: cancel", true, (bw - 28) / 8, 1);
 		}
 	}
 }
@@ -1717,9 +1723,7 @@ M_Menu_Server_f(void)
 	sm_confirm.active = sm_input.active = false;
 	s_server_menu.draw = SM_Draw;
 	s_server_menu.key = SM_Key;
-	SM_Request(sm.received ? "state" : "hello");
-	if (sm.received && !sm.pers_count)
-		SM_Request("hello");
+	SM_Request("hello");
 	M_PushMenu(&s_server_menu);
 }
 

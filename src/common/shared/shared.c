@@ -1508,6 +1508,17 @@ FILE *Q_fopen(const char *file, const char *mode)
 }
 #endif
 
+/* Replace a completed temporary file without first deleting the last good copy. */
+qboolean
+Q_ReplaceFile(const char *temp, const char *path)
+{
+#ifdef _WIN32
+	return MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING) != 0;
+#else
+	return rename(temp, path) == 0;
+#endif
+}
+
 int
 Q_sort_stricmp(const void *s1, const void *s2)
 {

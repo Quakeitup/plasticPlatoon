@@ -56,9 +56,11 @@ static void Unicast(edict_t *ent, qboolean reliable) {}
 static void Sound(edict_t *ent, int channel, int index, float volume, float attenuation, float offset) {}
 static void PositionedSound(vec3_t origin, edict_t *ent, int channel, int index, float volume,
 	float attenuation, float offset) {}
-static char *Arg(int index) { return ""; }
+static char *args[6];
+static char *Arg(int index) { return index < ARRLEN(args) && args[index] ? args[index] : ""; }
 static int Argc(void) { return 0; }
-static void QueueCommand(char *text) {}
+static char queued[64];
+static void QueueCommand(char *text) { Q_strlcpy(queued, text, sizeof(queued)); }
 static int BoxEdicts(vec3_t mins, vec3_t maxs, edict_t **list, int count, int type) { return 0; }
 static void *TagMalloc(int size, int tag) { return calloc(1, size); }
 static int Contents(vec3_t point) { return 0; }
@@ -436,6 +438,51 @@ CheckHitOutranksNoise(void)
 	assert(combat.heard_kind == BOT_HEARD_NONE);
 }
 
+static void
+CheckServerMenu(void)
+{
+	Start();
+	Admin_LevelReset();
+	Admin_ClientConnect(bot, "\\ip\\[loopback-client1]:1");
+	Admin_ClientConnect(target, "\\ip\\[192.0.2.1]:26000");
+	edict_t *third = Spawn(3, 800);
+	third->svflags |= SVF_BOT;
+	args[1] = "do";
+	args[2] = "restart";
+	queued[0] = 0;
+	assert(Admin_ClientCommand(target, "ppmenu") && !queued[0]);
+	assert(Admin_ClientCommand(bot, "ppmenu") && strstr(queued, "gamemap "));
+	queued[0] = 0;
+	assert(!Admin_ClientCommand(third, "callvote"));
+
+	/* A departed kick target's slot must be safe for the next connection. */
+	args[1] = "kick";
+	args[2] = "1";
+	Admin_ClientCommand(bot, "callvote");
+	Admin_ClientDisconnect(target);
+	Admin_ClientConnect(target, "\\ip\\[192.0.2.2]:26001");
+	args[1] = "yes";
+	Admin_ClientCommand(target, "vote");
+	assert(!queued[0]);
+
+	/* Two human votes pass. A pending vote cannot restart the next map. */
+	args[1] = "restart";
+	Admin_ClientCommand(bot, "callvote");
+	assert(!queued[0]);
+	Admin_LevelReset();
+	args[1] = "yes";
+	Admin_ClientCommand(target, "vote");
+	assert(!queued[0]);
+	args[1] = "restart";
+	Admin_ClientCommand(bot, "callvote");
+	assert(!queued[0]);
+	args[1] = "yes";
+	Admin_ClientCommand(target, "vote");
+	assert(strstr(queued, "gamemap "));
+	Admin_ClientDisconnect(bot);
+	Admin_ClientDisconnect(target);
+}
+
 int
 main(void)
 {
@@ -470,5 +517,7 @@ main(void)
 	puts("Bots hear gunfire once, roughly placed, never silenced shots, notarget or impacts");
 	CheckHitOutranksNoise();
 	puts("A hit outranks other gunfire for a second; a new map forgets all sounds");
+	CheckServerMenu();
+	puts("Menu permissions, human votes, slot reuse and map changes passed");
 	return 0;
 }

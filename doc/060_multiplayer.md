@@ -211,9 +211,11 @@ stops in `bot_objective`, and the pickups the bot actually takes.
 ### Bot shopping
 
 Bots earn Sprues from pickups, frags and awards. Each spends its own balance
-at the Quartermaster and readies up automatically. Regular bots, including
-those added through **Bot Count**, vary their purchases by player slot and
-try new equipment as they unlock it.
+at the Quartermaster and readies up automatically. Regular bots vary their purchases by
+player slot and try new equipment as they unlock it. Auto-filled bots use the
+personality assigned in the roster. A custom personality inherits its shopping
+plan from its base, including after saving or reloading the roster. Changing
+a bot's personality changes its priorities on its next visit.
 
 Give a bot a personality with a command like `addbot Scout blue sniper`.
 It will work toward the following equipment and keep it across rounds.
@@ -233,7 +235,8 @@ of their equipment before buying more tiers. Recruits skip the Demolition
 Pouch because they never throw grenades or mines.
 
 With `bot_combat_debug 1`, look for `bot_shop` to see purchases and remaining
-balances and `bot_ultimate` to see activations.
+balances and `bot_ultimate` to see activations. Run `python3 tests/bots/verify_roster.py`
+with the release build and asset pack to check all six specialist plans over two rounds.
 
 ### Bot tactics
 
@@ -308,7 +311,7 @@ from the console, `sv bot_reload` reads it again and `sv bot_save` writes it.
 }
 ```
 
-A personality copies `base` and changes only the fields it names. `view` is
+A new personality copies `base` and changes only the fields it names. `view` is
 in degrees and `hurt` in percent of health; the server menu shows every field
 with its range. The weapon
 `ranking` lists favourites first; the rest follow in combat-value order. Each

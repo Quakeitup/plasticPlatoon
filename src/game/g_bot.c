@@ -200,6 +200,7 @@ Bot_ResetLevel(void)
 	BotNav_Reset();
 	BotCombat_ResetSounds();
 	Brain_LevelReset();
+	Roster_FillSoon();
 	graph_routes = graph_hops = graph_hop_fails = 0;
 }
 
@@ -737,6 +738,11 @@ Bot_UseGraph(edict_t *ent, bot_actor_t *actor, const vec3_t from)
 		VectorCopy(goal, actor->path_goal);
 		graph_routes++;
 	}
+	if (actor->path_count > GRAPH_MAX_PATH || actor->path_cursor < 0)
+	{
+		actor->path_count = actor->path_cursor = 0;
+		return;
+	}
 	/* skip the nodes already reached */
 	for (int k = actor->path_count - 1; k >= actor->path_cursor; k--)
 	{
@@ -746,12 +752,13 @@ Bot_UseGraph(edict_t *ent, bot_actor_t *actor, const vec3_t from)
 			break;
 		}
 	}
-	if (actor->path_cursor >= actor->path_count)
+	const int cursor = actor->path_cursor;
+	if (cursor >= actor->path_count || cursor >= GRAPH_MAX_PATH)
 	{
 		actor->path_count = 0;
 		return;
 	}
-	int aim = actor->path_cursor;
+	int aim = cursor;
 	const float *o = BotGraph_Node(actor->path[aim]);
 	float run = hypotf(o[0] - from[0], o[1] - from[1]);
 	for (int k = aim + 1; k < actor->path_count && k <= actor->path_cursor + 2; k++)
@@ -763,8 +770,8 @@ Bot_UseGraph(edict_t *ent, bot_actor_t *actor, const vec3_t from)
 		aim = k;
 	}
 	actor->hop_node = actor->path[aim];
-	actor->hop_edge_from = actor->path_cursor > 0 ? actor->path[actor->path_cursor - 1] : -1;
-	actor->hop_edge_to = actor->path[actor->path_cursor];
+	actor->hop_edge_from = cursor > 0 ? actor->path[cursor - 1] : -1;
+	actor->hop_edge_to = actor->path[cursor];
 	actor->hop_search = true;
 	graph_hops++;
 }

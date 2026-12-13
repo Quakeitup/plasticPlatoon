@@ -704,6 +704,7 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 		}
 	}
 
+	Admin_LevelReset();
 	Bot_ResetLevel();
 	BotGraph_LevelStart(mapname);
 	gi.FreeTags(TAG_LEVEL);

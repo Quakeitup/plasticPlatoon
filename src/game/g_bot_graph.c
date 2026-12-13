@@ -398,7 +398,7 @@ GetFloat(FILE *f, float *x)
 qboolean
 Graph_Save(const bot_graph_t *g, const char *file, const char *checksum)
 {
-	char temp[MAX_OSPATH];
+	char temp[MAX_OSPATH + 8];
 	int proven, live = Graph_Live(g, &proven);
 	Com_sprintf(temp, sizeof(temp), "%s.tmp", file);
 	FILE *f = fopen(temp, "wb");
@@ -424,15 +424,8 @@ Graph_Save(const bot_graph_t *g, const char *file, const char *checksum)
 		Put32(f, e->kind | (e->flags << 8) | (e->fail_windows << 16));
 		PutFloat(f, e->cost);
 	}
-	if (fclose(f) != 0)
-	{
-		remove(temp);
-		return false;
-	}
-#ifdef _WIN32
-	remove(file); /* rename does not replace on Windows */
-#endif
-	if (rename(temp, file) != 0)
+	int failed = ferror(f);
+	if (fclose(f) != 0 || failed || !Q_ReplaceFile(temp, file))
 	{
 		remove(temp);
 		return false;
@@ -463,16 +456,23 @@ Graph_Load(bot_graph_t *g, const char *file, const char *checksum)
 	{
 		unsigned ends, bits;
 		float cost;
-		ok = Get32(f, &ends) && Get32(f, &bits) && GetFloat(f, &cost);
+		if (!Get32(f, &ends) || !Get32(f, &bits) || !GetFloat(f, &cost))
+		{
+			ok = false;
+			break;
+		}
 		int from = ends & 0xffff, to = ends >> 16;
-		if (!ok || from >= g->node_count || to >= g->node_count || from == to || cost < 0)
+		if (from >= g->node_count || to >= g->node_count || from == to || cost < 0)
 		{
 			ok = false;
 			break;
 		}
 		graph_edge_t *e = Graph_NewEdge(g, from, to);
 		if (!e)
+		{
+			ok = false;
 			break;
+		}
 		e->kind = bits & 255;
 		e->flags = (bits >> 8) & 255;
 		e->fail_windows = (bits >> 16) & 255;

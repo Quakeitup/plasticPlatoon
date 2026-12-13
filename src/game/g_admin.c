@@ -52,7 +52,7 @@ static const char *dm_maps[] = {"pp_sandbox2", "pp_tile_tide", "pp_toy_room"};
 static int
 Slot(const edict_t *ent)
 {
-	return (int)(ent - g_edicts) - 1;
+	return ent ? (int)(ent - g_edicts) - 1 : -1;
 }
 
 /* A value safe inside quotes in a stufftext line. */
@@ -190,6 +190,22 @@ Admin_Human(const edict_t *ent)
 	return ent->inuse && ent->client && !(ent->svflags & SVF_BOT);
 }
 
+/* level.time restarts at zero. Keep connected admins but never carry
+ * queued menu responses, ballots or level-relative deadlines to a new map. */
+void
+Admin_LevelReset(void)
+{
+	memset(&vote, 0, sizeof(vote));
+	memset(next_state, 0, sizeof(next_state));
+	memset(vote_cooldown, 0, sizeof(vote_cooldown));
+	for (int i = 0; i < MAX_CLIENTS; i++)
+	{
+		login_locked[i] = Q_max(0, login_locked[i] - level.time);
+		outq[i].length = 0;
+		outq[i].credit = 0;
+	}
+}
+
 void
 Admin_ClientConnect(edict_t *ent, const char *userinfo)
 {
@@ -213,6 +229,17 @@ Admin_ClientDisconnect(edict_t *ent)
 	login_locked[slot] = 0;
 	outq[slot].length = 0;
 	vote.ballot[slot] = 0;
+	next_state[slot] = vote_cooldown[slot] = 0;
+	if (vote.active)
+	{
+		if (vote.caller == slot)
+			vote.caller = -1;
+		if (!Q_stricmp(vote.kind, "kick") && atoi(vote.arg) == slot)
+		{
+			vote.active = false;
+			gi.bprintf(PRINT_HIGH, "Vote cancelled. The player left.\n");
+		}
+	}
 }
 
 static void
@@ -221,6 +248,7 @@ Admin_Cvars(void)
 	if (admin_password)
 		return;
 	admin_password = gi.cvar("admin_password", "", 0);
+	gi.cvar("bot_difficulty", "normal", CVAR_SERVERINFO);
 	vote_allow = gi.cvar("vote_allow", "1", 0);
 	vote_time = gi.cvar("vote_time", "30", 0);
 	bot_fill = gi.cvar("bot_fill", "0", CVAR_SERVERINFO);
@@ -430,6 +458,8 @@ Admin_SendVote(edict_t *ent)
 {
 	int yes = 0, no = 0, voters = 0, slot = Slot(ent);
 	char clean[128];
+	if (slot < 0 || slot >= MAX_CLIENTS)
+		return;
 	for (int i = 1; i <= game.maxclients; i++)
 	{
 		if (!Admin_Human(&g_edicts[i]))
@@ -440,7 +470,7 @@ Admin_SendVote(edict_t *ent)
 	}
 	Out(ent, "ppm_vote %d \"%s\" %d %d %d %d %d %d", vote.active, Clean(vote.text, clean, sizeof(clean)), yes, no,
 		voters / 2 + 1, vote.active ? (int)ceilf(vote.ends - level.time) : 0,
-		slot >= 0 && slot < MAX_CLIENTS ? vote.ballot[slot] : 0,
+		vote.ballot[slot],
 		vote_allow->value != 0 && (vote_cooldown[slot] <= level.time));
 }
 
@@ -458,7 +488,7 @@ Admin_SendState(edict_t *ent, qboolean full)
 	Out(ent, "ppm_auth %d %d", admin, Admin_IsLocal(ent));
 	for (int i = 0; i < ARRLEN(keys); i++)
 		Out(ent, "ppm_kv %s \"%s\"", keys[i], Clean(gi.cvar(keys[i], "", 0)->string, a, sizeof(a)));
-	Out(ent, "ppm_kv mapname \"%s\"", level.mapname);
+	Out(ent, "ppm_kv mapname \"%s\"", Clean(level.mapname, a, sizeof(a)));
 	Out(ent, "ppm_kv maplist \"%s\"", Clean(sv_maplist->string, a, sizeof(a)));
 	Out(ent, "ppm_kv mode \"%s\"", DM_IsTeamMatch() ? "team" : "ffa");
 	Out(ent, "ppm_kv mode_next \"%s\"", gi.cvar("sv_team_deathmatch", "0", 0)->value ? "team" : "ffa");
@@ -481,7 +511,7 @@ Admin_SendState(edict_t *ent, qboolean full)
 			continue;
 		bot = (e->svflags & SVF_BOT) != 0;
 		Out(ent, "ppm_player %d %d %d %d \"%s\" \"%s\" \"%s\" \"%s\"", i - 1, e->client->resp.score,
-			bot ? 0 : e->client->ping, bot, Clean(e->client->pers.netname, a, sizeof(a)), Admin_Team(e),
+			bot ? 0 : e->client->ping, bot, Clean(e->client->pers.netname, a, sizeof(a)), Clean(Admin_Team(e), c, sizeof(c)),
 			bot ? Brain_StyleName(e) : "", bot ? Clean(Info_ValueForKey(e->client->pers.userinfo, "skill"), b, sizeof(b)) : "");
 	}
 	Out(ent, "ppm_roster_clear");
@@ -593,10 +623,18 @@ Vote_Check(void)
 		no += vote.ballot[i - 1] < 0;
 	}
 	needed = voters / 2 + 1;
-	if (yes >= needed)
+	if (!Q_stricmp(vote.kind, "kick") && Admin_Is(&g_edicts[atoi(vote.arg) + 1]))
+		Vote_End(false);
+	else if (yes >= needed)
 		Vote_End(true);
 	else if (no > voters - needed || level.time >= vote.ends || !voters)
 		Vote_End(false);
+}
+
+static qboolean
+Admin_Number(const char *arg, int max)
+{
+	return *arg && strlen(arg) <= 9 && !arg[strspn(arg, "0123456789")] && atoi(arg) <= max;
 }
 
 static qboolean
@@ -614,18 +652,17 @@ Vote_Describe(edict_t *ent, const char *kind, const char *arg, char *text, size_
 		Com_sprintf(text, size, "restart this map");
 	else if (!Q_stricmp(kind, "fraglimit") || !Q_stricmp(kind, "timelimit"))
 	{
-		int v = atoi(arg);
-		if (v < 0 || v > (kind[0] == 'f' ? 500 : 180))
+		qboolean frags = !Q_stricmp(kind, "fraglimit");
+		if (!Admin_Number(arg, frags ? 500 : 180))
 			return false;
-		Com_sprintf(text, size, "set the %s limit to %d%s", kind[0] == 'f' ? "frag" : "time", v,
-			kind[0] == 't' ? " minutes" : "");
+		Com_sprintf(text, size, "set the %s limit to %d%s", frags ? "frag" : "time", atoi(arg),
+			frags ? "" : " minutes");
 	}
 	else if (!Q_stricmp(kind, "bots"))
 	{
-		int v = atoi(arg);
-		if (v < 0 || v > 24)
+		if (!Admin_Number(arg, 24))
 			return false;
-		Com_sprintf(text, size, "play with %d bots", v);
+		Com_sprintf(text, size, "play with %d bots", atoi(arg));
 	}
 	else if (!Q_stricmp(kind, "difficulty"))
 	{
@@ -641,9 +678,10 @@ Vote_Describe(edict_t *ent, const char *kind, const char *arg, char *text, size_
 	}
 	else if (!Q_stricmp(kind, "kick"))
 	{
-		int slot = atoi(arg);
-		edict_t *target = slot >= 0 && slot < game.maxclients ? &g_edicts[slot + 1] : NULL;
-		if (!target || !target->inuse || !target->client || target == ent || (Admin_Human(target) && Admin_Is(target)))
+		if (!Admin_Number(arg, game.maxclients - 1))
+			return false;
+		edict_t *target = &g_edicts[atoi(arg) + 1];
+		if (!target->inuse || !target->client || target == ent || (Admin_Human(target) && Admin_Is(target)))
 			return false;
 		Com_sprintf(text, size, "kick %s", target->client->pers.netname);
 	}
@@ -810,9 +848,9 @@ Admin_Login(edict_t *ent, const char *password)
 static edict_t *
 Admin_SlotArg(const char *arg)
 {
-	int slot = atoi(arg);
-	if (!*arg || slot < 0 || slot >= game.maxclients)
+	if (!Admin_Number(arg, game.maxclients - 1))
 		return NULL;
+	int slot = atoi(arg);
 	return g_edicts[slot + 1].inuse && g_edicts[slot + 1].client ? &g_edicts[slot + 1] : NULL;
 }
 
@@ -855,7 +893,7 @@ Admin_Do(edict_t *ent)
 		Toast(ent, "Log in as admin first.");
 		return;
 	}
-	gi.dprintf("admin: %s: %s\n", ent->client->pers.netname, gi.args());
+	gi.dprintf("admin: %s: %s\n", ent->client->pers.netname, action);
 	if (!Q_stricmp(action, "map") || !Q_stricmp(action, "nextmap") || !Q_stricmp(action, "restart"))
 	{
 		if (!Q_stricmp(action, "map") && !Admin_KnownMap(a1))
@@ -1110,9 +1148,9 @@ Admin_ClientCommand(edict_t *ent, const char *cmd)
 	if (!Q_stricmp(cmd, "hello") || !Q_stricmp(cmd, "state"))
 	{
 		/* At most one full state a second per client. */
-		if (level.time < next_state[slot] - 1.5f && Q_stricmp(cmd, "hello"))
+		if (level.time < next_state[slot])
 			return true;
-		next_state[slot] = level.time + 2;
+		next_state[slot] = level.time + 1;
 		Admin_SendState(ent, !Q_stricmp(cmd, "hello"));
 	}
 	else if (!Q_stricmp(cmd, "login"))

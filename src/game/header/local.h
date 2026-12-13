@@ -674,6 +674,7 @@ void Bot_OnDamage(edict_t *self, edict_t *attacker);
 void BotCombat_Noise(edict_t *who, int type);
 void Brain_Damage(edict_t *targ, edict_t *attacker, int take);
 void Brain_Death(edict_t *victim, edict_t *attacker, int mod);
+void Admin_LevelReset(void);
 void Admin_Frame(void);
 void Admin_ClientConnect(edict_t *ent, const char *userinfo);
 void Admin_ClientDisconnect(edict_t *ent);
