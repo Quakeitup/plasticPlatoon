@@ -23,13 +23,17 @@ a different debug key. Back up your saves before uninstalling an earlier build.
 Start with **New game / saves**. Face forward when entering play. Look around
 with the headset and point the right Touch controller to aim. The left stick
 moves relative to your headset, even while you point to one side. Physical
-movement lets you lean a short distance. The game still uses its desktop
-locomotion speeds and vehicle cameras.
+movement lets you lean a short distance. Stick movement still uses the desktop
+speeds. Walking across a room does not move your character.
 
 Under **Options & controls**, choose **VR aim source** to use Right Touch
-(default), Left Touch or Headset. This changes direction only. Button mappings
-stay the same. **VR snap turn** changes the turn angle in 5° steps from 0°
-to 90°. Set it to 0° to disable stick turns.
+(default), Left Touch or Headset. The selected Touch controller holds the
+equipped item. The other hand closes when you squeeze its grip. Headset
+mode uses the original first-person models. Button mappings stay the same.
+**VR snap turn** changes the turn angle in 5° steps from 0° to 90°. Set it
+to 0° to disable stick turns. **VR resolution** adjusts both eyes from
+60% to 100% in 5% steps without restarting. Try a lower setting if the
+game stutters. The menus and zoom panel keep their own resolution.
 
 | Default Touch control | Action |
 | --- | --- |
@@ -38,18 +42,29 @@ to 90°. Set it to 0° to disable stick turns.
 | B in menus or left menu button | Back or pause |
 | Left stick | Move relative to your facing direction |
 | Right stick left or right | Snap turn 30 degrees |
-| Right stick up or down | Previous or next item |
+| Right stick up or down | Previous or next item, or change zoom while scoped |
 | A / B | Jump / crouch |
 | X / Y | Use / ultimate |
 | Left / right trigger | Aim / fire |
 | Left / right grip | Scores / quick grenade |
 | Left / right stick click | Walk / cycle grenades |
 
-The archived settings are `vr_aim_hand` (0 headset, 1 right, 2 left) and
-`vr_snapturn_angle` (default 30). Gamepad remaps also affect Touch buttons.
-If the selected controller loses orientation tracking, aim follows the headset
-until tracking returns. Ladders, vehicles, mounted positions and underwater
-movement use headset aim.
+The archived settings are `vr_aim_hand` (0 headset, 1 right, 2 left),
+`vr_snapturn_angle` (default 30) and `vr_render_scale` (default 100).
+Gamepad remaps also affect Touch buttons. If a controller loses position
+tracking, its hand disappears. Losing the selected controller's orientation
+temporarily switches aim to the headset. Ladders, mounted positions and
+underwater movement use headset aim.
+
+With the in-game scope active, a small 2× or 5× view follows the selected
+aim direction. Your peripheral view stays at the headset's normal scale.
+By default the right stick changes magnification while scoped. This follows
+the existing `cl_scope_wheel` setting.
+
+Use X to board or exit a vehicle when prompted. The jeep camera follows
+steering while allowing you to look around. The tank's controls keep
+steering separate from Touch aim. The helicopter uses headset steering
+and a level cabin view. Use A to rise and B to descend. Land before exiting.
 
 ## Test a shared match
 
@@ -121,8 +136,30 @@ adb install -r build/android/PlasticPlatoonVR-debug.apk
 
 The native library checks inspect the ABI, loader linkage and dynamic entry
 points. The host tests exercise Touch aiming and movement, tracking loss,
-the server keypad, stereo projection and culling, split-screen restrictions
-and installation from the signed APK.
+hand placement, vehicle cameras, the server keypad, stereo projection and
+culling, split-screen restrictions and installation from the signed APK.
+
+### Test without a headset
+
+Build the desktop release with `make` and keep the NDK and OpenXR paths above
+exported. The optional Linux smoke test needs SDL2 with offscreen support,
+Mesa software rendering, EGL/GLES development files and Python Pillow.
+It builds a temporary VR client, simulates the OpenXR runtime and renders
+the game through GLES. The full run also starts a local PC client and server.
+
+```sh
+python3 tests/vr/run_smoke.py --crossplay --vehicles --capture-dir build/vr-eyes
+```
+
+The default run exercises both eyes in Bedroom, loss and recovery of
+tracking, movement, changing resolution and both zoom levels. `--crossplay`
+adds a shared Switchyard match over loopback. `--vehicles` exercises the
+jeep, tank and helicopter on their test maps. Captures show the individual
+eye images, HUD and zoom layers before compositor blending.
+
+The original glove meshes and two hand-sized props ship in `baseq2/models/vr`.
+To regenerate them with NumPy and Pillow, run
+`python3 tools/assets/build_vr_hands.py --write`. Use `--verify` to check them.
 
 ## Implementation and limitations
 
@@ -134,20 +171,18 @@ and installation from the signed APK.
   same scene for two independently tracked views and draws UI once on a
   transparent head-locked quad. One collision check limits lean to 12 world
   units while preserving the distance between the eyes.
-* Controller aim uses the selected controller's orientation. The player
-  origin remains the same as on PC. Each eye draws the reticle at the
-  projected position of one shared world point. The desktop scope mask
-  and centered sight overlay are hidden during controller aim. Tracked
-  hand models, room-scale walking, VR scopes and dedicated vehicle cameras
-  remain future work.
-* Host validation used a temporary simulated OpenXR runtime with Mesa GLES
-  and an offscreen Linux build of the VR client. It rendered Operation
-  Nightlight in stereo and used the keypad to join a Linux PC player on a
-  dedicated Switchyard server. The tests covered both aim hands, tracking
-  loss, snap turning, leaning and recentering. Testing on physical Quest
-  hardware remains necessary for Android
-  launch, audio, tracking, suspend/resume, LAN discovery and frame timing.
-  In particular check the 13.9 ms frame budget at 72 Hz on large maps.
+* The controller poses drive local models. Other players see the usual
+  soldier animations. Even with dual items the server receives a single
+  aim direction and the usual player origin. Each eye projects the same
+  world point for the reticle. The zoom panel costs one additional 512×512
+  world render while active. It does not change either eye projection.
+* The helicopter hides the pilot's exterior model and rotors locally. The
+  server still decides visibility from its original camera, so objects
+  visible only from the cabin may pop in near walls. If the helicopter is
+  absent from a snapshot the client falls back to the server camera.
+* Physical Quest testing remains necessary for Android startup, audio,
+  controller fit, tracking, suspend/resume, LAN discovery and frame timing.
+  Check the 13.9 ms frame budget at 72 Hz on large maps and while zoomed.
 
 ## Credits
 

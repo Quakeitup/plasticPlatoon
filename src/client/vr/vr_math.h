@@ -12,6 +12,16 @@
 /* Quake's standing player is 56 units tall. */
 #define VR_UNITS_PER_METER 32.0f
 
+/* Only the submitted part of each eye changes. Keep the compositor image
+ * allocation intact when switching the slider mid-session. */
+static inline XrExtent2Di
+VR_EyeExtent(XrExtent2Di size, float percent)
+{
+	if (!isfinite(percent) || percent >= 100) return size;
+	const float scale = fmaxf(60, percent) * 0.01f;
+	return (XrExtent2Di){lroundf(size.width * scale), lroundf(size.height * scale)};
+}
+
 static XrVector3f VR_Rotate(XrQuaternionf q, XrVector3f v)
 {
     XrVector3f u = {q.x, q.y, q.z};
@@ -64,6 +74,29 @@ VR_Offset(XrVector3f pos, XrVector3f origin, float yaw, float out[3])
 	out[0] = x * c - y * s;
 	out[1] = x * s + y * c;
 	out[2] = (pos.y - origin.y) * VR_UNITS_PER_METER;
+}
+
+/* A level panel facing the viewer, directly along the local aim direction.
+ * Keep it at a fixed reading distance as the player leans or snap turns. */
+static inline XrPosef
+VR_PanelPose(XrVector3f head, float pitch, float yaw, float distance)
+{
+	const float p = -pitch * 0.5f / VR_DEGREES, y = yaw * 0.5f / VR_DEGREES;
+	XrQuaternionf q = {cosf(y) * sinf(p), sinf(y) * cosf(p),
+		-sinf(y) * sinf(p), cosf(y) * cosf(p)};
+	XrVector3f delta = VR_Rotate(q, (XrVector3f){0, 0, -distance});
+	return (XrPosef){q, {head.x + delta.x, head.y + delta.y, head.z + delta.z}};
+}
+
+/* Apply the game's magnification to the panel's apparent angular width.
+ * Using the whole desktop FOV here would shrink the image inside the lens. */
+static inline float
+VR_PanelTangent(float width, float distance, float plain, float scoped)
+{
+	float t = width * 0.5f / distance;
+	if (scoped > 0 && scoped < plain && plain < 180)
+		t *= tanf(scoped * 0.5f / VR_DEGREES) / tanf(plain * 0.5f / VR_DEGREES);
+	return t;
 }
 
 /* Eye-space point to top-left normalized pixels. The two optical centers

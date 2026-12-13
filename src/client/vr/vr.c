@@ -16,10 +16,12 @@
 #include "../header/client.h"
 #include "vr.h"
 #include "vr_math.h"
+#include "vr_vehicle.h"
 
 #define STEREO XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO
 #define HUD_WIDTH 1280
 #define HUD_HEIGHT 960
+#define SCOPE_SIZE 512
 
 typedef struct
 {
@@ -38,11 +40,16 @@ static struct
 	XrSystemId system;
 	XrSession session;
 	XrSpace local, view;
-	vr_target_t eyes[2], hud;
+	vr_target_t eyes[2], hud, scope;
+	XrExtent2Di eye_extent[2];
+	cvar_t *render_scale;
+	XrCompositionLayerQuad scope_layer;
+	bool scope_drawn, scope_disabled;
 	XrView views[2];
 	XrFrameState frame;
 	XrTime recenter_time;
 	XrPosef head;
+	vr_vehicle_state_t vehicle;
 	XrVector3f origin;
 	float last_yaw;
 	bool running, focused, begun, tracked, anchored, world_drawn, hud_drawn, failed;
@@ -131,22 +138,31 @@ VR_Bind(const vr_target_t *target)
 	glViewport(0, 0, target->size.width, target->size.height);
 }
 
+/* An unsuccessful image operation can leave the runtime holding an image.
+ * Never retry that swapchain. The optional zoom view can be retired alone. */
+static bool
+VR_ImageResult(vr_target_t *target, XrResult result, const char *operation)
+{
+	if (result == XR_SUCCESS) return true;
+	Com_Printf("OpenXR: image %s failed (%d)\n", operation, result);
+	if (target == &vr.scope && result != XR_SESSION_LOSS_PENDING &&
+		result != XR_ERROR_SESSION_LOST && result != XR_ERROR_INSTANCE_LOST)
+		vr.scope_disabled = true;
+	else
+		vr.failed = true;
+	return false;
+}
+
 static bool
 VR_Acquire(vr_target_t *target)
 {
 	XrSwapchainImageAcquireInfo acquire = {.type = XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};
 	XrSwapchainImageWaitInfo wait = {.type = XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO,
 		.timeout = XR_INFINITE_DURATION};
-	XR_TRY(xrAcquireSwapchainImage(target->handle, &acquire, &target->index));
-	/* Only an image that completed its wait can be used or released. A
-	 * failed infinite wait leaves this swapchain unusable until teardown. */
-	XrResult result = xrWaitSwapchainImage(target->handle, &wait);
-	if (result != XR_SUCCESS)
-	{
-		Com_Printf("OpenXR: image wait failed (%d)\n", result);
-		vr.failed = true;
+	if (vr.failed ||
+		!VR_ImageResult(target, xrAcquireSwapchainImage(target->handle, &acquire, &target->index), "acquire") ||
+		!VR_ImageResult(target, xrWaitSwapchainImage(target->handle, &wait), "wait"))
 		return false;
-	}
 	target->acquired = true;
 	VR_Bind(target);
 	glDisable(GL_SCISSOR_TEST);
@@ -163,7 +179,7 @@ VR_Release(vr_target_t *target)
 	glFlush();
 	XrSwapchainImageReleaseInfo release = {.type = XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO};
 	target->acquired = false;
-	return VR_Check(xrReleaseSwapchainImage(target->handle, &release), "release image");
+	return VR_ImageResult(target, xrReleaseSwapchainImage(target->handle, &release), "release");
 }
 
 static bool
@@ -246,6 +262,7 @@ VR_Init(int *width, int *height)
 	/* viddef is the flat UI canvas. Each eye gets its own runtime dimensions. */
 	*width = HUD_WIDTH;
 	*height = HUD_HEIGHT;
+	vr.render_scale = Cvar_Get("vr_render_scale", "100", CVAR_ARCHIVE);
 	Com_Printf("OpenXR: stereo, left eye %dx%d, HUD %dx%d\n",
 		vr.eyes[0].size.width, vr.eyes[0].size.height, *width, *height);
 	return true;
@@ -258,6 +275,7 @@ VR_Shutdown(void)
 	if (vr.session) VR_InputShutdown();
 	for (int i = 0; i < 2; ++i) VR_DestroyTarget(&vr.eyes[i]);
 	VR_DestroyTarget(&vr.hud);
+	VR_DestroyTarget(&vr.scope);
 	if (vr.view) xrDestroySpace(vr.view);
 	if (vr.local) xrDestroySpace(vr.local);
 	if (vr.session) xrDestroySession(vr.session);
@@ -334,7 +352,7 @@ VR_Locate(void)
 void
 VR_BeginFrame(void)
 {
-	vr.tracked = vr.world_drawn = vr.hud_drawn = false;
+	vr.tracked = vr.world_drawn = vr.hud_drawn = vr.scope_drawn = false;
 	if (!vr.instance || vr.failed || !VR_ProcessEvents())
 		Com_Quit();
 	if (!vr.running)
@@ -401,7 +419,7 @@ VR_EndScreen(void)
 }
 
 static void
-VR_EyeOrigins(vec3_t start, float yaw, vec3_t origins[2])
+VR_EyeOrigins(vec3_t start, float yaw, vec3_t origins[2], vec3_t center)
 {
 	/* Clip one head-sized box. Clipping individual eyes next to a wall
 	 * changes the player's eye separation and distorts stereo depth. */
@@ -417,8 +435,12 @@ VR_EyeOrigins(vec3_t start, float yaw, vec3_t origins[2])
 			maxs[j] = fmaxf(maxs[j], 1.0f + fabsf(origins[i][j]));
 	}
 	VectorNegate(maxs, mins);
-	trace_t trace = CL_PMTrace(start, mins, maxs, end);
-	const float *center = trace.startsolid || trace.allsolid ? start : trace.endpos;
+	const player_state_t *ps = &cl.frame.playerstate;
+	int vehicle = ps->pmove.pm_type == PM_VEHICLE ? ps->stats[STAT_VEHICLE_ENTITY] :
+		VR_HelicopterEntity(&cl.frame, cl_parse_entities);
+	trace_t trace = vehicle > 0 ? CL_TraceSnapshot(&cl.frame, cl_parse_entities, vehicle,
+		MASK_SOLID, start, mins, maxs, end) : CL_PMTrace(start, mins, maxs, end);
+	VectorCopy((trace.startsolid || trace.allsolid ? start : trace.endpos), center);
 	for (int i = 0; i < 2; ++i)
 		VectorAdd(center, origins[i], origins[i]);
 }
@@ -429,8 +451,8 @@ VR_EyeView(refdef_t *eye, int index, float yaw, const vec3_t origin)
 	const XrView *view = &vr.views[index];
 	const XrFovf fov = view->fov;
 	eye->x = eye->y = 0;
-	eye->width = vr.eyes[index].size.width;
-	eye->height = vr.eyes[index].size.height;
+	eye->width = vr.eye_extent[index].width;
+	eye->height = vr.eye_extent[index].height;
 	eye->vr_tangents[0] = tanf(fov.angleLeft);
 	eye->vr_tangents[1] = tanf(fov.angleRight);
 	eye->vr_tangents[2] = tanf(fov.angleDown);
@@ -455,25 +477,94 @@ VR_DrawReticle(const refdef_t *eye, const vec3_t target)
 		SCR_DrawEyeCrosshair(x * eye->width, y * eye->height, eye->width);
 }
 
+bool
+VR_ScopeVisible(void)
+{
+	return vr.scope_drawn;
+}
+
+/* Render the magnified picture once. Both eyes see the same small panel
+ * through the compositor, with their normal field of view all around it. */
+static void
+VR_DrawScope(const refdef_t *view, float yaw)
+{
+	if (vr.scope_disabled || !vr.focused || cl_paused->value || !CL_ScopeAvailable() ||
+		(cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER)) return;
+	if (!vr.scope.handle && !VR_CreateTarget(&vr.scope, SCOPE_SIZE, SCOPE_SIZE))
+	{
+		vr.scope_disabled = true;
+		Com_Printf("OpenXR: extra view unavailable, continuing without zoom\n");
+		return;
+	}
+	if (!VR_Acquire(&vr.scope)) return;
+
+	const float width = 0.84f, distance = 1.5f;
+	const float t = VR_PanelTangent(width, distance, CL_PlainFov(), CL_ScopedFov());
+	refdef_t scope = *view; /* Original scene, without the local hands. */
+	scope.x = scope.y = 0;
+	scope.width = scope.height = SCOPE_SIZE;
+	scope.vr_tangents[0] = scope.vr_tangents[2] = -t;
+	scope.vr_tangents[1] = scope.vr_tangents[3] = t;
+	scope.fov_x = scope.fov_y = 2.0f * atanf(t) * VR_DEGREES;
+	VR_ControllerAim(scope.viewangles);
+	scope.viewangles[ROLL] = 0;
+	vr.scope_layer = (XrCompositionLayerQuad){
+		.type = XR_TYPE_COMPOSITION_LAYER_QUAD, .space = vr.local,
+		.eyeVisibility = XR_EYE_VISIBILITY_BOTH, .size = {width, width},
+		.pose = VR_PanelPose(vr.head.position, scope.viewangles[PITCH], scope.viewangles[YAW] - yaw, distance),
+		.subImage = {.swapchain = vr.scope.handle, .imageRect.extent = vr.scope.size}
+	};
+	R_BeginFrame(0);
+	R_RenderFrame(&scope);
+	/* Compact viewfinder with high-contrast marks against light or dark maps. */
+	const int n = SCOPE_SIZE, mid = n / 2;
+	for (int i = 0; i <= n - 5; i += n - 5)
+	{
+		Draw_Fill(i, 0, 5, n, 0);
+		Draw_Fill(0, i, n, 5, 0);
+	}
+	for (int i = 0; i <= 1; i++)
+	{
+		int start = i ? mid + 6 : mid - 86;
+		Draw_Fill(start, mid - 2, 80, 4, 0);
+		Draw_Fill(mid - 2, start, 4, 80, 0);
+		Draw_Fill(start, mid - 1, 80, 2, 15);
+		Draw_Fill(mid - 1, start, 2, 80, 15);
+	}
+	R_EndFrame();
+	vr.scope_drawn = VR_Release(&vr.scope);
+}
+
 void
 VR_RenderWorld(refdef_t *view)
 {
 	if (!vr.tracked || !vr.anchored) return;
+	const player_state_t *ps = &cl.frame.playerstate;
+	const player_state_t *previous = CL_PreviousPlayerState(&cl.frame, cl.frames);
+	const float lerp = cl_paused->value ? 1.0f : cl.lerpfrac;
 	/* Prediction follows the command direction. Restore the headset basis
 	 * for positional sound and directional HUD cues after building the scene. */
 	VR_Angles(vr.head.orientation, view->viewangles);
-	view->viewangles[YAW] = cl.viewangles[YAW] + SHORT2ANGLE(cl.frame.playerstate.pmove.delta_angles[YAW]);
+	view->viewangles[YAW] = VR_VehicleYaw(&vr.vehicle, ps, previous, lerp,
+		cl.viewangles[YAW] + SHORT2ANGLE(ps->pmove.delta_angles[YAW]));
 	AngleVectors(view->viewangles, cl.v_forward, cl.v_right, cl.v_up);
 	if (!vr.hud.acquired) return;
-	vec3_t origins[2];
+	vec3_t origins[2], center;
 	const float yaw = view->viewangles[YAW] - vr.last_yaw;
-	VR_EyeOrigins(view->vieworg, yaw, origins);
+	VR_EyeOrigins(view->vieworg, yaw, origins, center);
+	refdef_t scene = *view;
+	VR_AddHands(&scene, vr.head.position, yaw, center);
 
 	/* Trace once from the shared player origin. Projecting the same point per
 	 * eye preserves depth when leaning or pointing away from the headset. */
 	vec3_t aim, target;
 	bool reticle = crosshair->value && VR_ControllerAim(aim);
-	if (reticle)
+	if (crosshair->value && VR_TankDriver(ps))
+	{
+		CL_TankReticleTarget(&cl.frame, previous, cl_parse_entities, lerp, target);
+		reticle = true;
+	}
+	else if (reticle)
 	{
 		vec3_t forward, end;
 		AngleVectors(aim, forward, NULL, NULL);
@@ -488,8 +579,10 @@ VR_RenderWorld(refdef_t *view)
 	for (int i = 0; i < 2; ++i)
 	{
 		if (!VR_Acquire(&vr.eyes[i])) break;
-		refdef_t eye = *view;
+		vr.eye_extent[i] = VR_EyeExtent(vr.eyes[i].size, vr.render_scale->value);
+		refdef_t eye = scene;
 		VR_EyeView(&eye, i, yaw, origins[i]);
+		glViewport(0, 0, eye.width, eye.height);
 		R_BeginFrame(0);
 		R_RenderFrame(&eye);
 		if (reticle) VR_DrawReticle(&eye, target);
@@ -497,6 +590,7 @@ VR_RenderWorld(refdef_t *view)
 		if (!VR_Release(&vr.eyes[i])) break;
 		if (i == 1) vr.world_drawn = true;
 	}
+	if (vr.world_drawn) VR_DrawScope(view, yaw);
 	VR_Bind(&vr.hud);
 	R_BeginFrame(0);
 	R_EndWorldRenderpass();
@@ -509,9 +603,10 @@ VR_EndFrame(void)
 	/* ERR_DROP can unwind past the renderer via longjmp. Never leak a
 	 * swapchain image or submit an incomplete pair after a dropped frame. */
 	VR_Release(&vr.hud);
+	VR_Release(&vr.scope);
 	for (int i = 0; i < 2; ++i) VR_Release(&vr.eyes[i]);
 
-	const XrCompositionLayerBaseHeader *layers[2];
+	const XrCompositionLayerBaseHeader *layers[3];
 	XrCompositionLayerProjectionView views[2];
 	XrCompositionLayerProjection projection = {.type = XR_TYPE_COMPOSITION_LAYER_PROJECTION,
 		.space = vr.local, .viewCount = 2, .views = views};
@@ -523,7 +618,7 @@ VR_EndFrame(void)
 	XrFrameEndInfo end = {.type = XR_TYPE_FRAME_END_INFO,
 		.displayTime = vr.frame.predictedDisplayTime,
 		.environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE, .layers = layers};
-	if (vr.world_drawn && vr.hud_drawn)
+	if (vr.world_drawn && vr.hud_drawn && !vr.failed)
 	{
 		for (int i = 0; i < 2; ++i)
 		{
@@ -531,11 +626,12 @@ VR_EndFrame(void)
 				.type = XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW,
 				.pose = vr.views[i].pose, .fov = vr.views[i].fov,
 				.subImage = {.swapchain = vr.eyes[i].handle,
-					.imageRect.extent = vr.eyes[i].size}};
+					.imageRect.extent = vr.eye_extent[i]}};
 		}
 		layers[end.layerCount++] = (const void *)&projection;
+		if (vr.scope_drawn) layers[end.layerCount++] = (const void *)&vr.scope_layer;
 	}
-	if (vr.hud_drawn) layers[end.layerCount++] = (const void *)&quad;
+	if (vr.hud_drawn && !vr.failed) layers[end.layerCount++] = (const void *)&quad;
 	vr.begun = false;
 	if (!VR_Check(xrEndFrame(vr.session, &end), "end frame")) vr.failed = true;
 }

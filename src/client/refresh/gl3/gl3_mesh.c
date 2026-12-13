@@ -768,7 +768,13 @@ CullAliasModel(vec3_t bbox[8], entity_t *e)
 
 	/* rotate the bounding box */
 	VectorCopy(e->angles, angles);
+#ifdef PP_VR
+	/* The alias draw negates roll. Use its full model-to-world basis when
+	 * a controller rolls and pitches together near the edge of either eye. */
+	angles[ROLL] = -angles[ROLL];
+#else
 	angles[YAW] = -angles[YAW];
+#endif
 	AngleVectors(angles, vectors[0], vectors[1], vectors[2]);
 
 	for (i = 0; i < 8; i++)
@@ -777,9 +783,15 @@ CullAliasModel(vec3_t bbox[8], entity_t *e)
 
 		VectorCopy(bbox[i], tmp);
 
+#ifdef PP_VR
+		VectorScale(vectors[0], tmp[0], bbox[i]);
+		VectorMA(bbox[i], -tmp[1], vectors[1], bbox[i]);
+		VectorMA(bbox[i], tmp[2], vectors[2], bbox[i]);
+#else
 		bbox[i][0] = DotProduct(vectors[0], tmp);
 		bbox[i][1] = -DotProduct(vectors[1], tmp);
 		bbox[i][2] = DotProduct(vectors[2], tmp);
+#endif
 
 		VectorAdd(e->origin, bbox[i], bbox[i]);
 	}

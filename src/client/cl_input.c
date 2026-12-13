@@ -1268,7 +1268,11 @@ CL_RefreshCmd(void)
 	cmd->angles[1] = ANGLE2SHORT(cl.viewangles[1]);
 	cmd->angles[2] = ANGLE2SHORT(cl.viewangles[2]);
 #ifdef PP_VR
-	VR_ApplyAim(cmd);
+	/* The server aligns flight to the boarding command. Enter with the
+	 * headset basis so a controller held to one side cannot turn the cabin. */
+	if (!(cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_BOARD) ||
+		!(in_use.state & 3))
+		VR_ApplyAim(cmd);
 #endif
 
 	// Update time for prediction

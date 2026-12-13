@@ -2667,6 +2667,7 @@ static menulist_s s_options_pauseonfocus_box;
 #ifdef PP_VR
 static menulist_s s_options_vr_aim;
 static menuslider_s s_options_vr_snap;
+static menuslider_s s_options_vr_scale;
 static qboolean s_options_vr_tight;
 
 static void
@@ -2904,7 +2905,7 @@ ControlsResetDefaultsFunc(void *unused)
 	Cbuf_AddText("exec default.cfg\n");
 	Cbuf_AddText("exec yq2.cfg\n");
 #ifdef PP_VR
-	Cbuf_AddText("reset vr_aim_hand\nreset vr_snapturn_angle\n");
+	Cbuf_AddText("reset vr_aim_hand\nreset vr_snapturn_angle\nreset vr_render_scale\n");
 #endif
 	Cbuf_Execute();
 
@@ -3091,6 +3092,17 @@ Options_MenuInit(void)
 	s_options_vr_snap.slidestep = 5;
 	s_options_vr_snap.printformat = "%.0f";
 	Menu_AddItem(&s_options_menu, &s_options_vr_snap);
+
+	s_options_vr_scale.generic.type = MTYPE_SLIDER;
+	s_options_vr_scale.generic.name = "VR resolution";
+	s_options_vr_scale.generic.y = (y += 10);
+	s_options_vr_scale.generic.statusbar = "Lower for faster rendering. HUD stays full size.";
+	s_options_vr_scale.cvar = "vr_render_scale";
+	s_options_vr_scale.minvalue = 60;
+	s_options_vr_scale.maxvalue = 100;
+	s_options_vr_scale.slidestep = 5;
+	s_options_vr_scale.printformat = "%.0f%%";
+	Menu_AddItem(&s_options_menu, &s_options_vr_scale);
 	y += 20;
 #endif
 

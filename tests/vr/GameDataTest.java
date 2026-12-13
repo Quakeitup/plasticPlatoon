@@ -25,6 +25,13 @@ public final class GameDataTest {
             }
         }
         Path main = base.resolve("plastic-platoon.pk3");
+        try (ZipFile data = new ZipFile(main.toFile())) {
+            for (String name : new String[]{"models/vr/hand_r.md2", "models/vr/hand_l.md2",
+                                           "models/vr/wand.md2", "models/vr/grenade.md2",
+                                           "models/weapons/v_machn/skin.png", "players/soldier/w_blaster.md2"}) {
+                assert data.getEntry(name) != null && data.getEntry(name).getSize() > 0 : name;
+            }
+        }
         Path map = base.resolve("operation-nightlight.pk3");
         Path config = base.resolve("config.cfg");
         Path save = base.resolve("save/current/server.ssv");

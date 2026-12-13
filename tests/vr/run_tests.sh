@@ -13,6 +13,12 @@ for test in vr_input_test vr_math_test vr_join_test; do
     "${CC:-cc}" -O2 -std=c11 -D_DEFAULT_SOURCE "$xr" "tests/vr/$test.c" -lm -o "$tmp/$test"
     "$tmp/$test"
 done
+for test in vr_vehicle_test vr_hands_test; do
+    "${CC:-cc}" -O2 -std=gnu11 "$xr" -DPP_VR -DYQ2ARCH='"test"' -DYQ2OSTYPE='"test"' \
+        -ffunction-sections -fdata-sections "tests/vr/$test.c" src/client/cl_entities.c \
+        src/common/shared/shared.c -Wl,--gc-sections -lm -o "$tmp/$test"
+    "$tmp/$test"
+done
 "${CC:-cc}" -O2 -std=gnu11 $(sdl2-config --cflags) \
     -Isrc/client/refresh/gl3/glad-gles3/include -DPP_VR -DYQ2_GL3_GLES3 \
     -DYQ2_GL3_GLES -DYQ2ARCH='"test"' -DYQ2OSTYPE='"test"' \

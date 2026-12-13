@@ -465,6 +465,9 @@ CL_PrepRefresh(void)
 	}
 
 	CL_LoadClientinfo(&cl.baseclientinfo, "unnamed\\soldier/green");
+#ifdef PP_VR
+	VR_RegisterHands();
+#endif
 
 	/* set sky textures and speed */
 	Com_Printf("sky\r");

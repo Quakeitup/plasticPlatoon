@@ -16,6 +16,8 @@ static bool trigger, a, menu, reject_attach, trigger_lost;
 static int spaces;
 static bool pose_active;
 static XrQuaternionf head = {.w = 1}, right_aim, left_aim;
+static XrPosef grips[2];
+static bool grip_lost[2], squeeze;
 static XrSpaceLocationFlags tracking = XR_SPACE_LOCATION_ORIENTATION_VALID_BIT |
 	XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT;
 static XrSpace local = (XrSpace)&cl;
@@ -76,14 +78,18 @@ XrResult xrCreateAction(XrActionSet set, const XrActionCreateInfo *info, XrActio
 	if (!strcmp(info->actionName, "turn")) *action = (XrAction)&turn;
 	if (!strcmp(info->actionName, "right_aim")) *action = (XrAction)&right_aim;
 	if (!strcmp(info->actionName, "left_aim")) *action = (XrAction)&left_aim;
-	if (*action == (XrAction)&right_aim || *action == (XrAction)&left_aim)
+	if (!strcmp(info->actionName, "left_grip")) *action = (XrAction)&squeeze;
+	if (!strcmp(info->actionName, "right_grip_pose")) *action = (XrAction)&grips[0];
+	if (!strcmp(info->actionName, "left_grip_pose")) *action = (XrAction)&grips[1];
+	if (*action == (XrAction)&right_aim || *action == (XrAction)&left_aim ||
+		*action == (XrAction)&grips[0] || *action == (XrAction)&grips[1])
 		assert(info->actionType == XR_ACTION_TYPE_POSE_INPUT);
 	return XR_SUCCESS;
 }
 XrResult xrSuggestInteractionProfileBindings(XrInstance instance,
 	const XrInteractionProfileSuggestedBinding *info)
 {
-	assert(info->countSuggestedBindings == 15);
+	assert(info->countSuggestedBindings == 17);
 	return XR_SUCCESS;
 }
 XrResult xrAttachSessionActionSets(XrSession session, const XrSessionActionSetsAttachInfo *info)
@@ -130,6 +136,14 @@ XrResult xrGetActionStatePose(XrSession session, const XrActionStateGetInfo *get
 XrResult xrLocateSpace(XrSpace space, XrSpace base, XrTime time, XrSpaceLocation *location)
 {
 	assert(base == local && time == 12345);
+	for (int i = 0; i < 2; ++i)
+	{
+		if (space != (XrSpace)&grips[i]) continue;
+		location->locationFlags = tracking | XR_SPACE_LOCATION_POSITION_VALID_BIT;
+		if (!grip_lost[i]) location->locationFlags |= XR_SPACE_LOCATION_POSITION_TRACKED_BIT;
+		location->pose = grips[i];
+		return XR_SUCCESS;
+	}
 	assert(space == (XrSpace)&right_aim || space == (XrSpace)&left_aim);
 	location->locationFlags = tracking;
 	location->pose.orientation = *(XrQuaternionf *)space;
@@ -186,12 +200,51 @@ static void test_aim(void)
 	cl.frame.playerstate.pmove.pm_flags = 0;
 	cl.frame.playerstate.pmove.pm_type = PM_VEHICLE;
 	assert(frame().forwardmove == 200 && !VR_ControllerAim(NULL));
+	cl.frame.playerstate.stats[STAT_VEHICLE_ENTITY] = 123;
+	cl.frame.playerstate.pmove.pm_flags = PMF_NO_PREDICTION;
+	cmd = frame();
+	assert(VR_ControllerAim(NULL) && cmd.forwardmove == 200 && !cmd.sidemove);
+	cl.frame.playerstate.stats[STAT_LAYOUTS] = LAYOUT_JEEP_DRIVER;
+	assert(frame().forwardmove == 200 && !VR_ControllerAim(NULL));
+	cl.frame.playerstate.stats[STAT_LAYOUTS] = cl.frame.playerstate.stats[STAT_VEHICLE_ENTITY] = 0;
+	cl.frame.playerstate.pmove.pm_flags = 0;
 	cl.frame.playerstate.pmove.pm_type = PM_NORMAL;
 	frame();
 	assert(VR_ControllerAim(NULL));
 	VR_InputUpdate(false, local, 12345, head);
 	assert(!VR_ControllerAim(NULL));
 	move.y = turn.x = cl.viewangles[YAW] = 0;
+	pose_active = false;
+	frame();
+}
+
+static void test_grips(void)
+{
+	XrPosef pose;
+	bool down;
+	assert(spaces == 4);
+	head = (XrQuaternionf){.w = 1};
+	right_aim = (XrQuaternionf){0, 0, sqrtf(.5f), sqrtf(.5f)};
+	grips[0] = (XrPosef){head, {.2f, -.3f, -.4f}};
+	grips[1] = (XrPosef){head, {-.2f, -.3f, -.4f}};
+	pose_active = true;
+	squeeze = true;
+	usercmd_t cmd = frame();
+	vec3_t angles;
+	assert(VR_ControllerAim(angles) && fabsf(angles[ROLL] + 90) < .01f && cmd.angles[ROLL] == 0);
+	assert(VR_AimHand() == 0 && VR_GripPose(0, &pose, &down) && !down && pose.position.x == .2f);
+	assert(VR_GripPose(1, &pose, &down) && down && pose.position.x == -.2f);
+	grip_lost[0] = true;
+	squeeze = false;
+	frame();
+	assert(!VR_GripPose(0, &pose, &down) && VR_ControllerAim(NULL));
+	assert(VR_GripPose(1, &pose, &down) && !down);
+	grip_lost[0] = false;
+	grips[1].position.z = NAN;
+	frame();
+	assert(VR_GripPose(0, &pose, &down) && !VR_GripPose(1, &pose, &down));
+	VR_InputUpdate(false, local, 12345, head);
+	assert(!VR_GripPose(0, &pose, &down));
 	pose_active = false;
 	frame();
 }
@@ -208,6 +261,7 @@ int main(void)
 	cls.key_dest = key_game;
 	frame();
 	test_aim();
+	test_grips();
 
 	move = (XrVector2f){0, 1};
 	turn.x = 1;

@@ -32,6 +32,7 @@
 #include "header/client.h"
 #ifdef PP_VR
 #include "vr/vr.h"
+#include "vr/vr_vehicle.h"
 #endif
 #include "header/performance.h"
 #include "cl_splitscreen.h"
@@ -4814,7 +4815,7 @@ SCR_UpdateScreen(void)
 				{
 #ifdef PP_VR
 					/* The flat scope and sights point at the center of the HUD. */
-					if (!VR_ControllerAim(NULL))
+					if (!VR_ControllerAim(NULL) && !VR_ScopeVisible())
 #endif
 					{
 						SCR_DrawScopeMask(scr_vrect.x, scr_vrect.y, scr_vrect.width,
@@ -4972,7 +4973,7 @@ SCR_DrawCrosshair(void)
 	}
 
 #ifdef PP_VR
-	if (VR_ControllerAim(NULL)) return;
+	if (VR_ControllerAim(NULL) || VR_ScopeVisible() || VR_TankDriver(&cl.frame.playerstate)) return;
 #endif
 	scale = SCR_CrosshairScale();
 	if (!scale) return;

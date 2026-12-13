@@ -32,6 +32,10 @@
 #include "cl_splitscreen.h"
 #include "header/player_muzzle_points.h"
 #include "header/weapon_model_ads.h"
+#ifdef PP_VR
+#include "vr/vr.h"
+#include "vr/vr_vehicle.h"
+#endif
 
 /* Weapon types for per-weapon recoil tuning */
 typedef enum {
@@ -217,6 +221,43 @@ PP_IsPlasticHelicopterBody(const char *path)
 {
 	return !Q_stricmp(path, "models/monsters/plastic_helicopter/body.md2");
 }
+
+#ifdef PP_VR
+/* The server uses the helicopter's skin index for the pilot's client number.
+ * Its playerstate origin is a chase camera, not the aircraft position. Never
+ * use an earlier frame's aircraft if it drops out of server visibility. */
+int
+VR_HelicopterEntity(const frame_t *frame, const entity_state_t *entities)
+{
+	if (!VR_HelicopterPilot(&frame->playerstate))
+		return 0;
+	for (int i = 0; i < frame->num_entities; ++i)
+	{
+		const entity_state_t *body = &entities[(frame->parse_entities + i) & (MAX_PARSE_ENTITIES - 1)];
+		if ((body->renderfx & RF_PP_PLAYER_COLOR) && body->skinnum == cl.playernum &&
+			body->number > 0 && body->number < cl_numentities &&
+			cl_entities[body->number].serverframe == frame->serverframe &&
+			body->modelindex > 0 && body->modelindex < MAX_MODELS &&
+			PP_IsPlasticHelicopterBody(cl.configstrings[CS_MODELS + body->modelindex]))
+			return body->number;
+	}
+	return 0;
+}
+
+bool
+VR_HelicopterPart(const entity_state_t *state, int helicopter)
+{
+	if (!helicopter)
+		return false;
+	if (state->number == helicopter)
+		return true;
+	if (state->skinnum != helicopter || state->modelindex <= 0 || state->modelindex >= MAX_MODELS)
+		return false;
+	const char *path = cl.configstrings[CS_MODELS + state->modelindex];
+	return !Q_stricmp(path, "models/monsters/plastic_helicopter/main_rotor.md2") ||
+		!Q_stricmp(path, "models/monsters/plastic_helicopter/tail_rotor.md2");
+}
+#endif
 
 static void
 PP_ApplyHelicopterPilotSkin(const entity_state_t *body, entity_t *ent)
@@ -1253,6 +1294,9 @@ CL_AddPacketEntities(frame_t *frame)
 	centity_t *cent;
 	int autoanim;
 	int camera_entity = CL_CameraClientNum(&frame->playerstate) + 1;
+#ifdef PP_VR
+	int helicopter = VR_HelicopterEntity(frame, cl_entity_parse_stream);
+#endif
 	clientinfo_t *ci;
 	unsigned int effects, renderfx;
 
@@ -1276,6 +1320,11 @@ CL_AddPacketEntities(frame_t *frame)
 			continue;
 		}
 
+#ifdef PP_VR
+		/* The exterior model has no interior. Hide only the local aircraft. */
+		if (helicopter && VR_HelicopterPart(s1, helicopter))
+			continue;
+#endif
 		cent = &cl_entities[s1->number];
 
 		if (CL_IsMount(s1))
@@ -1868,6 +1917,10 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops, entity_t *view_w
 	{
 		return;
 	}
+#ifdef PP_VR
+	/* Controller models are placed after the stereo head position is clipped. */
+	if (VR_AimHand() >= 0 || CL_ScopeAvailable()) return;
+#endif
 
 	if (CL_MFlashTuneCameraActive() && (!cl_mflash_tune_show_viewmodel ||
 		(cl_mflash_tune_show_viewmodel->value <= 0.0f)))
@@ -2266,6 +2319,13 @@ CL_PreviousPlayerState(const frame_t *frame, const frame_t *frames)
 		return ps;
 	}
 
+#ifdef PP_VR
+	/* The seat and walking camera have different origins. Interpolating
+	 * between them sweeps the player through the vehicle on dismount. */
+	if ((ops->pmove.pm_type == PM_VEHICLE) != (ps->pmove.pm_type == PM_VEHICLE) ||
+		VR_HelicopterPilot(ops) != VR_HelicopterPilot(ps))
+		return ps;
+#endif
 	if (ops->stats[STAT_DM_MOUNT] != ps->stats[STAT_DM_MOUNT] ||
 		ops->stats[STAT_CHASE] != ps->stats[STAT_CHASE] ||
 		CL_CameraClientNum(ops) != CL_CameraClientNum(ps))
@@ -2319,16 +2379,56 @@ CL_ApplyMountView(refdef_t *view, const frame_t *frame, const entity_state_t *en
 	VectorCopy(trace.endpos, view->vieworg);
 }
 
+#ifdef PP_VR
+/* A vertical offset stays fixed during steering and banking. Clip the center
+ * once here, before OpenXR applies the player's lean and eye separation. */
+static void
+VR_VehicleSeat(refdef_t *view, const frame_t *frame, const entity_state_t *entities,
+	int vehicle, vec3_t origin, float height)
+{
+	vec3_t end;
+	vec3_t mins = {-PP_VEHICLE_CAMERA_RADIUS, -PP_VEHICLE_CAMERA_RADIUS, -PP_VEHICLE_CAMERA_RADIUS};
+	vec3_t maxs = {PP_VEHICLE_CAMERA_RADIUS, PP_VEHICLE_CAMERA_RADIUS, PP_VEHICLE_CAMERA_RADIUS};
+
+	VectorCopy(origin, end);
+	end[2] += height;
+	trace_t trace = CL_TraceSnapshot(frame, entities, vehicle, MASK_SOLID, origin, mins, maxs, end);
+	const float *center = trace.startsolid || trace.allsolid ? origin : trace.endpos;
+	VectorCopy(center, view->vieworg);
+	view->viewangles[PITCH] = view->viewangles[ROLL] = 0;
+}
+
+void
+VR_ApplyHelicopterView(refdef_t *view, const frame_t *frame, const entity_state_t *entities, float lerp)
+{
+	int helicopter = VR_HelicopterEntity(frame, entities);
+	if (!helicopter)
+		return; /* Retain the server's collision-checked view. */
+	const centity_t *body = &cl_entities[helicopter];
+	vec3_t origin;
+	for (int i = 0; i < 3; ++i)
+		origin[i] = body->prev.origin[i] + lerp * (body->current.origin[i] - body->prev.origin[i]);
+	VR_VehicleSeat(view, frame, entities, helicopter, origin, 16.0f);
+}
+#endif
+
 void
 CL_ApplyGroundVehicleView(refdef_t *view, const frame_t *frame, const player_state_t *previous,
 	const entity_state_t *entities, float lerp)
 {
 	const player_state_t *ps = &frame->playerstate;
-	vec3_t origin, angles, start, end, forward, direction;
+	vec3_t origin, angles;
+	CL_GroundVehicleViewPose(ps, previous, lerp, origin, angles);
+#ifdef PP_VR
+	/* Clear the windscreen or turret, including room to lean downward. */
+	float height = ps->stats[STAT_LAYOUTS] & LAYOUT_JEEP_DRIVER ? 44.0f : 68.0f;
+	VR_VehicleSeat(view, frame, entities, ps->stats[STAT_VEHICLE_ENTITY], origin, height);
+	view->viewangles[YAW] = angles[YAW];
+#else
+	vec3_t start, end, forward, direction;
 	vec3_t mins = {-PP_VEHICLE_CAMERA_RADIUS, -PP_VEHICLE_CAMERA_RADIUS, -PP_VEHICLE_CAMERA_RADIUS};
 	vec3_t maxs = {PP_VEHICLE_CAMERA_RADIUS, PP_VEHICLE_CAMERA_RADIUS, PP_VEHICLE_CAMERA_RADIUS};
 
-	CL_GroundVehicleViewPose(ps, previous, lerp, origin, angles);
 	PP_GroundVehicleCameraPoints(origin, angles[YAW], ps->stats[STAT_LAYOUTS] & LAYOUT_JEEP_DRIVER,
 		start, end);
 	trace_t trace = CL_TraceSnapshot(frame, entities, ps->stats[STAT_VEHICLE_ENTITY],
@@ -2340,14 +2440,18 @@ CL_ApplyGroundVehicleView(refdef_t *view, const frame_t *frame, const player_sta
 	VectorMA(start, 230.0f, forward, end);
 	VectorSubtract(end, view->vieworg, direction);
 	AngleVectors2(direction, view->viewangles);
+#endif
 }
 
+#ifndef PP_VR
+static
+#endif
 void
-CL_TankReticleOffset(const refdef_t *view, const frame_t *frame, const player_state_t *previous,
-	const entity_state_t *entities, float lerp, float *x, float *y)
+CL_TankReticleTarget(const frame_t *frame, const player_state_t *previous,
+	const entity_state_t *entities, float lerp, vec3_t target)
 {
 	const player_state_t *ps = &frame->playerstate;
-	vec3_t origin, angles, forward, right, up, breech, end, delta;
+	vec3_t origin, angles, forward, up, breech, end;
 
 	CL_GroundVehicleViewPose(ps, previous, lerp, origin, angles);
 	AngleVectors(angles, forward, NULL, up);
@@ -2356,8 +2460,16 @@ CL_TankReticleOffset(const refdef_t *view, const frame_t *frame, const player_st
 	VectorMA(breech, 8192.0f, forward, end);
 	trace_t trace = CL_TraceSnapshot(frame, entities, ps->stats[STAT_VEHICLE_ENTITY],
 		MASK_SHOT, breech, vec3_origin, vec3_origin, end);
+	VectorCopy(trace.endpos, target);
+}
 
-	VectorSubtract(trace.endpos, view->vieworg, delta);
+void
+CL_TankReticleOffset(const refdef_t *view, const frame_t *frame, const player_state_t *previous,
+	const entity_state_t *entities, float lerp, float *x, float *y)
+{
+	vec3_t target, forward, right, up, delta;
+	CL_TankReticleTarget(frame, previous, entities, lerp, target);
+	VectorSubtract(target, view->vieworg, delta);
 	AngleVectors(view->viewangles, forward, right, up);
 	float depth = DotProduct(delta, forward);
 	*x = *y = 0.0f;
@@ -2565,6 +2677,12 @@ CL_CalcViewValues(entity_t *view_weapon)
 	{
 		CL_ApplyGroundVehicleView(&cl.refdef, &cl.frame, ops, cl_parse_entities, lerp);
 	}
+#ifdef PP_VR
+	else if (VR_HelicopterPilot(ps))
+	{
+		VR_ApplyHelicopterView(&cl.refdef, &cl.frame, cl_parse_entities, lerp);
+	}
+#endif
 	else if (ps->stats[STAT_DM_MOUNT])
 	{
 		CL_ApplyMountView(&cl.refdef, &cl.frame, cl_parse_entities);
