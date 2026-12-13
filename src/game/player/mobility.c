@@ -153,7 +153,7 @@ DM_MobilityResult(edict_t *player, const pmove_t *pm)
 	}
 	else if (!player->s.modelindex3)
 	{
-		player->s.modelindex3 = gi.modelindex(DM_PARACHUTE_MODEL);
+		player->s.modelindex3 = gi.modelindex(PP_PARACHUTE_MODEL);
 	}
 	if (flags & (PMF_CHUTE_OPEN | PMF_GRAPPLING))
 	{

@@ -94,7 +94,6 @@ static int soldier_weapon_model_machinegun;
 #define SOLDIER_WEAPON_MODEL_BLASTER "models/monsters/soldier/tall/weapon_blaster.md2"
 #define SOLDIER_WEAPON_MODEL_SHOTGUN "models/monsters/soldier/tall/weapon_shotgun.md2"
 #define SOLDIER_WEAPON_MODEL_MACHINEGUN "models/monsters/soldier/tall/weapon_machinegun.md2"
-#define SOLDIER_PARACHUTE_MODEL "models/objects/parachute/tris.md2"
 #define SOLDIER_PARACHUTE 16
 #define SOLDIER_DESCENT_SPEED 105
 
@@ -142,7 +141,7 @@ soldier_parachute_use(edict_t *self, edict_t *other /* unused */,
 	self->monsterinfo.aiflags |= AI_PARACHUTING;
 	self->flags |= FL_NO_KNOCKBACK;
 	self->s.frame = FRAME_stand101;
-	self->s.modelindex3 = gi.modelindex(SOLDIER_PARACHUTE_MODEL);
+	self->s.modelindex3 = gi.modelindex(PP_PARACHUTE_MODEL);
 	self->takedamage = DAMAGE_AIM;
 	self->solid = SOLID_BBOX;
 	self->movetype = MOVETYPE_FLY;
@@ -234,7 +233,7 @@ Soldier_RefreshDimensions(edict_t *self)
 	soldier_set_weapon_model(self);
 	if (self->monsterinfo.aiflags & AI_PARACHUTING)
 	{
-		self->s.modelindex3 = gi.modelindex(SOLDIER_PARACHUTE_MODEL);
+		self->s.modelindex3 = gi.modelindex(PP_PARACHUTE_MODEL);
 	}
 }
 
@@ -1916,7 +1915,7 @@ SP_monster_soldier_x(edict_t *self)
 
 	if (self->spawnflags & SOLDIER_PARACHUTE)
 	{
-		gi.modelindex(SOLDIER_PARACHUTE_MODEL);
+		gi.modelindex(PP_PARACHUTE_MODEL);
 		if (self->targetname)
 		{
 			self->svflags |= SVF_NOCLIENT;
