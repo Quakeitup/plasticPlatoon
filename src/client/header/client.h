@@ -57,6 +57,7 @@
 #include "../vid/header/vid.h"
 
 #include "screen.h"
+#include "remote_motion.h"
 #include "keyboard.h"
 #include "console.h"
 #include "weapon_model_ads.h"
@@ -279,6 +280,8 @@ typedef struct
 		int count;
 		cl_subtitle_cue_t cues[MAX_BRIEFING_SUBTITLE_CUES];
 	} briefing_subtitles;
+
+	remote_motion_t remote_motion;
 } client_state_t;
 
 extern	client_state_t	cl;
@@ -381,6 +384,7 @@ extern	cvar_t	*cl_add_lights;
 extern	cvar_t	*cl_add_particles;
 extern	cvar_t	*cl_add_entities;
 extern	cvar_t	*cl_predict;
+extern	cvar_t	*cl_player_smoothing;
 extern	cvar_t	*cl_footsteps;
 extern	cvar_t	*cl_noskins;
 extern	cvar_t	*cl_upspeed;

@@ -2044,6 +2044,7 @@ SCR_DrawRescueMarker(const refdef_t *view, const centity_t *teammate,
 	}
 	VectorSubtract(teammate->current.origin, teammate->prev.origin, delta);
 	VectorMA(teammate->prev.origin, lerp, delta, origin);
+	CL_RemotePose(&cl.remote_motion, teammate->current.number, origin, NULL);
 	origin[2] += 18;
 	VectorSubtract(origin, view->vieworg, delta);
 	AngleVectors(view->viewangles, forward, right, up);

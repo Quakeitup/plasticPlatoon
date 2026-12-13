@@ -123,6 +123,25 @@ and all maps must exist. Start the game with the first map.
 
 For example: `q2ded +set sv_maplist '"q2dm1 q2dm2 q2dm3"' +map q2dm1`
 
+## Network movement
+
+Dedicated servers use the simulation rate independently of the client's
+saved `cl_maxfps`. Run `netstats` on the server to see the configured tick
+rate, per-client snapshot rates, ping, and dropped or truncated updates.
+
+On a network connection, `cl_player_smoothing 1` (default) keeps a short
+history of other players and bots. The client blends their movement across
+late or missing updates. It targets one snapshot interval plus up to 40 ms
+of extra buffering as arrival times vary. When updates stop, players hold
+their last known position. Teleports and respawns reset the history.
+Your own movement, local split-screen and demo playback keep their existing
+timing.
+
+Use `cl_player_smoothing 0` to compare the previous behavior without
+reconnecting. For timing diagnostics, `showclamp 2` prints the local
+clock, latest snapshot, original clock and remote playback time in
+milliseconds on each network draw. Return to `showclamp 0` after testing.
+
 ## Spectating deathmatch
 
 In a Local or Internet deathmatch, open the pause menu and choose

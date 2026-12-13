@@ -964,6 +964,25 @@ CL_ParseFrame(void)
 			}
 		}
 
+		/* Keep every valid network snapshot, even when several arrive
+		 * before a single draw. Never feed the loopback or demo views. */
+		netadrtype_t address = cls.netchan.remote_address.type;
+		if (cl_player_smoothing->value && !cl.attractloop && !cl_timedemo->value &&
+			(address == NA_IP || address == NA_IP6))
+		{
+			CL_RemoteSnapshot(&cl.remote_motion, cl.frame.servertime, cl.serverframetime, cls.realtime);
+			for (int i = 0; i < cl.frame.num_entities; ++i)
+			{
+				const entity_state_t *state = &cl_parse_entities[(cl.frame.parse_entities + i) & (MAX_PARSE_ENTITIES - 1)];
+				if (state->number != cl.playernum + 1)
+					CL_RecordRemotePlayer(&cl.remote_motion, state);
+			}
+		}
+		else
+		{
+			cl.remote_motion.interval = 0;
+		}
+
 		/* fire entity events */
 		CL_FireEntityEvents(&cl.frame);
 		CL_FirePredict_Frame();

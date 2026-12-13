@@ -515,7 +515,7 @@ SV_Frame(int usec)
 	if (!frame_start)
 		last_profile_tick = 0;
 
-	svs.realtime += usec / 1000;
+	SV_AdvanceClock(&svs, usec);
 
 	/* keep the random time dependent */
 	randk();

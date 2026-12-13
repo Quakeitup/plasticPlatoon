@@ -203,7 +203,8 @@ typedef struct
 typedef struct
 {
 	qboolean initialized;               /* sv_init has completed */
-	int realtime;                       /* always increasing, no clamping, etc */
+	int realtime;                       /* simulation clock in milliseconds */
+	int realtime_remainder;             /* sub-millisecond time between packet wakeups */
 
 	char mapcmd[MAX_SAVE_TOKEN_CHARS];  /* ie: *intro.cin+base */
 
@@ -245,6 +246,16 @@ extern cvar_t *sv_fps;
 extern cvar_t *sv_split_fps;
 
 void SV_SetClientSnapshotRate(client_t *cl);
+
+/* Multiple packets can wake the server within one millisecond. Keep the
+ * remainder so more active connections cannot slow the simulation clock. */
+static inline void
+SV_AdvanceClock(server_static_t *server, int usec)
+{
+	int64_t elapsed = (int64_t)usec + server->realtime_remainder;
+	server->realtime += (int)(elapsed / 1000);
+	server->realtime_remainder = (int)(elapsed % 1000);
+}
 
 /* A client's own frame numbering: one frame per snapshot it is sent. */
 static inline int

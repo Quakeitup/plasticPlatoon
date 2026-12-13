@@ -1156,6 +1156,8 @@ CL_QueueEntityEffects(frame_t *frame, int view_slot)
 					(cent->current.origin[j] - cent->prev.origin[j]);
 			}
 		}
+		if (state->modelindex == 255 && state->number != cl.playernum + 1)
+			CL_RemotePose(&cl.remote_motion, state->number, origin, NULL);
 		if (!(state->effects & ~EF_ROTATE))
 		{
 			VectorCopy(origin, cent->lerp_origin);
@@ -1530,6 +1532,11 @@ CL_AddPacketEntities(frame_t *frame)
 				ent.angles[i] = LerpAngle(a2, a1, cl.lerpfrac);
 			}
 		}
+
+		/* Use the same pose for body, linked models, canopy and effects. */
+		if (s1->modelindex == 255 && s1->number != camera_entity &&
+			CL_RemotePose(&cl.remote_motion, s1->number, ent.origin, ent.angles))
+			VectorCopy(ent.origin, ent.oldorigin);
 
 		/* Match a flyable hull's bank to its flight basis and weapon mounts. */
 		if ((s1->renderfx & RF_PP_FRIENDLY_COLOR) && s1->modelindex < MAX_MODELS &&
@@ -2671,6 +2678,14 @@ CL_CalcRenderLerp(void)
 		cl.lerpfrac = 1.0;
 	}
 
+	CL_AdvanceRemoteMotion(&cl.remote_motion, cls.realtime);
+	if (cl_showclamp->value >= 2 && cls.netchan.remote_address.type != NA_LOOPBACK)
+	{
+		double playback = cl.remote_motion.interval ?
+			cl.remote_motion.cursor : cl.time;
+		Com_Printf("motion now=%u snapshot=%d legacy=%d playback=%.2f\n",
+			(unsigned)cls.realtime, cl.frame.servertime, cl.time, playback);
+	}
 }
 
 void

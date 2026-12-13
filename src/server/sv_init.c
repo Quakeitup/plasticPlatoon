@@ -275,6 +275,7 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
 	SV_ClearBaselines();
 	memset(&sv, 0, sizeof(sv));
 	svs.realtime = 0;
+	svs.realtime_remainder = 0;
 	sv.loadgame = loadgame;
 	sv.attractloop = attractloop;
 

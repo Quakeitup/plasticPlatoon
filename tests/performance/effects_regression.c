@@ -1221,6 +1221,21 @@ static void TestMultiplayerAttachments(void)
         CL_AddPacketEntities(&cl.frame);
         assert(submitted_entities==2 && chute->model==cl.model_draw[2]);
         assert(!chute->frame && !chute->angles[PITCH] && chute->origin[2]==0);
+        /* A delayed pose must keep the canopy and effects on the same body. */
+        CL_RemoteSnapshot(&cl.remote_motion,250,25,100);
+        CL_RecordRemotePlayer(&cl.remote_motion,&cent->current);
+        cent->current.origin[0]=25;
+        test_streams[view][0]=cent->current;
+        CL_RemoteSnapshot(&cl.remote_motion,275,25,125);
+        CL_RecordRemotePlayer(&cl.remote_motion,&cent->current);
+        CL_AdvanceRemoteMotion(&cl.remote_motion,130);
+        ResetOutput();
+        CL_QueueEntityEffects(&cl.frame,0);
+        CL_AddPacketEntities(&cl.frame);
+        assert(submitted_entities==2 && chute->origin[0]==5);
+        assert(entity_submissions[1].origin[0]==5 && entity_submissions[1].oldorigin[0]==5);
+        assert(cent->lerp_origin[0]==5);
+        memset(&cl.remote_motion,0,sizeof(cl.remote_motion));
         cl.playernum=view;
         cent->current.modelindex3=test_streams[view][0].modelindex3=0;
         ResetOutput();

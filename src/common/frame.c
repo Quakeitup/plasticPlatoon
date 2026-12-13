@@ -736,24 +736,6 @@ Qcommon_Frame(int usec)
 	// For the dedicated server terminal console.
 	char *s;
 
-	// Target packetframerate.
-	int pfps;
-
-	// Time since last packetframe in microsec.
-	static int packetdelta = 1000000;
-
-	// Accumulated time since last server run.
-	static int servertimedelta = 0;
-
-	/* A packetframe runs the server and the client,
-	   but not the renderer. The minimal interval of
-	   packetframes is about 10.000 microsec. If run
-	   more often the movement prediction in pmove.c
-	   breaks. That's the Q2 variant if the famous
-	   125hz bug. */
-	qboolean packetframe = true;
-
-
 	/* Tells the client to shutdown.
 	   Used by the signal handlers. */
 	if (quitnextframe)
@@ -782,28 +764,6 @@ Qcommon_Frame(int usec)
 	}
 
 
-	// Target framerate.
-	pfps = (int)cl_maxfps->value;
-
-	/* cl_maxfps is an archived client cvar; a config shared with a client
-	   that lowered it must not hold the server below its own frame rate. */
-	if ((pfps > 0) && (pfps < SV_FPS()))
-	{
-		pfps = SV_FPS();
-	}
-
-
-	// Calculate timings.
-	packetdelta += usec;
-	servertimedelta += usec;
-
-
-	// Network frame time.
-	if (packetdelta < (1000000.0f / pfps)) {
-		packetframe = false;
-	}
-
-
 	// Dedicated server terminal console.
 	do {
 		s = Sys_ConsoleInput();
@@ -815,15 +775,10 @@ Qcommon_Frame(int usec)
 
 	Cbuf_Execute();
 
-
-	// Run the serverframe.
-	if (packetframe) {
-		SV_Frame(servertimedelta);
-		servertimedelta = 0;
-
-		// Reset deltas if necessary.
-		packetdelta = 0;
-	}
+	/* SV_Frame already waits for the next simulation deadline or a packet.
+	 * Gating it on the archived client cl_maxfps quantizes a 40 Hz server
+	 * to alternating 16/33 ms updates when that setting is 60. */
+	SV_Frame(usec);
 }
 #endif
 
