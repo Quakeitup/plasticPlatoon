@@ -562,6 +562,8 @@ apply_knockback(edict_t *targ, vec3_t dir, float knockback, float scale)
 	VectorNormalize2 (dir, kvel);
 	VectorScale (kvel, scale * (knockback / mass), kvel);
 	VectorAdd (targ->velocity, kvel, targ->velocity);
+	if (targ->client)
+		BotGraph_Disturbed(targ); /* a pushed move is not a route */
 }
 
 void
@@ -782,6 +784,8 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 			if (deathmatch->value && targ->client && targ->health > 0 && take > 0 &&
 				((targ->svflags & SVF_BOT) || (attacker && (attacker->svflags & SVF_BOT))))
 				Brain_Damage(targ, attacker, take);
+			if (targ->client && take > 0)
+				BotGraph_Disturbed(targ);
 			targ->health -= take;
 			if (bot_hit)
 				Bot_CombatDamage(attacker, targ, mod, take);

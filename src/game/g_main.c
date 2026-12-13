@@ -103,6 +103,7 @@ static void
 ShutdownGame(void)
 {
 	gi.dprintf("==== ShutdownGame ====\n");
+	BotGraph_Shutdown();
 
 	gi.FreeTags(TAG_LEVEL);
 	gi.FreeTags(TAG_GAME);
