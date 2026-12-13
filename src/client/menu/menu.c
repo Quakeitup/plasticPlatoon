@@ -7467,6 +7467,7 @@ M_Menu_PlayerConfig_f(void)
 
 /* Shares the player-model catalogue and match-launch helpers above. */
 #include "splitscreen.inc"
+#include "servermenu.inc"
 
 /*
  * QUIT MENU
@@ -7537,6 +7538,7 @@ M_Init(void)
 	Cmd_AddCommand("playermodels", ListModels_f);
 
 	Cmd_AddCommand("menu_main", M_Menu_Main_f);
+	SM_RegisterCommands();
 	Cmd_AddCommand("menu_game", M_Menu_Game_f);
 	Cmd_AddCommand("menu_loadgame", M_Menu_LoadGame_f);
 	Cmd_AddCommand("menu_savegame", M_Menu_SaveGame_f);

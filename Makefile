@@ -998,6 +998,7 @@ GAME_OBJS_ = \
 	src/game/g_bot_brain.o \
 	src/game/g_bot_roster.o \
 	src/game/g_bot_graph.o \
+	src/game/g_admin.o \
 	src/game/g_bot_nav.o \
 	src/game/g_chase.o \
 	src/game/g_cmds.o \
