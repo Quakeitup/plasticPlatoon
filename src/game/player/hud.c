@@ -514,6 +514,8 @@ G_SetStats(edict_t *ent)
 	}
 
 	stats = ent->client->ps.stats;
+	stats[STAT_DM_MOUNT] = ent->client->dm_mount && !level.intermissiontime ?
+		ent->client->dm_mount - g_edicts : 0;
 	DM_LoadoutStats(ent);
 	stats[STAT_ADS_MOVE_SCALE] = PP_Weapon_ADSMoveScaleMilli(ent);
 	PP_Feedback_SetStats(ent);

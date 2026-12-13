@@ -1180,6 +1180,83 @@ static void SetupProjectileTrail(int view, int number, float lerp, unsigned effe
 static void SetupTrail(int view, int number, float lerp)
 { SetupProjectileTrail(view,number,lerp,EF_ROCKET); }
 
+static void TestMultiplayerAttachments(void)
+{
+    for (int view=0; view<4; view++) {
+        ResetEffects();
+        ss_state.session_active=false;
+        cl_entities=test_entities[view];
+        cl_numentities=16;
+        cl_entity_parse_stream=test_streams[view];
+        cl.playernum=view;
+        cl.frame.num_entities=1;
+        cl.model_draw[1]=(struct model_s *)(uintptr_t)1;
+        cl.model_draw[2]=(struct model_s *)(uintptr_t)2;
+        strcpy(cl.configstrings[CS_MODELS+2],PP_PARACHUTE_MODEL);
+
+        centity_t *cent=&cl_entities[view+1];
+        memset(cent,0,sizeof(*cent));
+        cent->current.number=view+1;
+        cent->current.modelindex=255;
+        cent->current.modelindex3=2;
+        cent->current.frame=170;
+        cent->current.angles[PITCH]=-28;
+        cent->prev=cent->current;
+        cent->serverframe=10;
+        test_streams[view][0]=cent->current;
+        VectorSet(cl.refdef.vieworg,23,50,80);
+        VectorSet(cl.refdef.viewangles,-84,60,0);
+        cl.frame.playerstate.viewoffset[2]=22;
+        CL_AddPacketEntities(&cl.frame);
+        entity_t *chute=&entity_submissions[0];
+        assert(submitted_entities==1 && chute->model==cl.model_draw[2]);
+        assert(!chute->frame && !chute->angles[PITCH] && chute->origin[2]==58);
+        cl.playernum=(view+1)%4;
+        ResetOutput();
+        CL_AddPacketEntities(&cl.frame);
+        assert(submitted_entities==2 && chute->model==cl.model_draw[2]);
+        assert(!chute->frame && !chute->angles[PITCH] && chute->origin[2]==0);
+        cl.playernum=view;
+        cent->current.modelindex3=test_streams[view][0].modelindex3=0;
+        ResetOutput();
+        CL_AddPacketEntities(&cl.frame);
+        assert(!submitted_entities);
+
+        strcpy(cl.configstrings[CS_MODELS+1],PP_MOUNT_MODEL);
+        cent=&cl_entities[10];
+        memset(cent,0,sizeof(*cent));
+        cent->current.number=10;
+        cent->current.modelindex=1;
+        cent->current.modelindex2=2;
+        cent->current.origin[2]=15;
+        cent->prev=cent->current;
+        cent->serverframe=10;
+        test_streams[view][0]=cent->current;
+        cl.frame.playerstate.stats[STAT_DM_MOUNT]=10;
+        cl.frame.playerstate.pmove.origin[2]=33*8;
+        VectorSet(cl.refdef.viewangles,30,90,0);
+        CL_ApplyMountView(&cl.refdef,&cl.frame,test_streams[view]);
+        assert(fabsf(cl.refdef.vieworg[0])<.01f && cl.refdef.vieworg[1]<-19 && cl.refdef.vieworg[2]>55);
+        for (int local=1; local>=0; --local) {
+            cl.frame.playerstate.stats[STAT_DM_MOUNT]=local ? 10 : 0;
+            ResetOutput();
+            CL_AddPacketEntities(&cl.frame);
+            entity_t *base=&entity_submissions[0], *gun=&entity_submissions[1];
+            assert(submitted_entities==2 && base->model==cl.model_draw[1] && gun->model==cl.model_draw[2]);
+            assert(!VectorLength(base->angles) && base->origin[2]==15);
+            vec3_t pivot, tip, muzzle, forward, right, up;
+            AngleVectors(gun->angles,forward,NULL,up);
+            VectorMA(gun->origin,18,up,pivot);
+            assert(fabsf(pivot[0])<.01f && fabsf(pivot[1])<.01f && fabsf(pivot[2]-33)<.01f);
+            VectorMA(pivot,-39,forward,tip);
+            assert(local ? tip[1]>33 : tip[0]>38);
+            assert(CL_GetThirdPersonMuzzle(10,MZ_CHAINGUN1,muzzle,forward,right,up));
+            for (int axis=0; axis<3; ++axis) assert(fabsf(tip[axis]-muzzle[axis])<.01f);
+        }
+    }
+    puts("PASS all four views: local and remote parachutes, fixed tripod, pivoting camera and barrel");
+}
+
 static void TestFriendlyDropshipPresentation(void)
 {
     const char *backends[]={"gl1","gl3","soft"};
@@ -1533,7 +1610,7 @@ int main(void)
 {
     Swap_Init();
     TestOccurrences(); TestParticleFrame(); TestAuthoredWeaponADS(); TestPlayerMuzzleFlashes(); TestDualPistolViews();
-    TestCompactMuzzleLight(); TestScopedModelMuzzleFlashes(); TestMovingSplitViewMuzzle(); TestPrimaryViewHistory(); TestFlamethrowerAndMortarPresentation(); TestSniperSplitZoom(); TestGrenadeLauncherAndHandGrenadeFlashes(); TestSplitMuzzleScopes(); TestMuzzleModelMatrix(); TestAttachedPlayerMuzzleFlashes(); TestSoldierPlayerReports(); TestHeavyMuzzleFlash(); TestHelicopterMuzzleFlash(); TestFriendlyDropshipPresentation(); TestProjectilePresentation(); TestTrailInputs(); TestSpritePreparation(); TestBulletImpacts(); TestBeamViews(); TestMapTransition(); TestWidePlayerState();
+    TestCompactMuzzleLight(); TestScopedModelMuzzleFlashes(); TestMovingSplitViewMuzzle(); TestPrimaryViewHistory(); TestFlamethrowerAndMortarPresentation(); TestSniperSplitZoom(); TestGrenadeLauncherAndHandGrenadeFlashes(); TestSplitMuzzleScopes(); TestMuzzleModelMatrix(); TestAttachedPlayerMuzzleFlashes(); TestSoldierPlayerReports(); TestHeavyMuzzleFlash(); TestHelicopterMuzzleFlash(); TestFriendlyDropshipPresentation(); TestMultiplayerAttachments(); TestProjectilePresentation(); TestTrailInputs(); TestSpritePreparation(); TestBulletImpacts(); TestBeamViews(); TestMapTransition(); TestWidePlayerState();
     puts("All shared-effect production regressions passed.");
     return 0;
 }

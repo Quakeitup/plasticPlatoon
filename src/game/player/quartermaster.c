@@ -30,7 +30,7 @@ static const qm_unlock_t perks[PERK_COUNT] = {
 	[PERK_SPRUE_SPREE] = {"Sprue Spree", 200, "Kills drop 3 loose Sprues."},
 	[PERK_STICKY_BOOTS] = {"Sticky Boots", 200, "Hold Jump + forward to climb walls."},
 	[PERK_SALVAGE] = {"Salvage", 250, "Gain 15 armor per frag while alive."},
-	[PERK_PARACHUTE] = {"Parachute", 300, "Press Jump while falling to glide."},
+	[PERK_PARACHUTE] = {"Parachute", 300, "Jump while falling to open or close."},
 	[PERK_STRAPPED] = {"Strapped", 300, "Drop a lit M60 firecracker on death."},
 	[PERK_GRENADIER] = {"Grenadier", 400, "Spawn with 4 grenades."},
 	[PERK_GRAPPLING_HOOK] = {"Grappling Hook", 500, "Aim and press Use to grapple."},
@@ -320,7 +320,7 @@ QM_Precache(void)
 		PrecacheItem(FindItem("Grenades"));
 		PrecacheItem(FindItem("Grappling Hook"));
 		gi.modelindex(DM_FIRECRACKER_MODEL);
-		gi.modelindex(DM_PARACHUTE_MODEL);
+		gi.modelindex(PP_PARACHUTE_MODEL);
 		DM_DeployPrecache();
 	}
 	if (deathmatch->value || QM_Campaign())

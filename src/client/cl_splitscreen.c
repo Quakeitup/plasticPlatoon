@@ -3266,6 +3266,10 @@ SS_ApplyPlayerView(refdef_t *refdef, const ss_local_player_t *slot,
 	{
 		CL_ApplyGroundVehicleView(refdef, &slot->frame, ops, slot->parse_entities, lerp);
 	}
+	else if (ps->stats[STAT_DM_MOUNT])
+	{
+		CL_ApplyMountView(refdef, &slot->frame, slot->parse_entities);
+	}
 
 	for (i = 0; i < 4; ++i)
 	{

@@ -1903,6 +1903,9 @@ Bot_TrackDive(edict_t *ent, bot_actor_t *actor)
 		actor->surfacing = false;
 		return;
 	}
+	/* Retrace the outbound path without adding the return trip to it. */
+	if (actor->surfacing)
+		return;
 	if (actor->dive_count)
 	{
 		vec3_t delta;
