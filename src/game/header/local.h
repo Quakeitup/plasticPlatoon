@@ -876,6 +876,9 @@ void PP_RemoveOwnedMines(edict_t *owner);
 void fire_mortar(edict_t *self, vec3_t start, vec3_t eye, vec3_t aimdir,
 		int damage, float damage_radius);
 void Mortar_FindTarget(edict_t *self, vec3_t eye, vec3_t aimdir, vec3_t target);
+qboolean Mortar_PredictBlast(edict_t *self, vec3_t start, vec3_t eye, vec3_t aimdir, vec3_t blast);
+#define MORTAR_DAMAGE_RADIUS 480.0f
+#define MORTAR_IMPACT_TIME 1.6f /* from the shot to the strike */
 void Mortar_StartStrike(edict_t *strike, edict_t *self, int damage, float radius,
 		float delay, qboolean air_support);
 void fire_rocket(edict_t *self, vec3_t start, vec3_t dir, int damage,
