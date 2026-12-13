@@ -9,6 +9,7 @@
  */
 #include "../header/client.h"
 #include "vr.h"
+#include "vr_math.h"
 
 typedef enum { NO_INPUT, MENU, SHOP, GAME } input_mode_t;
 
@@ -35,11 +36,16 @@ static struct
 	XrSession session;
 	XrActionSet set;
 	XrAction button[ARRLEN(buttons)], stick[2];
+	XrAction aim[2];
+	XrSpace aim_space[2];
 	input_mode_t mode;
 	bool pressed[ARRLEN(buttons)], blocked[ARRLEN(buttons)], deflected[2];
 	XrVector2f movement;
 	float pending_yaw;
-	cvar_t *snap_angle;
+	cvar_t *snap_angle, *aim_hand;
+	bool pose_valid, aiming;
+	float pitch, yaw_offset;
+	vec3_t aim_angles;
 } input;
 
 static bool
@@ -65,7 +71,7 @@ CreateAction(XrInstance instance, XrActionType type, const char *name, const cha
 bool
 VR_InputInit(XrInstance instance, XrSession session)
 {
-	XrActionSuggestedBinding bindings[ARRLEN(buttons) + 2];
+	XrActionSuggestedBinding bindings[ARRLEN(buttons) + 4];
 	XrInteractionProfileSuggestedBinding suggested = {
 		.type = XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING,
 		.countSuggestedBindings = ARRLEN(bindings), .suggestedBindings = bindings
@@ -99,14 +105,29 @@ VR_InputInit(XrInstance instance, XrSession session)
 			&input.stick[0], &bindings[ARRLEN(buttons)]) ||
 		!CreateAction(instance, XR_ACTION_TYPE_VECTOR2F_INPUT, "turn", "right/input/thumbstick",
 			&input.stick[1], &bindings[ARRLEN(buttons) + 1]) ||
+		!CreateAction(instance, XR_ACTION_TYPE_POSE_INPUT, "right_aim", "right/input/aim/pose",
+			&input.aim[0], &bindings[ARRLEN(buttons) + 2]) ||
+		!CreateAction(instance, XR_ACTION_TYPE_POSE_INPUT, "left_aim", "left/input/aim/pose",
+			&input.aim[1], &bindings[ARRLEN(buttons) + 3]) ||
 		XR_FAILED(xrSuggestInteractionProfileBindings(instance, &suggested)) ||
 		XR_FAILED(xrAttachSessionActionSets(session, &attach)))
 	{
 		VR_InputShutdown();
 		return false;
 	}
+	for (int i = 0; i < 2; ++i)
+	{
+		XrActionSpaceCreateInfo space = {.type = XR_TYPE_ACTION_SPACE_CREATE_INFO,
+			.action = input.aim[i], .poseInActionSpace.orientation.w = 1};
+		if (XR_FAILED(xrCreateActionSpace(session, &space, &input.aim_space[i])))
+		{
+			input.aim_space[i] = XR_NULL_HANDLE;
+			Com_Printf("OpenXR: %s aim unavailable, using headset\n", i ? "left" : "right");
+		}
+	}
 	input.session = session;
 	input.snap_angle = Cvar_Get("vr_snapturn_angle", "30", CVAR_ARCHIVE);
+	input.aim_hand = Cvar_Get("vr_aim_hand", "1", CVAR_ARCHIVE);
 	return true;
 }
 
@@ -152,6 +173,7 @@ ReleaseInput(void)
 	}
 	input.movement = (XrVector2f){0};
 	input.pending_yaw = 0;
+	input.pose_valid = input.aiming = false;
 	memset(input.pressed, 0, sizeof(input.pressed));
 	input.mode = NO_INPUT;
 }
@@ -160,6 +182,10 @@ void
 VR_InputShutdown(void)
 {
 	ReleaseInput();
+	for (int i = 0; i < 2; ++i)
+	{
+		if (input.aim_space[i]) xrDestroySpace(input.aim_space[i]);
+	}
 	if (input.set != XR_NULL_HANDLE)
 	{
 		xrDestroyActionSet(input.set);
@@ -213,9 +239,35 @@ ReadStick(int hand, XrVector2f stick)
 	}
 }
 
-void
-VR_InputUpdate(bool focused)
+/* Both orientations must refer to the same local space and display time.
+ * Ignore inferred poses when tracking drops instead of keeping stale aim. */
+static void
+ReadAim(XrSpace local, XrTime time, XrQuaternionf head)
 {
+	int hand = input.aim_hand->value == 1 ? 0 : input.aim_hand->value == 2 ? 1 : -1;
+	if (hand < 0 || !input.aim_space[hand]) return;
+
+	XrActionStateGetInfo get = {.type = XR_TYPE_ACTION_STATE_GET_INFO, .action = input.aim[hand]};
+	XrActionStatePose state = {.type = XR_TYPE_ACTION_STATE_POSE};
+	XrSpaceLocation location = {.type = XR_TYPE_SPACE_LOCATION};
+	const XrSpaceLocationFlags flags = XR_SPACE_LOCATION_ORIENTATION_VALID_BIT |
+		XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT;
+	if (xrGetActionStatePose(input.session, &get, &state) != XR_SUCCESS || !state.isActive ||
+		xrLocateSpace(input.aim_space[hand], local, time, &location) != XR_SUCCESS ||
+		(location.locationFlags & flags) != flags) return;
+
+	vec3_t aim, look;
+	VR_Angles(location.pose.orientation, aim);
+	VR_Angles(head, look);
+	input.pitch = Q_clamp(aim[PITCH], -89.0f, 89.0f);
+	input.yaw_offset = remainderf(aim[YAW] - look[YAW], 360.0f);
+	input.pose_valid = true;
+}
+
+void
+VR_InputUpdate(bool focused, XrSpace local, XrTime time, XrQuaternionf head)
+{
+	input.pose_valid = input.aiming = false;
 	XrActiveActionSet active = {.actionSet = input.set};
 	XrActionsSyncInfo sync = {
 		.type = XR_TYPE_ACTIONS_SYNC_INFO,
@@ -243,8 +295,16 @@ VR_InputUpdate(bool focused)
 	{
 		XrActionStateBoolean state = {.type = XR_TYPE_ACTION_STATE_BOOLEAN};
 		get.action = input.button[i];
-		bool down = XR_SUCCEEDED(xrGetActionStateBoolean(input.session, &get, &state)) &&
-			state.isActive && state.currentState;
+		if (xrGetActionStateBoolean(input.session, &get, &state) != XR_SUCCESS || !state.isActive)
+		{
+			/* A lost device must release its keys. Require an observed up
+			 * before accepting another press after it reconnects. */
+			if (mode == GAME && input.pressed[i]) SendKey(buttons[i].game, false);
+			input.pressed[i] = false;
+			input.blocked[i] = true;
+			continue;
+		}
+		bool down = state.currentState;
 		/* A held confirm must never become a shot on exiting the menu.
 		 * Suppress its matching key-up too, so it cannot release a binding
 		 * that wasn't pressed in this mode. */
@@ -292,6 +352,7 @@ VR_InputUpdate(bool focused)
 		}
 		ReadStick(hand, state.currentState);
 	}
+	if (mode == GAME) ReadAim(local, time, head);
 }
 
 void
@@ -304,4 +365,40 @@ VR_ApplyInput(usercmd_t *cmd)
 		cl.viewangles[YAW] += input.pending_yaw;
 	}
 	input.pending_yaw = 0;
+}
+
+/* The camera keeps cl.viewangles. Only the ordinary player command and its
+ * local prediction use the controller direction. No pose data goes on the wire. */
+void
+VR_ApplyAim(usercmd_t *cmd)
+{
+	const player_state_t *ps = &cl.frame.playerstate;
+	input.aiming = false;
+	if (!input.pose_valid || InputMode() != GAME || ps->pmove.pm_type != PM_NORMAL ||
+		(ps->pmove.pm_flags & (PMF_ON_LADDER | PMF_COOP_DOWNED | PMF_TIME_TELEPORT |
+			PMF_NO_PREDICTION | PMF_CHUTE_OPEN | PMF_WALL_RUN | PMF_GRAPPLING)) ||
+		(cl.predicted_pm_flags & PMF_ON_LADDER) || (ps->rdflags & RDF_UNDERWATER) ||
+		ps->stats[STAT_DM_MOUNT] || (ps->stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_PILOT))
+		return;
+
+	/* Pmove interprets the stick in command space. Rotate it back so that
+	 * pushing forward still walks where the player looks, even mid-snap. */
+	const float c = cosf(input.yaw_offset / VR_DEGREES);
+	const float s = sinf(input.yaw_offset / VR_DEGREES);
+	const float forward = cmd->forwardmove, side = cmd->sidemove;
+	cmd->forwardmove = lroundf(forward * c - side * s);
+	cmd->sidemove = lroundf(forward * s + side * c);
+	cmd->angles[YAW] = ANGLE2SHORT(cl.viewangles[YAW] + input.yaw_offset);
+	cmd->angles[PITCH] = ANGLE2SHORT(input.pitch - SHORT2ANGLE(ps->pmove.delta_angles[PITCH]));
+	for (int i = 0; i < 3; ++i)
+		input.aim_angles[i] = SHORT2ANGLE(cmd->angles[i] + ps->pmove.delta_angles[i]);
+	input.aiming = true;
+}
+
+bool
+VR_ControllerAim(vec3_t angles)
+{
+	if (!input.aiming) return false;
+	if (angles) VectorCopy(input.aim_angles, angles);
+	return true;
 }

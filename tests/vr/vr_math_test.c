@@ -33,5 +33,17 @@ int main(void)
 	VR_Offset(a, center, 90, left);
 	VR_Offset(b, center, 90, right);
 	assert(left[0] < 0 && right[0] > 0 && fabsf(left[1]) < .001f);
-	puts("Head orientation, eye spacing and snap rotation passed");
+	const float tangents[4] = {-1.1f, .9f, -.8f, 1.2f};
+	float x, y, x2, y2;
+	assert(VR_Project(tangents, 10, 0, 0, &x, &y));
+	assert(fabsf(x - .55f) < .0001f && fabsf(y - .6f) < .0001f);
+	/* A nearby point is to the right of the left eye and vice versa. */
+	assert(VR_Project(tangents, 10, 1, 3, &x, &y));
+	assert(VR_Project(tangents, 10, -1, 3, &x2, &y2));
+	assert(fabsf(x - x2 - .1f) < .0001f && y == y2 && y < .6f);
+	assert(!VR_Project(tangents, -10, 0, 0, &x, &y));
+	assert(!VR_Project(tangents, 0, 0, 0, &x, &y));
+	assert(!VR_Project(tangents, 10, 10, 0, &x, &y));
+	assert(!VR_Project(tangents, 10, 0, -9, &x, &y));
+	puts("Head orientation, eye spacing, snap rotation and stereo reticle passed");
 }

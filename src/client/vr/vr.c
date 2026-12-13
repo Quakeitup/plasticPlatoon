@@ -41,6 +41,7 @@ static struct
 	vr_target_t eyes[2], hud;
 	XrView views[2];
 	XrFrameState frame;
+	XrTime recenter_time;
 	XrPosef head;
 	XrVector3f origin;
 	float last_yaw;
@@ -280,7 +281,11 @@ VR_ProcessEvents(void)
 		if (!VR_Check(result, "poll events")) return false;
 		if (event.type == XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING) return false;
 		if (event.type == XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING)
-			vr.anchored = false;
+		{
+			const XrEventDataReferenceSpaceChangePending *change = (const void *)&event;
+			if (change->referenceSpaceType == XR_REFERENCE_SPACE_TYPE_LOCAL)
+				vr.recenter_time = change->changeTime;
+		}
 		if (event.type != XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED) continue;
 
 		const XrEventDataSessionStateChanged *change = (const void *)&event;
@@ -344,13 +349,20 @@ VR_BeginFrame(void)
 		!VR_Check(xrBeginFrame(vr.session, &begin), "begin frame"))
 		Com_Quit();
 	vr.begun = true;
+	/* A pending event can precede the first new-space pose by several frames. */
+	if (vr.recenter_time && vr.frame.predictedDisplayTime >= vr.recenter_time)
+	{
+		vr.anchored = false;
+		vr.recenter_time = 0;
+	}
 	vr.tracked = VR_Locate();
 }
 
 void
 VR_PollInput(void)
 {
-	VR_InputUpdate(vr.begun && vr.focused && vr.tracked);
+	VR_InputUpdate(vr.begun && vr.focused && vr.tracked, vr.local,
+		vr.frame.predictedDisplayTime, vr.head.orientation);
 }
 
 void
@@ -389,7 +401,30 @@ VR_EndScreen(void)
 }
 
 static void
-VR_EyeView(refdef_t *eye, int index)
+VR_EyeOrigins(vec3_t start, float yaw, vec3_t origins[2])
+{
+	/* Clip one head-sized box. Clipping individual eyes next to a wall
+	 * changes the player's eye separation and distorts stereo depth. */
+	vec3_t lean, end, mins, maxs = {1, 1, 1};
+	VR_Offset(vr.head.position, vr.origin, yaw, lean);
+	float length = VectorLength(lean);
+	if (length > 12.0f) VectorScale(lean, 12.0f / length, lean);
+	VectorAdd(start, lean, end);
+	for (int i = 0; i < 2; ++i)
+	{
+		VR_Offset(vr.views[i].pose.position, vr.head.position, yaw, origins[i]);
+		for (int j = 0; j < 3; ++j)
+			maxs[j] = fmaxf(maxs[j], 1.0f + fabsf(origins[i][j]));
+	}
+	VectorNegate(maxs, mins);
+	trace_t trace = CL_PMTrace(start, mins, maxs, end);
+	const float *center = trace.startsolid || trace.allsolid ? start : trace.endpos;
+	for (int i = 0; i < 2; ++i)
+		VectorAdd(center, origins[i], origins[i]);
+}
+
+static void
+VR_EyeView(refdef_t *eye, int index, float yaw, const vec3_t origin)
 {
 	const XrView *view = &vr.views[index];
 	const XrFovf fov = view->fov;
@@ -403,30 +438,50 @@ VR_EyeView(refdef_t *eye, int index)
 	eye->fov_x = (fov.angleRight - fov.angleLeft) * VR_DEGREES;
 	eye->fov_y = (fov.angleUp - fov.angleDown) * VR_DEGREES;
 
-	const float yaw = cl.viewangles[YAW] + SHORT2ANGLE(cl.frame.playerstate.pmove.delta_angles[YAW])
-		- vr.last_yaw;
+	VectorCopy(origin, eye->vieworg);
 	VR_Angles(view->pose.orientation, eye->viewangles);
 	eye->viewangles[YAW] += yaw;
+}
 
-	/* Bound physical lean to the player's footprint, then preserve the
-	 * headset's eye separation. Camera motion never moves the server body. */
-	vec3_t offset, ipd, end;
-	VR_Offset(vr.head.position, vr.origin, yaw, offset);
-	float length = VectorLength(offset);
-	if (length > 12.0f) VectorScale(offset, 12.0f / length, offset);
-	VR_Offset(view->pose.position, vr.head.position, yaw, ipd);
-	VectorAdd(eye->vieworg, offset, end);
-	VectorAdd(end, ipd, end);
-	vec3_t mins = {-1, -1, -1}, maxs = {1, 1, 1};
-	trace_t trace = CL_PMTrace(eye->vieworg, mins, maxs, end);
-	if (!trace.startsolid && !trace.allsolid)
-		VectorCopy(trace.endpos, eye->vieworg);
+static void
+VR_DrawReticle(const refdef_t *eye, const vec3_t target)
+{
+	vec3_t delta, forward, right, up;
+	float x, y;
+	VectorSubtract(target, eye->vieworg, delta);
+	AngleVectors(eye->viewangles, forward, right, up);
+	if (VR_Project(eye->vr_tangents, DotProduct(delta, forward), DotProduct(delta, right),
+			DotProduct(delta, up), &x, &y))
+		SCR_DrawEyeCrosshair(x * eye->width, y * eye->height, eye->width);
 }
 
 void
-VR_RenderWorld(const refdef_t *view)
+VR_RenderWorld(refdef_t *view)
 {
-	if (!vr.tracked || !vr.anchored || !vr.hud.acquired) return;
+	if (!vr.tracked || !vr.anchored) return;
+	/* Prediction follows the command direction. Restore the headset basis
+	 * for positional sound and directional HUD cues after building the scene. */
+	VR_Angles(vr.head.orientation, view->viewangles);
+	view->viewangles[YAW] = cl.viewangles[YAW] + SHORT2ANGLE(cl.frame.playerstate.pmove.delta_angles[YAW]);
+	AngleVectors(view->viewangles, cl.v_forward, cl.v_right, cl.v_up);
+	if (!vr.hud.acquired) return;
+	vec3_t origins[2];
+	const float yaw = view->viewangles[YAW] - vr.last_yaw;
+	VR_EyeOrigins(view->vieworg, yaw, origins);
+
+	/* Trace once from the shared player origin. Projecting the same point per
+	 * eye preserves depth when leaning or pointing away from the headset. */
+	vec3_t aim, target;
+	bool reticle = crosshair->value && VR_ControllerAim(aim);
+	if (reticle)
+	{
+		vec3_t forward, end;
+		AngleVectors(aim, forward, NULL, NULL);
+		VectorMA(view->vieworg, 8192, forward, end);
+		trace_t trace = CL_TraceSnapshot(&cl.frame, cl_parse_entities, cl.playernum + 1,
+			MASK_SHOT, view->vieworg, vec3_origin, vec3_origin, end);
+		VectorCopy(trace.endpos, target);
+	}
 	R_EndFrame(); /* Flush any queued UI before changing the framebuffer. */
 	/* CL_AddEntities and gameplay effects have already run once. Render
 	 * independent copies so prediction and audio retain the center pose. */
@@ -434,9 +489,10 @@ VR_RenderWorld(const refdef_t *view)
 	{
 		if (!VR_Acquire(&vr.eyes[i])) break;
 		refdef_t eye = *view;
-		VR_EyeView(&eye, i);
+		VR_EyeView(&eye, i, yaw, origins[i]);
 		R_BeginFrame(0);
 		R_RenderFrame(&eye);
+		if (reticle) VR_DrawReticle(&eye, target);
 		R_EndFrame();
 		if (!VR_Release(&vr.eyes[i])) break;
 		if (i == 1) vr.world_drawn = true;

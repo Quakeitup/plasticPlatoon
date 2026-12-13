@@ -72,6 +72,9 @@ void SCR_StopCinematic(void);
 void SCR_FinishCinematic(void);
 
 void SCR_DrawCrosshair(void);
+#ifdef PP_VR
+void SCR_DrawEyeCrosshair(float x, float y, int width);
+#endif
 #define SCR_HUD_STAT_ROW_STEP 36
 void SCR_DrawHUDStat(int x, int y, int icon_index, const char *label, int value,
 	qboolean right_aligned, float scale);

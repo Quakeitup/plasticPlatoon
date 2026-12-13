@@ -1245,8 +1245,7 @@ CL_RefreshCmd(void)
 		CL_BaseMove(cmd);
 	}
 #ifdef PP_VR
-	/* The headset owns the view, including on ladders. Keep the standard
-	 * pitch limits and usercmd encoding for prediction and PC servers. */
+	/* The headset owns the camera, including on ladders. */
 	VR_ApplyHeadAngles();
 #else
 	VectorCopy(cl.viewangles, before_devices);
@@ -1268,6 +1267,9 @@ CL_RefreshCmd(void)
 	cmd->angles[0] = ANGLE2SHORT(cl.viewangles[0]);
 	cmd->angles[1] = ANGLE2SHORT(cl.viewangles[1]);
 	cmd->angles[2] = ANGLE2SHORT(cl.viewangles[2]);
+#ifdef PP_VR
+	VR_ApplyAim(cmd);
+#endif
 
 	// Update time for prediction
 	cmd->msec = CL_UserCommandMsec();

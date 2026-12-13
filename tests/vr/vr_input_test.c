@@ -8,17 +8,26 @@
 
 client_state_t cl;
 client_static_t cls;
-static cvar_t speed = {.value = 200}, snap = {.value = 30};
+static cvar_t speed = {.value = 200}, snap = {.value = 30}, hand = {.value = 1};
 cvar_t *cl_forwardspeed = &speed, *cl_sidespeed = &speed;
 static int presses[K_LAST], releases[K_LAST], cycles;
 static int gamepad = -1, sets;
-static bool trigger, a, menu, reject_attach;
+static bool trigger, a, menu, reject_attach, trigger_lost;
+static int spaces;
+static bool pose_active;
+static XrQuaternionf head = {.w = 1}, right_aim, left_aim;
+static XrSpaceLocationFlags tracking = XR_SPACE_LOCATION_ORIENTATION_VALID_BIT |
+	XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT;
+static XrSpace local = (XrSpace)&cl;
 static XrVector2f move, turn;
 static XrResult status;
 
 void Com_Printf(const char *fmt, ...) {}
 int Q_strlcpy(char *dst, const char *src, int n) { return snprintf(dst, n, "%s", src); }
-cvar_t *Cvar_Get(const char *name, const char *value, int flags) { return &snap; }
+cvar_t *Cvar_Get(const char *name, const char *value, int flags)
+{
+	return !strcmp(name, "vr_aim_hand") ? &hand : &snap;
+}
 void IN_ResetADSState(void) {}
 void Cbuf_AddText(char *text) { assert(!strcmp(text, "weapprev\n")); cycles++; }
 int Key_GetEventGamepadIndex(void) { return gamepad; }
@@ -53,7 +62,7 @@ XrResult xrCreateActionSet(XrInstance instance, const XrActionSetCreateInfo *inf
 }
 XrResult xrDestroyActionSet(XrActionSet set)
 {
-	assert(sets-- == 1);
+	assert(!spaces && sets-- == 1);
 	return XR_SUCCESS;
 }
 XrResult xrCreateAction(XrActionSet set, const XrActionCreateInfo *info, XrAction *action)
@@ -65,12 +74,16 @@ XrResult xrCreateAction(XrActionSet set, const XrActionCreateInfo *info, XrActio
 	if (!strcmp(info->actionName, "right_trigger")) *action = (XrAction)&trigger;
 	if (!strcmp(info->actionName, "move")) *action = (XrAction)&move;
 	if (!strcmp(info->actionName, "turn")) *action = (XrAction)&turn;
+	if (!strcmp(info->actionName, "right_aim")) *action = (XrAction)&right_aim;
+	if (!strcmp(info->actionName, "left_aim")) *action = (XrAction)&left_aim;
+	if (*action == (XrAction)&right_aim || *action == (XrAction)&left_aim)
+		assert(info->actionType == XR_ACTION_TYPE_POSE_INPUT);
 	return XR_SUCCESS;
 }
 XrResult xrSuggestInteractionProfileBindings(XrInstance instance,
 	const XrInteractionProfileSuggestedBinding *info)
 {
-	assert(info->countSuggestedBindings == 13);
+	assert(info->countSuggestedBindings == 15);
 	return XR_SUCCESS;
 }
 XrResult xrAttachSessionActionSets(XrSession session, const XrSessionActionSetsAttachInfo *info)
@@ -85,7 +98,7 @@ XrResult xrSyncActions(XrSession session, const XrActionsSyncInfo *info)
 XrResult xrGetActionStateBoolean(XrSession session, const XrActionStateGetInfo *get,
 	XrActionStateBoolean *state)
 {
-	state->isActive = true;
+	state->isActive = !(trigger_lost && get->action == (XrAction)&trigger);
 	state->currentState = *(bool *)get->action;
 	return XR_SUCCESS;
 }
@@ -97,13 +110,90 @@ XrResult xrGetActionStateVector2f(XrSession session, const XrActionStateGetInfo 
 	return XR_SUCCESS;
 }
 
+XrResult xrCreateActionSpace(XrSession session, const XrActionSpaceCreateInfo *info, XrSpace *space)
+{
+	assert(info->poseInActionSpace.orientation.w == 1);
+	*space = (XrSpace)info->action;
+	spaces++;
+	return XR_SUCCESS;
+}
+XrResult xrDestroySpace(XrSpace space)
+{
+	assert(spaces-- > 0);
+	return XR_SUCCESS;
+}
+XrResult xrGetActionStatePose(XrSession session, const XrActionStateGetInfo *get, XrActionStatePose *state)
+{
+	state->isActive = pose_active;
+	return XR_SUCCESS;
+}
+XrResult xrLocateSpace(XrSpace space, XrSpace base, XrTime time, XrSpaceLocation *location)
+{
+	assert(base == local && time == 12345);
+	assert(space == (XrSpace)&right_aim || space == (XrSpace)&left_aim);
+	location->locationFlags = tracking;
+	location->pose.orientation = *(XrQuaternionf *)space;
+	return XR_SUCCESS;
+}
+
 static usercmd_t frame(void)
 {
 	usercmd_t cmd = {0};
-	VR_InputUpdate(true);
+	VR_InputUpdate(true, local, 12345, head);
 	VR_ApplyInput(&cmd);
+	cmd.angles[YAW] = ANGLE2SHORT(cl.viewangles[YAW]);
+	VR_ApplyAim(&cmd);
 	assert(gamepad == -1);
 	return cmd;
+}
+
+static void test_aim(void)
+{
+	const float c = sqrtf(.5f);
+	vec3_t aim;
+	pose_active = true;
+	right_aim = (XrQuaternionf){0, c, 0, c};
+	left_aim = (XrQuaternionf){0, -c, 0, c};
+	move.y = turn.x = 1;
+	cl.frame.playerstate.pmove.delta_angles[YAW] = ANGLE2SHORT(45);
+	cl.frame.playerstate.pmove.delta_angles[PITCH] = ANGLE2SHORT(15);
+	usercmd_t cmd = frame();
+	assert(VR_ControllerAim(aim) && cl.viewangles[YAW] == -30);
+	assert(cmd.forwardmove == 0 && cmd.sidemove == 200);
+	assert(fabsf(aim[YAW] - 105) < .01f && fabsf(aim[PITCH]) < .01f);
+	assert(cmd.angles[ROLL] == 0);
+	hand.value = 2;
+	cmd = frame();
+	assert(VR_ControllerAim(aim) && fabsf(aim[YAW] + 75) < .01f);
+	assert(cmd.forwardmove == 0 && cmd.sidemove == -200);
+	/* Head and hand turned together, with the same game yaw offset. */
+	head = left_aim;
+	cmd = frame();
+	assert(cmd.forwardmove == 200 && cmd.sidemove == 0);
+	left_aim = (XrQuaternionf){c, 0, 0, c};
+	frame();
+	assert(VR_ControllerAim(aim) && fabsf(aim[PITCH] + 89) < .01f);
+
+	/* No sticky old orientation across tracking loss or special movement. */
+	tracking = XR_SPACE_LOCATION_ORIENTATION_VALID_BIT;
+	assert(frame().forwardmove == 200 && !VR_ControllerAim(NULL));
+	tracking |= XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT;
+	hand.value = 0;
+	assert(frame().forwardmove == 200 && !VR_ControllerAim(NULL));
+	hand.value = 1;
+	cl.frame.playerstate.pmove.pm_flags = PMF_ON_LADDER;
+	assert(frame().forwardmove == 200 && !VR_ControllerAim(NULL));
+	cl.frame.playerstate.pmove.pm_flags = 0;
+	cl.frame.playerstate.pmove.pm_type = PM_VEHICLE;
+	assert(frame().forwardmove == 200 && !VR_ControllerAim(NULL));
+	cl.frame.playerstate.pmove.pm_type = PM_NORMAL;
+	frame();
+	assert(VR_ControllerAim(NULL));
+	VR_InputUpdate(false, local, 12345, head);
+	assert(!VR_ControllerAim(NULL));
+	move.y = turn.x = cl.viewangles[YAW] = 0;
+	pose_active = false;
+	frame();
 }
 
 int main(void)
@@ -117,6 +207,7 @@ int main(void)
 	cls.state = ca_active;
 	cls.key_dest = key_game;
 	frame();
+	test_aim();
 
 	move = (XrVector2f){0, 1};
 	turn.x = 1;
@@ -142,6 +233,15 @@ int main(void)
 	move.y = 0;
 	assert(!frame().forwardmove);
 	assert(presses[K_TRIG_RIGHT] == 1 && releases[K_TRIG_RIGHT] == 1);
+	trigger = true;
+	frame();
+	trigger_lost = true;
+	frame();
+	trigger_lost = false;
+	frame();
+	assert(presses[K_TRIG_RIGHT] == 2 && releases[K_TRIG_RIGHT] == 2);
+	trigger = false;
+	frame();
 	move = (XrVector2f){1, 1};
 	usercmd_t diagonal = frame();
 	assert(diagonal.sidemove == 141 && diagonal.forwardmove == 141);
@@ -160,7 +260,7 @@ int main(void)
 	assert(cls.key_dest == key_game && presses[K_ENTER] == 1);
 	frame();
 	frame();
-	assert(presses[K_TRIG_RIGHT] == 1 && cl.viewangles[YAW] == -30);
+	assert(presses[K_TRIG_RIGHT] == 2 && cl.viewangles[YAW] == -30);
 
 	cl.frame.playerstate.stats[STAT_LAYOUTS] = LAYOUT_QUARTERMASTER;
 	frame();
@@ -171,6 +271,6 @@ int main(void)
 	assert(presses[K_BTN_START] == 1);
 
 	VR_InputShutdown();
-	assert(!sets);
-	puts("Touch input, menu transitions, snap hysteresis and focus loss passed");
+	assert(!sets && !spaces);
+	puts("Touch aim, movement, menus, snap turns, tracking and focus loss passed");
 }

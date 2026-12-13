@@ -20,10 +20,16 @@ Allow space for both copies. Updates signed with the same key refresh changed
 game files and retain saves and settings. A locally rebuilt APK usually has
 a different debug key. Back up your saves before uninstalling an earlier build.
 
-Start with **New game / saves**. Face forward when entering play. The headset
-controls your view and aim. Physical movement provides limited leaning. Use
-the stick to move through the level. The game still uses its desktop
-locomotion speeds and vehicle cameras. Stop if you feel uncomfortable.
+Start with **New game / saves**. Face forward when entering play. Look around
+with the headset and point the right Touch controller to aim. The left stick
+moves relative to your headset, even while you point to one side. Physical
+movement lets you lean a short distance. The game still uses its desktop
+locomotion speeds and vehicle cameras.
+
+Under **Options & controls**, choose **VR aim source** to use Right Touch
+(default), Left Touch or Headset. This changes direction only. Button mappings
+stay the same. **VR snap turn** changes the turn angle in 5° steps from 0°
+to 90°. Set it to 0° to disable stick turns.
 
 | Default Touch control | Action |
 | --- | --- |
@@ -39,8 +45,11 @@ locomotion speeds and vehicle cameras. Stop if you feel uncomfortable.
 | Left / right grip | Scores / quick grenade |
 | Left / right stick click | Walk / cycle grenades |
 
-The archived setting `vr_snapturn_angle` accepts 0–90 degrees. A value of
-zero disables stick turning. Gamepad remaps also affect the Touch buttons.
+The archived settings are `vr_aim_hand` (0 headset, 1 right, 2 left) and
+`vr_snapturn_angle` (default 30). Gamepad remaps also affect Touch buttons.
+If the selected controller loses orientation tracking, aim follows the headset
+until tracking returns. Ladders, vehicles, mounted positions and underwater
+movement use headset aim.
 
 ## Test a shared match
 
@@ -56,11 +65,22 @@ zero disables stick turning. Gamepad remaps also affect the Touch buttons.
 ./q2ded -portable +set deathmatch 1 +set maxclients 4 +map pp_switchyard
 ```
 
-For direct joining if discovery fails, the engine runs
-`baseq2/autoexec.cfg` on startup. Add a line such as `connect 192.168.1.20:27910`
-using the PC's LAN address. This file lives under
-`/sdcard/Android/data/org.plasticplatoon.vr/files/` and is separate from
-the installed mission packs. Remove the line to return to the normal menu.
+If the PC doesn't appear, choose **Join by IP** in the server list. Use
+either stick to highlight a key and A to enter the PC's IPv4 address.
+Select **JOIN**. The default port is 27910. For a custom port, enter the
+full address, for example `192.168.1.20:27911`. The keypad remembers the
+last address you submitted. **CLEAR** starts a new entry and **B** cancels.
+
+## First headset check
+
+* In a quiet area of the first mission, hold the controller still and turn
+  your head. The reticle should stay on the same point while it is in view.
+  Walk forward while pointing to the side, then test a snap turn.
+* Lean toward a nearby wall. Check that the eyes stay aligned. Recenter the
+  headset, pause and resume, then make sure no held menu button activates
+  an in-game action.
+* Join a PC match, respawn, disconnect and try the saved **Join by IP** entry.
+  Check positional sound and frame pacing on both small and large maps.
 
 For launch diagnostics use `adb logcat | grep -E 'Plastic Platoon|OpenXR|SDL'`.
 Check the OpenXR stereo dimensions, renderer initialization and map load.
@@ -100,8 +120,8 @@ adb install -r build/android/PlasticPlatoonVR-debug.apk
 ```
 
 The native library checks inspect the ABI, loader linkage and dynamic entry
-points. The host tests exercise Touch action transitions and focus loss,
-pose conversion, eye projection and culling, the split-screen restrictions
+points. The host tests exercise Touch aiming and movement, tracking loss,
+the server keypad, stereo projection and culling, split-screen restrictions
 and installation from the signed APK.
 
 ## Implementation and limitations
@@ -112,17 +132,20 @@ and installation from the signed APK.
   Plastic Platoon commands using protocols 3401/3402.
 * Each compositor frame advances the game once. The renderer draws the
   same scene for two independently tracked views and draws UI once on a
-  transparent head-locked quad. Head yaw and pitch feed ordinary input.
-  The viewer can lean up to 12 world units with collision checks. Leaning
-  does not move the server player, so close objects can exhibit parallax
-  between the reticle and the server's line of sight.
-* The first build has head-directed aiming, gamepad-style Touch input and
-  a desktop-style HUD. Independent tracked hands, room-scale locomotion,
-  VR-specific vehicle cameras and comfort tuning remain future work.
+  transparent head-locked quad. One collision check limits lean to 12 world
+  units while preserving the distance between the eyes.
+* Controller aim uses the selected controller's orientation. The player
+  origin remains the same as on PC. Each eye draws the reticle at the
+  projected position of one shared world point. The desktop scope mask
+  and centered sight overlay are hidden during controller aim. Tracked
+  hand models, room-scale walking, VR scopes and dedicated vehicle cameras
+  remain future work.
 * Host validation used a temporary simulated OpenXR runtime with Mesa GLES
   and an offscreen Linux build of the VR client. It rendered Operation
-  Nightlight in stereo and joined a Linux PC player on a dedicated Switchyard
-  server. Testing on physical Quest hardware remains necessary for Android
+  Nightlight in stereo and used the keypad to join a Linux PC player on a
+  dedicated Switchyard server. The tests covered both aim hands, tracking
+  loss, snap turning, leaning and recentering. Testing on physical Quest
+  hardware remains necessary for Android
   launch, audio, tracking, suspend/resume, LAN discovery and frame timing.
   In particular check the 13.9 ms frame budget at 72 Hz on large maps.
 

@@ -4812,9 +4812,15 @@ SCR_UpdateScreen(void)
 				}
 				else
 				{
-					SCR_DrawScopeMask(scr_vrect.x, scr_vrect.y, scr_vrect.width,
-						scr_vrect.height, CL_ScopeMaskProgress());
-					SCR_DrawADSOverlay();
+#ifdef PP_VR
+					/* The flat scope and sights point at the center of the HUD. */
+					if (!VR_ControllerAim(NULL))
+#endif
+					{
+						SCR_DrawScopeMask(scr_vrect.x, scr_vrect.y, scr_vrect.width,
+							scr_vrect.height, CL_ScopeMaskProgress());
+						SCR_DrawADSOverlay();
+					}
 					SCR_DrawStats();
 					SCR_DrawSpectatorHUD();
 					SCR_DrawSpeed();
@@ -4921,6 +4927,33 @@ SCR_GetDefaultScale(void)
 	return i;
 }
 
+static float
+SCR_CrosshairScale(void)
+{
+	if (crosshair->modified)
+	{
+		crosshair->modified = false;
+		SCR_TouchPics();
+	}
+	if (!crosshair_pic[0]) return 0;
+	return crosshair_scale->value < 0 ? SCR_GetDefaultScale() : SCR_ClampScale(crosshair_scale->value);
+}
+
+#ifdef PP_VR
+void
+SCR_DrawEyeCrosshair(float x, float y, int width)
+{
+	float scale = SCR_CrosshairScale();
+	if (scale > 0)
+	{
+		/* Keep the one-pixel strokes visible on lower-resolution eyes. */
+		scale = fmaxf(1, scale * width / viddef.width);
+		Draw_PicScaled(lroundf(x - crosshair_width * scale / 2),
+			lroundf(y - crosshair_height * scale / 2), crosshair_pic, scale);
+	}
+}
+#endif
+
 void
 SCR_DrawCrosshair(void)
 {
@@ -4938,25 +4971,11 @@ SCR_DrawCrosshair(void)
 		return;
 	}
 
-	if (crosshair->modified)
-	{
-		crosshair->modified = false;
-		SCR_TouchPics();
-	}
-
-	if (!crosshair_pic[0])
-	{
-		return;
-	}
-
-	if (crosshair_scale->value < 0)
-	{
-		scale = SCR_GetDefaultScale();
-	}
-	else
-	{
-		scale = SCR_ClampScale(crosshair_scale->value);
-	}
+#ifdef PP_VR
+	if (VR_ControllerAim(NULL)) return;
+#endif
+	scale = SCR_CrosshairScale();
+	if (!scale) return;
 
 	if (cl.frame.playerstate.pmove.pm_type == PM_VEHICLE)
 	{

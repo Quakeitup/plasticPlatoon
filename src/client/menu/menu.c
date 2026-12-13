@@ -2664,6 +2664,18 @@ static menulist_s s_options_quality_list;
 static menulist_s s_options_console_action;
 static menulist_s s_options_pauseonfocus_box;
 
+#ifdef PP_VR
+static menulist_s s_options_vr_aim;
+static menuslider_s s_options_vr_snap;
+static qboolean s_options_vr_tight;
+
+static void
+VRAimFunc(void *unused)
+{
+	Cvar_SetValue("vr_aim_hand", s_options_vr_aim.curvalue);
+}
+#endif
+
 static void
 CrosshairFunc(void *unused)
 {
@@ -2869,6 +2881,10 @@ FreeLookFunc(void *unused)
 static void
 ControlsSetMenuItemValues(void)
 {
+#ifdef PP_VR
+	float hand = Cvar_VariableValue("vr_aim_hand");
+	s_options_vr_aim.curvalue = (hand == 1 || hand == 2) ? (int)hand : 0;
+#endif
 	s_options_oggshuffle_box.curvalue = Cvar_VariableValue("ogg_shuffle");
 	s_options_oggenable_box.curvalue = (Cvar_VariableValue("ogg_enable") != 0);
 	s_options_quality_list.curvalue = (Cvar_VariableValue("s_openal") == 0);
@@ -2887,6 +2903,9 @@ ControlsResetDefaultsFunc(void *unused)
 {
 	Cbuf_AddText("exec default.cfg\n");
 	Cbuf_AddText("exec yq2.cfg\n");
+#ifdef PP_VR
+	Cbuf_AddText("reset vr_aim_hand\nreset vr_snapturn_angle\n");
+#endif
 	Cbuf_Execute();
 
 	ControlsSetMenuItemValues();
@@ -3052,6 +3071,28 @@ Options_MenuInit(void)
 	s_options_menu.x = viddef.width / 2;
 	s_options_menu.y = viddef.height / (2 * scale) - 58;
 	s_options_menu.nitems = 0;
+
+#ifdef PP_VR
+	static const char *vr_aim_names[] = {"Headset", "Right Touch", "Left Touch", NULL};
+	s_options_vr_aim.generic.type = MTYPE_SPINCONTROL;
+	s_options_vr_aim.generic.name = "VR aim source";
+	s_options_vr_aim.generic.statusbar = "Button mappings stay the same";
+	s_options_vr_aim.generic.callback = VRAimFunc;
+	s_options_vr_aim.itemnames = vr_aim_names;
+	Menu_AddItem(&s_options_menu, &s_options_vr_aim);
+
+	s_options_vr_snap.generic.type = MTYPE_SLIDER;
+	s_options_vr_snap.generic.name = "VR snap turn";
+	s_options_vr_snap.generic.y = (y += 10);
+	s_options_vr_snap.generic.statusbar = "Degrees per turn (0 = off)";
+	s_options_vr_snap.cvar = "vr_snapturn_angle";
+	s_options_vr_snap.minvalue = 0;
+	s_options_vr_snap.maxvalue = 90;
+	s_options_vr_snap.slidestep = 5;
+	s_options_vr_snap.printformat = "%.0f";
+	Menu_AddItem(&s_options_menu, &s_options_vr_snap);
+	y += 20;
+#endif
 
 	s_options_sfxvolume_slider.generic.type = MTYPE_SLIDER;
 	s_options_sfxvolume_slider.generic.x = 0;
@@ -3245,12 +3286,31 @@ Options_MenuInit(void)
 	Menu_AddItem(&s_options_menu, (void *)&s_options_customize_options_action);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_defaults_action);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_console_action);
+
+#ifdef PP_VR
+	/* Leave room for the status bar even at the largest HUD text size. */
+	s_options_vr_tight = s_options_menu.y + y + 18 > viddef.height / scale;
+	if (s_options_vr_tight)
+	{
+		for (int i = 0; i < s_options_menu.nitems; i++)
+		{
+			menucommon_s *item = s_options_menu.items[i];
+			item->y = i * 9;
+		}
+		Menu_Center(&s_options_menu);
+	}
+#endif
 }
 
 static void
 Options_MenuDraw(void)
 {
-	M_Banner("m_banner_options");
+#ifdef PP_VR
+	if (!s_options_vr_tight)
+#endif
+	{
+		M_Banner("m_banner_options");
+	}
 	Menu_AdjustCursor(&s_options_menu, 1);
 	s_options_menu.title = "OPTIONS";
 	Menu_Draw(&s_options_menu);
@@ -4787,6 +4847,10 @@ static menuaction_s s_joinserver_search_action;
 static menuaction_s s_joinserver_address_book_action;
 static menuaction_s s_joinserver_server_actions[MAX_LOCAL_SERVERS];
 
+#ifdef PP_VR
+#include "vr_join.inc"
+#endif
+
 int m_num_servers;
 #define NO_SERVER_STRING "<no server>"
 
@@ -4880,10 +4944,12 @@ SearchLocalGames(void)
 					 "could take up to a minute, so\n"
 					 "please be patient.";
 	m_popup_endtime = cls.realtime + 2000;
+#ifndef PP_VR
 	M_Popup();
 
 	/* the text box won't show up unless we do a buffer swap */
 	R_EndFrame();
+#endif
 
 	/* send out info packets */
 	CL_PingServers_f();
@@ -4936,6 +5002,15 @@ JoinServer_MenuInit(void)
 			local_server_netadr_strings[i];
 	}
 
+#ifdef PP_VR
+	static menuaction_s join_by_ip = {.generic = {
+		.type = MTYPE_ACTION, .name = "join by IP", .flags = QMF_LEFT_JUSTIFY,
+		.callback = VR_JoinOpen, .statusbar = "Enter a server address with Touch"
+	}};
+	s_joinserver_address_book_action.generic.y += 10;
+	s_joinserver_search_action.generic.y += 10;
+	Menu_AddItem(&s_joinserver_menu, &join_by_ip);
+#endif
 	Menu_AddItem(&s_joinserver_menu, &s_joinserver_address_book_action);
 	Menu_AddItem(&s_joinserver_menu, &s_joinserver_server_title);
 	Menu_AddItem(&s_joinserver_menu, &s_joinserver_search_action);

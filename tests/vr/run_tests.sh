@@ -9,7 +9,7 @@ if [ -n "${OPENXR_PATH:-}" ]; then
 else
     xr=-I/usr/include
 fi
-for test in vr_input_test vr_math_test; do
+for test in vr_input_test vr_math_test vr_join_test; do
     "${CC:-cc}" -O2 -std=c11 -D_DEFAULT_SOURCE "$xr" "tests/vr/$test.c" -lm -o "$tmp/$test"
     "$tmp/$test"
 done

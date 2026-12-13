@@ -5,6 +5,7 @@
 #define PP_VR_MATH_H
 
 #include <math.h>
+#include <stdbool.h>
 #include <openxr/openxr.h>
 
 #define VR_DEGREES (180.0f / 3.14159265358979323846f)
@@ -63,6 +64,17 @@ VR_Offset(XrVector3f pos, XrVector3f origin, float yaw, float out[3])
 	out[0] = x * c - y * s;
 	out[1] = x * s + y * c;
 	out[2] = (pos.y - origin.y) * VR_UNITS_PER_METER;
+}
+
+/* Eye-space point to top-left normalized pixels. The two optical centers
+ * need not be at the center of their respective images. */
+static inline bool
+VR_Project(const float tangents[4], float depth, float right, float up, float *x, float *y)
+{
+	if (depth <= 0 || tangents[1] <= tangents[0] || tangents[3] <= tangents[2]) return false;
+	*x = (right / depth - tangents[0]) / (tangents[1] - tangents[0]);
+	*y = (tangents[3] - up / depth) / (tangents[3] - tangents[2]);
+	return *x >= 0 && *x <= 1 && *y >= 0 && *y <= 1;
 }
 
 #endif
