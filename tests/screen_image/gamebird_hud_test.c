@@ -122,6 +122,27 @@ static void setup(int width, int height)
     Q_strlcpy(cl.configstrings[CS_IMAGES + 4], "a_grenades", MAX_QPATH);
 }
 
+static void test_center_messages(void)
+{
+    const char *route = "Follow the green books, then the red books.";
+    setup(1280, 960);
+    r_consolescale = &hud_scale;
+    hud_scale.value = 2;
+    Q_strlcpy(scr_centerstring, route, sizeof(scr_centerstring));
+    SCR_DrawCenterString();
+    assert(text_rows == 2 && !strcmp(rendered_text, route));
+
+    setup(320, 240);
+    SCR_DrawCenterStringInRect("Objective\n\nFollow the green books, then the red books.",
+        0, 0, 320, 240, 1);
+    assert(text_rows == 3 && text_y == 84 + 3 * 8);
+    assert(!strcmp(rendered_text, "Objective Follow the green books, then the red books."));
+
+    setup(320, 240);
+    SCR_DrawCenterStringInRect("0123456789012345678901234567890123456789X", 0, 0, 320, 240, 1);
+    assert(text_rows == 2 && !strcmp(rendered_text, "01234567890123456789012345678901234567 89X"));
+}
+
 static void check_purchase_frame(const char *balance, int expected_tier_width)
 {
     quartermaster_panel_t panel = {.page = QM_PAGE_UPGRADES, .focus = 0, .balance = "500 Sprues"};
@@ -276,6 +297,7 @@ int main(void)
     text_rows = text_length = 0;
     SCR_ExecuteLayoutString("xv 0 yv 54 cstring2 \"Infiltrate Sandcastle One via the broken wall or drainage pipe. Destroy its communications radio.\"");
     assert(text_rows == 1);
+    test_center_messages();
     test_quartermaster_purchase();
     test_loadout();
     puts("Game Bird HUD bounds, stat columns, grenade placement and word-wrapped mission help passed");

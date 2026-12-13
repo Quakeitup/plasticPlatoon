@@ -213,10 +213,40 @@ SCR_DrawDebugGraph(void)
 }
 
 static char scr_centerstring[1024];
-static float scr_centertime_start; /* for slow victory printing */
 static float scr_centertime_off;
-static int scr_center_lines;
-static int scr_erase_center;
+
+/* Preserve explicit line breaks and wrap long objectives at word boundaries.
+ * A single word wider than the viewport must still advance by a full row. */
+static const char *
+SCR_CenterLine(const char *text, int columns, int *length)
+{
+	int n = 0;
+	while (n < columns && text[n] && text[n] != '\n')
+	{
+		n++;
+	}
+
+	const char *next = text + n;
+	if (*next && *next != '\n')
+	{
+		int split = n;
+		while (split > 0 && text[split] != ' ')
+		{
+			split--;
+		}
+		if (split > 0)
+		{
+			n = split;
+			next = text + n;
+			while (*next == ' ')
+			{
+				next++;
+			}
+		}
+	}
+	*length = n;
+	return *next == '\n' ? next + 1 : next;
+}
 
 /*
  * Called for important messages that should stay
@@ -225,224 +255,69 @@ static int scr_erase_center;
 void
 SCR_CenterPrint(char *str)
 {
-	char *s;
-
 	Q_strlcpy(scr_centerstring, str, sizeof(scr_centerstring));
 	scr_centertime_off = scr_centertime->value;
-	scr_centertime_start = cl.time;
 
-	/* count the number of lines for centering */
-	scr_center_lines = 1;
-	s = str;
-
-	while (*s)
-	{
-		if (*s == '\n')
-		{
-			scr_center_lines++;
-		}
-
-		s++;
-	}
-
-	/* echo it to the console */
+	/* Echo the same message to the console. */
 	Com_Printf("\n\n\35\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\37\n\n");
-
-	s = str;
-
-	do
+	for (const char *line = scr_centerstring; *line; )
 	{
-		char line[64];
-		int i, j, l;
-
-		/* scan the width of the line */
-		for (l = 0; l < 40; l++)
-		{
-			if ((s[l] == '\n') || !s[l])
-			{
-				break;
-			}
-		}
-
-		for (i = 0; i < (40 - l) / 2; i++)
-		{
-			line[i] = ' ';
-		}
-
-		for (j = 0; j < l; j++)
-		{
-			line[i++] = s[j];
-		}
-
-		line[i] = '\n';
-		line[i + 1] = 0;
-
-		Com_Printf("%s", line);
-
-		while (*s && *s != '\n')
-		{
-			s++;
-		}
-
-		if (!*s)
-		{
-			break;
-		}
-
-		s++; /* skip the \n */
+		int length;
+		const char *next = SCR_CenterLine(line, 40, &length);
+		Com_Printf("%*s%.*s\n", (40 - length) / 2, "", length, line);
+		line = next;
 	}
-	while (1);
-
 	Com_Printf("\n\n\35\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\37\n\n");
 	Con_ClearNotify();
 }
 
 static void
+SCR_DrawCenterLines(const char *text, int left, int top, int width, int height,
+	float scale, int columns, int long_message_y)
+{
+	int lines = 0, length;
+	for (const char *line = text; *line && lines <= 4; lines++)
+	{
+		line = SCR_CenterLine(line, columns, &length);
+	}
+
+	int y = top + (lines <= 4 ? (int)(height * 0.35f) : long_message_y);
+	const float cell = 8 * scale;
+	while (*text && y + cell <= top + height)
+	{
+		const char *next = SCR_CenterLine(text, columns, &length);
+		int x = left + (width - (int)(length * cell)) / 2;
+		SCR_AddDirtyPoint(x, y);
+		for (int j = 0; j < length; j++)
+		{
+			Draw_CharScaled(x + (int)(j * cell), y, text[j], scale);
+		}
+		y += (int)cell;
+		SCR_AddDirtyPoint(x + (int)(length * cell), y);
+		text = next;
+	}
+}
+
+static void
 SCR_DrawCenterString(void)
 {
-	char *start;
-	int l;
-	int j;
-	int x, y;
-	int remaining;
-	float scale;
-    const int char_unscaled_width  = 8;
-    const int char_unscaled_height = 8;
-
-	/* the finale prints the characters one at a time */
-	remaining = 9999;
-
-	scr_erase_center = 0;
-	start = scr_centerstring;
-	scale = SCR_GetConsoleScale();
-
-	if (scr_center_lines <= 4)
-	{
-		y = (viddef.height * 0.35) / scale;
-	}
-
-	else
-	{
-		y = 48 / scale;
-	}
-
-	do
-	{
-		/* scan the width of the line */
-		for (l = 0; l < 40; l++)
-		{
-			if ((start[l] == '\n') || !start[l])
-			{
-				break;
-			}
-		}
-
-		x = ((viddef.width / scale) - (l * char_unscaled_width)) / 2;
-		SCR_AddDirtyPoint(x, y);
-
-		for (j = 0; j < l; j++, x += char_unscaled_width)
-		{
-			Draw_CharScaled(x * scale, y * scale, start[j], scale);
-
-			if (!remaining--)
-			{
-				return;
-			}
-		}
-
-		SCR_AddDirtyPoint(x, y + char_unscaled_height);
-
-		y += char_unscaled_height;
-
-		while (*start && *start != '\n')
-		{
-			start++;
-		}
-
-		if (!*start)
-		{
-			break;
-		}
-
-		start++; /* skip the \n */
-	}
-	while (1);
+	float scale = SCR_GetConsoleScale();
+	int columns = Q_clamp((int)(viddef.width / (8 * scale)), 1, 40);
+	SCR_DrawCenterLines(scr_centerstring, 0, 0, viddef.width, viddef.height,
+		scale, columns, 48);
 }
 
 void
 SCR_DrawCenterStringInRect(const char *str, int left, int top, int width, int height, float scale)
 {
-	const char *start = str;
-	int lines = 1;
-	int max_cols;
-	int l, j;
-	int x, y;
-	float char_scale;
-	const int char_unscaled = 8;
-
 	if (!str || !str[0] || width <= 0 || height <= 0 || scale <= 0.0f)
 	{
 		return;
 	}
 
-	for (const char *p = str; *p; p++)
-	{
-		if (*p == '\n')
-		{
-			lines++;
-		}
-	}
-
-	char_scale = fmaxf(0.5f, fminf(scale, width / 320.0f));
-	max_cols = Q_clamp((int)((width - 16) / (char_unscaled * char_scale)), 12, 40);
-
-	if (lines <= 4)
-	{
-		y = top + (int)(height * 0.35f);
-	}
-	else
-	{
-		y = top + (int)(20 * char_scale);
-	}
-
-	while (*start)
-	{
-		for (l = 0; l < max_cols; l++)
-		{
-			if ((start[l] == '\n') || !start[l])
-			{
-				break;
-			}
-		}
-
-		x = left + (width - (int)(l * char_unscaled * char_scale)) / 2;
-		SCR_AddDirtyPoint(x, y);
-
-		for (j = 0; j < l; j++)
-		{
-			Draw_CharScaled(x + (int)(j * char_unscaled * char_scale), y, start[j], char_scale);
-		}
-
-		SCR_AddDirtyPoint(x + (int)(l * char_unscaled * char_scale), y + (int)(char_unscaled * char_scale));
-		y += (int)(char_unscaled * char_scale);
-
-		start += l;
-		if (*start == '\n')
-		{
-			start++;
-		}
-		else
-		{
-			while (*start && *start != '\n')
-			{
-				start++;
-			}
-			if (*start == '\n')
-			{
-				start++;
-			}
-		}
-	}
+	float char_scale = fmaxf(0.5f, fminf(scale, width / 320.0f));
+	int columns = Q_clamp((int)((width - 16) / (8 * char_scale)), 1, 40);
+	SCR_DrawCenterLines(str, left, top, width, height, char_scale, columns, (int)(20 * char_scale));
 }
 
 void
