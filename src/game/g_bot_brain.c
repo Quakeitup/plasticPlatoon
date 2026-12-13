@@ -98,7 +98,7 @@ static const bot_personality_t builtin[] = {
 		1.0f, 1.0f, 1.0f, 1 / 3.0f, true, true,
 		RANK_DEFAULT, 1.0f, 1.0f, 1.0f, 1.0f,
 		1.0f, 22, 10, true,
-		1.0f, 150, 1.0f, 1.0f, 1.0f, 0.5f, 0.12f},
+		1.0f, 150, 1.0f, 1.0f, 1.0f, 0.5f, 0.12f, 0},
 	{"rusher", "Closes in with shotguns and the flamethrower, fights on while hurt",
 		0.35f, 6, 1.0f,
 		0.5f, 0.6f, 1.0f, 0.2f, true, true,
@@ -106,7 +106,7 @@ static const bot_personality_t builtin[] = {
 			WEAP_ROCKETLAUNCHER, WEAP_MACHINEGUN, WEAP_GRENADELAUNCHER, WEAP_BFG, WEAP_RAILGUN, WEAP_BLASTER, WEAP_KNIFE),
 		0.7f, 0.6f, 1.0f, 1.0f,
 		0.3f, 8, 5, false,
-		0.5f, 90, 1.0f, 1.5f, 0.3f, 0.9f, 0.12f},
+		0.5f, 90, 1.0f, 1.5f, 0.3f, 0.9f, 0.12f, 0},
 	{"sniper", "Wants the rifle and high ground, keeps its distance, never chases",
 		0.2f, 2, 1.0f,
 		1.6f, 0.8f, 0.5f, 0.4f, false, false,
@@ -114,7 +114,7 @@ static const bot_personality_t builtin[] = {
 			WEAP_GRENADELAUNCHER, WEAP_THUNDERHEAD, WEAP_SUPERSHOTGUN, WEAP_SHOTGUN, WEAP_HYPERBLASTER, WEAP_BLASTER, WEAP_KNIFE),
 		1.0f, 1.0f, 1.0f, 1.2f,
 		2.0f, 40, 18, true,
-		1.2f, 180, 1.0f, 0.8f, 1.2f, 0.3f, 0.12f},
+		1.2f, 180, 1.0f, 0.8f, 1.2f, 0.3f, 0.12f, 0},
 	{"grenadier", "Rockets, grenade launcher and mortar; throws grenades and mines often",
 		0.35f, 4, 1.0f,
 		1.2f, 1.0f, 2.5f, 1 / 3.0f, true, true,
@@ -122,7 +122,7 @@ static const bot_personality_t builtin[] = {
 			WEAP_MACHINEGUN, WEAP_RAILGUN, WEAP_SHOTGUN, WEAP_HYPERBLASTER, WEAP_SMG, WEAP_BLASTER, WEAP_KNIFE),
 		1.0f, 1.0f, 1.0f, 1.5f,
 		1.3f, 20, 10, false,
-		1.0f, 150, 1.0f, 1.0f, 1.0f, 0.6f, 0.12f},
+		1.0f, 150, 1.0f, 1.0f, 1.0f, 0.6f, 0.12f, 0},
 	{"cautious", "Collects health and armor, breaks off early, avoids where it got hurt",
 		0.25f, 3, 1.0f,
 		1.3f, 1.3f, 1.0f, 0.6f, false, false,
@@ -130,7 +130,7 @@ static const bot_personality_t builtin[] = {
 			WEAP_SHOTGUN, WEAP_ROCKETLAUNCHER, WEAP_GRENADELAUNCHER, WEAP_SMG, WEAP_HYPERBLASTER, WEAP_BLASTER, WEAP_KNIFE),
 		2.0f, 2.0f, 0.8f, 1.0f,
 		1.5f, 22, 12, true,
-		1.6f, 240, 1.0f, 0.6f, 1.6f, 0.1f, 0.12f},
+		1.6f, 240, 1.0f, 0.6f, 1.6f, 0.1f, 0.12f, 0},
 	{"hunter", "Sees almost all around, remembers long, hunts its rivals down",
 		-0.2f, 8, 1.2f,
 		0.9f, 1.2f, 1.0f, 0.25f, true, true,
@@ -138,13 +138,13 @@ static const bot_personality_t builtin[] = {
 			WEAP_BFG, WEAP_SHOTGUN, WEAP_ROCKETLAUNCHER, WEAP_GRENADELAUNCHER, WEAP_HYPERBLASTER, WEAP_BLASTER, WEAP_KNIFE),
 		0.9f, 1.0f, 1.0f, 1.0f,
 		0.6f, 10, 6, false,
-		1.0f, 150, 1.6f, 1.6f, 0.8f, 0.8f, 0.12f},
+		1.0f, 150, 1.6f, 1.6f, 0.8f, 0.8f, 0.12f, 1},
 	{"recruit", "Narrow view, short memory, no grenades, barely dodges, learns slowly",
 		0.6f, 2, 0.8f,
 		1.0f, 0.3f, 0, 1 / 3.0f, true, true,
 		RANK_DEFAULT, 1.2f, 1.0f, 0.7f, 1.0f,
 		0.5f, 10, 8, false,
-		0.5f, 60, 0.5f, 0.5f, 0.5f, 0.5f, 0.12f},
+		0.5f, 60, 0.5f, 0.5f, 0.5f, 0.5f, 0.12f, -1},
 };
 
 static bot_personality_t table[BOT_MAX_PERSONALITIES];
@@ -927,6 +927,10 @@ Brain_SkillFor(const edict_t *ent, int match_skill, int levels)
 	{
 		r = Brain_RosterEntry(ent->client->pers.netname);
 		skill = r && *r->skill ? r->skill : Info_ValueForKey(ent->client->pers.userinfo, "skill");
+		/* A bot from outside the roster that names no skill: its personality's
+		   own step, as with addbot <name> <color> hunter. */
+		if (!r && !*skill)
+			return Q_clamp(match_skill + (int)Brain_Style(ent)->skill, 0, levels - 1);
 	}
 	if (*skill == '+' || *skill == '-')
 		return Q_clamp(match_skill + atoi(skill), 0, levels - 1);
