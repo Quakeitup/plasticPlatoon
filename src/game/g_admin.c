@@ -258,7 +258,7 @@ Admin_Maps(char names[][32], int max)
 	{
 		char copy[1024], *token, *save = NULL;
 		Q_strlcpy(copy, lists[l], sizeof(copy));
-		for (token = strtok_r(copy, " ,\n\r", &save); token && count < max; token = strtok_r(NULL, " ,\n\r", &save))
+		for (token = Q_strtok(copy, " ,\n\r", &save); token && count < max; token = Q_strtok(NULL, " ,\n\r", &save))
 		{
 			int k;
 			if (!Admin_MapName(token))
@@ -869,7 +869,7 @@ Admin_Do(edict_t *ent)
 		char names[32][32], list[1024] = "", copy[1024], *token, *save = NULL;
 		int count = 0, at = -1, dir = atoi(a2);
 		Q_strlcpy(copy, sv_maplist->string, sizeof(copy));
-		for (token = strtok_r(copy, " ,\n\r", &save); token && count < 32; token = strtok_r(NULL, " ,\n\r", &save))
+		for (token = Q_strtok(copy, " ,\n\r", &save); token && count < 32; token = Q_strtok(NULL, " ,\n\r", &save))
 		{
 			if (!Q_stricmp(token, a1))
 				at = count;

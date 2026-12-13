@@ -351,6 +351,8 @@ char *Q_strlwr(char *s);
 /* portable safe string copy/concatenate */
 int Q_strlcpy(char *dst, const char *src, int size);
 int Q_strlcat(char *dst, const char *src, int size);
+/* strtok_r, which MSVC lacks: the next token of str (NULL: continue from *save) */
+char *Q_strtok(char *str, const char *delims, char **save);
 
 /* Copies only ASCII chars > 31 && < 127 from s to d, up to n - 1
  * Returns space needed to fully copy s to d (minus null char)
