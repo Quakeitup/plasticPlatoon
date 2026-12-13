@@ -74,6 +74,11 @@ static void SetExecutablePath(char* exePath)
 		exePath[0] = '\0';
 	}
 
+#elif defined(__ANDROID__)
+	/* SDL_main has already selected the application's writable files dir.
+	 * /proc/self/exe would resolve to the system's app_process instead. */
+	Q_strlcpy(exePath, "./", PATH_MAX);
+
 #elif defined(__linux) || defined(__sun)
 
 	// all the platforms that have /proc/$pid/exe or similar that symlink the

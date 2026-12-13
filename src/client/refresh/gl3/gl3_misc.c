@@ -62,7 +62,14 @@ GL3_SetDefaultState(void)
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
 
+#ifdef PP_VR
+	/* The HUD is composited as a premultiplied OpenXR quad. Accumulate
+	 * coverage directly instead of squaring the source alpha. */
+	glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA,
+		GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+#else
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+#endif
 
 #ifndef YQ2_GL3_GLES // see above
 	if (gl_msaa_samples->value)

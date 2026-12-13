@@ -1,0 +1,485 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * OpenXR Android integration adapted from Team Beef's Quake2Quest,
+ * Projects/Android/jni/Quake2VR/Q2VR_SurfaceView.c at d4dac8b5.
+ * SDL owns the Android activity, EGL context and game thread. Keep frame
+ * ownership here, outside the renderer DLL and the network simulation.
+ */
+#define XR_USE_PLATFORM_ANDROID
+#define XR_USE_GRAPHICS_API_OPENGL_ES
+#include <jni.h>
+#include <EGL/egl.h>
+#include <GLES3/gl3.h>
+#include <SDL.h>
+#include <openxr/openxr_platform.h>
+
+#include "../header/client.h"
+#include "vr.h"
+#include "vr_math.h"
+
+#define STEREO XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO
+#define HUD_WIDTH 1280
+#define HUD_HEIGHT 960
+
+typedef struct
+{
+	XrSwapchain handle;
+	XrExtent2Di size;
+	uint32_t count, index;
+	GLuint *fbos, depth;
+	bool acquired;
+} vr_target_t;
+
+static struct
+{
+	JavaVM *vm;
+	jobject activity;
+	XrInstance instance;
+	XrSystemId system;
+	XrSession session;
+	XrSpace local, view;
+	vr_target_t eyes[2], hud;
+	XrView views[2];
+	XrFrameState frame;
+	XrPosef head;
+	XrVector3f origin;
+	float last_yaw;
+	bool running, focused, begun, tracked, anchored, world_drawn, hud_drawn, failed;
+} vr;
+
+static bool
+VR_Check(XrResult result, const char *call)
+{
+	if (XR_FAILED(result))
+	{
+		Com_Printf("OpenXR: %s failed (%d)\n", call, result);
+		return false;
+	}
+	return true;
+}
+
+#define XR_TRY(call) do { if (!VR_Check((call), #call)) return false; } while (0)
+
+static bool
+VR_CreateTarget(vr_target_t *target, int width, int height)
+{
+	XrSwapchainCreateInfo info = {.type = XR_TYPE_SWAPCHAIN_CREATE_INFO};
+	info.usageFlags = XR_SWAPCHAIN_USAGE_SAMPLED_BIT | XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT;
+	info.format = GL_SRGB8_ALPHA8;
+	info.sampleCount = info.faceCount = info.arraySize = info.mipCount = 1;
+	info.width = width;
+	info.height = height;
+	target->size = (XrExtent2Di){width, height};
+	XR_TRY(xrCreateSwapchain(vr.session, &info, &target->handle));
+	XR_TRY(xrEnumerateSwapchainImages(target->handle, 0, &target->count, NULL));
+	if (!target->count) return false;
+
+	XrSwapchainImageOpenGLESKHR *images = calloc(target->count, sizeof(*images));
+	target->fbos = calloc(target->count, sizeof(*target->fbos));
+	if (!images || !target->fbos)
+	{
+		free(images);
+		return false;
+	}
+	for (uint32_t i = 0; i < target->count; ++i)
+		images[i].type = XR_TYPE_SWAPCHAIN_IMAGE_OPENGL_ES_KHR;
+
+	bool ok = VR_Check(xrEnumerateSwapchainImages(target->handle, target->count,
+			&target->count, (XrSwapchainImageBaseHeader *)images), "enumerate images");
+	if (ok)
+	{
+		/* Only color images go to the compositor. Reuse depth across frames. */
+		glGenRenderbuffers(1, &target->depth);
+		glBindRenderbuffer(GL_RENDERBUFFER, target->depth);
+		glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, width, height);
+		glBindRenderbuffer(GL_RENDERBUFFER, 0);
+		glGenFramebuffers(target->count, target->fbos);
+		for (uint32_t i = 0; i < target->count; ++i)
+		{
+			glBindFramebuffer(GL_FRAMEBUFFER, target->fbos[i]);
+			glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+				GL_TEXTURE_2D, images[i].image, 0);
+			glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT,
+				GL_RENDERBUFFER, target->depth);
+			if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+			{
+				Com_Printf("OpenXR: incomplete framebuffer at %dx%d\n", width, height);
+				ok = false;
+				break;
+			}
+		}
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	}
+	free(images);
+	return ok;
+}
+
+static void
+VR_DestroyTarget(vr_target_t *target)
+{
+	if (target->fbos) glDeleteFramebuffers(target->count, target->fbos);
+	if (target->depth) glDeleteRenderbuffers(1, &target->depth);
+	if (target->handle) xrDestroySwapchain(target->handle);
+	free(target->fbos);
+}
+
+static void
+VR_Bind(const vr_target_t *target)
+{
+	glBindFramebuffer(GL_FRAMEBUFFER, target->fbos[target->index]);
+	glViewport(0, 0, target->size.width, target->size.height);
+}
+
+static bool
+VR_Acquire(vr_target_t *target)
+{
+	XrSwapchainImageAcquireInfo acquire = {.type = XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};
+	XrSwapchainImageWaitInfo wait = {.type = XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO,
+		.timeout = XR_INFINITE_DURATION};
+	XR_TRY(xrAcquireSwapchainImage(target->handle, &acquire, &target->index));
+	/* Only an image that completed its wait can be used or released. A
+	 * failed infinite wait leaves this swapchain unusable until teardown. */
+	XrResult result = xrWaitSwapchainImage(target->handle, &wait);
+	if (result != XR_SUCCESS)
+	{
+		Com_Printf("OpenXR: image wait failed (%d)\n", result);
+		vr.failed = true;
+		return false;
+	}
+	target->acquired = true;
+	VR_Bind(target);
+	glDisable(GL_SCISSOR_TEST);
+	glClearColor(0, 0, 0, target == &vr.hud ? 0 : 1);
+	glClear(GL_COLOR_BUFFER_BIT);
+	return true;
+}
+
+static bool
+VR_Release(vr_target_t *target)
+{
+	if (!target->acquired) return false;
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glFlush();
+	XrSwapchainImageReleaseInfo release = {.type = XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO};
+	target->acquired = false;
+	return VR_Check(xrReleaseSwapchainImage(target->handle, &release), "release image");
+}
+
+static bool
+VR_CreateSession(void)
+{
+	JNIEnv *env = SDL_AndroidGetJNIEnv();
+	if (!env || (*env)->GetJavaVM(env, &vr.vm) != JNI_OK) return false;
+	jobject activity = SDL_AndroidGetActivity();
+	if (!activity) return false;
+	vr.activity = (*env)->NewGlobalRef(env, activity);
+	(*env)->DeleteLocalRef(env, activity);
+	if (!vr.activity) return false;
+
+	PFN_xrInitializeLoaderKHR init = NULL;
+	XR_TRY(xrGetInstanceProcAddr(XR_NULL_HANDLE, "xrInitializeLoaderKHR", (PFN_xrVoidFunction *)&init));
+	XrLoaderInitInfoAndroidKHR loader = {.type = XR_TYPE_LOADER_INIT_INFO_ANDROID_KHR,
+		.applicationVM = vr.vm, .applicationContext = vr.activity};
+	XR_TRY(init((XrLoaderInitInfoBaseHeaderKHR *)&loader));
+
+	const char *extensions[] = {XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME,
+		XR_KHR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME};
+	XrInstanceCreateInfoAndroidKHR android = {.type = XR_TYPE_INSTANCE_CREATE_INFO_ANDROID_KHR,
+		.applicationVM = vr.vm, .applicationActivity = vr.activity};
+	XrInstanceCreateInfo info = {.type = XR_TYPE_INSTANCE_CREATE_INFO, .next = &android,
+		.enabledExtensionCount = 2, .enabledExtensionNames = extensions,
+		.applicationInfo = {.applicationName = "Plastic Platoon VR",
+			.applicationVersion = 1, .engineName = "Yamagi Quake II",
+			.engineVersion = 1, .apiVersion = XR_MAKE_VERSION(1, 0, 0)}};
+	XR_TRY(xrCreateInstance(&info, &vr.instance));
+
+	XrSystemGetInfo system = {.type = XR_TYPE_SYSTEM_GET_INFO,
+		.formFactor = XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY};
+	XR_TRY(xrGetSystem(vr.instance, &system, &vr.system));
+	PFN_xrGetOpenGLESGraphicsRequirementsKHR requirements = NULL;
+	XR_TRY(xrGetInstanceProcAddr(vr.instance, "xrGetOpenGLESGraphicsRequirementsKHR",
+		(PFN_xrVoidFunction *)&requirements));
+	XrGraphicsRequirementsOpenGLESKHR limits = {.type = XR_TYPE_GRAPHICS_REQUIREMENTS_OPENGL_ES_KHR};
+	XR_TRY(requirements(vr.instance, vr.system, &limits));
+
+	XrGraphicsBindingOpenGLESAndroidKHR binding = {.type = XR_TYPE_GRAPHICS_BINDING_OPENGL_ES_ANDROID_KHR,
+		.display = eglGetCurrentDisplay(), .context = eglGetCurrentContext()};
+	EGLint id, count;
+	if (!eglQueryContext(binding.display, binding.context, EGL_CONFIG_ID, &id)) return false;
+	const EGLint attrs[] = {EGL_CONFIG_ID, id, EGL_NONE};
+	if (!eglChooseConfig(binding.display, attrs, &binding.config, 1, &count) || count != 1)
+		return false;
+
+	XrSessionCreateInfo session = {.type = XR_TYPE_SESSION_CREATE_INFO,
+		.next = &binding, .systemId = vr.system};
+	XR_TRY(xrCreateSession(vr.instance, &session, &vr.session));
+	XrReferenceSpaceCreateInfo space = {.type = XR_TYPE_REFERENCE_SPACE_CREATE_INFO,
+		.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL,
+		.poseInReferenceSpace.orientation.w = 1};
+	XR_TRY(xrCreateReferenceSpace(vr.session, &space, &vr.local));
+	space.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_VIEW;
+	XR_TRY(xrCreateReferenceSpace(vr.session, &space, &vr.view));
+
+	uint32_t views;
+	XrViewConfigurationView config[2] = {{.type = XR_TYPE_VIEW_CONFIGURATION_VIEW},
+		{.type = XR_TYPE_VIEW_CONFIGURATION_VIEW}};
+	XR_TRY(xrEnumerateViewConfigurationViews(vr.instance, vr.system, STEREO, 2, &views, config));
+	if (views != 2) return false;
+	for (int i = 0; i < 2; ++i)
+	{
+		vr.views[i].type = XR_TYPE_VIEW;
+		if (!VR_CreateTarget(&vr.eyes[i], config[i].recommendedImageRectWidth,
+				config[i].recommendedImageRectHeight)) return false;
+	}
+	return VR_CreateTarget(&vr.hud, HUD_WIDTH, HUD_HEIGHT) && VR_InputInit(vr.instance, vr.session);
+}
+
+bool
+VR_Init(int *width, int *height)
+{
+	if (!VR_CreateSession())
+	{
+		VR_Shutdown();
+		return false;
+	}
+	/* viddef is the flat UI canvas. Each eye gets its own runtime dimensions. */
+	*width = HUD_WIDTH;
+	*height = HUD_HEIGHT;
+	Com_Printf("OpenXR: stereo, left eye %dx%d, HUD %dx%d\n",
+		vr.eyes[0].size.width, vr.eyes[0].size.height, *width, *height);
+	return true;
+}
+
+void
+VR_Shutdown(void)
+{
+	if (vr.begun) VR_EndFrame();
+	if (vr.session) VR_InputShutdown();
+	for (int i = 0; i < 2; ++i) VR_DestroyTarget(&vr.eyes[i]);
+	VR_DestroyTarget(&vr.hud);
+	if (vr.view) xrDestroySpace(vr.view);
+	if (vr.local) xrDestroySpace(vr.local);
+	if (vr.session) xrDestroySession(vr.session);
+	if (vr.instance) xrDestroyInstance(vr.instance);
+	if (vr.activity)
+	{
+		JNIEnv *env = SDL_AndroidGetJNIEnv();
+		(*env)->DeleteGlobalRef(env, vr.activity);
+	}
+	memset(&vr, 0, sizeof(vr));
+}
+
+static bool
+VR_ProcessEvents(void)
+{
+	for (;;)
+	{
+		XrEventDataBuffer event = {.type = XR_TYPE_EVENT_DATA_BUFFER};
+		XrResult result = xrPollEvent(vr.instance, &event);
+		if (result == XR_EVENT_UNAVAILABLE) return true;
+		if (!VR_Check(result, "poll events")) return false;
+		if (event.type == XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING) return false;
+		if (event.type == XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING)
+			vr.anchored = false;
+		if (event.type != XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED) continue;
+
+		const XrEventDataSessionStateChanged *change = (const void *)&event;
+		vr.focused = change->state == XR_SESSION_STATE_FOCUSED;
+		if (change->state == XR_SESSION_STATE_READY)
+		{
+			XrSessionBeginInfo begin = {.type = XR_TYPE_SESSION_BEGIN_INFO,
+				.primaryViewConfigurationType = STEREO};
+			XR_TRY(xrBeginSession(vr.session, &begin));
+			vr.running = true;
+		}
+		else if (change->state == XR_SESSION_STATE_STOPPING)
+		{
+			XR_TRY(xrEndSession(vr.session));
+			vr.running = false;
+			vr.anchored = false;
+		}
+		else if (change->state == XR_SESSION_STATE_EXITING ||
+		         change->state == XR_SESSION_STATE_LOSS_PENDING)
+			return false;
+	}
+}
+
+static bool
+VR_Locate(void)
+{
+	XrSpaceLocation location = {.type = XR_TYPE_SPACE_LOCATION};
+	XR_TRY(xrLocateSpace(vr.view, vr.local, vr.frame.predictedDisplayTime, &location));
+	const XrSpaceLocationFlags valid = XR_SPACE_LOCATION_ORIENTATION_VALID_BIT |
+		XR_SPACE_LOCATION_POSITION_VALID_BIT;
+	if ((location.locationFlags & valid) != valid) return false;
+	vr.head = location.pose;
+
+	XrViewLocateInfo locate = {.type = XR_TYPE_VIEW_LOCATE_INFO,
+		.viewConfigurationType = STEREO, .displayTime = vr.frame.predictedDisplayTime,
+		.space = vr.local};
+	XrViewState state = {.type = XR_TYPE_VIEW_STATE};
+	uint32_t count;
+	XR_TRY(xrLocateViews(vr.session, &locate, &state, 2, &count, vr.views));
+	const XrViewStateFlags flags = XR_VIEW_STATE_ORIENTATION_VALID_BIT | XR_VIEW_STATE_POSITION_VALID_BIT;
+	return count == 2 && (state.viewStateFlags & flags) == flags;
+}
+
+/* Run the game once per compositor frame. Let SDL pump events and keep the
+ * connection alive even while OpenXR is waiting for the session to start. */
+void
+VR_BeginFrame(void)
+{
+	vr.tracked = vr.world_drawn = vr.hud_drawn = false;
+	if (!vr.instance || vr.failed || !VR_ProcessEvents())
+		Com_Quit();
+	if (!vr.running)
+	{
+		SDL_Delay(15);
+		return;
+	}
+	XrFrameWaitInfo wait = {.type = XR_TYPE_FRAME_WAIT_INFO};
+	XrFrameBeginInfo begin = {.type = XR_TYPE_FRAME_BEGIN_INFO};
+	vr.frame = (XrFrameState){.type = XR_TYPE_FRAME_STATE};
+	if (!VR_Check(xrWaitFrame(vr.session, &wait, &vr.frame), "wait frame") ||
+		!VR_Check(xrBeginFrame(vr.session, &begin), "begin frame"))
+		Com_Quit();
+	vr.begun = true;
+	vr.tracked = VR_Locate();
+}
+
+void
+VR_PollInput(void)
+{
+	VR_InputUpdate(vr.begun && vr.focused && vr.tracked);
+}
+
+void
+VR_ApplyHeadAngles(void)
+{
+	if (!vr.tracked) return;
+	vec3_t angles;
+	VR_Angles(vr.head.orientation, angles);
+	/* Preserve server spawn/teleport yaw and stick snap turns. Never send
+	 * tracking coordinates, IPD or head tilt in a player command. */
+	if (!vr.anchored)
+	{
+		vr.origin = vr.head.position;
+		vr.anchored = true;
+	}
+	else
+		cl.viewangles[YAW] += remainderf(angles[YAW] - vr.last_yaw, 360.0f);
+	vr.last_yaw = angles[YAW];
+	cl.viewangles[PITCH] = angles[PITCH] - SHORT2ANGLE(cl.frame.playerstate.pmove.delta_angles[PITCH]);
+	cl.viewangles[ROLL] = 0;
+}
+
+bool
+VR_BeginScreen(void)
+{
+	/* Loading and console paths may also flush outside a frame or recursively. */
+	if (!vr.begun || !vr.frame.shouldRender || vr.hud_drawn || vr.hud.acquired)
+		return false;
+	return VR_Acquire(&vr.hud);
+}
+
+void
+VR_EndScreen(void)
+{
+	vr.hud_drawn = VR_Release(&vr.hud);
+}
+
+static void
+VR_EyeView(refdef_t *eye, int index)
+{
+	const XrView *view = &vr.views[index];
+	const XrFovf fov = view->fov;
+	eye->x = eye->y = 0;
+	eye->width = vr.eyes[index].size.width;
+	eye->height = vr.eyes[index].size.height;
+	eye->vr_tangents[0] = tanf(fov.angleLeft);
+	eye->vr_tangents[1] = tanf(fov.angleRight);
+	eye->vr_tangents[2] = tanf(fov.angleDown);
+	eye->vr_tangents[3] = tanf(fov.angleUp);
+	eye->fov_x = (fov.angleRight - fov.angleLeft) * VR_DEGREES;
+	eye->fov_y = (fov.angleUp - fov.angleDown) * VR_DEGREES;
+
+	const float yaw = cl.viewangles[YAW] + SHORT2ANGLE(cl.frame.playerstate.pmove.delta_angles[YAW])
+		- vr.last_yaw;
+	VR_Angles(view->pose.orientation, eye->viewangles);
+	eye->viewangles[YAW] += yaw;
+
+	/* Bound physical lean to the player's footprint, then preserve the
+	 * headset's eye separation. Camera motion never moves the server body. */
+	vec3_t offset, ipd, end;
+	VR_Offset(vr.head.position, vr.origin, yaw, offset);
+	float length = VectorLength(offset);
+	if (length > 12.0f) VectorScale(offset, 12.0f / length, offset);
+	VR_Offset(view->pose.position, vr.head.position, yaw, ipd);
+	VectorAdd(eye->vieworg, offset, end);
+	VectorAdd(end, ipd, end);
+	vec3_t mins = {-1, -1, -1}, maxs = {1, 1, 1};
+	trace_t trace = CL_PMTrace(eye->vieworg, mins, maxs, end);
+	if (!trace.startsolid && !trace.allsolid)
+		VectorCopy(trace.endpos, eye->vieworg);
+}
+
+void
+VR_RenderWorld(const refdef_t *view)
+{
+	if (!vr.tracked || !vr.anchored || !vr.hud.acquired) return;
+	R_EndFrame(); /* Flush any queued UI before changing the framebuffer. */
+	/* CL_AddEntities and gameplay effects have already run once. Render
+	 * independent copies so prediction and audio retain the center pose. */
+	for (int i = 0; i < 2; ++i)
+	{
+		if (!VR_Acquire(&vr.eyes[i])) break;
+		refdef_t eye = *view;
+		VR_EyeView(&eye, i);
+		R_BeginFrame(0);
+		R_RenderFrame(&eye);
+		R_EndFrame();
+		if (!VR_Release(&vr.eyes[i])) break;
+		if (i == 1) vr.world_drawn = true;
+	}
+	VR_Bind(&vr.hud);
+	R_BeginFrame(0);
+	R_EndWorldRenderpass();
+}
+
+void
+VR_EndFrame(void)
+{
+	if (!vr.begun) return;
+	/* ERR_DROP can unwind past the renderer via longjmp. Never leak a
+	 * swapchain image or submit an incomplete pair after a dropped frame. */
+	VR_Release(&vr.hud);
+	for (int i = 0; i < 2; ++i) VR_Release(&vr.eyes[i]);
+
+	const XrCompositionLayerBaseHeader *layers[2];
+	XrCompositionLayerProjectionView views[2];
+	XrCompositionLayerProjection projection = {.type = XR_TYPE_COMPOSITION_LAYER_PROJECTION,
+		.space = vr.local, .viewCount = 2, .views = views};
+	XrCompositionLayerQuad quad = {.type = XR_TYPE_COMPOSITION_LAYER_QUAD,
+		.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT,
+		.space = vr.view, .eyeVisibility = XR_EYE_VISIBILITY_BOTH,
+		.pose = {.orientation.w = 1, .position.z = -1.5f}, .size = {1.6f, 1.2f},
+		.subImage = {.swapchain = vr.hud.handle, .imageRect.extent = vr.hud.size}};
+	XrFrameEndInfo end = {.type = XR_TYPE_FRAME_END_INFO,
+		.displayTime = vr.frame.predictedDisplayTime,
+		.environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE, .layers = layers};
+	if (vr.world_drawn && vr.hud_drawn)
+	{
+		for (int i = 0; i < 2; ++i)
+		{
+			views[i] = (XrCompositionLayerProjectionView){
+				.type = XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW,
+				.pose = vr.views[i].pose, .fov = vr.views[i].fov,
+				.subImage = {.swapchain = vr.eyes[i].handle,
+					.imageRect.extent = vr.eyes[i].size}};
+		}
+		layers[end.layerCount++] = (const void *)&projection;
+	}
+	if (vr.hud_drawn) layers[end.layerCount++] = (const void *)&quad;
+	vr.begun = false;
+	if (!VR_Check(xrEndFrame(vr.session, &end), "end frame")) vr.failed = true;
+}

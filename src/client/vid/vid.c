@@ -29,6 +29,9 @@
 
 #include "../../client/header/client.h"
 #include "../../client/header/keyboard.h"
+#ifdef PP_VR
+#include "../vr/vr.h"
+#endif
 
 // --------
 
@@ -332,7 +335,12 @@ VID_GetRendererLibPath(const char *renderer, char *path, size_t len)
 		}
 		return;
 	}
+#ifdef __ANDROID__
+	/* Android resolves native libraries by soname in the APK's namespace. */
+	snprintf(path, len, "libref_%s.%s", renderer, lib_ext);
+#else
 	snprintf(path, len, "%sref_%s.%s", Sys_GetBinaryDir(), renderer, lib_ext);
+#endif
 }
 
 /*
@@ -341,6 +349,11 @@ VID_GetRendererLibPath(const char *renderer, char *path, size_t len)
 qboolean
 VID_HasRenderer(const char *renderer)
 {
+#ifdef __ANDROID__
+	/* The APK bundles a single renderer. It may be loaded straight from
+	 * the APK rather than a regular file that stat() can discover. */
+	return renderer && !strcmp(renderer, "gles3");
+#else
 	char reflib_path[MAX_OSPATH] = {0};
 	VID_GetRendererLibPath(renderer, reflib_path, sizeof(reflib_path));
 
@@ -350,6 +363,7 @@ VID_HasRenderer(const char *renderer)
 	}
 
 	return false;
+#endif
 }
 
 /*
@@ -386,6 +400,10 @@ VID_ShutdownRenderer(void)
 		/* Menu previews also cache generated skins without entering a map.
 		 * Drop those pointers before destroying the renderer. */
 		CL_ClearColorSkins();
+#ifdef PP_VR
+		/* OpenXR swapchain resources use the renderer's current GL context. */
+		VR_Shutdown();
+#endif
 		/* Shut down the renderer */
 		re.Shutdown();
 		GLimp_ShutdownGraphics();
@@ -561,6 +579,9 @@ VID_CheckChanges(void)
 		// Mkay, let's try our luck.
 		while (!VID_LoadRenderer())
 		{
+#ifdef PP_VR
+			Com_Error(ERR_FATAL, "Could not initialize the VR renderer.\n");
+#else
 			// We try: custom -> gl3 -> gles3 -> gl1 -> gles1 -> soft.
 			if ((strcmp(vid_renderer->string, "gl3") != 0) &&
 				(strcmp(vid_renderer->string, "gles3") != 0) &&
@@ -596,6 +617,7 @@ VID_CheckChanges(void)
 				// Sorry, no usable renderer found.
 				Com_Error(ERR_FATAL, "No usable renderer found!\n");
 			}
+#endif
 		}
 
 		// Unblock the client.
@@ -616,8 +638,19 @@ VID_Init(void)
 {
 	// Console variables
 	vid_gamma = Cvar_Get("vid_gamma", "1.0", CVAR_ARCHIVE);
+#ifdef PP_VR
+	/* The SDL surface hosts the GL context. OpenXR sets the eye size and
+	 * pacing independently of any desktop video settings copied over. */
+	vid_fullscreen = Cvar_FullSet("vid_fullscreen", "0", CVAR_NOSET);
+	vid_renderer = Cvar_FullSet("vid_renderer", "gles3", CVAR_NOSET);
+	Cvar_FullSet("r_mode", "4", CVAR_NOSET);
+	Cvar_FullSet("vid_highdpiaware", "0", CVAR_NOSET);
+	Cvar_FullSet("r_msaa_samples", "0", CVAR_NOSET);
+	Cvar_FullSet("gl1_stereo", "0", CVAR_NOSET);
+#else
 	vid_fullscreen = Cvar_Get("vid_fullscreen", "0", CVAR_ARCHIVE);
 	vid_renderer = Cvar_Get("vid_renderer", "gl3", CVAR_ARCHIVE);
+#endif
 
 	// Commands
 	Cmd_AddCommand("vid_restart", VID_Restart_f);

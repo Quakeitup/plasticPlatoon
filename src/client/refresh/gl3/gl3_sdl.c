@@ -128,7 +128,10 @@ void GL3_EndFrame(void)
 		gl3state.vbo3DcurOffset = 0;
 	}
 
+#ifndef PP_VR
+	/* OpenXR submits the frame after both eyes and the HUD are ready. */
 	SDL_GL_SwapWindow(window);
+#endif
 }
 
 /*
@@ -144,6 +147,10 @@ qboolean GL3_IsVsyncActive(void)
  */
 void GL3_SetVsync(void)
 {
+#ifdef PP_VR
+	/* Frame pacing comes from xrWaitFrame, independent of SDL's window. */
+	vsyncActive = false;
+#else
 	// Make sure that the user given
 	// value is SDL compatible...
 	int vsync = 0;
@@ -185,6 +192,7 @@ void GL3_SetVsync(void)
        }
 #else
 	vsyncActive = SDL_GL_GetSwapInterval() != 0;
+#endif
 #endif
 }
 
@@ -247,6 +255,9 @@ int GL3_PrepareForWindow(void)
 	SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
 	SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
 	SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
+#ifdef PP_VR
+	SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
+#endif
 	SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
 	SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 
@@ -421,6 +432,16 @@ int GL3_InitContext(void* win)
 	}
 
 #ifdef YQ2_GL3_GLES
+#ifdef PP_VR
+	/* As in Team Beef's Q2VR_SurfaceView.c, keep the display colors from
+	 * the legacy shaders when rendering into OpenXR's sRGB images. */
+	if (SDL_GL_ExtensionSupported("GL_EXT_sRGB_write_control"))
+	{
+		/* Our generated GLES loader does not include the extension token. */
+		const GLenum framebuffer_srgb_ext = 0x8DB9;
+		glDisable(framebuffer_srgb_ext);
+	}
+#endif
 	gl3config.debug_output = GLAD_GL_KHR_debug != 0;
 	gl3config.multiDrawArrays = NULL;
 	if (SDL_GL_ExtensionSupported("GL_EXT_multi_draw_arrays"))

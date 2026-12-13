@@ -36,7 +36,11 @@ CompileShader(GLenum shaderType, const char* shaderSrc, const char* shaderSrc2)
 {
 	GLuint shader = glCreateShader(shaderType);
 
-#ifdef YQ2_GL3_GLES3
+#if defined(PP_VR) && defined(YQ2_GL3_GLES3)
+	/* On mobile GPUs mediump can round positions by more than the distance
+	 * between the eyes in a large map, and truncate 32-bit light masks. */
+	const char* version = "#version 300 es\nprecision highp float;\nprecision highp int;\n";
+#elif defined(YQ2_GL3_GLES3)
 	const char* version = "#version 300 es\nprecision mediump float;\n";
 #else // Desktop GL
 	const char* version = "#version 150\n";

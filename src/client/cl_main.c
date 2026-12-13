@@ -27,6 +27,9 @@
 
 #include <errno.h>
 #include "header/client.h"
+#ifdef PP_VR
+#include "vr/vr.h"
+#endif
 #include "cl_splitscreen.h"
 #include "header/shake.h"
 #include "cl_feedback.h"
@@ -907,6 +910,9 @@ CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, 
 		CL_ReadPackets();
 		CL_UpdateWindowedMouse();
 		IN_Update();
+#ifdef PP_VR
+		VR_PollInput();
+#endif
 		Cbuf_Execute();
 		CL_FixCvarCheats();
 

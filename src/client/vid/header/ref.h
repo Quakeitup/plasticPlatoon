@@ -123,6 +123,11 @@ typedef struct {
 
 	int			num_particles;
 	particle_t	*particles;
+#ifdef PP_VR
+	/* Signed tan(angle) from the current OpenXR view, in left/right/down/up
+	 * order. Leave zero for conventional projections such as menu previews. */
+	float		vr_tangents[4];
+#endif
 } refdef_t;
 
 static inline int
@@ -139,8 +144,12 @@ typedef enum {
 	RESTART_PARTIAL
 } ref_restart_t;
 
-// FIXME: bump API_VERSION?
+#ifdef PP_VR
+/* Reject a desktop renderer with a different refdef_t layout. */
+#define	API_VERSION		8
+#else
 #define	API_VERSION		7
+#endif
 #define EXPORT
 #define IMPORT
 

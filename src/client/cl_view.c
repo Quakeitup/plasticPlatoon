@@ -25,6 +25,9 @@
  */
 
 #include "header/client.h"
+#ifdef PP_VR
+#include "vr/vr.h"
+#endif
 #include "header/shake.h"
 #include "header/performance.h"
 #include "input/header/input.h"
@@ -764,9 +767,14 @@ V_RenderView(float stereo_separation)
 	cl.refdef.fov_y = CalcFov(cl.refdef.fov_x, (float)cl.refdef.width,
 				(float)cl.refdef.height);
 
+#ifdef PP_VR
+	CL_PerfBeginView(0);
+	VR_RenderWorld(&cl.refdef);
+#else
 	CL_Shake_Apply(0, cl.refdef.vieworg, cl.refdef.viewangles);
 	CL_PerfBeginView(0);
 	R_RenderFrame(&cl.refdef);
+#endif
 	CL_PerfEndView(0, &cl.refdef);
 
 	int rescue_target = cl.frame.playerstate.stats[STAT_COOP_TEAMMATE];

@@ -38,6 +38,7 @@ static GLfloat batch2D_verts[MAX_2D_QUADS * 16];
 static int batch2D_count = 0;
 static GLuint batch2D_texnum = 0;
 static qboolean batch2D_blended = false;
+static float ui_opacity = 1.0f;
 static void GL3_SetTextureBlending(qboolean enabled);
 
 void
@@ -146,6 +147,14 @@ GL3_Draw_Flush2D(void)
 	{
 		GL3_SetTextureBlending(true);
 	}
+#ifdef PP_VR
+	else if (ui_opacity == 1.0f)
+	{
+		/* Preserve the shader's alpha cutoff but accumulate surviving
+		 * partial coverage in the premultiplied HUD layer as well. */
+		glEnable(GL_BLEND);
+	}
+#endif
 
 	PP_DrawElements(GL_TRIANGLES, count * 6, GL_UNSIGNED_SHORT, 0);
 
@@ -153,6 +162,12 @@ GL3_Draw_Flush2D(void)
 	{
 		GL3_SetTextureBlending(false);
 	}
+#ifdef PP_VR
+	else if (ui_opacity == 1.0f)
+	{
+		glDisable(GL_BLEND);
+	}
+#endif
 }
 
 static void
@@ -376,8 +391,6 @@ GL3_DrawFrameBufferObject(int x, int y, int w, int h, GLuint fboTexture, const f
 
 	drawTexturedRectangle(x, y, w, h, 0, 1, 1, 0);
 }
-
-static float ui_opacity = 1.0f;
 
 static void
 GL3_SetTextureBlending(qboolean enabled)

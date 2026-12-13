@@ -8,3 +8,8 @@ ${CC:-cc} -std=c11 -D_DEFAULT_SOURCE -DYQ2ARCH='"test"' -DYQ2OSTYPE='"test"' \
     ${TEST_CFLAGS:-} tests/splitscreen/state_test.c src/client/cl_entities.c \
     src/common/shared/shared.c -Wl,--gc-sections -lm -o "$test_build/state_test"
 "$test_build/state_test"
+${CC:-cc} -std=c11 -D_DEFAULT_SOURCE -DYQ2ARCH='"test"' -DYQ2OSTYPE='"test"' \
+    -O2 -g -UNDEBUG -ffunction-sections -fdata-sections -DPP_VR \
+    ${TEST_CFLAGS:-} tests/splitscreen/vr_state_test.c src/client/cl_splitscreen.c \
+    -Wl,--gc-sections -lm -o "$test_build/vr_state_test"
+"$test_build/vr_state_test"

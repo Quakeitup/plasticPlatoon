@@ -30,6 +30,9 @@
 #include "input/header/input.h"
 #include "input/header/aim_assist.h"
 #include "input/header/ads.h"
+#ifdef PP_VR
+#include "vr/vr.h"
+#endif
 
 static cvar_t *cl_nodelta;
 static cvar_t *cl_centertime;
@@ -871,6 +874,7 @@ CL_LadderAimInput(pp_ladder_aim_input_t *in, unsigned short pm_flags, int pm_tim
 	in->ads = ads;
 }
 
+#ifndef PP_VR
 static void
 CL_UpdateLadderAim(usercmd_t *cmd, const vec3_t devices_from)
 {
@@ -900,6 +904,7 @@ CL_UpdateGameBirdLevel(const vec3_t before)
 		frame_msec * 0.001f,
 		cl_gamebird_autolevel_time ? cl_gamebird_autolevel_time->value : 0.25f);
 }
+#endif
 
 /*
  * Send the intended movement message to the server
@@ -932,6 +937,9 @@ CL_BaseMove(usercmd_t *cmd)
 	}
 
 	CL_GameBirdMove(cmd);
+#ifdef PP_VR
+	VR_ApplyInput(cmd);
+#endif
 
 	/* adjust for speed key / running */
 	if (!CL_WalkHeld() && ((in_speed.state & 1) ^ (cl_run->value != 0)))
@@ -1201,7 +1209,6 @@ void
 CL_RefreshCmd(void)
 {
 	usercmd_t *cmd;
-	vec3_t before_look, before_devices;
 	const ss_local_player_t *primary = SS_IsSessionActive() ? SS_GetSlot(0) : NULL;
 	qboolean menu_open = primary && primary->menu_open;
 
@@ -1224,7 +1231,10 @@ CL_RefreshCmd(void)
 	}
 
 	// Add movement
+#ifndef PP_VR
+	vec3_t before_look, before_devices;
 	VectorCopy(cl.viewangles, before_look);
+#endif
 	if (menu_open)
 	{
 		CL_ReleasePrimaryMenuInput();
@@ -1234,6 +1244,11 @@ CL_RefreshCmd(void)
 	{
 		CL_BaseMove(cmd);
 	}
+#ifdef PP_VR
+	/* The headset owns the view, including on ladders. Keep the standard
+	 * pitch limits and usercmd encoding for prediction and PC servers. */
+	VR_ApplyHeadAngles();
+#else
 	VectorCopy(cl.viewangles, before_devices);
 	IN_Move(cmd);
 	if (!menu_open)
@@ -1245,8 +1260,9 @@ CL_RefreshCmd(void)
 			Key_UsingGamepad() && Cvar_VariableValue("cl_aimassist") > 0);
 		CL_UpdateLadderAim(cmd, before_devices);
 	}
+#endif
 
-	// Clamp angels for prediction
+	// Clamp angles for prediction
 	CL_ClampPitch();
 
 	cmd->angles[0] = ANGLE2SHORT(cl.viewangles[0]);
@@ -1271,7 +1287,6 @@ void
 CL_RefreshMove(void)
 {
 	usercmd_t *cmd;
-	vec3_t before_look;
 
 	// CMD to fill
 	cmd = &cl.cmds[cls.netchan.outgoing_sequence & (CMD_BACKUP - 1)];
@@ -1290,6 +1305,10 @@ CL_RefreshMove(void)
 	}
 
 	// Add movement
+#ifdef PP_VR
+	CL_BaseMove(cmd);
+#else
+	vec3_t before_look;
 	VectorCopy(cl.viewangles, before_look);
 	CL_BaseMove(cmd);
 	IN_Move(cmd);
@@ -1298,6 +1317,7 @@ CL_RefreshMove(void)
 		Cvar_VariableValue("cl_aimassist_strength"), Cvar_VariableValue("cl_aimassist_speed"),
 		cls.state == ca_active && cls.key_dest == key_game && CL_IsADSHeld() &&
 		Key_UsingGamepad() && Cvar_VariableValue("cl_aimassist") > 0);
+#endif
 
 	old_sys_frame_time = sys_frame_time;
 }
@@ -1331,11 +1351,13 @@ CL_FinalizeCmd(void)
 
 	// Mouse button events
 	cmd->buttons &= ~BUTTON_GAMEPAD;
+#ifndef PP_VR
 	if (Key_UsingGamepad() && cls.key_dest == key_game &&
 		Cvar_VariableValue("cl_aimassist") > 0)
 	{
 		cmd->buttons |= BUTTON_GAMEPAD;
 	}
+#endif
 	if ((in_attack.state & 3) && !gamebird_rockets)
 	{
 		cmd->buttons |= BUTTON_ATTACK;

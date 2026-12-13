@@ -30,6 +30,10 @@
 #include "../client/header/performance.h"
 #endif
 #include <setjmp.h>
+#ifdef PP_VR
+#include "../client/vid/header/ref.h"
+#include "../client/vr/vr.h"
+#endif
 
 cvar_t *developer;
 cvar_t *modder;
@@ -172,7 +176,9 @@ Qcommon_Mainloop(void)
 	/* The mainloop. The legend. */
 	while (1)
 	{
-#ifndef DEDICATED_ONLY
+#ifdef PP_VR
+		VR_BeginFrame();
+#elif !defined(DEDICATED_ONLY)
 		if (!cl_timedemo->value)
 		{
 			// Throttle the game a little bit.
@@ -210,6 +216,9 @@ Qcommon_Mainloop(void)
 		curtime = (int)(newtime / 1000ll);
 
 		Qcommon_Frame(newtime - oldtime);
+#ifdef PP_VR
+		VR_EndFrame();
+#endif
 		oldtime = newtime;
 	}
 }
@@ -435,12 +444,6 @@ Qcommon_Frame(int usec)
 	int time_between = 0;
 	int time_after;
 
-	// Target packetframerate.
-	float pfps;
-
-	// Target renderframerate.
-	float rfps;
-
 	// Time since last packetframe in microsec.
 	static int packetdelta = 1000000;
 
@@ -537,6 +540,8 @@ Qcommon_Frame(int usec)
 	}
 
 
+#ifndef PP_VR
+	float pfps, rfps;
 	/* We can render 1000 frames at maximum, because the minimum
 	   frametime of the client is 1 millisecond. And of course we
 	   need to render something, the framerate can never be less
@@ -623,6 +628,7 @@ Qcommon_Frame(int usec)
 	{
 		pfps = SV_FPS();
 	}
+#endif
 
 	// Calculate timings.
 	packetdelta += usec;
@@ -630,6 +636,11 @@ Qcommon_Frame(int usec)
 	clienttimedelta += usec;
 	servertimedelta += usec;
 
+#ifdef PP_VR
+	/* xrWaitFrame already paced the display. Keep the 10 ms minimum
+	 * packet interval for high-refresh headsets and movement prediction. */
+	packetframe = packetdelta >= 10000;
+#else
 	if (!cl_timedemo->value)
 	{
 		if (cl_async->value)
@@ -663,6 +674,7 @@ Qcommon_Frame(int usec)
 			}
 		}
 	}
+#endif
 
 	// Dedicated server terminal console.
 	do {

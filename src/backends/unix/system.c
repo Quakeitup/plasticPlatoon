@@ -36,6 +36,9 @@
 #include <errno.h>
 #include <sys/stat.h>
 #include <sys/select.h> /* for fd_set */
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
 #ifndef FNDELAY
 #define FNDELAY O_NDELAY
 #endif
@@ -71,22 +74,25 @@ Sys_Error(const char *error, ...)
 	va_list argptr;
 	char string[1024];
 
+	va_start(argptr, error);
+	vsnprintf(string, sizeof(string), error, argptr);
+	va_end(argptr);
+#ifdef __ANDROID__
+	__android_log_write(ANDROID_LOG_ERROR, PP_PRODUCT_NAME, string);
+#else
 	/* change stdin to blocking */
 	if (fcntl(fileno(stdin), F_SETFL, fcntl(0, F_GETFL, 0) & ~FNDELAY))
 	{
 		Com_Printf("%s: change stdin to blocking %s\n",
 			__func__, strerror(errno));
 	}
-
+#endif
 
 #ifndef DEDICATED_ONLY
 	CL_Shutdown();
 #endif
 	Qcommon_Shutdown();
 
-	va_start(argptr, error);
-	vsnprintf(string, 1024, error, argptr);
-	va_end(argptr);
 	fprintf(stderr, "Error: %s\n", string);
 
 	exit(1);
@@ -106,11 +112,13 @@ Sys_Quit(void)
 	}
 
 	Qcommon_Shutdown();
+#ifndef __ANDROID__
 	if (fcntl(fileno(stdin), F_SETFL, fcntl(0, F_GETFL, 0) & ~FNDELAY))
 	{
 		Com_Printf("%s: change stdin to blocking %s\n",
 			__func__, strerror(errno));
 	}
+#endif
 
 	printf("------------------------------------\n");
 
@@ -204,6 +212,13 @@ Sys_ConsoleInput(void)
 void
 Sys_ConsoleOutput(char *string)
 {
+#ifdef __ANDROID__
+	if (string[0] == 0x01 || string[0] == 0x02)
+	{
+		string++;
+	}
+	__android_log_write(ANDROID_LOG_INFO, PP_PRODUCT_NAME, string);
+#else
 	if ((string[0] == 0x01) || (string[0] == 0x02))
 	{
 		if (color_active)
@@ -228,6 +243,7 @@ Sys_ConsoleOutput(char *string)
 	}
 
 	fputs(string, stdout);
+#endif
 }
 
 /* ================================================================ */
@@ -416,12 +432,14 @@ Sys_GetGameAPI(void *parms)
 	typedef void *(*fnAPI)(void *);
 	fnAPI GetGameAPI;
 
+#ifndef __ANDROID__
 	char name[MAX_OSPATH];
 	const char *path, *str_p;
 #ifdef __APPLE__
 	const char *gamename = "game.dylib";
 #else
 	const char *gamename = "game.so";
+#endif
 #endif
 
 	if (game_library)
@@ -430,6 +448,11 @@ Sys_GetGameAPI(void *parms)
 		return NULL;
 	}
 
+#ifdef __ANDROID__
+	/* Resolve only the APK's native library, never executable code from
+	 * writable game directories or downloaded content. */
+	GetGameAPI = (fnAPI)Sys_LoadLibrary("libgame.so", "GetGameAPI", &game_library);
+#else
 	Com_Printf("Loading library: %s\n", gamename);
 
 	/* now run through the search paths */
@@ -492,6 +515,7 @@ Sys_GetGameAPI(void *parms)
 	}
 
 	GetGameAPI = (fnAPI)dlsym(game_library, "GetGameAPI");
+#endif
 
 	if (!GetGameAPI)
 	{

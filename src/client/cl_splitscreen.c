@@ -27,8 +27,8 @@ static const char *ss_session_actions[SS_SESSION_ACTION_COUNT] =
 
 static ss_state_t ss_state =
 {
-	.transport = SS_TRANSPORT_SPLITSCREEN,
-	.requested_players = 2
+	.transport = SS_FIRST_TRANSPORT,
+	.requested_players = SS_DEFAULT_PLAYERS
 };
 
 /* The field of view each slot last rendered with; the free crosshair on a
@@ -192,6 +192,11 @@ SS_ViewmodelAngleOffset(float angle, float base)
 static int
 SS_ClampPlayerCount(int player_count)
 {
+	if (!SS_SPLITSCREEN_SUPPORTED)
+	{
+		return 1;
+	}
+
 	if (player_count < 2)
 	{
 		return 2;
@@ -3925,8 +3930,8 @@ SS_ResetState(void)
 	}
 
 	memset(&ss_state, 0, sizeof(ss_state));
-	ss_state.transport = SS_TRANSPORT_SPLITSCREEN;
-	ss_state.requested_players = 2;
+	ss_state.transport = SS_FIRST_TRANSPORT;
+	ss_state.requested_players = SS_DEFAULT_PLAYERS;
 	SS_SetSessionCvar("ss_active", 0);
 	SS_SetSessionCvar("ss_players", 0);
 }
@@ -3934,6 +3939,10 @@ SS_ResetState(void)
 void
 SS_SetTransport(ss_transport_t transport)
 {
+	if (transport < SS_FIRST_TRANSPORT || transport > SS_TRANSPORT_INTERNET)
+	{
+		transport = SS_FIRST_TRANSPORT;
+	}
 	ss_state.transport = transport;
 	ss_state.enabled = (transport == SS_TRANSPORT_SPLITSCREEN);
 }
@@ -4153,6 +4162,11 @@ SS_ResetLobbySlots(void)
 void
 SS_BeginJoinLobby(int host_device)
 {
+	if (!SS_SPLITSCREEN_SUPPORTED)
+	{
+		return;
+	}
+
 	SS_RefreshDevices();
 	SS_SetPlayerCount(2);
 	SS_ResetLobbySlots();
@@ -4167,6 +4181,11 @@ SS_BeginLobby(void)
 	int next_device = 2;
 	int gamepad_count = 0;
 	int player_count = SS_GetPlayerCount();
+
+	if (!SS_SPLITSCREEN_SUPPORTED)
+	{
+		return;
+	}
 
 	SS_RefreshDevices();
 	for (i = 2; i < SS_GetDeviceCount(); ++i)
@@ -4294,7 +4313,7 @@ SS_PackLobbySlots(void)
 void
 SS_SetPendingMatch(const ss_match_config_t *config)
 {
-	if (!config)
+	if (!SS_SPLITSCREEN_SUPPORTED || !config)
 	{
 		memset(&ss_state.match, 0, sizeof(ss_state.match));
 		return;
@@ -4478,6 +4497,14 @@ SS_CalcViewports(int player_count, int screen_w, int screen_h,
 	}
 
 	player_count = SS_ClampPlayerCount(player_count);
+
+	if (player_count == 1)
+	{
+		out_rects[0].w = screen_w;
+		out_rects[0].h = screen_h;
+		out_rects[0].active = true;
+		return;
+	}
 
 	if (player_count == 2)
 	{
@@ -4750,6 +4777,11 @@ void
 SS_BeginSession(void)
 {
 	int i;
+
+	if (!SS_SPLITSCREEN_SUPPORTED)
+	{
+		return;
+	}
 
 	memset(ss_entity_event_frames, 0, sizeof(ss_entity_event_frames));
 

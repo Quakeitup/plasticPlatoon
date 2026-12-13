@@ -53,3 +53,12 @@ __pycache__/
 /maps/source/pp_garden_infiltration-crash.map
 /maps/source/pp_garden_infiltration-crash.txt
 /tools/performance/pi_bench/input_driver*.so
+
+# Local Android build outputs and signing material
+/android/obj/
+/android/libs/
+/android/build/
+/android/.gradle/
+/android/local.properties
+/android/*.keystore
+/android/*.apk

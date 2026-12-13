@@ -30,6 +30,9 @@
 #include <stdint.h>
 
 #include "header/client.h"
+#ifdef PP_VR
+#include "vr/vr.h"
+#endif
 #include "header/performance.h"
 #include "cl_splitscreen.h"
 #include "input/header/aim_assist.h"
@@ -4676,9 +4679,15 @@ SCR_UpdateScreen(void)
 		return; /* not initialized yet */
 	}
 
+#ifdef PP_VR
+	if (!VR_BeginScreen()) return;
+#endif
 	SCR_QMUpdateIntro();
 
 	CL_PerfBeginDisplay();
+#ifdef PP_VR
+	numframes = 1; /* The HUD and all its UI state advance only once. */
+#else
 	if (gl1_stereo->value && !SS_IsSessionActive())
 	{
 		numframes = 2;
@@ -4691,6 +4700,7 @@ SCR_UpdateScreen(void)
 		separation[1] = 0;
 		numframes = 1;
 	}
+#endif
 
 	for (i = 0; i < numframes; i++)
 	{
@@ -4767,7 +4777,9 @@ SCR_UpdateScreen(void)
 			SCR_CalcVrect();
 
 			/* clear any dirty part of the background */
+#ifndef PP_VR
 			SCR_TileClear();
+#endif
 
 			split_screen = SS_RenderViews(separation[i]);
 			if (!split_screen)
@@ -4859,6 +4871,9 @@ SCR_UpdateScreen(void)
 	SCR_Framecounter();
 	CL_PerfBeginPresent();
 	R_EndFrame();
+#ifdef PP_VR
+	VR_EndScreen();
+#endif
 	CL_PerfEndPresent();
 	CL_PerfEndDisplay();
 }
@@ -4956,10 +4971,14 @@ SCR_DrawCrosshair(void)
 	}
 	else
 	{
+#ifdef PP_VR
+		assist_x = assist_y = 0;
+#else
 		PP_AimAssistReticle(&cl.frame.playerstate, cl.refdef.viewangles, scr_vrect.width, scr_vrect.height,
 			cl.refdef.fov_x, cl.refdef.fov_y, Key_UsingGamepad() &&
 			!CL_IsKnifeEquipped(&cl.frame.playerstate) && !CL_IsADSActive() &&
 			Cvar_VariableValue("cl_aimassist") > 0, &assist_x, &assist_y);
+#endif
 	}
 	Draw_PicScaled(scr_vrect.x + (scr_vrect.width - crosshair_width * scale) / 2 + (int)assist_x,
 			scr_vrect.y + (scr_vrect.height - crosshair_height * scale) / 2 + (int)assist_y,

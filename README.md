@@ -11,6 +11,12 @@ tools; asset conversion does not require old Git commits or home-directory data.
 See [the cleanup and verification record](tools/assets/STANDALONE.md) and
 [history and upstream credits](HISTORY.md).
 
+## Experimental Meta Quest 2 build
+
+The [Quest build guide](android/README.md) covers the standalone Android APK,
+Touch controls and joining a PC server. The VR client supports one local
+player. The desktop build retains split-screen.
+
 ## Build and play
 
 On a Linux development machine with a C compiler, Make, Python 3 with Pillow, SDL2 headers,

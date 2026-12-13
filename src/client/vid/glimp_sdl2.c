@@ -29,6 +29,10 @@
 
 #include "../../common/header/common.h"
 #include "header/ref.h"
+#ifdef PP_VR
+#include "../header/client.h"
+#include "../vr/vr.h"
+#endif
 
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_video.h>
@@ -574,6 +578,9 @@ GLimp_InitGraphics(int fullscreen, int *pwidth, int *pheight)
 	/* Is the surface used? */
 	if (window)
 	{
+#ifdef PP_VR
+		VR_Shutdown();
+#endif
 		re.ShutdownContext();
 		ShutdownGraphics();
 
@@ -689,6 +696,15 @@ GLimp_InitGraphics(int fullscreen, int *pwidth, int *pheight)
 		/* InitContext() should have logged an error. */
 		return false;
 	}
+
+#ifdef PP_VR
+	/* Keep the renderer and the client's UI in the same swapchain-sized
+	 * coordinate system, independent of the Android surface dimensions. */
+	if (!VR_Init(pwidth, pheight))
+	{
+		Sys_Error("Could not initialize OpenXR");
+	}
+#endif
 
 	/* We need the actual drawable size for things like the
 	   console, the menus, etc. This might be different to

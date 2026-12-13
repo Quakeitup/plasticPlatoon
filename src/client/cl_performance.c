@@ -91,6 +91,10 @@ CL_BenchLocal_f(void)
 		return;
 	}
 	players = (int)requested_players;
+	if (!SS_SPLITSCREEN_SUPPORTED && players > 1) {
+		Com_Printf("VR benchmarks support one local player.\n");
+		return;
+	}
 	if (Com_ServerState() || cls.state > ca_disconnected) {
 		Com_Printf("Disconnect before starting an isolated benchmark session.\n");
 		return;

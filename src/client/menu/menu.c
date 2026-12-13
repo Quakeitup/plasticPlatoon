@@ -856,7 +856,7 @@ Multiplayer_UpdateRows(void)
 static void
 MultiplayerPlayModeCallback(void *unused)
 {
-	SS_SetTransport((ss_transport_t)s_play_mode_box.curvalue);
+	SS_SetTransport((ss_transport_t)(SS_FIRST_TRANSPORT + s_play_mode_box.curvalue));
 	Multiplayer_UpdateRows();
 }
 
@@ -915,8 +915,8 @@ Multiplayer_MenuInit(void)
 	s_play_mode_box.generic.y = 0;
 	s_play_mode_box.generic.name = "play mode";
 	s_play_mode_box.generic.callback = MultiplayerPlayModeCallback;
-	s_play_mode_box.itemnames = play_mode_names;
-	s_play_mode_box.curvalue = (int)SS_GetTransport();
+	s_play_mode_box.itemnames = play_mode_names + SS_FIRST_TRANSPORT;
+	s_play_mode_box.curvalue = (int)SS_GetTransport() - SS_FIRST_TRANSPORT;
 
 	s_join_network_server_action.generic.type = MTYPE_ACTION;
 	s_join_network_server_action.generic.flags = QMF_LEFT_JUSTIFY;

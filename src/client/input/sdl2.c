@@ -1403,6 +1403,14 @@ IN_Update(void)
 				break;
 #endif	// SDL_VERSION_ATLEAST(2, 24, 0)
 
+#if defined(PP_VR) && defined(__ANDROID__)
+			case SDL_RENDER_DEVICE_RESET:
+				/* SDL replaced the lost EGL context on resume. The OpenXR
+				 * session and its swapchains still refer to the old one. */
+				Com_Printf("OpenXR: graphics context lost. Please relaunch the game.\n");
+				Cbuf_InsertText("quit\n");
+				return;
+#endif
 			case SDL_QUIT:
 				Com_Quit();
 				break;

@@ -36,11 +36,33 @@
 
 #include "../../common/header/common.h"
 
+#ifdef __ANDROID__
+/* SDLActivity loads libmain.so and calls the exported SDL_main. */
+#include <SDL2/SDL.h>
+#include <android/log.h>
+#else
 void registerHandler(void);
+#endif
 
 int
 main(int argc, char **argv)
 {
+#ifdef __ANDROID__
+	if (argc == 2 && !strcmp(argv[1], "-asset-error"))
+	{
+		return 1;
+	}
+	/* Use the app-specific files directory for assets and saves. No shared
+	 * storage permission, $HOME or path based on /proc/self/exe is needed. */
+	const char *files = SDL_AndroidGetExternalStoragePath();
+	if (!files || chdir(files) != 0)
+	{
+		__android_log_print(ANDROID_LOG_ERROR, PP_PRODUCT_NAME,
+			"Cannot access app files: %s", files ? strerror(errno) : SDL_GetError());
+		return 1;
+	}
+	is_portable = true;
+#else
 	// register signal handler
 	registerHandler();
 
@@ -134,15 +156,16 @@ main(int argc, char **argv)
 		return 1;
 	}
 
-	// enforce C locale
-	setenv("LC_ALL", "C", 1);
-
 	/// Do not delay reads on stdin
 	if (fcntl(fileno(stdin), F_SETFL, fcntl(fileno(stdin), F_GETFL, NULL) | FNDELAY))
 	{
 		Com_Printf("%s: change stdin to nodeleay %s\n",
 			__func__, strerror(errno));
 	}
+#endif
+
+	// enforce C locale
+	setenv("LC_ALL", "C", 1);
 
 	// Initialize the game.
 	// Never returns.

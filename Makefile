@@ -51,6 +51,10 @@
 #   If defined, -Werror is added to compiler flags.
 # ----------
 
+# android/jni/Android.mk also consumes the engine object lists, without
+# probing the desktop toolchain or registering desktop build rules.
+ifndef PP_SOURCE_LISTS_ONLY
+
 # User configurable options
 # -------------------------
 
@@ -1001,6 +1005,8 @@ endif
 
 # ----------
 
+endif # desktop build options and rules
+
 # Used by the game
 GAME_OBJS_ = \
 	src/common/shared/flash.o \
@@ -1349,6 +1355,8 @@ endif
 
 # ----------
 
+ifndef PP_SOURCE_LISTS_ONLY
+
 # Rewrite paths to our object directory.
 CLIENT_OBJS = $(patsubst %,$(BUILDDIR)/client/%,$(CLIENT_OBJS_))
 REFGL1_OBJS = $(patsubst %,$(BUILDDIR)/ref_gl1/%,$(REFGL1_OBJS_))
@@ -1528,3 +1536,5 @@ $(BINDIR)/baseq2/game.so : $(GAME_OBJS)
 endif
 
 # ----------
+
+endif # desktop link rules

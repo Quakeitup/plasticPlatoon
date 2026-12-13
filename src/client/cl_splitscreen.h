@@ -55,6 +55,16 @@ typedef enum
 	SS_TRANSPORT_INTERNET
 } ss_transport_t;
 
+/* Both VR eyes belong to one network client. Keep the shared slot storage
+ * and server capacity unchanged, including in builds that host LAN games. */
+#ifdef PP_VR
+#define SS_SPLITSCREEN_SUPPORTED 0
+#else
+#define SS_SPLITSCREEN_SUPPORTED 1
+#endif
+#define SS_FIRST_TRANSPORT (SS_SPLITSCREEN_SUPPORTED ? SS_TRANSPORT_SPLITSCREEN : SS_TRANSPORT_LOCAL)
+#define SS_DEFAULT_PLAYERS (SS_SPLITSCREEN_SUPPORTED ? 2 : 1)
+
 typedef enum
 {
 	SS_AXIS_LEFT_X = 0,

@@ -330,6 +330,7 @@ ApplyFilter(void* unused)
 static void
 ApplyChanges(void *unused)
 {
+#ifndef PP_VR
 	qboolean restart = false;
 
 	/* Renderer */
@@ -362,6 +363,7 @@ ApplyChanges(void *unused)
 		Cvar_SetValue("r_mode", modes[s_mode_list.curvalue].modenum);
 		restart = true;
 	}
+#endif
 
 	/* UI scaling */
 	if (s_uiscale_list.curvalue == 0)
@@ -380,6 +382,7 @@ ApplyChanges(void *unused)
 		Cvar_SetValue("crosshair_scale", r_hudscale->value);
 	}
 
+#ifndef PP_VR
 	/* Restarts automatically */
 	if (vid_fullscreen->value != s_fs_box.curvalue)
 	{
@@ -398,30 +401,25 @@ ApplyChanges(void *unused)
 		Cvar_SetValue("r_vsync", s_vsync_list.curvalue);
 		restart = true;
 	}
+#endif
 
 	if (gl3_colorlight && gl3_colorlight->value != s_gl3_colorlight_list.curvalue)
 	{
 		Cvar_SetValue("gl3_colorlight", s_gl3_colorlight_list.curvalue);
 	}
 
-	/* anisotropic filtering */
-	if (s_af_list.curvalue == 0)
+	/* GLES3 applies anisotropy changes on the next frame. Keep the
+	 * OpenXR session alive when adjusting the headset display. */
+	float anisotropy = s_af_list.curvalue ? pow(2, s_af_list.curvalue) : 0;
+	if (gl_anisotropic->value != anisotropy)
 	{
-		if (gl_anisotropic->value != 0)
-		{
-			Cvar_SetValue("r_anisotropic", 0);
-			restart = true;
-		}
-	}
-	else
-	{
-		if (gl_anisotropic->value != pow(2, s_af_list.curvalue))
-		{
-			Cvar_SetValue("r_anisotropic", pow(2, s_af_list.curvalue));
-			restart = true;
-		}
+		Cvar_SetValue("r_anisotropic", anisotropy);
+#ifndef PP_VR
+		restart = true;
+#endif
 	}
 
+#ifndef PP_VR
 	/* multisample anti-aliasing */
 	if (s_msaa_list.curvalue == 0)
 	{
@@ -444,6 +442,7 @@ ApplyChanges(void *unused)
 	{
 		Cbuf_AddText("vid_restart\n");
 	}
+#endif
 
 	M_ForceMenuOff();
 }
@@ -909,11 +908,14 @@ VID_MenuInit(void)
 	s_apply_action.generic.y = (y += 10);
 	s_apply_action.generic.callback = ApplyChanges;
 
+#ifndef PP_VR
 	Menu_AddItem(&s_opengl_menu, (void *)&s_renderer_list);
 	Menu_AddItem(&s_opengl_menu, (void *)&s_mode_list);
-
+#endif
 	Menu_AddItem(&s_opengl_menu, (void *)&s_brightness_slider);
+#ifndef PP_VR
 	Menu_AddItem(&s_opengl_menu, (void *)&s_fov_slider);
+#endif
 	switch (current_renderer)
 	{
 		case ref_gl3:
@@ -940,16 +942,29 @@ VID_MenuInit(void)
 			break;
 	}
 	Menu_AddItem(&s_opengl_menu, (void *)&s_uiscale_list);
+#ifndef PP_VR
 	Menu_AddItem(&s_opengl_menu, (void *)&s_fs_box);
 	Menu_AddItem(&s_opengl_menu, (void *)&s_vsync_list);
+#endif
 	Menu_AddItem(&s_opengl_menu, (void *)&s_af_list);
+#ifndef PP_VR
 	Menu_AddItem(&s_opengl_menu, (void *)&s_msaa_list);
+#endif
 	if (current_renderer == ref_gl3 || current_renderer == ref_gl1 || current_renderer == ref_soft)
 	{
 		Menu_AddItem(&s_opengl_menu, (void *)&s_filter_list);
 	}
 	Menu_AddItem(&s_opengl_menu, (void *)&s_defaults_action);
 	Menu_AddItem(&s_opengl_menu, (void *)&s_apply_action);
+
+#ifdef PP_VR
+	/* Collapse the gaps left by settings owned by the VR runtime. */
+	for (int i = 0; i < s_opengl_menu.nitems; ++i)
+	{
+		menucommon_s *item = s_opengl_menu.items[i];
+		item->y = 20 + i * 12 + (item->type == MTYPE_ACTION ? 8 : 0);
+	}
+#endif
 
 	if (Menu_IsCompact())
 	{

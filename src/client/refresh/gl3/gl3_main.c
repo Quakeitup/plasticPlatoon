@@ -674,10 +674,14 @@ GL3_Init(void)
 
 	GL3_SurfInit();
 
+#ifndef PP_VR
+	/* The desktop underwater pass resolves to framebuffer 0. In VR the
+	 * client binds an OpenXR image and owns it for the entire pass. */
 	glGenFramebuffers(1, &gl3state.ppFBO);
 	// the rest for the FBO is done dynamically in GL3_RenderView() so it can
 	// take the viewsize into account (enforce that by setting invalid size)
 	gl3state.ppFBtexWidth = gl3state.ppFBtexHeight = -1;
+#endif
 
 	Com_Printf("\n");
 	return true;
@@ -1456,6 +1460,42 @@ static hmm_mat4 rotAroundAxisXYZ(float aroundXdeg, float aroundYdeg, float aroun
 	return ret;
 }
 
+#ifdef PP_VR
+static qboolean
+GL3_IsEyeView(void)
+{
+	const float *t = r_newrefdef.vr_tangents;
+	return !(r_newrefdef.rdflags & RDF_NOWORLDMODEL) &&
+		t[0] < t[1] && t[2] < t[3];
+}
+
+/* The two eyes can have different optical centres. Test the same four
+ * boundaries used by the projection, even when the headset is rolled. */
+static void
+GL3_SetEyeFrustum(void)
+{
+	for (int i = 0; i < 4; ++i)
+	{
+		cplane_t *plane = &frustum[i];
+		const float *axis = (i < 2) ? vright : vup;
+		const float slope = r_newrefdef.vr_tangents[i];
+		/* Left/bottom keep points with axis >= slope * forward.
+		 * Right/top keep the opposite half-space. */
+		const float sign = (i & 1) ? -1.0f : 1.0f;
+		plane->type = PLANE_ANYZ;
+		plane->signbits = 0;
+		for (int j = 0; j < 3; ++j)
+		{
+			plane->normal[j] = sign * (axis[j] - slope * vpn[j]);
+			if (plane->normal[j] < 0)
+				plane->signbits |= 1 << j;
+		}
+		VectorNormalize(plane->normal);
+		plane->dist = DotProduct(gl3_origin, plane->normal);
+	}
+}
+#endif
+
 // equivalent to R_SetPerspective() but returning a matrix instead of setting internal OpenGL state
 hmm_mat4
 GL3_SetPerspective(GLdouble fovy, qboolean weapon_model)
@@ -1477,15 +1517,23 @@ GL3_SetPerspective(GLdouble fovy, qboolean weapon_model)
 			gl3_worldmodel->submodels[0].maxs, vpn);
 	}
 
-	top = zNear * tan(fovy * M_PI / 360.0);
-	right = top * aspect;
-
-	bottom = -top;
-	left = -right;
-
-	// TODO:  stereo stuff
-	// left += - gl1_stereo_convergence->value * (2 * gl_state.camera_separation) / zNear;
-	// right += - gl1_stereo_convergence->value * (2 * gl_state.camera_separation) / zNear;
+#ifdef PP_VR
+	if (GL3_IsEyeView())
+	{
+		const float *t = r_newrefdef.vr_tangents;
+		left = zNear * t[0];
+		right = zNear * t[1];
+		bottom = zNear * t[2];
+		top = zNear * t[3];
+	}
+	else
+#endif
+	{
+		top = zNear * tan(fovy * M_PI / 360.0);
+		right = top * aspect;
+		bottom = -top;
+		left = -right;
+	}
 
 	// the following emulates glFrustum(left, right, bottom, top, zNear, zFar)
 	// see https://www.khronos.org/registry/OpenGL-Refpages/gl2.1/xhtml/glFrustum.xml
@@ -1810,8 +1858,13 @@ GL3_RenderView(refdef_t *fd)
 
 	SetupFrame();
 
-	R_SetFrustum(vup, vpn, vright, gl3_origin,
-		r_newrefdef.fov_x, r_newrefdef.fov_y, frustum);
+#ifdef PP_VR
+	if (GL3_IsEyeView())
+		GL3_SetEyeFrustum();
+	else
+#endif
+		R_SetFrustum(vup, vpn, vright, gl3_origin,
+			r_newrefdef.fov_x, r_newrefdef.fov_y, frustum);
 
 	SetupGL();
 
@@ -1961,14 +2014,14 @@ GL3_Clear(void)
 #endif // 0
 
 
+	/* OpenXR clears color when acquiring each image, including transparent
+	 * black for the HUD. Never replace it with the renderer's debug color. */
+	GLbitfield clearFlags = GL_DEPTH_BUFFER_BIT | stencilFlags;
+#ifndef PP_VR
 	if (r_clear->value)
-	{
-		glClear(GL_COLOR_BUFFER_BIT | stencilFlags | GL_DEPTH_BUFFER_BIT);
-	}
-	else
-	{
-		glClear(GL_DEPTH_BUFFER_BIT | stencilFlags);
-	}
+		clearFlags |= GL_COLOR_BUFFER_BIT;
+#endif
+	glClear(clearFlags);
 
 	gl3depthmin = 0;
 	gl3depthmax = 1;
@@ -2000,6 +2053,14 @@ void
 GL3_BeginFrame(float camera_separation)
 {
 	GL3_Draw_Flush2D();
+#ifdef PP_VR
+	/* The client sets the viewport for each eye or HUD swapchain. These
+	 * dimensions are independent of the Android window's drawable size. */
+	GLint viewport[4];
+	glGetIntegerv(GL_VIEWPORT, viewport);
+	vid.width = viewport[2];
+	vid.height = viewport[3];
+#endif
 #if 0 // TODO: stereo stuff
 	gl_state.camera_separation = camera_separation;
 	// force a vid_restart if gl1_stereo has been modified.
