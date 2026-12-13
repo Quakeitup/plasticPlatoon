@@ -935,6 +935,15 @@ $(BUILDDIR)/ref_soft/%.o: %.c
 
 # ----------
 
+# Regression binaries link every game object. Retire the old private
+# parser after switching an existing build tree to the shared source.
+ifneq ($(wildcard $(BUILDDIR)/baseq2/src/game/pp_json.o),)
+.PHONY: clean-obsolete-game-json
+game: clean-obsolete-game-json
+clean-obsolete-game-json:
+	$(Q)$(RM) $(BUILDDIR)/baseq2/src/game/pp_json.o $(BUILDDIR)/baseq2/src/game/pp_json.d
+endif
+
 # The baseq2 game
 ifeq ($(YQ2_OSTYPE), Windows)
 game:
