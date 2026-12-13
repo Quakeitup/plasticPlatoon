@@ -316,7 +316,7 @@ BotCombat_Hostile(edict_t *ent, edict_t *other)
 		!other->client || other->client->resp.spectator || (other->flags & FL_NOTARGET))
 		return false;
 	edict_t *body = BotCombat_Body(other);
-	return body->inuse && body->takedamage && body->solid != SOLID_NOT && !OnSameTeam(ent, other);
+	return body->inuse && body->health > 0 && body->takedamage && body->solid != SOLID_NOT && !OnSameTeam(ent, other);
 }
 
 static qboolean
@@ -811,6 +811,7 @@ BotCombat_PrepareThrow(edict_t *ent, bot_combat_t *combat)
 		!BotCombat_Personality(ent)->throws)
 	{
 		combat->throw_item = NULL;
+		combat->throw_pitch_idx = 0;
 		return false;
 	}
 	if (combat->throw_item)
@@ -824,9 +825,12 @@ BotCombat_PrepareThrow(edict_t *ent, bot_combat_t *combat)
 	}
 	if (level.time < combat->throw_after)
 		return false;
-	combat->throw_after = level.time + 0.8f;
 	if (combat->distance < 220 || combat->distance > 680 || !enemy->groundentity)
+	{
+		combat->throw_after = level.time + 0.8f;
+		combat->throw_pitch_idx = 0;
 		return false;
+	}
 
 	gitem_t *frag = FindItemByClassname("ammo_grenades");
 	gitem_t *mine_item = FindItemByClassname("ammo_prox_mines");
@@ -835,7 +839,11 @@ BotCombat_PrepareThrow(edict_t *ent, bot_combat_t *combat)
 		level.framenum >= combat->contact_frame + 7;
 	gitem_t *item = lingering && ent->client->pers.inventory[ITEM_INDEX(mine_item)] ? mine_item : frag;
 	if (!ent->client->pers.inventory[ITEM_INDEX(item)])
+	{
+		combat->throw_after = level.time + 0.8f;
+		combat->throw_pitch_idx = 0;
 		return false;
+	}
 	qboolean mine = item == mine_item;
 	const pp_throwable_params_t *params = PP_Throwable_GetParams(mine ? AMMO_THROWABLE_MINE : AMMO_THROWABLE_GRENADE);
 	vec3_t eye, target, direct, landing;
@@ -844,10 +852,14 @@ BotCombat_PrepareThrow(edict_t *ent, bot_combat_t *combat)
 	target[2] += mine ? enemy->mins[2] : 4;
 	BotCombat_Direction(eye, target, direct);
 	static const float pitches[] = {0, 10, -10, -20, -30, -40};
-	for (int i = 0; i < ARRLEN(pitches); i++)
+	int pitch_count = (int)ARRLEN(pitches);
+	int start_idx = combat->throw_pitch_idx % pitch_count;
+
+	for (int attempt = 0; attempt < 2; attempt++)
 	{
+		int idx = (start_idx + attempt) % pitch_count;
 		VectorCopy(direct, combat->throw_angles);
-		combat->throw_angles[PITCH] += pitches[i];
+		combat->throw_angles[PITCH] += pitches[idx];
 		if (!BotCombat_ThrowPath(ent, enemy, params, mine, combat->throw_angles, landing))
 			continue;
 
@@ -859,14 +871,23 @@ BotCombat_PrepareThrow(edict_t *ent, bot_combat_t *combat)
 				vec3_t delta;
 				VectorSubtract(landing, placed->s.origin, delta);
 				if (placed->owner == ent && VectorLength(delta) < 128)
+				{
+					combat->throw_after = level.time + 0.8f;
+					combat->throw_pitch_idx = 0;
 					return false;
+				}
 			}
 		}
 		combat->throw_item = item;
 		combat->throw_enemy = combat->enemy;
+		combat->throw_after = level.time + 0.8f;
+		combat->throw_pitch_idx = 0;
 		VectorCopy(enemy->s.origin, combat->throw_target);
 		return true;
 	}
+
+	combat->throw_pitch_idx = (unsigned char)((start_idx + 2) % pitch_count);
+	combat->throw_after = level.time + (combat->throw_pitch_idx ? 0.3f : 0.8f);
 	return false;
 }
 
@@ -1134,6 +1155,12 @@ BotCombat_Run(edict_t *ent, bot_combat_t *combat, edict_t *perch)
 
 		BotCombat_Eye(ent, eye);
 		opponent = BotCombat_ConfirmTarget(ent, combat, eye, &distance);
+		if (!opponent && combat->visible &&
+			(!combat->enemy || !BotCombat_Hostile(ent, &g_edicts[combat->enemy])))
+		{
+			combat->visible = false;
+			combat->enemy = 0;
+		}
 		qboolean throwing = !perch && opponent && combat->throw_item && combat->throw_enemy == combat->enemy;
 		in_range = !throwing && opponent && profile && distance >= profile->min_range && distance <= profile->max_range;
 		combat->fire_frame = in_range ? level.framenum : 0;
@@ -1150,7 +1177,7 @@ BotCombat_Run(edict_t *ent, bot_combat_t *combat, edict_t *perch)
 
 		if (!throwing && opponent && weapon && weapon->weapmodel != WEAP_KNIFE && distance >= 140)
 			cmd.buttons |= BUTTON_ADS;
-		if (in_range && BotCombat_Loaded(ent, weapon) &&
+		if (g_step_frame && in_range && BotCombat_Loaded(ent, weapon) &&
 			!ent->client->newweapon &&
 			fabsf(remainderf(angles[YAW] - desired[YAW], 360)) < tolerance &&
 			fabsf(remainderf(angles[PITCH] - desired[PITCH], 360)) < tolerance)

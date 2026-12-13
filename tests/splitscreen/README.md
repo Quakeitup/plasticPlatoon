@@ -30,8 +30,8 @@ players regain their position, loadout and Sprue balance. The rescue fixture
 enters its test range from the campaign briefing via the host's left shoulder button.
 
 Use `--profiles` to check simultaneous lobby and in-game options, continued
-gameplay for the other player, live name and color changes, profile reload, and
-host-only match exit. Run at `--players 4 --size 240x240` to cover small quadrants.
+gameplay for the other player, live name and color changes, profile reload,
+guest rejoining, hold-to-confirm Drop Out, and host-only match exit. Run at `--players 4 --size 240x240` to cover small quadrants.
 
 For SDL3, build the client and renderer with `make WITH_SDL3=yes` in a fresh
 checkout, then run the same test against that release directory.

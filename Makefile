@@ -234,7 +234,7 @@ override CFLAGS += -fno-strict-aliasing -fwrapv -fvisibility=hidden
 # -MMD to generate header dependencies. Unsupported by
 #  the Clang shipped with OS X.
 ifneq ($(YQ2_OSTYPE), Darwin)
-override CFLAGS += -MMD
+override CFLAGS += -MMD -MP
 endif
 
 # OS X architecture.
@@ -551,12 +551,14 @@ config:
 
 # Special target to compile the icon on Windows
 ifeq ($(YQ2_OSTYPE), Windows)
+WINDRES ?= windres
+STRIP ?= strip
 ifneq ($(wildcard packaging/branding/plastic-platoon.ico),)
 WINDOWS_ICON := $(BUILDROOT)/icon/icon.res
-icon:
-	@echo "===> WR $(BUILDROOT)/icon/icon.res"
-	${Q}mkdir -p $(BUILDROOT)/icon
-	${Q}windres src/backends/windows/icon.rc -O COFF -o $(BUILDROOT)/icon/icon.res
+$(BUILDROOT)/icon/icon.res: src/backends/windows/icon.rc packaging/branding/plastic-platoon.ico
+	@echo "===> WR $@"
+	${Q}mkdir -p $(@D)
+	${Q}$(WINDRES) src/backends/windows/icon.rc -O COFF -o $@
 endif
 endif
 
@@ -933,6 +935,19 @@ $(BUILDDIR)/ref_soft/%.o: %.c
 
 # ----------
 
+# Existing dependency files predate -MP and still name the removed header.
+# Let Make rebuild pp_weapon_tuning.o and regenerate its dependency file.
+src/game/player/../pp_json.h:
+
+# Regression binaries link every game object. Retire the old private
+# parser after switching an existing build tree to the shared source.
+ifneq ($(wildcard $(BUILDDIR)/baseq2/src/game/pp_json.o),)
+.PHONY: clean-obsolete-game-json
+game: clean-obsolete-game-json
+clean-obsolete-game-json:
+	$(Q)$(RM) $(BUILDDIR)/baseq2/src/game/pp_json.o $(BUILDDIR)/baseq2/src/game/pp_json.d
+endif
+
 # The baseq2 game
 ifeq ($(YQ2_OSTYPE), Windows)
 game:
@@ -1059,7 +1074,7 @@ GAME_OBJS_ = \
 	src/game/player/view.o \
 	src/game/player/weapon.o \
 	src/game/player/pp_weapon_tuning.o \
-	src/game/pp_json.o \
+	src/common/pp_json.o \
 	src/game/savegame/savegame.o
 
 # ----------
@@ -1373,13 +1388,17 @@ SERVER_DEPS= $(SERVER_OBJS:.o=.d)
 
 # quake2
 ifeq ($(YQ2_OSTYPE), Windows)
-$(BINDIR)/yquake2.exe : $(CLIENT_OBJS) icon
+$(BINDIR)/yquake2.exe : $(CLIENT_OBJS) $(WINDOWS_ICON)
 	@echo "===> LD $@"
 	${Q}$(CC) $(LDFLAGS) $(WINDOWS_ICON) $(CLIENT_OBJS) $(LDLIBS) $(SDLLDFLAGS) -o $@
-	$(Q)strip $@
-$(BINDIR)/quake2.exe : src/win-wrapper/wrapper.c icon
+ifndef DEBUG
+	$(Q)$(STRIP) $@
+endif
+$(BINDIR)/quake2.exe : src/win-wrapper/wrapper.c $(WINDOWS_ICON)
 	$(Q)$(CC) -Wall -mwindows $(WINDOWS_ICON) src/win-wrapper/wrapper.c -o $@
-	$(Q)strip $@
+ifndef DEBUG
+	$(Q)$(STRIP) $@
+endif
 else
 $(BINDIR)/quake2 : $(CLIENT_OBJS)
 	@echo "===> LD $@"
@@ -1388,10 +1407,12 @@ endif
 
 # q2ded
 ifeq ($(YQ2_OSTYPE), Windows)
-$(BINDIR)/q2ded.exe : $(SERVER_OBJS) icon
+$(BINDIR)/q2ded.exe : $(SERVER_OBJS) $(WINDOWS_ICON)
 	@echo "===> LD $@"
 	${Q}$(CC) $(LDFLAGS) $(WINDOWS_ICON) $(SERVER_OBJS) $(LDLIBS) -o $@
-	$(Q)strip $@
+ifndef DEBUG
+	$(Q)$(STRIP) $@
+endif
 else
 $(BINDIR)/q2ded : $(SERVER_OBJS)
 	@echo "===> LD $@"
@@ -1403,7 +1424,9 @@ ifeq ($(YQ2_OSTYPE), Windows)
 $(BINDIR)/ref_gl1.dll : $(REFGL1_OBJS)
 	@echo "===> LD $@"
 	${Q}$(CC) $(LDFLAGS) $(REFGL1_OBJS) $(LDLIBS) $(DLL_SDLLDFLAGS) -o $@
-	$(Q)strip $@
+ifndef DEBUG
+	$(Q)$(STRIP) $@
+endif
 else ifeq ($(YQ2_OSTYPE), Darwin)
 $(BINDIR)/ref_gl1.dylib : $(REFGL1_OBJS)
 	@echo "===> LD $@"
@@ -1419,7 +1442,9 @@ ifeq ($(YQ2_OSTYPE), Windows)
 $(BINDIR)/ref_gles1.dll : $(REFGLES1_OBJS)
 	@echo "===> LD $@"
 	${Q}$(CC) $(LDFLAGS) $(REFGLES1_OBJS) $(LDLIBS) $(DLL_SDLLDFLAGS) -o $@
-	$(Q)strip $@
+ifndef DEBUG
+	$(Q)$(STRIP) $@
+endif
 else ifeq ($(YQ2_OSTYPE), Darwin)
 $(BINDIR)/ref_gles1.dylib : $(REFGLES1_OBJS)
 	@echo "===> LD $@"
@@ -1435,7 +1460,9 @@ ifeq ($(YQ2_OSTYPE), Windows)
 $(BINDIR)/ref_gl3.dll : $(REFGL3_OBJS)
 	@echo "===> LD $@"
 	${Q}$(CC) $(LDFLAGS) $(REFGL3_OBJS) $(LDLIBS) $(DLL_SDLLDFLAGS) -o $@
-	$(Q)strip $@
+ifndef DEBUG
+	$(Q)$(STRIP) $@
+endif
 else ifeq ($(YQ2_OSTYPE), Darwin)
 $(BINDIR)/ref_gl3.dylib : $(REFGL3_OBJS)
 	@echo "===> LD $@"
@@ -1451,7 +1478,9 @@ ifeq ($(YQ2_OSTYPE), Windows)
 $(BINDIR)/ref_gles3.dll : $(REFGLES3_OBJS)
 	@echo "===> LD $@"
 	${Q}$(CC) $(LDFLAGS) $(REFGLES3_OBJS) $(LDLIBS) $(DLL_SDLLDFLAGS) -o $@
-	$(Q)strip $@
+ifndef DEBUG
+	$(Q)$(STRIP) $@
+endif
 else ifeq ($(YQ2_OSTYPE), Darwin)
 $(BINDIR)/ref_gles3.dylib : $(REFGLES3_OBJS)
 	@echo "===> LD $@"
@@ -1467,7 +1496,9 @@ ifeq ($(YQ2_OSTYPE), Windows)
 $(BINDIR)/ref_soft.dll : $(REFSOFT_OBJS)
 	@echo "===> LD $@"
 	${Q}$(CC) $(LDFLAGS) $(REFSOFT_OBJS) $(LDLIBS) $(DLL_SDLLDFLAGS) -o $@
-	$(Q)strip $@
+ifndef DEBUG
+	$(Q)$(STRIP) $@
+endif
 else ifeq ($(YQ2_OSTYPE), Darwin)
 $(BINDIR)/ref_soft.dylib : $(REFSOFT_OBJS)
 	@echo "===> LD $@"
@@ -1483,7 +1514,9 @@ ifeq ($(YQ2_OSTYPE), Windows)
 $(BINDIR)/baseq2/game.dll : $(GAME_OBJS)
 	@echo "===> LD $@"
 	${Q}$(CC) $(LDFLAGS) $(GAME_OBJS) $(LDLIBS) -o $@
-	$(Q)strip $@
+ifndef DEBUG
+	$(Q)$(STRIP) $@
+endif
 else ifeq ($(YQ2_OSTYPE), Darwin)
 $(BINDIR)/baseq2/game.dylib : $(GAME_OBJS)
 	@echo "===> LD $@"

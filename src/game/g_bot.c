@@ -1504,7 +1504,7 @@ Bot_PlanRoute(edict_t *ent, bot_actor_t *actor, bot_frame_budget_t *budget,
 	float msec = isfinite(nav_msec->value) ? nav_msec->value : 8;
 	long long now = BotNav_TimeUS();
 	if (!budget->deadline)
-		budget->deadline = now + (long long)(1000 * Q_clamp(msec, 1, 20));
+		budget->deadline = now + (long long)(1000 * Q_clamp(msec, 1, 20) / G_FramesPerStep());
 	if (now >= budget->deadline)
 	{
 		budget->search = 0;
@@ -2292,7 +2292,8 @@ void
 Bot_RunFrame(void)
 {
 	int i;
-	bot_frame_budget_t budget = {.search = -1, .local_moves = BOT_LOCAL_MOVE_BUDGET};
+	int steps = Q_max(1, G_FramesPerStep());
+	bot_frame_budget_t budget = {.search = -1, .local_moves = Q_max(1, BOT_LOCAL_MOVE_BUDGET / steps)};
 	static cvar_t *profile_cvar;
 	bot_frame_profile_t stats = {.planner_slot = -1};
 	long long started;
@@ -2448,9 +2449,12 @@ Bot_ServerCommand(const char *command)
 void
 Bot_OnDamage(edict_t *self, edict_t *attacker)
 {
-	int slot = (int)(self - g_edicts) - 1;
+	int slot;
 
-	if (!(self->svflags & SVF_BOT) || slot < 0 || slot >= game.maxclients || !actors[slot])
+	if (!self || !(self->svflags & SVF_BOT) || !attacker)
+		return;
+	slot = (int)(self - g_edicts) - 1;
+	if (slot < 0 || slot >= game.maxclients || !actors[slot])
 		return;
 	BotCombat_OnDamage(self, &actors[slot]->combat, attacker);
 }

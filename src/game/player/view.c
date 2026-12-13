@@ -1159,11 +1159,19 @@ G_SetClientSound(edict_t *ent)
 	}
 	else if (strcmp(weap, "weapon_railgun") == 0)
 	{
-		ent->s.sound = gi.soundindex("weapons/rg_hum.wav");
+		if (!snd_rg_hum)
+		{
+			snd_rg_hum = gi.soundindex("weapons/rg_hum.wav");
+		}
+		ent->s.sound = snd_rg_hum;
 	}
 	else if (strcmp(weap, "weapon_bfg") == 0)
 	{
-		ent->s.sound = gi.soundindex("weapons/bfg_hum.wav");
+		if (!snd_bfg_hum)
+		{
+			snd_bfg_hum = gi.soundindex("weapons/bfg_hum.wav");
+		}
+		ent->s.sound = snd_bfg_hum;
 	}
 	else if (ent->client->weapon_sound)
 	{
@@ -1497,7 +1505,15 @@ ClientEndServerFrame(edict_t *ent)
 	{
 		current_client->ps.blend[3] = 0;
 		current_client->ps.fov = 90;
-		G_SetStats(ent);
+		if (ent->client->resp.spectator)
+		{
+			G_SetSpectatorStats(ent);
+		}
+		else
+		{
+			G_SetStats(ent);
+		}
+		G_CheckChaseStats(ent);
 		return;
 	}
 

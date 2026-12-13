@@ -158,7 +158,7 @@ def main():
         key('Down')  # Difficulty.
         if args.save_resume:
             key('Right'); key('Right')  # Start on Hard+ and verify it is restored on load.
-        key('Down')  # New Game.
+        key('Down'); key('Down')  # Friendly Fire -> New Game.
     button(0, 0)
     shot('lobby')
     for pad in range(1, args.players):
@@ -186,6 +186,8 @@ def main():
     if args.profiles:
         button(1, 1); button(1, 1)
         action('state', 'guest_lobby_back')
+        button(1, 0)  # Rejoin the seat released by Cancel.
+        action('state', 'guest_rejoined')
         button(1, 11); button(1, 14)  # Color.
         button(1, 11); button(1, 0)  # Options.
         button(0, 11); button(0, 11); button(0, 0)  # Host Options at the same time.
@@ -307,7 +309,7 @@ def main():
         action('button', pad, 0, 0, delay=50)
     if args.profiles:
         for pad in range(1, args.players):
-            button(pad, 6); button(pad, 11)  # Guest menus wrap to Options.
+            button(pad, 6); button(pad, 12)  # Resume -> Options, above Drop Out.
             action('button', pad, 0, 1)
         now += 3300  # Every guest holds confirm past the match-exit threshold.
         for pad in range(1, args.players):
@@ -334,6 +336,12 @@ def main():
         action('axis', 0, 5, -32768)
         action('axis', 1, 1, 0)
         button(0, 1); button(0, 1)
+        button(1, 6); button(1, 11)  # Guest wraps to Drop Out.
+        button(1, 0)
+        action('state', 'guest_drop_released')
+        action('button', 1, 0, 1, delay=3300)
+        action('button', 1, 0, 0)
+        action('state', 'guest_dropped')
         button(0, 6); button(0, 12); button(0, 12)  # Host Exit Match.
         button(0, 0)
         action('state', 'host_exit_released')
@@ -517,7 +525,11 @@ def main():
     check(len(report['screenshots']) == len(screenshot_labels), 'missing rendered screenshots')
     if args.profiles:
         profile = state('custom_profile')['slots']
-        check(state('guest_lobby_back')['lobby'], 'guest Cancel returned to match settings')
+        left, rejoined = state('guest_lobby_back'), state('guest_rejoined')
+        check(left['lobby'] and len(left['slots']) > 1 and not left['slots'][1]['device'],
+              'guest Cancel must release the seat without leaving the lobby')
+        check([s['device'] for s in rejoined['slots']] == list(range(2, args.players+2)),
+              'guest could not reclaim the empty seat')
         check([s['options_open'] for s in state('concurrent_lobby_options')['slots']]
               == [1] * args.players, 'lobby options could not open independently')
         check(len(profile) == args.players and profile[0]['invert_y'] == 0 and profile[0]['look_speed'] == 0
@@ -557,12 +569,18 @@ def main():
         check(len(slots) >= 2 and len(started) >= 2 and
               slots[0]['wire_name'] == started[0]['wire_name'] + 'A' and slots[1]['wire_name'] == 'Player B',
               'host name edit did not stay with the host')
+        dropped = state('guest_dropped')
+        before_drop = state('guest_drop_released')['slots']
+        check(dropped['session'] and len(before_drop) == len(dropped['slots']) == args.players
+              and before_drop[1]['snapshot'] and not dropped['slots'][1]['snapshot']
+              and all(s['snapshot'] for s in dropped['slots'][2:]),
+              'guest drop-out did not require a hold or interrupted another seat')
         check(state('host_exit_released')['session'] and not state('host_exited')['session'],
               'host exit did not require holding confirm or failed to exit the match')
         check((base/'splitprofiles'/'profile2.txt').is_file(), 'guest profile was never saved')
         script.clear()
         now = 1300
-        key('Down'); key('Return'); key('Right'); key('Right'); key('Down'); key('Down'); button(0, 0)
+        key('Down'); key('Return'); key('Right'); key('Right'); key('Down'); key('Down'); key('Down'); button(0, 0)
         button(1, 0); button(1, 11); button(1, 11); button(1, 0)
         button(1, 11); button(1, 11); button(1, 0)  # Load profile.
         action('state', 'loaded_profile')

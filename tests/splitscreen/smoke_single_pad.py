@@ -61,7 +61,7 @@ def main():
     button(12); button(0)  # Main -> Multiplayer.
     button(12); button(0)
     button(14); button(14)  # Mode -> Co-op.
-    button(12); button(12); button(0)  # Match settings -> New Game.
+    button(12); button(12); button(12); button(0)  # Match settings -> New Game.
     snapshot('one-pad-lobby')
     button(0); snapshot('host-ready')
     button(1); snapshot('host-unready')
@@ -71,7 +71,7 @@ def main():
     button(0); button(0); button(6); snapshot('start-blocked')
     button(1); button(1); button(1); button(1); snapshot('main-menu')
     # Reenter and confirm an unassigned pad cannot back out the host.
-    button(0); button(0); button(14); button(14); button(12); button(12); button(0)
+    button(0); button(0); button(14); button(14); button(12); button(12); button(12); button(0)
     snapshot('reopened-unassigned')
     # SDL debounces hotplug for 30 input updates; allow the 30-FPS Pi preset
     # to finish registration before pressing the new controller's button.
@@ -84,7 +84,7 @@ def main():
     key('Return'); key('F10')
     now += 6500
     action('state', 'keyboard_started')
-    button(6, pad=1); button(11, pad=1); button(0, pad=1)
+    button(6, pad=1); button(12, pad=1); button(0, pad=1)
     key('Escape'); key('Down'); key('Return'); key('Return')
     action('keydown', 'x', delay=0)
     action('text', 'Z', delay=90)  # SDL text applies keyboard layout and modifiers.

@@ -178,6 +178,18 @@ static void test_bot_deployments(void)
 
         assert(!Bot_DeployThink(bot, &combat)); /* no contact */
         ranged_shot_target = enemy;
+        /* A hit gives direction only. Confirming the enemy uses the hunter's
+         * skill and its own varied memory, just like normal sight. */
+        bot_combat_t alert = {0}, sight = {0};
+        strcpy(client->pers.userinfo, "\\personality\\hunter");
+        BotCombat_OnDamage(bot, &alert, enemy);
+        assert(!alert.visible && !alert.enemy && alert.heard_kind == BOT_HEARD_HIT);
+        BotCombat_Observe(bot, &alert);
+        BotCombat_Observe(bot, &sight);
+        assert(alert.visible && alert.difficulty == sight.difficulty);
+        assert(alert.seen_until == sight.seen_until);
+        assert(alert.seen_until == level.time + BotCombat_Personality(bot)->memory + Brain_MemoryBonus(bot, enemy));
+        client->pers.userinfo[0] = 0;
         BotCombat_Observe(bot, &combat);
         assert(combat.visible && !Bot_DeployThink(bot, &combat)); /* still reacting */
         while (level.framenum < combat.react_frame) advance();

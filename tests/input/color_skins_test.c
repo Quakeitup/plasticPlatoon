@@ -82,6 +82,12 @@ static void player(const char *name, const char *color, clientinfo_t *ci)
 
 int main(void)
 {
+	assert(CL_AllowStuffText("ppm_begin 1\nppm_auth 1 1\nppm_end\n"));
+	assert(!CL_AllowStuffText("skin soldier/red\n"));
+	assert(!CL_AllowStuffText("skin soldier/green\n"));
+	assert(!CL_AllowStuffText("skin soldier/blue\n"));
+	assert(!CL_AllowStuffText("ppm_begin 1\nppm_unknown\n"));
+	assert(!CL_AllowStuffText("skin soldier/red\nunknown\n"));
 	clientinfo_t a = {0}, b = {0};
 	struct image_s *red, *blue, *old;
 	const char *red_pic, *blue_pic;

@@ -973,22 +973,14 @@ Admin_Do(edict_t *ent)
 	else if (!Q_stricmp(action, "team"))
 	{
 		edict_t *target = Admin_SlotArg(a1);
-		if (!target || (Q_stricmp(a2, "green") && Q_stricmp(a2, "red")))
+		pp_team_t team = PP_TeamFromColor(a2);
+		if (!DM_IsTeamMatch() || !target || team == PP_TEAM_AUTO)
 			Com_sprintf(message, sizeof(message), "team <slot> green|red");
-		else if (target->svflags & SVF_BOT)
-		{
-			char userinfo[MAX_INFO_STRING];
-			Q_strlcpy(userinfo, target->client->pers.userinfo, sizeof(userinfo));
-			Info_SetValueForKey(userinfo, "skin", va("soldier/%s", a2));
-			ClientUserinfoChanged(target, userinfo);
-			Com_sprintf(message, sizeof(message), "%s joins %s.", target->client->pers.netname, a2);
-		}
 		else
 		{
-			gi.WriteByte(svc_stufftext);
-			gi.WriteString(va("skin soldier/%s\n", a2));
-			gi.unicast(target, true);
-			Com_sprintf(message, sizeof(message), "%s joins %s.", target->client->pers.netname, a2);
+			/* Change the server's assignment, including for guests and bots. */
+			gi.AddCommandString(va("forceteam %d %s\n", Slot(target), PP_TeamColor(team)));
+			Com_sprintf(message, sizeof(message), "Moving %s to %s.", target->client->pers.netname, a2);
 		}
 	}
 	else if (!Q_stricmp(action, "addbot"))

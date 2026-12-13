@@ -21,6 +21,7 @@
  * A route keeps 2 s of it in hand when it comes up. */
 #define NAV_AIR_STEPS (12000 / BOT_MOVE_MSEC)
 #define NAV_AIR_RESERVE (2000 / BOT_MOVE_MSEC)
+#define NAV_LADDER_CACHE_SIZE 2048
 
 typedef struct
 {
@@ -85,7 +86,17 @@ static nav_workspace_t workspaces[ARRLEN(searches)];
 static nav_search_t *search;
 static edict_t *trace_passent;
 static bot_nav_metrics_t *profile;
+typedef struct
+{
+	unsigned slice;
+	short origin[3];
+	byte ducked;
+	qboolean found;
+	float facing;
+} nav_ladder_cell_t;
+
 static nav_trace_entry_t trace_cache[NAV_TRACE_SLOTS];
+static nav_ladder_cell_t ladder_cache[NAV_LADDER_CACHE_SIZE];
 static unsigned trace_slice;
 
 long long
@@ -155,6 +166,7 @@ Nav_BeginTraces(edict_t *ent)
 	if (++trace_slice == 0)
 	{
 		memset(trace_cache, 0, sizeof(trace_cache));
+		memset(ladder_cache, 0, sizeof(ladder_cache));
 		trace_slice = 1;
 	}
 	trace_passent = ent;
@@ -454,11 +466,31 @@ Nav_Expand(int parent)
 		Nav_QueueAction((nav_action_t){direct, 0, 65, 0, 12, 0, BOT_MOVE_WALK});
 	}
 
-	if (!swimming && PP_Ladder_NavFacing(search->owner, &node->state, goal_yaw, &facing))
+	if (!swimming)
 	{
-		short ladder = ANGLE2SHORT(facing);
-		Nav_QueueAction((nav_action_t){ladder, 0, 200, 0, 12, 0, BOT_MOVE_LADDER, use_at});
-		Nav_QueueAction((nav_action_t){ladder, 0, -200, 0, 12, 0, BOT_MOVE_LADDER, use_at});
+		/* The grab boundary can run through a 16-unit cell. Only reuse a
+		 * probe at the same position in this bot's current search slice.
+		 * The goal, and thus the search yaw, is fixed during the slice. */
+		const short *origin = node->state.origin;
+		byte ducked = (node->state.pm_flags & PMF_DUCKED) != 0;
+		unsigned slot = ((unsigned)origin[0] * 73856093u ^ (unsigned)origin[1] * 19349663u ^
+			(unsigned)origin[2] * 83492791u ^ ducked) & (NAV_LADDER_CACHE_SIZE - 1);
+		nav_ladder_cell_t *cell = &ladder_cache[slot];
+
+		if (cell->slice != trace_slice || cell->ducked != ducked ||
+			memcmp(cell->origin, origin, sizeof(cell->origin)) != 0)
+		{
+			cell->slice = trace_slice;
+			VectorCopy(origin, cell->origin);
+			cell->ducked = ducked;
+			cell->found = PP_Ladder_NavFacing(search->owner, &node->state, goal_yaw, &cell->facing);
+		}
+		if (cell->found)
+		{
+			short ladder = ANGLE2SHORT(cell->facing);
+			Nav_QueueAction((nav_action_t){ladder, 0, 200, 0, 12, 0, BOT_MOVE_LADDER, use_at});
+			Nav_QueueAction((nav_action_t){ladder, 0, -200, 0, 12, 0, BOT_MOVE_LADDER, use_at});
+		}
 	}
 
 	/* A sustained press, unlike a regular jump, keeps the boots on the
@@ -476,7 +508,8 @@ Nav_Expand(int parent)
 			Nav_QueueAction((nav_action_t){yaw, 0, 240, 250, 12, 0, move});
 			Nav_QueueAction((nav_action_t){yaw, ANGLE2SHORT(30), 240, -200, 12, 0, move});
 		}
-		else if (ground || parent == 0)
+		else if ((ground || parent == 0) &&
+			(dir < 0 || parent == 0 || search->fine_search || (dir & 1) == 0))
 			Nav_QueueAction((nav_action_t){yaw, 0, 300, 0, 20, 3, BOT_MOVE_JUMP});
 
 		if (dir < 0 || (search->fine_search && ground))
@@ -539,6 +572,7 @@ void
 BotNav_Reset(void)
 {
 	memset(searches, 0, sizeof(searches));
+	memset(ladder_cache, 0, sizeof(ladder_cache));
 	search = NULL;
 }
 

@@ -1732,25 +1732,7 @@ SM_RegisterCommands(void)
 {
 	Cmd_AddCommand("servermenu", M_Menu_Server_f);
 	Cmd_AddCommand("rconmenu", M_Menu_Server_f);
-	Cmd_AddCommand("ppm_begin", SM_Cmd_Begin);
-	Cmd_AddCommand("ppm_auth", SM_Cmd_Auth);
-	Cmd_AddCommand("ppm_kv", SM_Cmd_Kv);
-	Cmd_AddCommand("ppm_maps_clear", SM_Cmd_MapsClear);
-	Cmd_AddCommand("ppm_map", SM_Cmd_Map);
-	Cmd_AddCommand("ppm_players_clear", SM_Cmd_PlayersClear);
-	Cmd_AddCommand("ppm_player", SM_Cmd_Player);
-	Cmd_AddCommand("ppm_roster_clear", SM_Cmd_RosterClear);
-	Cmd_AddCommand("ppm_roster", SM_Cmd_Roster);
-	Cmd_AddCommand("ppm_pers_clear", SM_Cmd_PersClear);
-	Cmd_AddCommand("ppm_pers", SM_Cmd_Pers);
-	Cmd_AddCommand("ppm_weapon", SM_Cmd_Weapon);
-	Cmd_AddCommand("ppm_vote", SM_Cmd_Vote);
-	Cmd_AddCommand("ppm_end", SM_Cmd_End);
-	Cmd_AddCommand("ppm_msg", SM_Cmd_Msg);
-	Cmd_AddCommand("ppm_traits_clear", SM_Cmd_TraitsClear);
-	Cmd_AddCommand("ppm_trait", SM_Cmd_Trait);
-	Cmd_AddCommand("ppm_traits_end", SM_Cmd_TraitsEnd);
-	Cmd_AddCommand("ppm_text_clear", SM_Cmd_TextClear);
-	Cmd_AddCommand("ppm_text", SM_Cmd_Text);
-	Cmd_AddCommand("ppm_text_end", SM_Cmd_TextEnd);
+#define SERVER_REPLY(name, handler) Cmd_AddCommand(name, handler);
+#include "server_replies.inc"
+#undef SERVER_REPLY
 }

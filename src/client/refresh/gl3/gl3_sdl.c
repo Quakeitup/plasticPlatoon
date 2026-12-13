@@ -117,6 +117,8 @@ DebugCallback(GLenum source, GLenum type, GLuint id, GLenum severity, GLsizei le
  */
 void GL3_EndFrame(void)
 {
+	GL3_Draw_Flush2D();
+
 	if(gl3config.useBigVBO)
 	{
 		// I think this is a good point to orphan the VBO and get a fresh one
@@ -195,9 +197,13 @@ int GL3_PrepareForWindow(void)
 {
 	// Mkay, let's try to load the libGL,
 	const char *libgl;
-	cvar_t *gl3_libgl = ri.Cvar_Get("gl3_libgl", "", CVAR_ARCHIVE);
+	cvar_t *gl3_libgl = ri.Cvar_Get("gl3_libgl", "", CVAR_NOSET);
 
-	if (strlen(gl3_libgl->string) == 0)
+	if (strlen(gl3_libgl->string) == 0 ||
+		strchr(gl3_libgl->string, '/') ||
+		strchr(gl3_libgl->string, '\\') ||
+		strchr(gl3_libgl->string, ':') ||
+		strstr(gl3_libgl->string, ".."))
 	{
 		libgl = NULL;
 	}

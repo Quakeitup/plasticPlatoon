@@ -146,7 +146,7 @@ BeginIntermission(edict_t *targ)
 
 	level.intermissiontime = level.time;
 	level.changemap = targ->map;
-	new_unit = strchr(level.changemap, '*') != NULL;
+	new_unit = level.changemap && strchr(level.changemap, '*') != NULL;
 
 	/* Deployment and the Sandbreak debrief already have their own flow. */
 	mission_complete = QM_Campaign() &&
@@ -357,7 +357,7 @@ DeathmatchScoreboardMessage(edict_t *ent, edict_t *killer)
 					"xv %i yv %i picn %s ", x + 32, y, tag);
 			j = strlen(entry);
 
-			if (stringlength + j > 1024)
+			if (stringlength + j >= 1024)
 			{
 				break;
 			}
@@ -373,7 +373,7 @@ DeathmatchScoreboardMessage(edict_t *ent, edict_t *killer)
 				(level.framenum - cl->resp.enterframe) / 600);
 		j = strlen(entry);
 
-		if (stringlength + j > 1024)
+		if (stringlength + j >= 1024)
 		{
 			break;
 		}
@@ -774,13 +774,14 @@ G_SetStats(edict_t *ent)
 			stats[STAT_LAYOUTS] |= LAYOUT_HELICOPTER_LANDED;
 		}
 	}
-	else if (!level.intermissiontime && !ground_vehicle && stats[STAT_COOP_RESCUE] != COOP_RESCUE_IN_REACH)
+	else if (!(ent->svflags & SVF_BOT) && !level.intermissiontime && !ground_vehicle &&
+		stats[STAT_COOP_RESCUE] != COOP_RESCUE_IN_REACH)
 	{
 		stats[STAT_LAYOUTS] |= PP_HelicopterBoardingTarget(ent) ? LAYOUT_HELICOPTER_BOARD :
 			PP_GroundVehicleBoardingHint(ent);
 
 		if (!(stats[STAT_LAYOUTS] & (LAYOUT_HELICOPTER_BOARD | LAYOUT_TANK_BOARD |
-			LAYOUT_JEEP_BOARD)) && PP_Ladder_CanGrab(ent))
+			LAYOUT_JEEP_BOARD)) && PP_Ladder_CanGrabHint(ent))
 		{
 			stats[STAT_LAYOUTS] |= LAYOUT_LADDER_GRAB;
 		}

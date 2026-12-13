@@ -491,6 +491,8 @@ extern spawn_temp_t st;
 
 extern int sm_meat_index;
 extern int snd_fry;
+extern int snd_rg_hum;
+extern int snd_bfg_hum;
 
 extern int debristhisframe;
 extern int gibsthisframe;
@@ -707,6 +709,7 @@ void PP_Jeep_Think(edict_t *jeep);
 void PP_Jeep_Die(edict_t *jeep, edict_t *inflictor, edict_t *attacker, int damage, vec3_t point);
 int PP_GroundVehicleBoardingHint(edict_t *player);
 qboolean PP_Ladder_CanGrab(edict_t *ent);
+qboolean PP_Ladder_CanGrabHint(edict_t *ent);
 qboolean PP_Ladder_Use(edict_t *ent, const usercmd_t *ucmd);
 qboolean PP_Ladder_NavFacing(edict_t *ent, const pmove_state_t *state, float view_yaw, float *facing);
 qboolean PP_Ladder_NavUse(edict_t *ent, pmove_t *pm);
@@ -890,6 +893,8 @@ void fire_grenade2(edict_t *self, vec3_t start, vec3_t aimdir, int damage,
 qboolean fire_proximity_mine(edict_t *self, vec3_t start, vec3_t aimdir,
 		const pp_throwable_params_t *params, int damage);
 void PP_RemoveOwnedMines(edict_t *owner);
+void PP_ClearOwnedMortars(edict_t *owner);
+void G_ClearHeatSpots(void);
 void fire_mortar(edict_t *self, vec3_t start, vec3_t eye, vec3_t aimdir,
 		int damage, float damage_radius);
 void Mortar_FindTarget(edict_t *self, vec3_t eye, vec3_t aimdir, vec3_t target);
@@ -1027,6 +1032,8 @@ void MissionLog_Event(const char *event, const edict_t *player, const char *deta
 void MatchLog_Damage(const edict_t *victim, const edict_t *attacker, int damage);
 void MatchLog_Kill(const edict_t *victim, const edict_t *attacker, int mod);
 void MatchLog_MatchEnd(void);
+void MatchLog_Reset(void);
+void MatchLog_ResetPlayer(const edict_t *ent);
 int Ammo_Cap(const gclient_t *client, const gitem_t *item);
 
 /* player/pp_feedback.c */
@@ -1063,6 +1070,8 @@ int QM_ArmorCap(const gclient_t *client);
 int QM_ArmorPoints(edict_t *ent);
 void QM_AddArmor(edict_t *ent, int amount);
 void QM_ClampStock(edict_t *ent);
+void QM_SyncCampaignMaxHealth(edict_t *ent, qboolean respawned);
+qboolean Coop_WaitPlayer(edict_t *ent);
 
 /* g_pweapon.c */
 void PlayerNoise(edict_t *who, vec3_t where, int type);
@@ -1361,6 +1370,7 @@ struct gclient_s
 	edict_t *dm_mount;
 	int dm_gunframe;
 	int dm_weapon_model;
+	int life_id;
 };
 
 struct edict_s

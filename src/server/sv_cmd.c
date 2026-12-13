@@ -63,7 +63,7 @@ SV_SetMaster_f(void)
 			break;
 		}
 
-		if (!NET_StringToAdr(Cmd_Argv(i), &master_adr[i]))
+		if (!NET_StringToAdr(Cmd_Argv(i), &master_adr[slot]))
 		{
 			Com_Printf("Bad address: %s\n", Cmd_Argv(i));
 			continue;
@@ -377,6 +377,21 @@ SV_ListMaps_f(void)
 	}
 }
 
+/* Operator-only assignment. A skin change alone is overwritten by SV_SetTeamSkin. */
+static void
+SV_ForceTeam_f(void)
+{
+	if (!svs.initialized || svs.gamemode != GAMEMODE_DM || !Cvar_VariableValue("sv_team_deathmatch"))
+		return;
+	pp_team_t team = PP_TeamFromColor(Cmd_Argv(2));
+	if (Cmd_Argc() != 3 || team == PP_TEAM_AUTO || !SV_SetPlayer() || sv_client->state != cs_spawned)
+		return;
+	sv_client->team = team;
+	sv_client->team_switch_time = svs.realtime ? svs.realtime : 1;
+	Info_SetValueForKey(sv_client->userinfo, "pp_team", PP_TeamColor(team));
+	SV_UserinfoChanged(sv_client);
+}
+
 /*
  * Kick a user off of the server
  */
@@ -415,8 +430,7 @@ SV_Kick_f(void)
 static void
 SV_Status_f(void)
 {
-	int i, j;
-	size_t l;
+	int i;
 	client_t *cl;
 	char *s;
 	int ping;
@@ -460,24 +474,12 @@ SV_Status_f(void)
 			Com_Printf("%4i ", ping);
 		}
 
-		Com_Printf("%s", cl->name);
-		l = 16 - strlen(cl->name);
-
-		for (j = 0; j < l; j++)
-		{
-			Com_Printf(" ");
-		}
+		Com_Printf("%-16s", cl->name);
 
 		Com_Printf("%7i ", svs.realtime - cl->lastmessage);
 
 		s = cl->bot ? "-" : NET_AdrToString(cl->netchan.remote_address);
-		Com_Printf("%s", s);
-		l = 22 - strlen(s);
-
-		for (j = 0; j < l; j++)
-		{
-			Com_Printf(" ");
-		}
+		Com_Printf("%-22s", s);
 
 		Com_Printf("%5i", cl->netchan.qport);
 
@@ -552,8 +554,13 @@ SV_ConSay_f(void)
 
 	if (*p == '"')
 	{
+		size_t plen;
 		p++;
-		p[strlen(p) - 1] = 0;
+		plen = strlen(p);
+		if (plen > 0 && p[plen - 1] == '"')
+		{
+			p[plen - 1] = 0;
+		}
 	}
 
 	Q_strlcat(text, p, sizeof(text));
@@ -894,11 +901,29 @@ SV_AddBot(const char *requested_name, const char *requested_color,
 	client_t *cl;
 	edict_t *ent;
 	int slot;
+	int bot_count = 0;
+	cvar_t *bot_max;
+	int max_bots;
 	char name[16], requested[16];
 
 	if (sv.state != ss_game || !Cvar_VariableValue("deathmatch"))
 	{
 		Com_Printf("Bots require an active deathmatch map.\n");
+		return false;
+	}
+
+	bot_max = Cvar_Get("bot_max", "16", 0);
+	max_bots = (int)Q_clamp((int)bot_max->value, 0, MAX_CLIENTS - 1);
+	for (int i = 0; i < (int)maxclients->value; i++)
+	{
+		if (svs.clients[i].state != cs_free && svs.clients[i].bot)
+		{
+			bot_count++;
+		}
+	}
+	if (bot_count >= max_bots)
+	{
+		Com_Printf("Bot limit (%d) reached.\n", max_bots);
 		return false;
 	}
 
@@ -997,6 +1022,7 @@ SV_InitOperatorCommands(void)
 
 	Cmd_AddCommand("heartbeat", SV_Heartbeat_f);
 	Cmd_AddCommand("kick", SV_Kick_f);
+	Cmd_AddCommand("forceteam", SV_ForceTeam_f);
 	Cmd_AddCommand("status", SV_Status_f);
 	Cmd_AddCommand("netstats", SV_NetStats_f);
 	Cmd_AddCommand("addbot", SV_AddBot_f);

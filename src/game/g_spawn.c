@@ -707,6 +707,8 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 	Admin_LevelReset();
 	Bot_ResetLevel();
 	BotGraph_LevelStart(mapname);
+	G_ClearHeatSpots();
+	MatchLog_Reset();
 	gi.FreeTags(TAG_LEVEL);
 
 	memset(&level, 0, sizeof(level));
@@ -723,6 +725,7 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 	{
 		g_edicts[i + 1].client = game.clients + i;
 		game.clients[i].tank = NULL;
+		game.clients[i].jeep = NULL;
 	}
 
 	ent = NULL;
@@ -822,32 +825,37 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 /* =================================================================== */
 
 static char *single_statusbar =
-	"yb	-24 "
-
 /* health */
+	"yb	-24 "
 	"xv	0 "
 	"hnum "
+	"yb	-32 "
 	"xv	50 "
 	"pic 0 "
 
 /* ammo */
 	"if 2 "
+	"	yb	-24 "
 	"	xv	100 "
 	"	anum "
+	"	yb	-32 "
 	"	xv	150 "
 	"	pic 2 "
 	"endif "
 
 /* armor */
 	"if 4 "
+	"	yb	-24 "
 	"	xv	200 "
 	"	rnum "
+	"	yb	-32 "
 	"	xv	250 "
 	"	pic 4 "
 	"endif "
 
 /* selected item */
 	"if 6 "
+	"	yb	-32 "
 	"	xv	296 "
 	"	pic 6 "
 	"endif "
@@ -880,32 +888,37 @@ static char *single_statusbar =
 ;
 
 static char *dm_statusbar =
-	"yb	-24 "
-
 /* health */
+	"yb	-24 "
 	"xv	0 "
 	"hnum "
+	"yb	-32 "
 	"xv	50 "
 	"pic 0 "
 
 /* ammo */
 	"if 2 "
+	"	yb	-24 "
 	"	xv	100 "
 	"	anum "
+	"	yb	-32 "
 	"	xv	150 "
 	"	pic 2 "
 	"endif "
 
 /* armor */
 	"if 4 "
+	"	yb	-24 "
 	"	xv	200 "
 	"	rnum "
+	"	yb	-32 "
 	"	xv	250 "
 	"	pic 4 "
 	"endif "
 
 /* selected item */
 	"if 6 "
+	"	yb	-32 "
 	"	xv	296 "
 	"	pic 6 "
 	"endif "
@@ -1056,6 +1069,8 @@ SP_worldspawn(edict_t *ent)
 	}
 
 	snd_fry = gi.soundindex("player/fry.wav"); /* standing in lava / slime */
+	snd_rg_hum = 0;
+	snd_bfg_hum = 0;
 
 	PrecacheItem(FindItem("Blaster"));
 

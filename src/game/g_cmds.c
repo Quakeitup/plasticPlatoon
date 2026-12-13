@@ -44,7 +44,7 @@ ClientTeam(edict_t *ent, char* value)
 		return value;
 	}
 
-	strcpy(value, Info_ValueForKey(ent->client->pers.userinfo, "skin"));
+	Q_strlcpy(value, Info_ValueForKey(ent->client->pers.userinfo, "skin"), 64);
 	p = strchr(value, '/');
 
 	if (!p)
@@ -52,7 +52,7 @@ ClientTeam(edict_t *ent, char* value)
 		return value;
 	}
 
-	if ((int)(dmflags->value) & DF_MODELTEAMS)
+	if (((int)(dmflags->value) & DF_MODELTEAMS) && !DM_IsTeamMatch())
 	{
 		*p = 0;
 		return value;
@@ -66,21 +66,23 @@ OnSameTeam(edict_t *ent1, edict_t *ent2)
 {
 	char ent1Team[512];
 	char ent2Team[512];
+	const char *t1;
+	const char *t2;
 
 	if (!ent1 || !ent2)
 	{
 		return false;
 	}
 
-	if (!((int)(dmflags->value) & (DF_MODELTEAMS | DF_SKINTEAMS)))
+	if (!DM_IsTeamMatch() && !((int)(dmflags->value) & (DF_MODELTEAMS | DF_SKINTEAMS)))
 	{
 		return false;
 	}
 
-	ClientTeam(ent1, ent1Team);
-	ClientTeam(ent2, ent2Team);
+	t1 = ClientTeam(ent1, ent1Team);
+	t2 = ClientTeam(ent2, ent2Team);
 
-	if (ent1Team[0] != '\0' && strcmp(ent1Team, ent2Team) == 0)
+	if (t1[0] != '\0' && Q_stricmp(t1, t2) == 0)
 	{
 		return true;
 	}
@@ -880,7 +882,7 @@ Cmd_Kill_f(edict_t *ent)
 	}
 
 	if (((level.time - ent->client->respawn_time) < 5) ||
-		(ent->client->resp.spectator))
+		(ent->client->resp.spectator) || ent->deadflag)
 	{
 		return;
 	}
@@ -1130,7 +1132,8 @@ Cmd_Say_f(edict_t *ent, qboolean team, qboolean arg0)
 		return;
 	}
 
-	if (!((int)(dmflags->value) & (DF_MODELTEAMS | DF_SKINTEAMS)))
+	if (!((int)(dmflags->value) & (DF_MODELTEAMS | DF_SKINTEAMS)) &&
+		!DM_IsTeamMatch())
 	{
 		team = false;
 	}
@@ -1156,8 +1159,13 @@ Cmd_Say_f(edict_t *ent, qboolean team, qboolean arg0)
 
 		if (*p == '"')
 		{
+			size_t plen;
 			p++;
-			p[strlen(p) - 1] = 0;
+			plen = strlen(p);
+			if (plen > 0 && p[plen - 1] == '"')
+			{
+				p[plen - 1] = 0;
+			}
 		}
 
 		Q_strlcat(text, p, sizeof(text));
@@ -1912,7 +1920,14 @@ PP_ThrowQuickGrenade(edict_t *ent, const gitem_t *item)
 	vec3_t forward, right;
 	vec3_t start;
 
-	if (!item || ent->health <= 0 || ent->client->resp.spectator || ent->client->dm_mount)
+	if (!item || ent->health <= 0 || ent->client->resp.spectator ||
+		ent->client->dm_mount || ent->client->tank || ent->client->jeep || PP_HelicopterForPilot(ent) ||
+		(ent->client->ps.pmove.pm_flags & PMF_ON_LADDER))
+	{
+		return;
+	}
+
+	if (level.time < ent->client->weapon_state.throw_cooldown_end)
 	{
 		return;
 	}
@@ -1942,6 +1957,9 @@ PP_ThrowQuickGrenade(edict_t *ent, const gitem_t *item)
 	{
 		return;
 	}
+	ent->client->weapon_state.throw_cooldown_end =
+		level.time + Q_max(g_weapon_profile.throw_cooldown_sec, 0.2f);
+	ent->client->spawn_protect_framenum = 0;
 	if (quad)
 	{
 		gi.sound(ent, CHAN_ITEM, gi.soundindex("items/damage3.wav"), 1, ATTN_NORM, 0);
@@ -2042,9 +2060,13 @@ ClientCommand(edict_t *ent)
 		return;
 	}
 
-	qboolean driving = ent->client->tank || ent->client->jeep || ent->client->dm_mount;
-	if ((driving && (Q_stricmp(cmd, "noclip") == 0 || Q_stricmp(cmd, "teleport") == 0)) ||
-		(Q_stricmp(cmd, "quickgrenade") == 0 && (driving || PP_HelicopterForPilot(ent))))
+	qboolean driving = ent->client->dm_mount || ent->client->tank || ent->client->jeep || PP_HelicopterForPilot(ent);
+	if ((driving && (Q_stricmp(cmd, "noclip") == 0 || Q_stricmp(cmd, "teleport") == 0 ||
+		Q_stricmp(cmd, "quickgrenade") == 0 || Q_stricmp(cmd, "use") == 0 ||
+		Q_stricmp(cmd, "drop") == 0 || Q_stricmp(cmd, "invuse") == 0 ||
+		Q_stricmp(cmd, "invdrop") == 0 || Q_stricmp(cmd, "weapnext") == 0 ||
+		Q_stricmp(cmd, "weapprev") == 0 || Q_stricmp(cmd, "cycleweap") == 0 ||
+		Q_stricmp(cmd, "wave") == 0)))
 	{
 		return;
 	}

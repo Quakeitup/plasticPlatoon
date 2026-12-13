@@ -30,6 +30,7 @@ typedef struct
 	/* who last hurt it, seen or not, and when */
 	int attacker;
 	float attacked_at;
+	unsigned char throw_pitch_idx;
 } bot_combat_t;
 
 #include "bot_brain.h"

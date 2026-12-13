@@ -345,7 +345,7 @@ this off; mapper `info_bot_vantage` perches count as the best spots.
 Bots plan routes in the background, a little each frame. A bot waiting for
 its route looks around, and one holding a spot looks over the open directions,
 shifts a step now and then, and sometimes crouches. The planner gets
-up to `bot_nav_msec` milliseconds (8) a server frame and `bot_nav_budget` search
+up to `bot_nav_msec` milliseconds (8) and `bot_nav_budget` search
 nodes (96) per 100 ms, shared by up to three bots planning at once. A dedicated server with
 CPU to spare can double both so bots wait less.
 
@@ -410,8 +410,8 @@ stationary bots, and blocked-route recoveries. It also records search slices
 spent planning ahead, route continuations and learned graph routes, hops
 and failed hops. Set `bot_profile 1` to log the
 same counters on a running server.
-The planner's default time target is 8 milliseconds per tick across all
-active searches. Bots can plan from the predicted end of a short move or a
+The planner shares its default 8 ms budget across the active searches
+and physics ticks in each 100 ms step. Bots can plan from the predicted end of a short move or a
 partial route, and check their position and momentum before following the
 continuation. On local walks, bots can strafe or backpedal while turning to
 face their direction of travel. On open ground they can continue along a

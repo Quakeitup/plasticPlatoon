@@ -65,6 +65,104 @@ cvar_t *sv_downloadserver; /* Download server. */
 
 void SV_ConnectionlessPacket(void);
 
+#define TEAM_HISTORY_SIZE 32
+
+typedef struct
+{
+	netadr_t adr;
+	char name[32];
+	pp_team_t team;
+	int switch_time;
+	int disconnect_time;
+	qboolean used;
+} sv_team_history_t;
+
+static sv_team_history_t sv_team_history[TEAM_HISTORY_SIZE];
+static int sv_team_history_next;
+
+void
+SV_ResetTeamHistory(void)
+{
+	memset(sv_team_history, 0, sizeof(sv_team_history));
+	sv_team_history_next = 0;
+}
+
+static void
+SV_RecordTeamHistory(const client_t *cl, qboolean disconnected)
+{
+	sv_team_history_t *slot = NULL;
+	const char *name;
+
+	if (!cl || cl->bot || cl->netchan.remote_address.type == NA_LOOPBACK ||
+		cl->team == PP_TEAM_AUTO)
+	{
+		return;
+	}
+
+	name = Info_ValueForKey(cl->userinfo, "name");
+	for (int i = 0; i < TEAM_HISTORY_SIZE; i++)
+	{
+		if (sv_team_history[i].used &&
+			NET_CompareBaseAdr(sv_team_history[i].adr, cl->netchan.remote_address) &&
+			!Q_stricmp(sv_team_history[i].name, name))
+		{
+			slot = &sv_team_history[i];
+			break;
+		}
+	}
+
+	if (!slot)
+	{
+		slot = &sv_team_history[sv_team_history_next];
+		sv_team_history_next = (sv_team_history_next + 1) % TEAM_HISTORY_SIZE;
+	}
+
+	slot->used = true;
+	slot->adr = cl->netchan.remote_address;
+	Q_strlcpy(slot->name, name, sizeof(slot->name));
+	slot->team = cl->team;
+	slot->switch_time = cl->team_switch_time;
+	slot->disconnect_time = disconnected ? (svs.realtime ? svs.realtime : 1) : 0;
+}
+
+void
+SV_RestoreTeamHistory(client_t *cl)
+{
+	const char *name;
+
+	if (!cl || cl->bot || cl->netchan.remote_address.type == NA_LOOPBACK ||
+		svs.gamemode != GAMEMODE_DM || !Cvar_VariableValue("sv_team_deathmatch"))
+	{
+		return;
+	}
+
+	name = Info_ValueForKey(cl->userinfo, "name");
+	for (int i = 0; i < TEAM_HISTORY_SIZE; i++)
+	{
+		sv_team_history_t *e = &sv_team_history[i];
+		int ref_time;
+
+		if (!e->used || !NET_CompareBaseAdr(e->adr, cl->netchan.remote_address))
+		{
+			continue;
+		}
+
+		ref_time = e->disconnect_time ? e->disconnect_time : e->switch_time;
+		if (!ref_time || (unsigned int)(svs.realtime - ref_time) >= 10000)
+		{
+			continue;
+		}
+
+		/* Different people behind the same router can play simultaneously. */
+		if (!Q_stricmp(e->name, name))
+		{
+			cl->team = e->team;
+			cl->team_switch_time = ref_time;
+			return;
+		}
+	}
+}
+
 /*
  * Called when the player is totally leaving the server, either willingly
  * or unwillingly.  This is NOT called if the entire server is quiting
@@ -80,6 +178,8 @@ SV_DropClient(client_t *drop)
 		memset(drop, 0, sizeof(*drop));
 		return;
 	}
+
+	SV_RecordTeamHistory(drop, true);
 
 	/* add the disconnect */
 	MSG_WriteByte(&drop->netchan.message, svc_disconnect);
@@ -155,12 +255,17 @@ SV_CalcPings(void)
 	{
 		cl = &svs.clients[i];
 
-		if (cl->state != cs_spawned)
+		if (cl->state < cs_connected)
 		{
 			continue;
 		}
 
 		SV_ClientHousekeeping(cl);
+
+		if (cl->state != cs_spawned)
+		{
+			continue;
+		}
 
 		total = 0;
 		count = 0;
@@ -190,6 +295,11 @@ SV_ReadPackets(void)
 
 	while (NET_GetPacket(NS_SERVER, &net_from, &net_message))
 	{
+		if (net_message.cursize < 4)
+		{
+			continue;
+		}
+
 		/* check for connectionless packet (0xffffffff) first */
 		if (*(int *)net_message.data == -1)
 		{
@@ -584,9 +694,57 @@ SV_SetTeamSkin(client_t *cl)
 	if (!cl->bot)
 	{
 		pp_team_t preference = PP_TeamFromColor(Info_ValueForKey(cl->userinfo, "pp_team"));
-		if (preference != PP_TEAM_AUTO)
+		if (preference != PP_TEAM_AUTO && preference != cl->team)
 		{
-			cl->team = preference;
+			int counts[PP_TEAM_COUNT] = {0};
+
+			for (int i = 0; i < maxclients->value; ++i)
+			{
+				const client_t *other = &svs.clients[i];
+				if (other == cl || other->state < cs_connected || other->team == PP_TEAM_AUTO)
+				{
+					continue;
+				}
+				const char *spectator = Info_ValueForKey(other->userinfo, "spectator");
+				if (*spectator && strcmp(spectator, "0"))
+				{
+					continue;
+				}
+				++counts[other->team];
+			}
+
+			if (cl->team != PP_TEAM_AUTO)
+			{
+				if (cl->team_switch_time && (unsigned int)(svs.realtime - cl->team_switch_time) < 10000)
+				{
+					SV_ClientPrintf(cl, PRINT_HIGH, "You cannot switch teams so soon.\n");
+					Info_SetValueForKey(cl->userinfo, "pp_team", PP_TeamColor(cl->team));
+					Info_SetValueForKey(cl->userinfo, "skin", va("soldier/%s", PP_TeamColor(cl->team)));
+					return;
+				}
+				if (counts[preference] > counts[cl->team])
+				{
+					SV_ClientPrintf(cl, PRINT_HIGH, "Cannot switch to the larger team.\n");
+					Info_SetValueForKey(cl->userinfo, "pp_team", PP_TeamColor(cl->team));
+					Info_SetValueForKey(cl->userinfo, "skin", va("soldier/%s", PP_TeamColor(cl->team)));
+					return;
+				}
+				cl->team_switch_time = svs.realtime ? svs.realtime : 1;
+				cl->team = preference;
+				SV_RecordTeamHistory(cl, false);
+			}
+			else if (cl->netchan.remote_address.type != NA_LOOPBACK)
+			{
+				pp_team_t other_team = (preference == PP_TEAM_GREEN) ? PP_TEAM_RED : PP_TEAM_GREEN;
+				if (counts[preference] <= counts[other_team])
+				{
+					cl->team = preference;
+				}
+			}
+			else
+			{
+				cl->team = preference;
+			}
 		}
 	}
 	if (cl->team == PP_TEAM_AUTO)
@@ -608,16 +766,45 @@ SV_SetTeamSkin(client_t *cl)
 			++players[other->team];
 			bots[other->team] += other->bot;
 		}
-		if (cl->bot && bots[PP_TEAM_GREEN] != bots[PP_TEAM_RED])
-		{
-			cl->team = bots[PP_TEAM_GREEN] < bots[PP_TEAM_RED] ? PP_TEAM_GREEN : PP_TEAM_RED;
-		}
-		else
+		if (players[PP_TEAM_GREEN] != players[PP_TEAM_RED])
 		{
 			cl->team = players[PP_TEAM_GREEN] < players[PP_TEAM_RED] ? PP_TEAM_GREEN : PP_TEAM_RED;
 		}
+		else
+		{
+			cl->team = bots[PP_TEAM_GREEN] <= bots[PP_TEAM_RED] ? PP_TEAM_GREEN : PP_TEAM_RED;
+		}
+		Info_SetValueForKey(cl->userinfo, "pp_team", PP_TeamColor(cl->team));
 	}
 	Info_SetValueForKey(cl->userinfo, "skin", va("soldier/%s", PP_TeamColor(cl->team)));
+}
+
+static void
+SV_ApplyClientRate(client_t *cl)
+{
+	int fps = sv.fps > 0 ? sv.fps : 10;
+	int scale = 1;
+	int minrate = (int)sv_minrate->value;
+	int maxrate = (int)sv_maxrate->value;
+
+	if (cl->frame_div > 0 && fps > 10)
+	{
+		scale = Q_max(fps / cl->frame_div / 10, 1);
+	}
+
+	if (minrate < 100)
+	{
+		minrate = 100;
+	}
+
+	cl->rate = SV_ClientRate(Info_ValueForKey(cl->userinfo, "rate"),
+		minrate * scale, maxrate >= 100 ? maxrate * scale : maxrate);
+}
+
+int
+SV_FPS(void)
+{
+	return sv.fps > 0 ? sv.fps : 10;
 }
 
 /* Pull common fields from the changed userinfo after applying server rules. */
@@ -640,19 +827,7 @@ SV_UserinfoChanged(client_t *cl)
 	}
 
 	/* rate command: whatever the client asks for, inside the server's limits */
-	cl->rate = SV_ClientRate(Info_ValueForKey(cl->userinfo, "rate"),
-		(int)sv_minrate->value, (int)sv_maxrate->value);
-
-	/* the limits are per 10 snapshots a second; a faster client gets more */
-	if (cl->frame_div > 0 && sv.fps > 10)
-	{
-		int scale = sv.fps / cl->frame_div / 10;
-
-		if (scale > 1)
-		{
-			cl->rate = Q_max(cl->rate, Q_max((int)sv_minrate->value, 100) * scale);
-		}
-	}
+	SV_ApplyClientRate(cl);
 }
 
 /*
@@ -686,12 +861,7 @@ SV_SetClientSnapshotRate(client_t *cl)
 		cl->frame_div = fps / 10;
 	}
 
-	/* the rate floor is per 10 snapshots a second */
-	if (fps / cl->frame_div > 10)
-	{
-		cl->rate = Q_max(cl->rate,
-			Q_max((int)sv_minrate->value, 100) * (fps / cl->frame_div / 10));
-	}
+	SV_ApplyClientRate(cl);
 }
 
 /*
@@ -862,5 +1032,6 @@ SV_Shutdown(char *finalmsg, qboolean reconnect)
 		fclose(svs.demofile);
 	}
 
+	SV_ResetTeamHistory();
 	memset(&svs, 0, sizeof(svs));
 }
