@@ -19,7 +19,8 @@ typedef enum
 {
 	BOT_NAV_PICKUP,
 	BOT_NAV_VANTAGE,
-	BOT_NAV_PURSUIT
+	BOT_NAV_PURSUIT,
+	BOT_NAV_WAYPOINT /* a node of the learned route graph: same floor, close */
 } bot_nav_goal_kind_t;
 
 typedef struct

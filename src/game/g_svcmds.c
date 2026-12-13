@@ -361,6 +361,10 @@ ServerCommand(void)
 	{
 		Bot_ServerCommand(cmd);
 	}
+	else if (!Q_stricmp(cmd, "botgraph"))
+	{
+		BotGraph_Report();
+	}
 	else if (!Q_stricmp(cmd, "botmemory") || !Q_stricmp(cmd, "bot_reload") || !Q_stricmp(cmd, "bot_save"))
 	{
 		Roster_ServerCommand(cmd);

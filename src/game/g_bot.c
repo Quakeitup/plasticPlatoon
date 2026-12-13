@@ -2,6 +2,7 @@
 #include "header/local.h"
 #include "header/bot_nav.h"
 #include "header/bot_combat.h"
+#include "header/bot_graph.h"
 
 #define BOT_RETRY_SECONDS 8
 #define BOT_VANTAGE_DWELL 2
@@ -61,6 +62,15 @@ typedef struct
 	vec3_t shuffle_to;
 	float next_shuffle, shuffle_until;
 	qboolean crouching;
+	/* a route through the learned graph: nodes, the next one to reach, and
+	   the hop the current search is for */
+	int path[GRAPH_MAX_PATH];
+	int path_count, path_cursor, path_target;
+	vec3_t path_goal;
+	int hop_node, hop_edge_from, hop_edge_to;
+	qboolean hop_search;
+	int graph_miss_target;
+	float graph_miss_until;
 } bot_actor_t;
 
 typedef struct
@@ -94,6 +104,7 @@ static bot_actor_t *actors[MAX_CLIENTS];
 static bot_verification_t verification;
 static int next_slot;
 static int escapes_started, escapes_completed, escapes_failed;
+static int graph_routes, graph_hops, graph_hop_fails;
 
 static qboolean
 Bot_CombatLog(void)
@@ -189,6 +200,7 @@ Bot_ResetLevel(void)
 	BotNav_Reset();
 	BotCombat_ResetSounds();
 	Brain_LevelReset();
+	graph_routes = graph_hops = graph_hop_fails = 0;
 }
 
 void
@@ -633,13 +645,152 @@ Bot_FindVantage(const edict_t *ent, const bot_actor_t *actor)
 	return best;
 }
 
+/* Where the bot is headed now: the graph node of its current hop, or its goal. */
+static const float *
+Bot_GoalPoint(const bot_actor_t *actor)
+{
+	if (actor->path_count && BotGraph_Node(actor->hop_node))
+		return BotGraph_Node(actor->hop_node);
+	return actor->pursuing ? actor->pursuit_origin : g_edicts[actor->target].s.origin;
+}
+
+static qboolean
+Bot_AtNode(const vec3_t from, int node)
+{
+	const float *o = BotGraph_Node(node);
+	return o && fabsf(o[2] - from[2]) <= 24 && hypotf(o[0] - from[0], o[1] - from[1]) <= 48;
+}
+
+/* Nobody else close by: a failure there is the route's fault, not a crowd's. */
+static qboolean
+Bot_Unhindered(const edict_t *ent)
+{
+	for (int i = 1; i <= game.maxclients; i++)
+	{
+		const edict_t *other = &g_edicts[i];
+		vec3_t delta;
+		if (other == ent || !other->inuse || !other->client || other->deadflag)
+			continue;
+		VectorSubtract(other->s.origin, ent->s.origin, delta);
+		if (VectorLength(delta) < 72)
+			return false;
+	}
+	return true;
+}
+
+static void
+Bot_GraphFailed(edict_t *ent, bot_actor_t *actor)
+{
+	if (!actor->path_count)
+		return;
+	graph_hop_fails++;
+	if (actor->hop_edge_from >= 0)
+		BotGraph_HopFailed(actor->hop_edge_from, actor->hop_edge_to, Bot_Unhindered(ent));
+	/* the full search gets the next try at this goal */
+	actor->graph_miss_target = actor->pursuing ? -1 : actor->target;
+	actor->graph_miss_until = level.time + 4;
+	actor->path_count = actor->path_cursor = 0;
+	actor->hop_search = false;
+}
+
+/* Far goals go through the learned graph when it knows the way. Each search
+ * then aims at a node two hops ahead at most (about 320 units), so the
+ * simulated search stays short; the last stretch is a normal search. */
+static void
+Bot_UseGraph(edict_t *ent, bot_actor_t *actor, const vec3_t from)
+{
+	edict_t *target = &g_edicts[actor->target];
+	vec3_t goal, moved;
+	if ((!actor->pursuing && !actor->target) || verification.bot == ent || actor->fine)
+	{
+		actor->path_count = 0;
+		return;
+	}
+	if (actor->pursuing)
+		VectorCopy(actor->pursuit_origin, goal);
+	else
+	{
+		VectorCopy(target->s.origin, goal);
+		if (!Bot_IsHighGround(target))
+			goal[2] = target->absmin[2] + 24; /* a stand at the item, at player height */
+	}
+	/* a chase follows a moving point: a route to where it was is stale */
+	VectorSubtract(goal, actor->path_goal, moved);
+	int identity = actor->pursuing ? -1 : actor->target;
+	if (actor->path_count && (actor->path_target != identity || VectorLength(moved) > 128))
+		actor->path_count = 0;
+	if (!actor->path_count)
+	{
+		if (hypotf(goal[0] - from[0], goal[1] - from[1]) < 384 ||
+			(actor->graph_miss_target == identity && level.time < actor->graph_miss_until))
+			return;
+		int count = BotGraph_Route(from, goal, actor->path, GRAPH_MAX_PATH);
+		if (count < 2)
+		{
+			actor->graph_miss_target = identity;
+			actor->graph_miss_until = level.time + (actor->pursuing ? 1.5f : 3);
+			return;
+		}
+		actor->path_count = count;
+		actor->path_cursor = 0;
+		actor->path_target = identity;
+		VectorCopy(goal, actor->path_goal);
+		graph_routes++;
+	}
+	/* skip the nodes already reached */
+	for (int k = actor->path_count - 1; k >= actor->path_cursor; k--)
+	{
+		if (Bot_AtNode(from, actor->path[k]))
+		{
+			actor->path_cursor = k + 1;
+			break;
+		}
+	}
+	if (actor->path_cursor >= actor->path_count)
+	{
+		actor->path_count = 0;
+		return;
+	}
+	int aim = actor->path_cursor;
+	const float *o = BotGraph_Node(actor->path[aim]);
+	float run = hypotf(o[0] - from[0], o[1] - from[1]);
+	for (int k = aim + 1; k < actor->path_count && k <= actor->path_cursor + 2; k++)
+	{
+		const float *a = BotGraph_Node(actor->path[k - 1]), *b = BotGraph_Node(actor->path[k]);
+		run += hypotf(b[0] - a[0], b[1] - a[1]);
+		if (run > 320)
+			break;
+		aim = k;
+	}
+	actor->hop_node = actor->path[aim];
+	actor->hop_edge_from = actor->path_cursor > 0 ? actor->path[actor->path_cursor - 1] : -1;
+	actor->hop_edge_to = actor->path[actor->path_cursor];
+	actor->hop_search = true;
+	graph_hops++;
+}
+
 static void
 Bot_SetGoal(edict_t *ent, bot_actor_t *actor)
 {
 	bot_nav_goal_t goal = {0};
 	edict_t *target = &g_edicts[actor->target];
+	vec3_t from;
 
-	if (actor->pursuing)
+	if (actor->lead_steps)
+	{
+		for (int i = 0; i < 3; i++)
+			from[i] = actor->lead_end.state.origin[i] * 0.125f;
+	}
+	else
+		VectorCopy(ent->s.origin, from);
+	actor->hop_search = false;
+	Bot_UseGraph(ent, actor, from);
+	if (actor->hop_search)
+	{
+		goal.kind = BOT_NAV_WAYPOINT;
+		VectorCopy(BotGraph_Node(actor->hop_node), goal.origin);
+	}
+	else if (actor->pursuing)
 	{
 		goal.kind = BOT_NAV_PURSUIT;
 		VectorCopy(actor->pursuit_origin, goal.origin);
@@ -673,6 +824,8 @@ Bot_ClearRoute(edict_t *ent, bot_actor_t *actor)
 	actor->stall_msec = 0;
 	actor->fine = actor->pursuing = actor->partial = actor->extendable = false;
 	actor->tracked_goal = 0;
+	actor->path_count = actor->path_cursor = 0;
+	actor->hop_search = false;
 }
 
 static void
@@ -823,7 +976,7 @@ Bot_Scan(edict_t *ent, bot_actor_t *actor, bot_frame_profile_t *profile)
 		actor->scan_base = ent->client->v_angle[YAW];
 		if (actor->target || actor->pursuing)
 		{
-			const float *goal = actor->pursuing ? actor->pursuit_origin : g_edicts[actor->target].s.origin;
+			const float *goal = Bot_GoalPoint(actor);
 			actor->scan_base = atan2f(goal[1] - ent->s.origin[1], goal[0] - ent->s.origin[0]) * 180 / M_PI;
 		}
 	}
@@ -1041,6 +1194,7 @@ static void
 Bot_StartEscape(edict_t *ent, bot_actor_t *actor, const bot_route_step_t *step)
 {
 	bot_route_step_t blocked = *step;
+	Bot_GraphFailed(ent, actor);
 	Bot_EndGoal(ent, actor, false);
 	escapes_started++;
 	actor->length = BotNav_Escape(ent, &blocked, actor->route);
@@ -1389,6 +1543,13 @@ Bot_PlanRoute(edict_t *ent, bot_actor_t *actor, bot_frame_budget_t *budget,
 static void
 Bot_PlanFailed(edict_t *ent, bot_actor_t *actor, bot_frame_profile_t *profile, int result)
 {
+	if (actor->hop_search)
+	{
+		/* the graph said this way worked: mark the edge, keep the goal */
+		BotNav_Stop(ent);
+		Bot_GraphFailed(ent, actor);
+		return;
+	}
 	if (result == BOT_NAV_DEFERRED)
 	{
 		if (actor->target && actor->deferred[actor->target] < 4)
@@ -1424,8 +1585,8 @@ Bot_RunLead(edict_t *ent, bot_actor_t *actor, bot_frame_budget_t *budget, bot_fr
 		{
 			BotNav_Stop(ent);
 			actor->length += result;
-			actor->partial = partial;
-			actor->extendable = partial;
+			actor->partial = partial || actor->hop_search;
+			actor->extendable = actor->partial;
 			if (profile)
 			{
 				profile->joined_routes++;
@@ -1995,7 +2156,7 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 		/* Probe separately so a failed exit never invalidates a pending route. */
 		bot_route_step_t jump[BOT_JUMP_PROBE_STEPS];
 		bot_nav_start_t landing;
-		const float *goal = actor->pursuing ? actor->pursuit_origin : g_edicts[actor->target].s.origin;
+		const float *goal = Bot_GoalPoint(actor);
 		float yaw = actor->target || actor->pursuing ?
 			atan2f(goal[1] - ent->s.origin[1], goal[0] - ent->s.origin[0]) * 180 / M_PI :
 			ent->client->v_angle[YAW];
@@ -2070,7 +2231,7 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 	}
 	if (!verify && !BotNav_Searching(ent))
 	{
-		const float *goal = actor->pursuing ? actor->pursuit_origin : g_edicts[actor->target].s.origin;
+		const float *goal = Bot_GoalPoint(actor);
 		qboolean clear_walk = false;
 		result = Bot_LocalMove(ent, actor, goal, budget, profile, &clear_walk);
 		if (result > 0)
@@ -2104,6 +2265,8 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 	if (result > 0)
 	{
 		BotNav_Stop(ent);
+		if (actor->hop_search)
+			actor->partial = true; /* a hop: the goal is further on */
 		actor->extendable = !verify && actor->partial;
 		if (profile && actor->partial)
 			profile->partial++;
@@ -2125,6 +2288,7 @@ Bot_RunFrame(void)
 	long long started;
 
 	Brain_Frame();
+	BotGraph_Frame();
 	if (!deathmatch->value || level.intermissiontime)
 		return;
 	if (!profile_cvar)
@@ -2178,13 +2342,13 @@ Bot_RunFrame(void)
 		gi.dprintf("bot_profile bots frame=%d active=%d alive=%d work_us=%lld search_us=%lld rebuild_us=%lld "
 			"expanded=%d pmoves=%d traces=%d trace_hits=%d waiting=%d planner=%d goal=%d direct=%d partial=%d deferred=%d "
 			"approach=%d patrols=%d wait_loops=%d jump_exits=%d lookahead=%d joined=%d stationary=%d station_combat=%d station_hold=%d prolonged=%d "
-			"escapes=%d escaped=%d escape_failed=%d scanning=%d walled=%d searchers=%d\n",
+			"escapes=%d escaped=%d escape_failed=%d scanning=%d walled=%d searchers=%d graph_routes=%d hops=%d hop_fails=%d\n",
 			level.framenum, stats.active, stats.alive, BotNav_TimeUS() - started, stats.nav.search_us,
 			stats.nav.rebuild_us, stats.nav.expanded, stats.nav.pmoves, stats.nav.traces, stats.nav.trace_hits,
 			stats.waiting, stats.planner_slot, stats.goal, stats.direct, stats.partial, stats.deferred,
 			stats.approach, stats.patrols, stats.wait_loops, stats.jump_exits, stats.lookahead_slices, stats.joined_routes, stats.stationary,
 			stats.stationary_combat, stats.stationary_hold, stats.prolonged, escapes_started, escapes_completed, escapes_failed,
-			stats.scanning, stats.walled, stats.searchers);
+			stats.scanning, stats.walled, stats.searchers, graph_routes, graph_hops, graph_hop_fails);
 }
 
 void

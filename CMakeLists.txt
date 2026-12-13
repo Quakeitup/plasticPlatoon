@@ -355,6 +355,7 @@ set(Game-Source
 	${GAME_SRC_DIR}/g_bot_combat.c
 	${GAME_SRC_DIR}/g_bot_brain.c
 	${GAME_SRC_DIR}/g_bot_deploy.c
+	${GAME_SRC_DIR}/g_bot_graph.c
 	${GAME_SRC_DIR}/g_bot_nav.c
 	${GAME_SRC_DIR}/g_bot_roster.c
 	${GAME_SRC_DIR}/g_chase.c

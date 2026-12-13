@@ -226,6 +226,9 @@ Nav_AtGoal(const pmove_t *pm, const bot_nav_goal_t *destination)
 		if (destination->kind == BOT_NAV_PURSUIT)
 			return pm->groundentity && fabsf(delta[2]) <= 40 &&
 				delta[0] * delta[0] + delta[1] * delta[1] <= 96 * 96;
+		if (destination->kind == BOT_NAV_WAYPOINT)
+			return pm->groundentity && pm->waterlevel < 2 && fabsf(delta[2]) <= 20 &&
+				delta[0] * delta[0] + delta[1] * delta[1] <= 40 * 40;
 		return pm->groundentity && pm->waterlevel == 0 &&
 			abs(pm->s.velocity[0]) <= 640 && abs(pm->s.velocity[1]) <= 640 &&
 			fabsf(delta[2]) <= 6 && delta[0] * delta[0] + delta[1] * delta[1] <= 18 * 18;

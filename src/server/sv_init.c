@@ -346,6 +346,9 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
 	Com_sprintf(sv.configstrings[CS_MAPCHECKSUM],
 			sizeof(sv.configstrings[CS_MAPCHECKSUM]),
 			"%i", checksum);
+	/* For the game: the bots' learned route graph is tied to this exact BSP.
+	   Set before SpawnEntities, so the game checks against the incoming map. */
+	Cvar_FullSet("sv_mapchecksum", va("%u", (unsigned)checksum), CVAR_NOSET);
 
 	/* clear physics interaction links */
 	SV_ClearWorld();

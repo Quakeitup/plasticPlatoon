@@ -676,6 +676,10 @@ void Brain_Damage(edict_t *targ, edict_t *attacker, int take);
 void Brain_Death(edict_t *victim, edict_t *attacker, int mod);
 void Roster_ServerCommand(const char *cmd);
 void Roster_Frame(void);
+void BotGraph_Disturbed(edict_t *ent);
+void BotGraph_LevelStart(const char *map);
+void BotGraph_Shutdown(void);
+void BotGraph_Report(void);
 void BotCombat_ResetSounds(void);
 void Bot_ServerCommand(const char *command);
 

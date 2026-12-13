@@ -294,6 +294,19 @@ up to `bot_nav_msec` milliseconds (8) a server frame and `bot_nav_budget` search
 nodes (96) per 100 ms, shared by up to three bots planning at once. A dedicated server with
 CPU to spare can double both so bots wait less.
 
+Each map also learns a route graph from play, bots and people alike: the
+places players stand and the moves they make between them, a jump or a drop
+only in the direction someone took it. A move made while being hit, through a
+teleporter or after a respawn teaches nothing. For a long trip a bot looks the
+way up in the graph and plans one short stretch at a time along it, which
+keeps it from heading straight at a wall with the goal behind it; where the
+graph knows no way, it plans the whole route as before. A link that fails a bot
+is rested and, if it keeps failing, forgotten; links learned only from people
+go at their first clean failure. The graph is saved as
+`botnav-<map>.dat` in the write directory at each map change and when the
+server stops, and is thrown away if the map file changed. `sv botgraph` prints
+its size; `bot_graph 0` turns it off.
+
 For coverage testing, run `sv bot_verify` with one bot on a private match and
 no time or frag limit. It reports each placement the bot touches, whether the
 pickup succeeds, and the bot's arrival at a marked lookout. Run the bundled
