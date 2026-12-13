@@ -402,13 +402,13 @@ BotCombat_OnDamage(edict_t *ent, bot_combat_t *combat, edict_t *attacker)
 	if (combat->visible && combat->enemy)
 		return;
 	combat->enemy = attacker - g_edicts;
-	combat->seen_until = level.time + 4;
+	combat->seen_until = level.time + BotCombat_Personality(ent)->memory;
 	VectorCopy(attacker->s.origin, combat->last_seen);
 	BotCombat_Eye(ent, eye);
 	if (gi.inPVS(eye, attacker->s.origin) && BotCombat_Sight(ent, attacker, eye, center))
 	{
 		vec3_t delta;
-		int difficulty = BotCombat_Difficulty();
+		int difficulty = BotCombat_Skill(ent);
 		VectorCopy(center, combat->aim);
 		BotCombat_Track(ent, combat, difficulty, !combat->visible);
 		combat->visible = true;

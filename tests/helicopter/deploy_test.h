@@ -178,6 +178,14 @@ static void test_bot_deployments(void)
 
         assert(!Bot_DeployThink(bot, &combat)); /* no contact */
         ranged_shot_target = enemy;
+        /* Contact through damage uses the same personality as normal sight. */
+        bot_combat_t alert = {0}, sight = {0};
+        strcpy(client->pers.userinfo, "\\personality\\hunter");
+        BotCombat_OnDamage(bot, &alert, enemy);
+        BotCombat_Observe(bot, &sight);
+        assert(alert.visible && alert.difficulty == sight.difficulty);
+        assert(alert.seen_until == sight.seen_until && alert.seen_until == level.time + 8);
+        client->pers.userinfo[0] = 0;
         BotCombat_Observe(bot, &combat);
         assert(combat.visible && !Bot_DeployThink(bot, &combat)); /* still reacting */
         while (level.framenum < combat.react_frame) advance();

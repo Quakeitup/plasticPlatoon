@@ -87,9 +87,11 @@ static edict_t *trace_passent;
 static bot_nav_metrics_t *profile;
 typedef struct
 {
-	int cx, cy, cz;
+	unsigned slice;
+	short origin[3];
 	byte ducked;
-	byte state; /* 0 = unknown, 1 = no ladder, 2 = ladder present */
+	qboolean found;
+	float facing;
 } nav_ladder_cell_t;
 
 static nav_trace_entry_t trace_cache[NAV_TRACE_SLOTS];
@@ -163,6 +165,7 @@ Nav_BeginTraces(edict_t *ent)
 	if (++trace_slice == 0)
 	{
 		memset(trace_cache, 0, sizeof(trace_cache));
+		memset(ladder_cache, 0, sizeof(ladder_cache));
 		trace_slice = 1;
 	}
 	trace_passent = ent;
@@ -461,37 +464,28 @@ Nav_Expand(int parent)
 
 	if (!swimming)
 	{
-		int cx = node->state.origin[0] >> 7;
-		int cy = node->state.origin[1] >> 7;
-		int cz = node->state.origin[2] >> 7;
+		/* The grab boundary can run through a 16-unit cell. Only reuse a
+		 * probe at the same position in this bot's current search slice.
+		 * The goal, and thus the search yaw, is fixed during the slice. */
+		const short *origin = node->state.origin;
 		byte ducked = (node->state.pm_flags & PMF_DUCKED) != 0;
-		unsigned slot = ((unsigned)cx * 73856093u ^ (unsigned)cy * 19349663u ^
-			(unsigned)cz * 83492791u ^ ducked) & (NAV_LADDER_CACHE_SIZE - 1);
+		unsigned slot = ((unsigned)origin[0] * 73856093u ^ (unsigned)origin[1] * 19349663u ^
+			(unsigned)origin[2] * 83492791u ^ ducked) & (NAV_LADDER_CACHE_SIZE - 1);
 		nav_ladder_cell_t *cell = &ladder_cache[slot];
-		qboolean cached_miss = (cell->state == 1 && cell->cx == cx &&
-			cell->cy == cy && cell->cz == cz && cell->ducked == ducked);
 
-		if (!cached_miss)
+		if (cell->slice != trace_slice || cell->ducked != ducked ||
+			memcmp(cell->origin, origin, sizeof(cell->origin)) != 0)
 		{
-			if (PP_Ladder_NavFacing(search->owner, &node->state, goal_yaw, &facing))
-			{
-				short ladder = ANGLE2SHORT(facing);
-				cell->cx = cx;
-				cell->cy = cy;
-				cell->cz = cz;
-				cell->ducked = ducked;
-				cell->state = 2;
-				Nav_QueueAction((nav_action_t){ladder, 0, 200, 0, 12, 0, BOT_MOVE_LADDER, use_at});
-				Nav_QueueAction((nav_action_t){ladder, 0, -200, 0, 12, 0, BOT_MOVE_LADDER, use_at});
-			}
-			else
-			{
-				cell->cx = cx;
-				cell->cy = cy;
-				cell->cz = cz;
-				cell->ducked = ducked;
-				cell->state = 1;
-			}
+			cell->slice = trace_slice;
+			VectorCopy(origin, cell->origin);
+			cell->ducked = ducked;
+			cell->found = PP_Ladder_NavFacing(search->owner, &node->state, goal_yaw, &cell->facing);
+		}
+		if (cell->found)
+		{
+			short ladder = ANGLE2SHORT(cell->facing);
+			Nav_QueueAction((nav_action_t){ladder, 0, 200, 0, 12, 0, BOT_MOVE_LADDER, use_at});
+			Nav_QueueAction((nav_action_t){ladder, 0, -200, 0, 12, 0, BOT_MOVE_LADDER, use_at});
 		}
 	}
 
