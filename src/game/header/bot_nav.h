@@ -61,6 +61,7 @@ long long BotNav_TimeUS(void);
 void BotNav_Reset(void);
 qboolean BotNav_Searching(const edict_t *ent);
 qboolean BotNav_CanSearch(const edict_t *ent);
+int BotNav_Active(void);
 void BotNav_Begin(edict_t *ent, const bot_nav_goal_t *goal, qboolean fine, const bot_nav_start_t *start);
 qboolean BotNav_MatchesStart(edict_t *ent, const bot_nav_start_t *start);
 int BotNav_Search(edict_t *ent, int budget, long long deadline, float age, float retry_time, bot_route_step_t *route,

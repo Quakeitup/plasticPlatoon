@@ -78,7 +78,8 @@ typedef struct
 
 /* Two resumable searches share the same server-frame budget. A long climb
  * can stay in progress while a second bot plans and executes shorter routes. */
-static nav_search_t searches[2];
+/* Searches that may be in progress at once; the frame's time is shared between them. */
+static nav_search_t searches[3];
 /* Reserve both arenas in BSS. Only the pages explored by bots need backing. */
 static nav_workspace_t workspaces[ARRLEN(searches)];
 static nav_search_t *search;
@@ -544,6 +545,15 @@ BotNav_Searching(const edict_t *ent)
 	return Nav_FindSearch(ent) != NULL;
 }
 
+int
+BotNav_Active(void)
+{
+	int count = 0;
+	for (int i = 0; i < (int)ARRLEN(searches); i++)
+		count += searches[i].owner != NULL;
+	return count;
+}
+
 qboolean
 BotNav_CanSearch(const edict_t *ent)
 {
@@ -652,6 +662,7 @@ BotNav_Search(edict_t *ent, int budget, long long deadline, float age, float ret
 		qboolean *partial, bot_nav_start_t *end, bot_nav_metrics_t *metrics)
 {
 	long long started = metrics ? BotNav_TimeUS() : 0;
+	long long rebuilt_before = metrics ? metrics->rebuild_us : 0;
 	int result = 0;
 	search = Nav_FindSearch(ent);
 	Nav_BeginTraces(ent);
@@ -715,7 +726,8 @@ BotNav_Search(edict_t *ent, int budget, long long deadline, float age, float ret
 		}
 	}
 	if (metrics)
-		metrics->search_us = BotNav_TimeUS() - started - metrics->rebuild_us;
+		/* several searches can run in one frame: add this one's time */
+		metrics->search_us += BotNav_TimeUS() - started - (metrics->rebuild_us - rebuilt_before);
 	profile = NULL;
 	trace_passent = NULL;
 	return result;

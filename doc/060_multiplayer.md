@@ -311,6 +311,13 @@ with a weapon that reaches climb there, hold for a while and leave when they
 are hurt, are hit from out of sight, or nothing happens. `bot_zones 0` turns
 this off; mapper `info_bot_vantage` perches count as the best spots.
 
+Bots plan routes in the background, a little each frame. A bot waiting for
+its route looks around, and one holding a spot looks over the open directions,
+shifts a step now and then, and sometimes crouches. The planner gets
+up to `bot_nav_msec` milliseconds (8) a server frame and `bot_nav_budget` search
+nodes (96) per 100 ms, shared by up to three bots planning at once. A dedicated server with
+CPU to spare can double both so bots wait less.
+
 ### Testing bots
 
 For coverage testing, run `sv bot_verify` with one bot on a private match and
