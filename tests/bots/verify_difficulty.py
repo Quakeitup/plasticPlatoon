@@ -65,6 +65,20 @@ def duel(runtime, override, skill, log, port, timeout, setting=None, bots=DUEL_B
     }
 
 
+def check_bot_options(runtime, override, log, timeout):
+    """Exercise both skin spellings, fallback and the optional third argument."""
+    with sandbox_server(runtime, override, timeout, log, 32312, 0) as (process, reader, deadline):
+        send(process, "addbot Red soldier/red hunter", "addbot Blu blue sniper",
+             "addbot Default unknown", "dumpuser Red", "dumpuser Blu", "dumpuser Default",
+             "echo options_complete")
+        wait_for(process, reader, lambda line: line.strip() == "options_complete", deadline)
+    fields = [line.split() for line in log.read_text().splitlines()
+              if line.startswith(("skin ", "personality "))]
+    assert fields == [["skin", "soldier/red"], ["personality", "hunter"],
+                      ["skin", "soldier/blue"], ["personality", "sniper"],
+                      ["skin", "soldier/green"]], fields
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--release", type=Path, default=ROOT / "release")
@@ -83,6 +97,7 @@ def main():
         package_fixture(pack, duel_pack, override, Path(__file__).with_name("sandbox_duel.ent"))
         stage_runtime(runtime, args.release, duel_pack)
         if args.personalities:
+            check_bot_options(runtime, override, args.output / "bot-options.log", args.timeout)
             for i, (style, skill) in enumerate((("hunter", "hard"), ("recruit", "easy"))):
                 bots = (f"addbot DuelA green {style}", f"addbot DuelB green {style}")
                 result = duel(runtime, override, skill, args.output / f"sandbox-{style}.log", 32310 + i,

@@ -71,12 +71,34 @@ static void test_deployments(void)
 
     player = deployment_player(ULT_MOUNTED);
     client->pers.weapon = FindItem("Pistol");
+    player->s.modelindex2 = 255;
     client->ps.gunframe = 5;
     DM_UseUltimate(player);
     ClientThink(player, &use);
     ClientThink(player, &use); /* Holding use should not immediately exit. */
     edict_t *mount = client->dm_mount;
     assert(mount && mount->activator == player && client->ps.gunframe != 5);
+    assert(mount->s.modelindex2 == model_index(FindItemByClassname("weapon_chaingun")->world_model));
+    assert(!client->ps.gunindex && !player->s.modelindex2);
+    assert(client->ps.stats[STAT_DM_MOUNT] == mount - g_edicts);
+    assert(client->ps.pmove.origin[2] == (mount->s.origin[2] + PP_MOUNT_HEIGHT) * 8);
+    assert(client->ps.viewoffset[0] < -28 && client->ps.viewoffset[2] > 9);
+    usercmd_t turn = {.angles = {ANGLE2SHORT(30), ANGLE2SHORT(90), 0}};
+    ClientThink(player, &turn);
+    assert(fabsf(mount->s.angles[YAW]-90) < .01f && fabsf(mount->s.angles[PITCH]-30) < .01f);
+    assert(fabsf(client->ps.viewoffset[0]) < .01f && client->ps.viewoffset[1] < -19 &&
+        client->ps.viewoffset[2] > 22);
+    assert(mount->s.modelindex2 && mount->s.origin[0] == 48 && player->s.origin[0] == 0);
+    gclient_t viewer = {.chase_target = player, .chase_first_person = true};
+    edict_t spectator = {.client = &viewer};
+    viewer.resp.spectator = true;
+    UpdateChaseCam(&spectator);
+    assert(viewer.ps.stats[STAT_DM_MOUNT] == mount - g_edicts);
+    assert(viewer.ps.pmove.origin[0] == client->ps.pmove.origin[0]);
+    assert(VectorCompare(viewer.ps.viewoffset, client->ps.viewoffset));
+    viewer.chase_first_person = false;
+    UpdateChaseCam(&spectator);
+    assert(!viewer.ps.stats[STAT_DM_MOUNT] && VectorLength(viewer.ps.viewoffset) == 0);
     usercmd_t attack = {.buttons = BUTTON_ATTACK};
     ClientThink(player, &attack);
     ClientThink(player, &attack);
@@ -86,6 +108,8 @@ static void test_deployments(void)
     assert(bullet_rays == 2);
     ClientThink(player, &use);
     assert(!client->dm_mount && !mount->activator && client->ps.gunframe == 5);
+    assert(!client->ps.stats[STAT_DM_MOUNT] && client->ps.pmove.origin[0] == 0);
+    assert(player->s.modelindex2 == 255 && client->ps.gunindex && mount->s.modelindex2);
     client->buttons = 0;
     ClientThink(player, &use);
     assert(client->dm_mount == mount);
@@ -157,6 +181,37 @@ static void test_bot_deployments(void)
         BotCombat_Observe(bot, &combat);
         assert(combat.visible && !Bot_DeployThink(bot, &combat)); /* still reacting */
         while (level.framenum < combat.react_frame) advance();
+        if (ultimate == ULT_MOUNTED)
+        {
+            /* A stowed mortar must have no influence on the station's aim. */
+            usercmd_t look = {.msec = 50};
+            vec3_t normal, stowed;
+            enemy->velocity[1] = 150;
+            BotCombat_DeployAim(bot, &combat, &look, normal);
+            client->pers.weapon = FindItemByClassname("weapon_bfg");
+            BotCombat_DeployAim(bot, &combat, &look, stowed);
+            assert(VectorCompare(normal, stowed));
+            enemy->velocity[1] = 0;
+
+            /* The trigger was pressed earlier. Recheck on the firing frame. */
+            aimfix = &zero;
+            combat.fire_frame = level.framenum;
+            assert(BotCombat_CanFire(bot, &combat));
+            cvar_t teams = {.value = DF_SKINTEAMS};
+            dmflags = &teams;
+            edict_t *ally = &g_edicts[3];
+            ally->client = &clients[2];
+            strcpy(client->pers.userinfo, "\\skin\\soldier/green");
+            strcpy(enemy->client->pers.userinfo, "\\skin\\soldier/red");
+            strcpy(ally->client->pers.userinfo, client->pers.userinfo);
+            VectorSet(ally->s.origin, 0, 300, 24);
+            assert(BotCombat_CanFire(bot, &combat));
+            VectorSet(ally->s.origin, 880, 300, 24);
+            assert(!BotCombat_CanFire(bot, &combat));
+            dmflags = &zero;
+            ally->client = NULL;
+            client->pers.weapon = NULL;
+        }
         client->deathmatch_round.ultimate_charge--;
         assert(!Bot_DeployThink(bot, &combat));
         client->deathmatch_round.ultimate_charge++;

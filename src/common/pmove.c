@@ -576,7 +576,9 @@ PM_WallRun(void)
 	if (!running)
 	{
 		pm->s.pm_flags |= PMF_BOOTS_SPENT;
-		pml.velocity[2] = 310;
+		/* Climb height scales with launch speed squared. 346 gives
+		 * about 25% more height than 310 at the same gravity. */
+		pml.velocity[2] = 346;
 	}
 	if (pml.velocity[2] > 0)
 	{
@@ -838,9 +840,11 @@ PM_CheckJump(void)
 
 	if (pm->groundentity == NULL)
 	{
-		if ((pm->s.pm_flags & PMF_PARACHUTE) && pml.velocity[2] < 0)
+		if ((pm->s.pm_flags & PMF_PARACHUTE) &&
+			((pm->s.pm_flags & PMF_CHUTE_OPEN) || pml.velocity[2] < 0))
 		{
-			pm->s.pm_flags |= PMF_CHUTE_OPEN | PMF_JUMP_HELD;
+			pm->s.pm_flags ^= PMF_CHUTE_OPEN;
+			pm->s.pm_flags |= PMF_JUMP_HELD;
 		}
 		return;
 	}
