@@ -11,6 +11,9 @@ typedef struct
 	float tracking, hip_error, scoped_error;
 } bot_difficulty_t;
 
+/* A break in sight this short is the same contact. */
+#define BOT_REACQUIRE_SECONDS 0.5f
+
 /* Reaction in server frames, turning in degrees per second, error in degrees. */
 static const bot_difficulty_t difficulties[] = {
 	{"easy",   7, 10, 150, 120, 0.30f, 15.0f, 5.8f},
@@ -359,7 +362,6 @@ BotCombat_Observe(edict_t *ent, bot_combat_t *combat)
 	float best_score = 0, best_distance = 0;
 	int i, difficulty = BotCombat_Skill(ent);
 	const bot_personality_t *style = BotCombat_Personality(ent);
-	qboolean was_visible = combat->visible;
 
 	combat->visible = false;
 	if (combat->enemy &&
@@ -395,9 +397,14 @@ BotCombat_Observe(edict_t *ent, bot_combat_t *combat)
 		combat->difficulty = difficulty;
 		return;
 	}
-	BotCombat_Track(ent, combat, difficulty, !was_visible || best != &g_edicts[combat->enemy] ||
-		difficulty != combat->difficulty);
+	/* Losing sight of the same opponent for a moment, behind a post or a
+	   strafe past a doorframe, keeps the fight: a human keeps the sight
+	   picture too. Only a longer break starts the reaction over. */
+	BotCombat_Track(ent, combat, difficulty, best != &g_edicts[combat->enemy] ||
+		difficulty != combat->difficulty || !combat->sighted ||
+		level.time - combat->sighted > BOT_REACQUIRE_SECONDS);
 	combat->enemy = best - g_edicts;
+	combat->sighted = level.time;
 	combat->seen_until = level.time + style->memory;
 	combat->visible = true;
 	combat->distance = best_distance;

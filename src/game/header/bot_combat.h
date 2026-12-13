@@ -9,6 +9,7 @@ typedef struct
 	float seen_until, switch_after, throw_after;
 	float deploy_after, abandon_after;
 	qboolean board_pending;
+	float sighted; /* level.time the enemy was last in sight, 0 before */
 	int throw_enemy;
 	gitem_t *throw_item;
 	vec3_t throw_angles, throw_target;
