@@ -1961,74 +1961,54 @@ FS_AddServerDownloadPAK(const char *pak)
 	return false;
 }
 
+/* Preserve every address separator. Collapsing runs of punctuation can
+ * assign different IPv6 endpoints the same download directory. */
+static qboolean
+FS_EncodeServerKey(const char *key, char *out, size_t size)
+{
+	static const char hex[] = "0123456789abcdef";
+
+	if (!key || !*key || !size)
+	{
+		return false;
+	}
+	while (*key)
+	{
+		unsigned char c = (unsigned char)*key++;
+		if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))
+		{
+			if (size < 2)
+				return false;
+			*out++ = c;
+			size--;
+		}
+		else
+		{
+			if (size < 4)
+				return false;
+			*out++ = '_';
+			*out++ = hex[c >> 4];
+			*out++ = hex[c & 15];
+			size -= 3;
+		}
+	}
+	*out = 0;
+	return true;
+}
+
 void
 FS_SetServerDownloadDir(const char *serverKey)
 {
-	char clean[48];
-	size_t out = 0;
-	qboolean truncated = false;
-	qboolean prev_us = true;
+	/* NET_AdrToString returns at most 63 bytes. */
+	char clean[3 * 64];
 	fsSearchPath_t *dir_search;
 
 	FS_ClearServerDownloadPaths();
 
-	if (!serverKey || !serverKey[0] || !fs_gamedir[0])
+	if (!fs_gamedir[0] || !FS_EncodeServerKey(serverKey, clean, sizeof(clean)) ||
+		strlen(fs_gamedir) + sizeof("/downloads/") + strlen(clean) + MAX_QPATH >= sizeof(fs_serverDownloadDir))
 	{
 		return;
-	}
-
-	for (const char *p = serverKey; *p; p++)
-	{
-		char c = *p;
-		if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-			(c >= '0' && c <= '9') || c == '-')
-		{
-			if (out + 1 < sizeof(clean) - 10)
-			{
-				clean[out++] = c;
-				prev_us = false;
-			}
-			else
-			{
-				truncated = true;
-			}
-		}
-		else if (!prev_us)
-		{
-			if (out + 1 < sizeof(clean) - 10)
-			{
-				clean[out++] = '_';
-				prev_us = true;
-			}
-			else
-			{
-				truncated = true;
-			}
-		}
-	}
-
-	while (out > 0 && clean[out - 1] == '_')
-	{
-		out--;
-	}
-	clean[out] = '\0';
-
-	if (out == 0 || truncated)
-	{
-		uint32_t h = 2166136261u;
-		for (const char *p = serverKey; *p; p++)
-		{
-			h ^= (unsigned char)*p;
-			h *= 16777619u;
-		}
-		if (out > 0)
-		{
-			Com_sprintf(clean + out, sizeof(clean) - out, "_%08x", h);
-		}
-		else
-		{
-			Com_sprintf(clean, sizeof(clean), "%08x", h);
-		}
 	}
 
 	Com_sprintf(fs_serverDownloadDir, sizeof(fs_serverDownloadDir), "%s/downloads/%s",
@@ -2057,7 +2037,7 @@ FS_SetServerDownloadDir(const char *serverKey)
 		{
 			const char *slash = strrchr(list[j], '/');
 			const char *bslash = strrchr(list[j], '\\');
-			const char *base = slash > bslash ? slash + 1 :
+			const char *base = slash && (!bslash || slash > bslash) ? slash + 1 :
 				(bslash ? bslash + 1 : list[j]);
 			FS_AddServerDownloadPAK(base);
 		}

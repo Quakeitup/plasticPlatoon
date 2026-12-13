@@ -1073,6 +1073,11 @@ void CL_SetHTTPServer (const char *URL)
 		return;
 	}
 
+	/* Map changes can pass cls.downloadServerRetry itself. Copy before
+	 * cleanup resets that field, and reject URLs that would be truncated. */
+	char server[sizeof(cls.downloadServer)];
+	size_t urllen = Q_strlcpy(server, URL ? URL : "", sizeof(server));
+
 	CL_HTTP_Cleanup(false);
 
 	memset (&cls.downloadQueue, 0, sizeof(cls.downloadQueue));
@@ -1083,25 +1088,18 @@ void CL_SetHTTPServer (const char *URL)
 	cls.downloadServerRetry[0] = 0;
 	dlquirks.error = false;
 
-	if (!URL || !URL[0] || (Q_strncasecmp(URL, "http://", 7) != 0 &&
-		Q_strncasecmp(URL, "https://", 8) != 0))
+	if (urllen >= sizeof(server) || (Q_strncasecmp(server, "http://", 7) != 0 &&
+		Q_strncasecmp(server, "https://", 8) != 0))
 	{
 		cls.downloadServer[0] = 0;
 		return;
 	}
 
-	// Remove trailing / from URL if any.
-	size_t urllen = strlen(URL);
-	char *cleanURL = strdup(URL);
-	YQ2_COM_CHECK_OOM(cleanURL, "strdup(URL)", strlen(URL))
-
-	if (urllen > 0 && cleanURL[urllen - 1] == '/')
+	if (urllen && server[urllen - 1] == '/')
 	{
-		cleanURL[urllen - 1] = '\0';
+		server[--urllen] = 0;
 	}
-
-	Q_strlcpy(cls.downloadServer, cleanURL, sizeof(cls.downloadServer) - 1);
-	free(cleanURL);
+	memcpy(cls.downloadServer, server, urllen + 1);
 
 	// Initializes a new multihandle.
 	if (multi)

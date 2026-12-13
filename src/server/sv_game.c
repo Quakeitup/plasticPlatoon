@@ -245,6 +245,7 @@ PF_Configstring(int index, char *val)
 	if ((index < 0) || (index >= MAX_CONFIGSTRINGS))
 	{
 		Com_Error(ERR_DROP, "configstring: bad index %i\n", index);
+		return;
 	}
 
 	if (!val)
@@ -261,20 +262,19 @@ PF_Configstring(int index, char *val)
 		return;
 	}
 
-	/* change the string in sv */
-	{
-		size_t max_len = (index >= CS_STATUSBAR && index < CS_AIRACCEL) ?
-			(size_t)(CS_AIRACCEL - index) * sizeof(sv.configstrings[0]) :
-			sizeof(sv.configstrings[0]);
-		Q_strlcpy(sv.configstrings[index], val, max_len);
-	}
+	/* Status bars can span several contiguous configstring rows. Use the
+	 * full array as storage and send exactly what new clients will read. */
+	size_t width = sizeof(sv.configstrings[0]);
+	size_t rows = (index >= CS_STATUSBAR && index < CS_AIRACCEL) ? CS_AIRACCEL - index : 1;
+	char *stored = (char *)&sv.configstrings + (size_t)index * width;
+	Q_strlcpy(stored, val, (int)(rows * width));
 
 	if (sv.state != ss_loading)
 	{
 		/* send the update to everyone */
 		SZ_Clear(&sv.multicast);
 		MSG_WriteChar(&sv.multicast, svc_configstring);
-		MSG_WriteConfigString(&sv.multicast, index, val);
+		MSG_WriteConfigString(&sv.multicast, index, stored);
 
 		SV_Multicast(vec3_origin, MULTICAST_ALL_R);
 	}
