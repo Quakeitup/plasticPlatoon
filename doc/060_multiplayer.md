@@ -157,7 +157,7 @@ slot for the host. Split-screen reserves a slot for each local player and
 adds the selected bots to the match.
 
 From the host or dedicated server console, run `addbot`, `addbot "Name"`,
-`addbot "Name" blue` or `addbot "Name" blue sniper` on an active deathmatch
+`addbot "Name" blue`, `addbot "Name" blue sniper` or `addbot "Name" blue sniper hard` on an active deathmatch
 map. The optional colour is any soldier skin (`blue`, `gray`, `green`,
 `orange`, `pink`, `purple`, `red`, `skin`, `tan`, `white`); without one a bot
 is green. Team Deathmatch still assigns team colours. The optional
@@ -170,11 +170,13 @@ personality changes how the bot plays; without one it is `regular`:
 | `sniper` | Prefers the sniper rifle and the rifle, keeps 1.6 times the usual distance, holds a sniper perch for 40 s, never chases, rarely throws. |
 | `grenadier` | Prefers rockets, the grenade launcher and the mortar, wants more ammunition, throws grenades and mines 2.5 times as often. |
 | `cautious` | Values health and armor twice as much, leaves a fight to heal below 60% health, keeps its distance, dodges more, never chases. |
-| `hunter` | One difficulty step harder, notices opponents almost all around it, remembers and chases them for 8 s, prefers machine guns. |
-| `recruit` | One difficulty step easier, notices only what is in front of it, forgets after 2 s, never throws grenades, barely dodges. |
+| `hunter` | Notices opponents almost all around it, remembers and chases them for 8 s, prefers machine guns. |
+| `recruit` | Notices only what is in front of it, forgets after 2 s, never throws grenades, barely dodges. |
 
-The difficulty step moves from `bot_difficulty` and stops at `easy` and
-`brutal`. Bots use player slots, collect supplies, and fight
+The optional skill is `match` (the default: `bot_difficulty`), a difficulty
+name, or `-1`/`+1` for one step easier or harder than `bot_difficulty`,
+stopping at `easy` and `brutal`. The built-in roster plays its hunters one
+step harder and its recruit one step easier. Bots use player slots, collect supplies, and fight
 opponents they can see. They choose from loaded weapons based on distance and
 can follow an opponent's last known position. They release the trigger when
 they lose sight and start knife swings only within melee reach. Use
@@ -253,6 +255,61 @@ entity with its `origin` at standing player height and its `angle` set to the
 desired facing direction. The shipped Sandbox hint lives in the entity
 override for the checked-in BSP. That override also corrects two legacy ammo
 classnames and raises a shell box clear of the floor.
+
+### Bot roster and personalities (bots.json)
+
+With `bot_fill 1` the server keeps the roster playing by itself: the first
+`bot_count` bots of the roster (all of it at -1) join while room is left after
+`bot_free_slots` slots (1) kept for people. In Team Deathmatch it keeps the
+teams even. The roster and the personalities live in `bots.json` in the game
+directory (`bot_file` names another file); without one the server uses
+built-in ones. `sv bot_reload` reads the file again and `sv bot_save` writes the
+current roster and personalities to it.
+
+```json
+{
+  "version": 1,
+  "personalities": [
+    { "name": "sniper", "description": "Wants the rifle and high ground", "base": "regular",
+      "perception": { "view": 157, "memory": 2, "hearing": 1 },
+      "fighting": { "range": 1.6, "strafe": 0.8, "throws": 0.5, "hurt": 40, "chases": false, "investigates": false },
+      "supplies": { "ranking": ["sniper_rifle", "rifle", "heavy_mg", "mortar"], "health": 1, "armor": 1, "weapons": 1, "ammo": 1.2 },
+      "positioning": { "high_ground": 2, "dwell": 40, "patience": 18, "perches": true },
+      "learning": { "danger_rate": 1.2, "danger_memory": 180, "opponent_rate": 1, "grudge": 0.8, "respect": 1.2, "contest": 0.3, "variation": 0.12 } }
+  ],
+  "roster": [ { "name": "Lt.Longshot", "color": "white", "personality": "sniper", "skill": "match" } ]
+}
+```
+
+A personality copies `base` and changes only the fields it names. `view` is
+in degrees and `hurt` in percent of health. The weapon
+`ranking` lists favourites first; the rest follow in combat-value order. Each
+rank carries the same weight for every personality, so personalities differ in
+order, not in how much they want weapons overall. In a fight a bot still
+chooses by distance and ammunition, leaning a little toward its ranking. Skill
+is `match` (follows `bot_difficulty`), a difficulty name, or `-1`/`+1` relative
+to it. A bot added by hand outside the roster (`addbot <name> <color> hunter`)
+plays one step harder as a hunter and one easier as a recruit. Two bots with one personality still play a little differently: their
+traits vary by a few percent, seeded by the name.
+
+### What bots learn
+
+Bots remember, per map, where they died and where they were shot from, and
+avoid those places a little; places they cross safely and places where they
+win draw them back. They hold a grudge against whoever keeps beating them and
+respect for whoever wins their fights, which changes whom they chase and when
+they back off, and they keep track of which weapons work for them. In Team
+Deathmatch a death warns teammates about the shooter's position. Several bots
+may go after the same strong player. Everything fades over a few minutes, so
+nothing stays fixed. `bot_learning 0` turns learning off, `bot_grudges` scales
+grudges (0 turns them off), `bot_chat 0` silences the odd chat line. On a
+dedicated server, `sv botmemory <name>` prints what one bot learned.
+
+On each deathmatch map the server surveys high ground when the map starts:
+raised floors with cover, a view of spawns and items, and weapons nearby. Bots
+with a weapon that reaches climb there, hold for a while and leave when they
+are hurt, are hit from out of sight, or nothing happens. `bot_zones 0` turns
+this off; mapper `info_bot_vantage` perches count as the best spots.
 
 ### Testing bots
 

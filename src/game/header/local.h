@@ -672,6 +672,10 @@ void Bot_PickupTouch(edict_t *item, edict_t *bot, qboolean taken);
 void Bot_CombatDamage(edict_t *bot, edict_t *victim, int mod, int damage);
 void Bot_OnDamage(edict_t *self, edict_t *attacker);
 void BotCombat_Noise(edict_t *who, int type);
+void Brain_Damage(edict_t *targ, edict_t *attacker, int take);
+void Brain_Death(edict_t *victim, edict_t *attacker, int mod);
+void Roster_ServerCommand(const char *cmd);
+void Roster_Frame(void);
 void BotCombat_ResetSounds(void);
 void Bot_ServerCommand(const char *command);
 

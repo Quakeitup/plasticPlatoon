@@ -29,7 +29,7 @@
 #include "header/server.h"
 
 static qboolean SV_AddBot(const char *requested_name, const char *requested_color,
-		const char *personality);
+		const char *personality, const char *skill);
 
 /*
  * Specify a list of master servers
@@ -337,7 +337,7 @@ SV_Map_f(void)
 	SV_GameMap(map);
 	for (int i = 0; i < bot_count; i++)
 	{
-		if (!SV_AddBot("", "", ""))
+		if (!SV_AddBot("", "", "", ""))
 			break;
 	}
 }
@@ -888,7 +888,7 @@ SV_BotSkin(const char *requested, char *skin, size_t size)
 
 static qboolean
 SV_AddBot(const char *requested_name, const char *requested_color,
-		const char *personality)
+		const char *personality, const char *skill)
 {
 	char skin[MAX_QPATH];
 	client_t *cl;
@@ -931,6 +931,14 @@ SV_AddBot(const char *requested_name, const char *requested_color,
 		Q_strlcpy(style, personality, sizeof(style));
 		Info_SetValueForKey(cl->userinfo, "personality", style);
 	}
+	/* easy, normal, hard, brutal, or a step from bot_difficulty like +1;
+	   "match" or nothing plays at bot_difficulty. */
+	if (*skill && Q_stricmp(skill, "match"))
+	{
+		char level[8];
+		Q_strlcpy(level, skill, sizeof(level));
+		Info_SetValueForKey(cl->userinfo, "skill", level);
+	}
 	cl->bot = true;
 	ent->svflags |= SVF_BOT;
 	if (!ge->ClientConnect(ent, cl->userinfo))
@@ -949,7 +957,7 @@ SV_AddBot(const char *requested_name, const char *requested_color,
 static void
 SV_AddBot_f(void)
 {
-	SV_AddBot(Cmd_Argv(1), Cmd_Argv(2), Cmd_Argv(3));
+	SV_AddBot(Cmd_Argv(1), Cmd_Argv(2), Cmd_Argv(3), Cmd_Argv(4));
 }
 
 void
