@@ -407,9 +407,10 @@ before starting a search from its new position.
 The profile runs matches with 0, 2, 4, and 8 bots at real-time server pace. It
 records server tick cost, route search cost, short moves while queued,
 stationary bots, and blocked-route recoveries. It also records search slices
-spent planning ahead and route continuations. Set `bot_profile 1` to log the
+spent planning ahead, route continuations and learned graph routes, hops
+and failed hops. Set `bot_profile 1` to log the
 same counters on a running server.
-The planner's default time target is 8 milliseconds per tick across both
+The planner's default time target is 8 milliseconds per tick across all
 active searches. Bots can plan from the predicted end of a short move or a
 partial route, and check their position and momentum before following the
 continuation. On local walks, bots can strafe or backpedal while turning to

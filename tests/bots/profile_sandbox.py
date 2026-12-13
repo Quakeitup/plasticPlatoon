@@ -44,6 +44,9 @@ def summarize(samples):
         "direct_routes": sum(sample.get("direct", 0) for sample in samples),
         "partial_routes": sum(sample.get("partial", 0) for sample in samples),
         "deferred_goals": sum(sample.get("deferred", 0) for sample in samples),
+        "graph_routes": samples[-1].get("graph_routes", 0),
+        "graph_hops": samples[-1].get("hops", 0),
+        "graph_hop_failures": samples[-1].get("hop_fails", 0),
         "escapes_attempted": samples[-1].get("escapes", 0),
         "escapes_completed": samples[-1].get("escaped", 0),
         "escapes_failed": samples[-1].get("escape_failed", 0),
@@ -58,12 +61,16 @@ def sample_match(runtime, override, output, count, ticks):
         nonlocal pending
         if line.startswith("bot_profile bots "):
             pending = number_fields(line)
-        elif line.startswith("bot_profile server ") and pending is not None and pending["active"] == count:
-            server = number_fields(line)
-            if pending["frame"] == server["frame"] + 2:
-                samples.append(dict(pending, server_us=server["work_us"], game_us=server["game_us"],
+        elif line.startswith("bot_profile server ") and pending is not None:
+            # Bot stats precede the matching server record. Several physics
+            # ticks can share one game frame, so frame numbers are not 1:1.
+            if pending["active"] == count:
+                server = number_fields(line)
+                samples.append(dict(pending, server_frame=server["frame"],
+                                    server_us=server["work_us"], game_us=server["game_us"],
                                     interval_us=server["interval_us"],
                                     planner_us=pending["search_us"] + pending["rebuild_us"]))
+            pending = None
         return len(samples) == ticks
 
     with sandbox_server(runtime, override, ticks * 0.35 + 20, output / f"bots-{count}.log",
