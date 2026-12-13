@@ -351,6 +351,7 @@ set(Game-Source
 	${COMMON_SRC_DIR}/shared/rand.c
 	${COMMON_SRC_DIR}/shared/shared.c
 	${GAME_SRC_DIR}/g_ai.c
+	${GAME_SRC_DIR}/g_admin.c
 	${GAME_SRC_DIR}/g_bot.c
 	${GAME_SRC_DIR}/g_bot_combat.c
 	${GAME_SRC_DIR}/g_bot_brain.c

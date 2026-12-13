@@ -2007,6 +2007,11 @@ ClientCommand(edict_t *ent)
 		return;
 	}
 
+	if (Admin_ClientCommand(ent, cmd))
+	{
+		return;
+	}
+
 	if (level.intermission_state == INTERMISSION_DM_AWARDS)
 	{
 		return;
