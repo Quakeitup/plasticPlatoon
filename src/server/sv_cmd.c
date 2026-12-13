@@ -63,7 +63,7 @@ SV_SetMaster_f(void)
 			break;
 		}
 
-		if (!NET_StringToAdr(Cmd_Argv(i), &master_adr[i]))
+		if (!NET_StringToAdr(Cmd_Argv(i), &master_adr[slot]))
 		{
 			Com_Printf("Bad address: %s\n", Cmd_Argv(i));
 			continue;
@@ -415,8 +415,7 @@ SV_Kick_f(void)
 static void
 SV_Status_f(void)
 {
-	int i, j;
-	size_t l;
+	int i;
 	client_t *cl;
 	char *s;
 	int ping;
@@ -460,24 +459,12 @@ SV_Status_f(void)
 			Com_Printf("%4i ", ping);
 		}
 
-		Com_Printf("%s", cl->name);
-		l = 16 - strlen(cl->name);
-
-		for (j = 0; j < l; j++)
-		{
-			Com_Printf(" ");
-		}
+		Com_Printf("%-16s", cl->name);
 
 		Com_Printf("%7i ", svs.realtime - cl->lastmessage);
 
 		s = cl->bot ? "-" : NET_AdrToString(cl->netchan.remote_address);
-		Com_Printf("%s", s);
-		l = 22 - strlen(s);
-
-		for (j = 0; j < l; j++)
-		{
-			Com_Printf(" ");
-		}
+		Com_Printf("%-22s", s);
 
 		Com_Printf("%5i", cl->netchan.qport);
 
@@ -552,8 +539,13 @@ SV_ConSay_f(void)
 
 	if (*p == '"')
 	{
+		size_t plen;
 		p++;
-		p[strlen(p) - 1] = 0;
+		plen = strlen(p);
+		if (plen > 0 && p[plen - 1] == '"')
+		{
+			p[plen - 1] = 0;
+		}
 	}
 
 	Q_strlcat(text, p, sizeof(text));

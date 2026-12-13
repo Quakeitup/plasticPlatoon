@@ -2813,7 +2813,8 @@ SS_HandleSlotConnectionlessPacket(ss_local_player_t *slot, sizebuf_t *message,
 	char *command;
 	char *line;
 
-	if (!slot || !message)
+	if (!slot || !message || from.type != NA_LOOPBACK ||
+		slot->connection_state != ca_connecting)
 	{
 		return;
 	}
@@ -2855,6 +2856,12 @@ SS_PollSlotPackets(ss_local_player_t *slot)
 
 	while (NET_GetPacket(NS_CLIENT, &from, &message))
 	{
+		if (message.cursize < 4)
+		{
+			SZ_Clear(&message);
+			continue;
+		}
+
 		if (*(int *)message.data == -1)
 		{
 			SS_HandleSlotConnectionlessPacket(slot, &message, from);
