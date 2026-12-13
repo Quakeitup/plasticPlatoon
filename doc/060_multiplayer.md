@@ -293,7 +293,8 @@ rank carries the same weight for every personality, so personalities differ in
 order, not in how much they want weapons overall. In a fight a bot still
 chooses by distance and ammunition, leaning a little toward its ranking. Skill
 is `match` (follows `bot_difficulty`), a difficulty name, or `-1`/`+1` relative
-to it. Two bots with one personality still play a little differently: their
+to it. A bot added by hand outside the roster (`addbot <name> <color> hunter`)
+plays one step harder as a hunter and one easier as a recruit. Two bots with one personality still play a little differently: their
 traits vary by a few percent, seeded by the name.
 
 ### What bots learn
