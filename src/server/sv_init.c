@@ -308,7 +308,9 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
 		svs.clients[i].lastframe = -1;
 		svs.clients[i].userinfo_pending = false;
 		memset(svs.clients[i].message_size, 0, sizeof(svs.clients[i].message_size));
+		svs.clients[i].team_switch_time = 0;
 	}
+	SV_ResetTeamHistory();
 
 	/* Deathmatch uses the configured tick rate. Coop, single player,
 	   demos and cinematics stay at 10 Hz. */

@@ -254,7 +254,7 @@ BotCombat_Hostile(edict_t *ent, edict_t *other)
 		!other->client || other->client->resp.spectator || (other->flags & FL_NOTARGET))
 		return false;
 	edict_t *body = BotCombat_Body(other);
-	return body->inuse && body->takedamage && body->solid != SOLID_NOT && !OnSameTeam(ent, other);
+	return body->inuse && body->health > 0 && body->takedamage && body->solid != SOLID_NOT && !OnSameTeam(ent, other);
 }
 
 static qboolean
@@ -383,6 +383,32 @@ BotCombat_Observe(edict_t *ent, bot_combat_t *combat)
 	combat->visible = true;
 	combat->distance = best_distance;
 	VectorCopy(best->s.origin, combat->last_seen);
+}
+
+void
+BotCombat_OnDamage(edict_t *ent, bot_combat_t *combat, edict_t *attacker)
+{
+	vec3_t eye, center;
+
+	if (!ent || !combat || !attacker || !BotCombat_Hostile(ent, attacker))
+		return;
+	if (combat->visible && combat->enemy)
+		return;
+	combat->enemy = attacker - g_edicts;
+	combat->seen_until = level.time + 4;
+	VectorCopy(attacker->s.origin, combat->last_seen);
+	BotCombat_Eye(ent, eye);
+	if (gi.inPVS(eye, attacker->s.origin) && BotCombat_Sight(ent, attacker, eye, center))
+	{
+		vec3_t delta;
+		int difficulty = BotCombat_Difficulty();
+		VectorCopy(center, combat->aim);
+		BotCombat_Track(ent, combat, difficulty, !combat->visible);
+		combat->visible = true;
+		combat->difficulty = difficulty;
+		VectorSubtract(attacker->s.origin, eye, delta);
+		combat->distance = VectorLength(delta);
+	}
 }
 
 gitem_t *
@@ -858,6 +884,12 @@ BotCombat_Run(edict_t *ent, bot_combat_t *combat, edict_t *perch)
 
 		BotCombat_Eye(ent, eye);
 		opponent = BotCombat_ConfirmTarget(ent, combat, eye, &distance);
+		if (!opponent && combat->visible &&
+			(!combat->enemy || !BotCombat_Hostile(ent, &g_edicts[combat->enemy])))
+		{
+			combat->visible = false;
+			combat->enemy = 0;
+		}
 		qboolean throwing = !perch && opponent && combat->throw_item && combat->throw_enemy == combat->enemy;
 		in_range = !throwing && opponent && profile && distance >= profile->min_range && distance <= profile->max_range;
 		combat->fire_frame = in_range ? level.framenum : 0;
@@ -874,7 +906,7 @@ BotCombat_Run(edict_t *ent, bot_combat_t *combat, edict_t *perch)
 
 		if (!throwing && opponent && weapon && weapon->weapmodel != WEAP_KNIFE && distance >= 140)
 			cmd.buttons |= BUTTON_ADS;
-		if (in_range && BotCombat_Loaded(ent, weapon) &&
+		if (g_step_frame && in_range && BotCombat_Loaded(ent, weapon) &&
 			!ent->client->newweapon &&
 			fabsf(remainderf(angles[YAW] - desired[YAW], 360)) < tolerance &&
 			fabsf(remainderf(angles[PITCH] - desired[PITCH], 360)) < tolerance)

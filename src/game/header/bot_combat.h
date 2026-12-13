@@ -48,6 +48,7 @@ void BotCombat_UseUltimate(edict_t *ent, const bot_combat_t *combat);
 qboolean BotCombat_DeployAim(edict_t *ent, const bot_combat_t *combat, usercmd_t *cmd, vec3_t angles);
 qboolean BotCombat_ClearBlast(edict_t *ent, const vec3_t landing, int radius);
 qboolean Bot_DeployThink(edict_t *ent, bot_combat_t *combat);
+void BotCombat_OnDamage(edict_t *ent, bot_combat_t *combat, edict_t *attacker);
 gitem_t *BotCombat_Select(edict_t *ent, const bot_combat_t *combat);
 void BotCombat_Equip(edict_t *ent, bot_combat_t *combat, gitem_t *weapon);
 void BotCombat_Run(edict_t *ent, bot_combat_t *combat, edict_t *perch);

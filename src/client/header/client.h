@@ -674,6 +674,8 @@ void CL_SendCmd (void);
 void CL_RefreshMove(void);
 
 void CL_ClearState (void);
+void CL_ResetScopeState(void);
+void IN_ResetADSState(void);
 void CL_ClearGameBirdInput(void);
 void CL_ReleaseGameBirdKeys(void);
 const char *CL_UltimateHint(int local_player);
