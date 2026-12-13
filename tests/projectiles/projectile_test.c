@@ -93,6 +93,7 @@ static void set_ceiling_volume(edict_t *ent, float bottom, char *classname)
 
 /* G_FreeEdict releases vehicle seats; no vehicles exist here. */
 void PP_Tank_ReleaseDriver(edict_t *player) { (void)player; }
+void BotCombat_Noise(edict_t *who, int type) { (void)who; (void)type; }
 void PP_Jeep_ReleaseDriver(edict_t *player) { (void)player; }
 edict_t *PP_HelicopterForPilot(const edict_t *pilot) { (void)pilot; return NULL; }
 qboolean PP_HelicopterExit(edict_t *pilot, qboolean forced) { (void)pilot; (void)forced; return false; }

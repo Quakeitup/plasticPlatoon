@@ -670,6 +670,9 @@ void Bot_ResetLevel(void);
 void Bot_ClientRemoved(edict_t *ent);
 void Bot_PickupTouch(edict_t *item, edict_t *bot, qboolean taken);
 void Bot_CombatDamage(edict_t *bot, edict_t *victim, int mod, int damage);
+void Bot_OnDamage(edict_t *self, edict_t *attacker);
+void BotCombat_Noise(edict_t *who, int type);
+void BotCombat_ResetSounds(void);
 void Bot_ServerCommand(const char *command);
 
 #define KNIFE_REACH 56.0f

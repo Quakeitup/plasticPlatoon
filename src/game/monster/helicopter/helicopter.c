@@ -948,6 +948,7 @@ helicopter_pilot_fire(edict_t *helicopter, const vec3_t viewangles, qboolean roc
 			flash = side > 0 ? MZ2_HELICOPTER_MACHINEGUN_L : MZ2_HELICOPTER_MACHINEGUN_R;
 			helicopter->delay = level.time + FRAMETIME;
 		}
+		PlayerNoise(pilot, muzzle, PNOISE_WEAPON);
 		gi.WriteByte(svc_muzzleflash2);
 		gi.WriteShort(helicopter - g_edicts);
 		gi.WriteByte(flash);
