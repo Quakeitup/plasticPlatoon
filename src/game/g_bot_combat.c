@@ -151,7 +151,7 @@ static const bot_weapon_t weapons[] = {
 	[WEAP_MACHINEGUN]   = {   0, 470, 1550, 2.35f,    0 },
 	[WEAP_CHAINGUN]     = {   0, 370, 1200, 2.45f,    0 },
 	[WEAP_GRENADELAUNCHER] = {220, 390, 700, 2.0f, 600},
-	[WEAP_BFG]          = {540, 800, 1200, 2.4f, 650},
+	[WEAP_BFG]          = {540, 800, 1200, 2.4f, 0},
 	[WEAP_ROCKETLAUNCHER] = {210, 500, 1050, 1.95f,  650 },
 	[WEAP_HYPERBLASTER] = {   0, 330, 1050, 1.85f, 1000 },
 	[WEAP_RAILGUN]      = {   0, 850, 2450, 2.75f,    0 },
@@ -278,12 +278,11 @@ BotCombat_Sight(edict_t *ent, edict_t *other, vec3_t eye, vec3_t aim)
 static qboolean
 BotCombat_MortarBlast(edict_t *ent, const vec3_t angles, vec3_t blast)
 {
-	vec3_t forward, right, offset, start, eye, view;
+	vec3_t forward, right, offset, start, eye;
 
-	VectorCopy(angles, view);
-	AngleVectors(view, forward, right, NULL);
+	AngleVectors(angles, forward, right, NULL);
 	VectorSet(offset, 8, 8, ent->viewheight - 8);
-	G_ProjectSource(ent->s.origin, offset, forward, right, start);
+	P_ProjectSource(ent, offset, forward, right, start);
 	BotCombat_Eye(ent, eye);
 	return Mortar_PredictBlast(ent, start, eye, forward, blast);
 }
@@ -326,6 +325,14 @@ BotCombat_CanFire(edict_t *ent, const bot_combat_t *combat)
 	enemy = BotCombat_ConfirmTarget(ent, combat, eye, &distance);
 	if (!enemy || distance < profile->min_range || distance > profile->max_range)
 		return false;
+	/* The target or a teammate can move during the firing animation.
+	 * Check again with the actual shot angles and current ADS state. */
+	if (weapon->weapmodel == WEAP_BFG)
+	{
+		vec3_t blast;
+		return BotCombat_MortarBlast(ent, ent->client->v_angle, blast) &&
+			BotCombat_ClearBlast(ent, blast, MORTAR_DAMAGE_RADIUS);
+	}
 	if (weapon->weapmodel != WEAP_KNIFE)
 		return true;
 	AngleVectors(ent->client->v_angle, forward, NULL, NULL);
@@ -732,7 +739,7 @@ BotCombat_Aim(edict_t *ent, const bot_combat_t *combat, const bot_weapon_t *prof
 	vec3_t aim;
 
 	VectorCopy(combat->tracked_aim, aim);
-	if (ent->client->pers.weapon && ent->client->pers.weapon->weapmodel == WEAP_BFG)
+	if (profile == &weapons[WEAP_BFG])
 	{
 		/* The strike lands on the floor under the crosshair, MORTAR_IMPACT_TIME
 		 * after the shot: aim at the feet, ahead of a runner. */
@@ -757,8 +764,7 @@ BotCombat_Aim(edict_t *ent, const bot_combat_t *combat, const bot_weapon_t *prof
 		edict_t *enemy = &g_edicts[combat->enemy];
 		vec3_t lead;
 		int model = ent->client->pers.weapon->weapmodel;
-		float lift = model == WEAP_HYPERBLASTER ? 80 : model == WEAP_GRENADELAUNCHER ? 200 :
-			model == WEAP_BFG ? 650 : 0;
+		float lift = model == WEAP_HYPERBLASTER ? 80 : model == WEAP_GRENADELAUNCHER ? 200 : 0;
 		float speed = profile->projectile_speed;
 		if (lift && combat->distance >= 140)
 			speed *= 1.5f;
@@ -957,8 +963,8 @@ BotCombat_Run(edict_t *ent, bot_combat_t *combat, edict_t *perch)
 			{
 				/* Hold the shot if its blast would reach this bot or its team. */
 				vec3_t blast;
-				BotCombat_MortarBlast(ent, angles, blast);
-				if (!BotCombat_ClearBlast(ent, blast, MORTAR_DAMAGE_RADIUS))
+				if (!BotCombat_MortarBlast(ent, angles, blast) ||
+					!BotCombat_ClearBlast(ent, blast, MORTAR_DAMAGE_RADIUS))
 				{
 					cmd.buttons &= ~BUTTON_ATTACK;
 					if (BotCombat_DetailedLog())
