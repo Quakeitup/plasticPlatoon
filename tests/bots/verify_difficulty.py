@@ -39,6 +39,9 @@ def duel(runtime, override, skill, log, port, timeout, setting=None, bots=DUEL_B
                 assert fields["difficulty"] == skill, line
                 delay, elapsed = int(fields["delay_ms"]), int(fields["elapsed_ms"])
                 low, high = REACTION_MS[skill]
+                if fields.get("expected") == "1":
+                    # Turned toward a hit and found the shooter there: half the shortest reaction.
+                    low = high = 100 * ((low // 100 + 1) // 2)
                 assert low <= delay <= high and elapsed >= delay, line
                 contacts.append((delay, elapsed, float(fields["error_deg"])))
             elif event == "hitscan" and fields["mod"] == "1":
