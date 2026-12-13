@@ -181,6 +181,37 @@ static void test_bot_deployments(void)
         BotCombat_Observe(bot, &combat);
         assert(combat.visible && !Bot_DeployThink(bot, &combat)); /* still reacting */
         while (level.framenum < combat.react_frame) advance();
+        if (ultimate == ULT_MOUNTED)
+        {
+            /* A stowed mortar must have no influence on the station's aim. */
+            usercmd_t look = {.msec = 50};
+            vec3_t normal, stowed;
+            enemy->velocity[1] = 150;
+            BotCombat_DeployAim(bot, &combat, &look, normal);
+            client->pers.weapon = FindItemByClassname("weapon_bfg");
+            BotCombat_DeployAim(bot, &combat, &look, stowed);
+            assert(VectorCompare(normal, stowed));
+            enemy->velocity[1] = 0;
+
+            /* The trigger was pressed earlier. Recheck on the firing frame. */
+            aimfix = &zero;
+            combat.fire_frame = level.framenum;
+            assert(BotCombat_CanFire(bot, &combat));
+            cvar_t teams = {.value = DF_SKINTEAMS};
+            dmflags = &teams;
+            edict_t *ally = &g_edicts[3];
+            ally->client = &clients[2];
+            strcpy(client->pers.userinfo, "\\skin\\soldier/green");
+            strcpy(enemy->client->pers.userinfo, "\\skin\\soldier/red");
+            strcpy(ally->client->pers.userinfo, client->pers.userinfo);
+            VectorSet(ally->s.origin, 0, 300, 24);
+            assert(BotCombat_CanFire(bot, &combat));
+            VectorSet(ally->s.origin, 880, 300, 24);
+            assert(!BotCombat_CanFire(bot, &combat));
+            dmflags = &zero;
+            ally->client = NULL;
+            client->pers.weapon = NULL;
+        }
         client->deathmatch_round.ultimate_charge--;
         assert(!Bot_DeployThink(bot, &combat));
         client->deathmatch_round.ultimate_charge++;
