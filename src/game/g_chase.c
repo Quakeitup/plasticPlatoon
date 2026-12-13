@@ -144,6 +144,10 @@ UpdateChaseCam(edict_t *ent)
 	if (first_person)
 	{
 		VectorCopy(targ->s.origin, goal);
+		if (targ->client->dm_mount)
+		{
+			PP_MountPivot(targ->client->dm_mount->s.origin, goal);
+		}
 	}
 	else if (helicopter)
 	{
@@ -213,6 +217,7 @@ UpdateChaseCam(edict_t *ent)
 		}
 		else
 		{
+			view->stats[STAT_DM_MOUNT] = 0;
 			VectorClear(view->viewoffset);
 			view->gunindex = 0;
 		}
