@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <stdarg.h>
 #include <unistd.h>
+#include "../tagged_alloc.h"
 
 extern game_export_t *GetGameAPI(game_import_t *imports);
 extern void SP_trigger_platoon_extract(edict_t *self);
@@ -91,8 +92,6 @@ static int model_index(char *name)
     for (int i=1;i<=model_count;++i) if (!strcmp(model_names[i],name)) return i;
     assert(model_count<63);snprintf(model_names[++model_count],MAX_QPATH,"%s",name);return model_count;
 }
-static void no_free(int tag) { (void)tag; }
-static void *allocate(int size, int tag) { (void)tag; return calloc(1, size); }
 static void unlink_entity(edict_t *self) { (void)self; }
 static char music_track[MAX_QPATH];
 static void config_string(int index, char *value)
@@ -1604,8 +1603,7 @@ static void test_team_match_scores(void)
 
     /* ReadGame replaced the original allocation with two saved slots. */
     game.maxclients = clients.value = TEST_CLIENT_CAPACITY;
-    game.clients = realloc(game.clients, TEST_CLIENT_CAPACITY * sizeof(*game.clients));
-    assert(game.clients);
+    game.clients = allocate(TEST_CLIENT_CAPACITY * sizeof(*game.clients), TAG_GAME);
     reset();
     deathmatch = sv_team_deathmatch = &enabled;
     fraglimit = &limit;
@@ -1668,7 +1666,7 @@ int main(int argc, char **argv)
     gi.trace = pickup_trace; gi.pointcontents = empty_contents; gi.BoxEdicts = no_triggers;
     gi.sound = play_sound;
     gi.configstring = config_string;
-    gi.TagMalloc = allocate; gi.FreeTags = no_free;
+    gi.TagMalloc = allocate; gi.FreeTags = free_tags;
     gi.dprintf = print; gi.error = error;
     gi.cvar = cvar;
     gi.WriteByte = write_byte; gi.WriteString = write_string; gi.unicast = unicast;
@@ -1680,8 +1678,8 @@ int main(int argc, char **argv)
     deathmatch = &zero; coop = &cooperative;
     static cvar_t velocity = {.value = 2000};
     sv_maxvelocity = &velocity;
-    game.clients = calloc(TEST_CLIENT_CAPACITY, sizeof(*game.clients));
-    g_edicts = calloc(game.maxentities, sizeof(*g_edicts));
+    game.clients = allocate(TEST_CLIENT_CAPACITY * sizeof(*game.clients), TAG_GAME);
+    g_edicts = allocate(game.maxentities * sizeof(*g_edicts), TAG_GAME);
     InitItems();
     SetItemNames();
     test_extraction(); test_dropship_spawn_contract(); test_flight_vector_speed(); test_flight(); test_savegame(argv[1]);
@@ -1702,5 +1700,8 @@ int main(int argc, char **argv)
     test_team_match_scores();
     puts("Sandstorm extraction, cinematic camera, Quartermaster purchases, co-op ready and save/load passed");
     puts("Deathmatch frags, pickups, tied awards and Quartermaster purchases passed");
+    free_tags(TAG_LEVEL);
+    free_tags(TAG_GAME);
+    assert(!tag_blocks);
     return 0;
 }

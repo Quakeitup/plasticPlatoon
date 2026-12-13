@@ -3,6 +3,7 @@
 #include <stdarg.h>
 #include <stddef.h>
 #include <unistd.h>
+#include "../tagged_alloc.h"
 
 extern void SP_monster_plastic_tank(edict_t *self);
 extern void M_MoveFrame(edict_t *self);
@@ -98,8 +99,6 @@ static void multicast(vec3_t point, multicast_t destination)
 {
     (void)point; (void)destination;
 }
-static void no_free(int tag) { (void)tag; }
-static void *allocate(int bytes, int tag) { (void)tag; return calloc(1, bytes); }
 static void debug_print(const char *fmt, ...) { (void)fmt; }
 static YQ2_ATTR_NORETURN void error(const char *fmt, ...)
 {
@@ -793,7 +792,7 @@ int main(int argc, char **argv)
     gi.WriteDir = write_vector;
     gi.multicast = multicast;
     gi.TagMalloc = allocate;
-    gi.FreeTags = no_free;
+    gi.FreeTags = free_tags;
     gi.dprintf = debug_print;
     gi.error = error;
     one.value = 1;
@@ -804,8 +803,8 @@ int main(int argc, char **argv)
     maxclients = &max_clients;
     game.maxclients = 1;
     game.maxentities = 64;
-    game.clients = calloc(game.maxclients, sizeof(*game.clients));
-    g_edicts = calloc(game.maxentities, sizeof(*g_edicts));
+    game.clients = allocate(game.maxclients * sizeof(*game.clients), TAG_GAME);
+    g_edicts = allocate(game.maxentities * sizeof(*g_edicts), TAG_GAME);
     InitItems();
     SetItemNames();
     test_spawn_and_slow_motion();
@@ -821,5 +820,8 @@ int main(int argc, char **argv)
     test_machine_gun_heat(argv[1]);
     test_drivable_jeep(argv[1]);
     puts("Tanks and jeep, boarding, driving, weapons, objectives, vehicle health and save/load passed");
+    free_tags(TAG_LEVEL);
+    free_tags(TAG_GAME);
+    assert(!tag_blocks);
     return 0;
 }

@@ -3,6 +3,7 @@
 #include <stdarg.h>
 #include <stddef.h>
 #include <unistd.h>
+#include "../tagged_alloc.h"
 
 extern void SP_monster_plastic_helicopter(edict_t *self);
 extern void SP_vehicle_plastic_helicopter(edict_t *self);
@@ -109,8 +110,6 @@ static void multicast(vec3_t point, multicast_t destination)
     (void)point; (void)destination;
     message_byte = 0;
 }
-static void no_free(int tag) { (void)tag; }
-static void *allocate(int bytes, int tag) { (void)tag; return calloc(1, bytes); }
 static void debug_print(const char *fmt, ...) { (void)fmt; }
 static void center_print(edict_t *ent, const char *fmt, ...) { (void)ent; (void)fmt; }
 static YQ2_ATTR_NORETURN void error(const char *fmt, ...)
@@ -714,15 +713,15 @@ int main(int argc, char **argv)
     gi.trace = trace_world; gi.pointcontents = point_contents;
     gi.WriteByte = write_byte; gi.WriteShort = write_short;
     gi.WritePosition = write_vector; gi.WriteDir = write_vector; gi.multicast = multicast;
-    gi.TagMalloc = allocate; gi.FreeTags = no_free; gi.dprintf = debug_print; gi.error = error;
+    gi.TagMalloc = allocate; gi.FreeTags = free_tags; gi.dprintf = debug_print; gi.error = error;
     gi.centerprintf = center_print;
     one.value = 1; gravity.value = 800; max_velocity.value = 2000;
     sv_gravity = &gravity; sv_maxvelocity = &max_velocity;
     deathmatch = coop = dmflags = skill = g_fix_triggered = g_monsterfootsteps = &zero;
     max_clients.value = 1; maxclients = &max_clients;
     game.maxclients = 1; game.maxentities = 96;
-    game.clients = calloc(game.maxclients, sizeof(*game.clients));
-    g_edicts = calloc(game.maxentities, sizeof(*g_edicts));
+    game.clients = allocate(game.maxclients * sizeof(*game.clients), TAG_GAME);
+    g_edicts = allocate(game.maxentities * sizeof(*g_edicts), TAG_GAME);
     InitItems();
     SetItemNames();
     test_spawn_and_rotors();
@@ -740,5 +739,8 @@ int main(int argc, char **argv)
     test_deployments();
     test_bot_deployments();
     puts("helicopter AI and player flight, rotors, weapons, boarding, landing, crash physics and save/load passed");
+    free_tags(TAG_LEVEL);
+    free_tags(TAG_GAME);
+    assert(!tag_blocks);
     return 0;
 }

@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <stdarg.h>
 #include <unistd.h>
+#include "../tagged_alloc.h"
 
 extern void SP_target_screen_image(edict_t *ent);
 static int sends, write_index, sent_width, sent_height, sent_duration;
@@ -46,31 +47,6 @@ static void unicast(edict_t *ent, qboolean reliable)
         sends++;
     }
     opcode = 0;
-}
-/* Like the engine's zone, keep tagged blocks on a list so FreeTags can release them. */
-typedef struct tag_block {
-    struct tag_block *next;
-    int tag;
-    _Alignas(max_align_t) unsigned char data[];
-} tag_block_t;
-static tag_block_t *tag_blocks;
-static void *allocate(int bytes, int tag)
-{
-    tag_block_t *block = calloc(1, sizeof(*block) + bytes);
-    assert(block);
-    block->tag = tag;
-    block->next = tag_blocks;
-    tag_blocks = block;
-    return block->data;
-}
-static void free_tags(int tag)
-{
-    for (tag_block_t **link = &tag_blocks; *link;)
-    {
-        tag_block_t *block = *link;
-        if (block->tag == tag) { *link = block->next; free(block); }
-        else link = &block->next;
-    }
 }
 static void link_entity(edict_t *ent) {}
 static void config_string(int index, char *value) { (void)index; (void)value; }
@@ -164,8 +140,8 @@ int main(int argc, char **argv)
     maxclients = &max;
     maxentities = &max_edicts;
     InitItems();
-    game.clients = calloc(2, sizeof(*game.clients));
-    g_edicts = calloc(4, sizeof(*g_edicts));
+    game.clients = allocate(2 * sizeof(*game.clients), TAG_GAME);
+    g_edicts = allocate(4 * sizeof(*g_edicts), TAG_GAME);
     globals.num_edicts = 4;
     g_edicts[1].inuse = true; g_edicts[1].client = &game.clients[0];
     g_edicts[2].inuse = true; g_edicts[2].client = &game.clients[1];
@@ -190,5 +166,8 @@ int main(int argc, char **argv)
     test_player_tips(argv[1]);
     unlink(argv[1]);
     puts("Screen image and player tip delivery, pickup rules and save/load passed");
+    free_tags(TAG_LEVEL);
+    free_tags(TAG_GAME);
+    assert(!tag_blocks);
     return 0;
 }
