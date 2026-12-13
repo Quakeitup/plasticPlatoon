@@ -542,6 +542,11 @@ static void test_drivable_tank(const char *filename)
     assert(PP_Tank_ClientThink(player, &input));
     assert(tank->activator == player && player->client->tank == tank && player->owner == tank);
     assert(player->client->ps.pmove.pm_type == PM_VEHICLE);
+    assert(player->client->ps.stats[STAT_TANK_TURRET] == turret - g_edicts);
+    assert(player->client->ps.stats[STAT_TANK_HUD] == TANK_HUD_HINT);
+    level.framenum += 60;
+    PP_Tank_DriverView(player);
+    assert(!player->client->ps.stats[STAT_TANK_HUD]);
     assert(tank->s.renderfx & RF_PP_PLAYER_COLOR);
     assert(turret && (turret->s.renderfx & RF_PP_PLAYER_COLOR));
 
@@ -563,6 +568,7 @@ static void test_drivable_tank(const char *filename)
     assert(PP_Tank_ClientThink(player, &input));
     assert(rockets() == 1 && last_rocket()->owner == tank && last_rocket()->activator == player);
     assert(PP_Tank_ClientThink(player, &input) && rockets() == 1);
+    assert(player->client->ps.stats[STAT_TANK_HUD] == 100);
     bullet_target = enemy;
     int enemy_health = enemy->health;
     input.buttons = BUTTON_ADS;
@@ -580,6 +586,7 @@ static void test_drivable_tank(const char *filename)
     input.buttons = BUTTON_USE;
     assert(PP_Tank_ClientThink(player, &input));
     assert(!player->client->tank && player->solid == SOLID_BBOX);
+    assert(!player->client->ps.stats[STAT_TANK_HUD] && !player->client->ps.stats[STAT_TANK_TURRET]);
     assert(!(tank->s.renderfx & RF_PP_PLAYER_COLOR));
     assert(fabsf(player->s.origin[0] - tank->s.origin[0]) >= 72 ||
            fabsf(player->s.origin[1] - tank->s.origin[1]) >= 72);
@@ -589,6 +596,7 @@ static void test_drivable_tank(const char *filename)
     player->client->buttons = 0;
     input.buttons = BUTTON_USE;
     assert(PP_Tank_ClientThink(player, &input));
+    assert(!(player->client->ps.stats[STAT_TANK_HUD] & TANK_HUD_HINT));
     player->die = record_driver_death;
     int tank_health = tank->health;
     T_Damage(tank, enemy, enemy, vec3_origin, tank->s.origin, vec3_origin,

@@ -75,6 +75,7 @@ MoveClientToIntermission(edict_t *ent)
 	if (deathmatch->value)
 	{
 		ent->takedamage = DAMAGE_NO;
+		ent->client->respawn_shop = false;
 		ent->client->showinventory = false;
 		ent->client->showscores = false;
 	}
@@ -675,6 +676,11 @@ G_SetStats(edict_t *ent)
 	{
 		ent->client->ps.stats[STAT_LAYOUTS] |= 1 | LAYOUT_DM_AWARDS;
 	}
+	else if (QM_CanShopDead(ent))
+	{
+		ent->client->ps.stats[STAT_LAYOUTS] |= LAYOUT_RESPAWN_SHOP |
+			(ent->client->respawn_shop ? LAYOUT_QUARTERMASTER : 1);
+	}
 	else if (deathmatch->value)
 	{
 		if ((ent->client->pers.health <= 0) || level.intermissiontime ||
@@ -742,6 +748,7 @@ G_SetStats(edict_t *ent)
 		stats[STAT_HEALTH_ICON] = gi.imageindex("i_bodyarmor");
 		stats[STAT_HEALTH] = vehicle->health;
 		stats[STAT_VEHICLE_ENTITY] = helicopter ? 0 : vehicle - g_edicts;
+		stats[STAT_AMMO_ICON] = 0;
 		stats[STAT_AMMO] = -1;
 		stats[STAT_ARMOR_ICON] = stats[STAT_ARMOR] = 0;
 		stats[STAT_GRENADE_ICON] = stats[STAT_GRENADES] = 0;

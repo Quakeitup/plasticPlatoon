@@ -46,12 +46,11 @@ DM_IsPlayer(const edict_t *ent)
 		!ent->client->resp.spectator;
 }
 
-/* A full charge takes two minutes of active play. Frags bank twelve seconds
+/* At base rate a full charge takes two minutes of active play. Frags bank twelve seconds
  * each, even during an effect or after a posthumous kill. The simulation
  * advances one game step per 100 ms at every supported server tick rate. */
 enum
 {
-	DM_CHARGE_FULL = 1200,
 	DM_CHARGE_FRAG = 120
 };
 
@@ -89,6 +88,8 @@ DM_Charge(edict_t *player, int amount)
 	 * the ready cue and flash coincide with being able to activate it. */
 	int limit = player->client->deathmatch_round.ultimate_end > level.framenum ?
 		DM_CHARGE_FULL - 1 : DM_CHARGE_FULL;
+	amount = QM_ApplyBonus(player->client, QM_FIELD_TRAINING, amount,
+		&player->client->deathmatch_round.charge_remainder);
 	*charge = Q_min(*charge + amount, limit);
 	if (*charge == DM_CHARGE_FULL)
 	{
@@ -368,6 +369,7 @@ DM_UseUltimate(edict_t *player)
 			return;
 	}
 	round->ultimate_charge = 0;
+	round->charge_remainder = 0;
 	int duration = DM_UltimateDuration(ultimate);
 	round->ultimate_end = duration ? level.framenum + duration * 10 : 0;
 	client->spawn_protect_framenum = 0;
@@ -619,7 +621,12 @@ DM_AwardMatchSprues(void)
 				DM_CopyAwardName(results[award].name, sizeof(results[award].name), client->pers.netname);
 			}
 			client->deathmatch_round.awards |= 1u << award;
-			DM_AddStat(&client->quartermaster.progress.sprues, awards[award].sprues);
+			int *balance = &client->quartermaster.progress.sprues;
+			int before = *balance;
+			int reward = QM_ApplyBonus(client, QM_LUCKY_SOLDIER, awards[award].sprues,
+				&client->deathmatch_round.sprue_remainder);
+			DM_AddStat(balance, reward);
+			client->deathmatch_round.award_sprues[award] = *balance - before;
 		}
 	}
 }
@@ -663,7 +670,8 @@ DM_SendAwards(const edict_t *player)
 		}
 		Q_strlcat(layout, va("yv %d %s \"%s  +%d\" yv %d string \"%s\" ",
 			42 + i * 25, won ? "string2" : "string", awards[i].name,
-			awards[i].sprues, 52 + i * 25, winner), sizeof(layout));
+			won ? client->deathmatch_round.award_sprues[i] : awards[i].sprues,
+			52 + i * 25, winner), sizeof(layout));
 	}
 	if (!client->resp.spectator)
 	{

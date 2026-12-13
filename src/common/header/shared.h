@@ -1289,6 +1289,7 @@ typedef enum
 #define LAYOUT_DEATHMATCH 1024
 #define LAYOUT_LADDER_GRAB 2048 /* Use would grab a ladder */
 #define LAYOUT_TEAM_DEATHMATCH 4096
+#define LAYOUT_RESPAWN_SHOP 8192 /* Quartermaster available while dead */
 #define DM_AWARDS_DURATION 12
 #define DM_AWARD_COUNT 6
 #define DM_WINNER_LAYOUT "\n// dmwinner "
@@ -1303,6 +1304,23 @@ typedef enum
 	QM_PAGE_ULTIMATES,
 	QM_PAGE_COUNT
 } qm_page_t;
+
+enum
+{
+	QM_HEALTH,
+	QM_ARMOR,
+	QM_BANDOLIER,
+	QM_DEMOLITION,
+	QM_ORDNANCE,
+	QM_UPGRADE_COUNT,
+
+	/* Deathmatch reuses the last two campaign tier slots. */
+	QM_FIELD_TRAINING = QM_DEMOLITION,
+	QM_LUCKY_SOLDIER = QM_ORDNANCE
+};
+
+#define QM_TRAINING_PERCENT 5
+#define QM_LUCKY_PERCENT 10
 
 /* The order is shared by the shop rows, equipped bits and HUD artwork. */
 enum
@@ -1381,6 +1399,9 @@ enum
 #define STAT_VEHICLE_ENTITY STAT_AIMASSIST_YAW
 #define STAT_AIMASSIST_HIP_PITCH 23  /* Actual hip-fire aim offset, degrees * 100. */
 #define STAT_AIMASSIST_HIP_YAW 24
+#define STAT_TANK_TURRET STAT_AIMASSIST_HIP_PITCH /* Driver's turret entity. */
+#define STAT_TANK_HUD STAT_AIMASSIST_HIP_YAW /* Low byte: cannon reload percent remaining. */
+#define TANK_HUD_HINT 256
 #define STAT_SPRUES_ICON 25
 #define STAT_SPRUES_LOW 26
 #define STAT_SPRUES_HIGH 27

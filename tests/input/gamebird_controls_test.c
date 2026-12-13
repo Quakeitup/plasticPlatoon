@@ -591,6 +591,11 @@ static void test_ads_toggle(void)
     cl.frame.playerstate.pmove.pm_type = PM_VEHICLE;
     CL_ADSToggleCheck();
     assert(!(in_ads.state & 1));
+    key(IN_ADSDown, 110);
+    CL_ADSToggleCheck();
+    assert((in_ads.state & 1) && !ads_latched);
+    key(IN_ADSUp, 110);
+    assert(!(in_ads.state & 1));
     cl.frame.playerstate.pmove.pm_type = PM_NORMAL;
 
     /* Turning the toggle off while aim is on leaves nothing stuck. */

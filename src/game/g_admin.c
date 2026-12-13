@@ -162,7 +162,7 @@ Admin_Flush(void)
  * Who is who
  * ---------------------------------------------------------------------- */
 
-static qboolean
+qboolean
 Admin_IsLocal(const edict_t *ent)
 {
 	int slot = Slot(ent);

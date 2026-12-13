@@ -260,8 +260,38 @@ static void test_quartermaster_controls(void)
     event(0, K_TRIG_RIGHT, true);
     assert(!strcmp(command_text, "cmd qm_nav prev\ncmd qm_nav prev\ncmd qm_nav next\n"
         "cmd qm_nav select\ncmd qm_nav select\n"));
-    assert(!strcmp(Key_QuartermasterCommand('3', false), "qm_nav 3"));
-    assert(!strcmp(Key_QuartermasterCommand(K_ENTER, false), "qm_nav select"));
+    assert(!strcmp(Key_QuartermasterCommand('3', false, LAYOUT_QUARTERMASTER), "qm_nav 3"));
+    assert(!strcmp(Key_QuartermasterCommand(K_ENTER, false, LAYOUT_QUARTERMASTER), "qm_nav select"));
+}
+
+static void test_respawn_shop_controls(void)
+{
+    session = lobby = shop_visible = false;
+    cls.state = ca_active;
+    cls.key_dest = key_game;
+    Key_MarkAllUp();
+    command_text[0] = 0;
+    int layouts = LAYOUT_DEATHMATCH | LAYOUT_RESPAWN_SHOP;
+    cl.frame.playerstate.stats[STAT_LAYOUTS] = layouts | 1;
+    assert(!Key_UseGamepadEscape(K_BTN_START, true, 0));
+    event(0, K_BTN_START, true);
+    event(0, K_BTN_START, false);
+    event(-1, K_ENTER, true);
+    cl.frame.playerstate.stats[STAT_LAYOUTS] = layouts | LAYOUT_QUARTERMASTER;
+    event(-1, K_ENTER, true); /* Holding the opener must not buy anything. */
+    event(-1, K_ENTER, false);
+    assert(!strcmp(command_text, "cmd qm_nav open\ncmd qm_nav open\n"));
+    command_text[0] = 0;
+    event(-1, K_ENTER, true);
+    event(-1, K_ENTER, false);
+    event(0, K_TRIG_RIGHT, true);
+    event(-1, K_ESCAPE, true);
+    event(0, K_BTN_START, true);
+    assert(!strcmp(command_text, "cmd qm_nav select\ncmd qm_nav select\ncmd qm_nav close\ncmd qm_nav spawn\n"));
+    cl.frame.playerstate.stats[STAT_LAYOUTS] = LAYOUT_DEATHMATCH;
+    assert(Key_UseGamepadEscape(K_BTN_START, true, 0));
+    assert(!Key_QuartermasterCommand(K_ENTER, false, LAYOUT_DEATHMATCH));
+    Key_MarkAllUp();
 }
 
 static void test_ultimate_chord(void)
@@ -338,6 +368,7 @@ int main(void)
     test_registry();
     test_input_source();
     test_quartermaster_controls();
+    test_respawn_shop_controls();
     test_ultimate_chord();
     test_primary_profile_binding();
     puts("gamepad event isolation, launch shortcut, releases, ownership and hotplug slots passed");

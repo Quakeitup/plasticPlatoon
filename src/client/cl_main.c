@@ -861,11 +861,15 @@ CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, 
 		return;
 	}
 
-	// Calculate simulation time.
-	cls.nframetime = packetdelta / 1000000.0f;
+	/* packetdelta measures the scheduled packet interval. An input can
+	 * force an earlier send, so accumulate each client step exactly once.
+	 * Share the fractional millisecond with the interpolation clock. */
+	int previous_msec = cls.command_usec / 1000;
+	cls.command_usec += timedelta;
+	cl.time += cls.command_usec / 1000 - previous_msec;
+	cls.nframetime = cls.command_usec / 1000000.0f;
 	cls.rframetime = renderdelta / 1000000.0f;
 	cls.realtime = curtime;
-	cl.time += timedelta / 1000;
 
 	// Don't extrapolate too far ahead.
 	if (cls.nframetime > 0.5f)
@@ -936,6 +940,8 @@ CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, 
 	if (packetframe)
 	{
 		CL_SendCmd();
+		/* All local slots have consumed the same command duration. */
+		cls.command_usec %= 1000;
 		CL_CheckForResend();
 
 		// Run HTTP downloads during game.

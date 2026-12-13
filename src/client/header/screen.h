@@ -78,13 +78,14 @@ void SCR_DrawEyeCrosshair(float x, float y, int width);
 #define SCR_HUD_STAT_ROW_STEP 36
 void SCR_DrawHUDStat(int x, int y, int icon_index, const char *label, int value,
 	qboolean right_aligned, float scale);
-void SCR_DrawTankHeatHUD(const player_state_t *ps, int x, int y, int w, int h, float scale);
+void SCR_DrawTankReticle(const refdef_t *view, float dx, float dy);
 void SCR_DrawGrenadeHUD(const player_state_t *ps, int right, int y, float scale);
 void SCR_DrawSpruesHUD(const player_state_t *ps, int right, int y, float scale, qboolean compact);
 void SCR_DrawTeamScores(const player_state_t *ps, int x, int y, int width, float scale);
 void SCR_DrawLoadoutHUD(const player_state_t *ps, int slot, int x, int y, float scale);
 void SCR_DrawRescueHUD(const player_state_t *ps, int local_player,
 	int x, int y, int w, int h, float scale);
+void SCR_DrawRespawnHint(const player_state_t *ps, qboolean gamepad, int x, int y, int w, int h);
 void SCR_DrawVehicleHint(const player_state_t *ps, int local_player,
 	int x, int y, int w, int h, float scale);
 

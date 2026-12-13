@@ -406,7 +406,8 @@ IN_AttackUp(void)
 static qboolean
 IN_ADSToggleMode(void)
 {
-	return cl_ads_toggle && cl_ads_toggle->value;
+	/* In a tank the Aim binding is a held machine-gun trigger. */
+	return cl_ads_toggle && cl_ads_toggle->value && cl.frame.playerstate.pmove.pm_type != PM_VEHICLE;
 }
 
 static void
@@ -1201,7 +1202,7 @@ CL_InitInput(void)
 int
 CL_UserCommandMsec(void)
 {
-	int ms = (int)(cls.nframetime * 1000.0f);
+	int ms = cls.command_usec / 1000;
 	return ms > 250 ? 100 : ms;
 }
 
