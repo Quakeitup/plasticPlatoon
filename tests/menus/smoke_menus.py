@@ -66,7 +66,8 @@ def main():
     symbols = {name: value for value, _, name in re.findall(
         r'^([0-9a-fA-F]+) ([a-zA-Z]) (\S+)$',
         subprocess.check_output(['nm', str(runtime/'quake2')], text=True), re.M)}
-    required = ['Cbuf_AddText', 'M_ForceMenuOff', 'M_Keydown', 'm_menudepth', 'm_popup_string', *MENU_SYMBOLS.values()]
+    required = ['Cbuf_AddText', 'M_ForceMenuOff', 'M_Keydown', 'Key_SetEventGamepadIndex',
+                'm_menudepth', 'm_popup_string', *MENU_SYMBOLS.values()]
     missing = [name for name in required if name not in symbols]
     if missing:
         raise SystemExit('An unstripped current client is required; missing symbols: '+', '.join(missing))
@@ -111,6 +112,19 @@ def main():
     action('top', symbols[MENU_SYMBOLS['savegame']])
     action('key', 'enter')
     capture('reserved_save_popup', 'savegame')
+    action('open', 'menu_multiplayer')
+    action('top', symbols[MENU_SYMBOLS['multiplayer']])
+    action('key', 'right')  # Switch from split-screen to Local.
+    action('key', 'down')
+    action('key', 'enter')
+    action('bottom', symbols[MENU_SYMBOLS['startserver']])
+    for _ in range(3):
+        action('key', 'up')
+    action('state', f"slots_initial {symbols[MENU_SYMBOLS['startserver']]}")
+    action('pad', 'right')
+    action('state', f"slots_raised {symbols[MENU_SYMBOLS['startserver']]}")
+    action('pad', 'left')
+    action('state', f"slots_restored {symbols[MENU_SYMBOLS['startserver']]}")
     action('quit', delay=250)
     controls = output/'actions.txt'
     controls.write_text('\n'.join(script)+'\n')
@@ -120,6 +134,7 @@ def main():
            'PP_MENU_ADD_OFFSET': symbols['Cbuf_AddText'],
            'PP_MENU_CLOSE_OFFSET': symbols['M_ForceMenuOff'],
            'PP_MENU_KEY_OFFSET': symbols['M_Keydown'],
+           'PP_MENU_SET_GAMEPAD_OFFSET': symbols['Key_SetEventGamepadIndex'],
            'PP_MENU_DEPTH_OFFSET': symbols['m_menudepth'],
            'PP_MENU_POPUP_OFFSET': symbols['m_popup_string']}
     command = [str(runtime/'quake2'), '-portable', '-datadir', str(runtime),
@@ -174,6 +189,10 @@ def main():
           'New Game did not start in the Sandstorm briefing room')
     check(snapshots.get('binding_prompt', {}).get('value') == 'Press a button...', 'binding prompt did not become active')
     check('reserved' in snapshots.get('reserved_save_popup', {}).get('popup', ''), 'reserved-slot popup did not open')
+    for label, slots in [('slots_initial', '4'), ('slots_raised', '5'), ('slots_restored', '4')]:
+        state = snapshots.get(label, {})
+        check(state.get('selected') == 'max players' and state.get('value') == slots,
+              f'{label}: expected max players to be {slots}')
     report = {'returncode': result.returncode, 'size': args.size, 'renderer': args.renderer,
               'registered_menus': entries, 'states': snapshots, 'screenshots': images, 'errors': errors}
     (output/'report.json').write_text(json.dumps(report, indent=2)+'\n')

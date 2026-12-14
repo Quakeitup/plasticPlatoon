@@ -8,6 +8,7 @@ cvar_t *cl_gun = &enabled, *cl_add_entities = &enabled;
 qboolean cl_skip_view_weapon;
 static entity_t entities[MAX_ENTITIES];
 static int primary;
+static bool braced;
 static vec3_t aim = {20, 120, -23};
 static XrPosef grips[2] = {
 	{{0, 0, 0, 1}, {.25f, -.25f, -.5f}},
@@ -25,6 +26,7 @@ struct image_s *CL_PlayerWeaponSkin(const clientinfo_t *ci, const char *name)
 	return (struct image_s *)name;
 }
 int VR_AimHand(void) { return primary; }
+bool VR_WeaponBraced(void) { return braced; }
 bool VR_ControllerAim(vec3_t angles)
 {
 	VectorCopy(aim, angles);
@@ -72,6 +74,9 @@ int main(void)
 		assert(VectorLength(anchor) < .001f);
 	}
 	strcpy(cl.configstrings[CS_MODELS + 1], "models/weapons/v_blast/tris.md2");
+	braced = true;
+	assert(draw(0) == 3 && entities[2].model == hands[1] && entities[2].frame == 1);
+	braced = false;
 	ps->stats[STAT_DM_PERKS] = 1 << PERK_DUAL_PISTOLS;
 	primary = 1;
 	assert(draw(0) == 4 && entities[0].model == hands[1] && entities[1].model == entities[3].model);

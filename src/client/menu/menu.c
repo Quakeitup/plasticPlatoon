@@ -36,6 +36,9 @@
 #include "../input/header/gyro.h"
 #include "../sound/header/local.h"
 #include "header/qmenu.h"
+#ifdef PP_VR
+#include "../vr/vr.h"
+#endif
 
 /* Signals the file system to start the demo loop. */
 qboolean menu_startdemoloop;
@@ -1099,6 +1102,14 @@ M_CompactAppendBindingName(char *value, size_t size, int key, qboolean joy_names
 		Q_strlcat(value, "MOD + ", size);
 		key -= K_JOY_FIRST_BTN_ALT - K_JOY_FIRST_BTN;
 	}
+#ifdef PP_VR
+	name = VR_TouchButtonName(key);
+	if (name)
+	{
+		Q_strlcat(value, name, size);
+		return;
+	}
+#endif
 	switch (key)
 	{
 		case K_BTN_SOUTH: name = "A"; break;
@@ -1495,7 +1506,12 @@ GamepadMenu_StatusPrompt(menuframework_s *m)
 	}
 
 	snprintf(m_gamepadbind_statusbar, 64, "%s assigns, %s clears, %s exits",
-		Key_KeynumToString_Joy(btn_confirm), Key_KeynumToString_Joy(K_BTN_NORTH),
+		Key_KeynumToString_Joy(btn_confirm),
+#ifdef PP_VR
+		"Y",
+#else
+		Key_KeynumToString_Joy(K_BTN_NORTH),
+#endif
 		Key_KeynumToString_Joy(btn_cancel));
 
 	Menu_SetStatusBar(m, m_gamepadbind_statusbar);
@@ -1507,6 +1523,9 @@ char *controller_bindnames[][2] =
 	{"+ads", "aim down sights"},
 	{"+walk", "hold to walk"},
 	{"ultimate", "use ultimate"},
+#ifdef PP_VR
+	{"score", "score"},
+#endif
 	{"quickgrenade", "quick grenade"},
 	{"cyclegrenade", "cycle throwables"},
 	{"+moveup", "up / jump"},
@@ -1872,6 +1891,23 @@ M_Menu_ControllerAltButtons_f(void)
 
 	M_PushMenu(&s_controller_alt_buttons_menu);
 }
+
+#ifdef PP_VR
+int
+M_TouchMenuKey(int game_key, int menu_key)
+{
+	if (cls.key_dest != key_menu ||
+		(m_active.key != ControllerButtons_MenuKey &&
+		m_active.key != ControllerAltButtons_MenuKey &&
+		m_active.key != MultiplayerKeys_MenuKey))
+		return menu_key;
+
+	if (menukeyitem_bind)
+		return game_key;
+
+	return game_key == K_BTN_BACK ? K_BACKSPACE : menu_key;
+}
+#endif
 
 /*
  * STICKS CONFIGURATION MENU
@@ -2666,6 +2702,8 @@ static menulist_s s_options_pauseonfocus_box;
 
 #ifdef PP_VR
 static menulist_s s_options_vr_aim;
+static menulist_s s_options_vr_turn;
+static menuslider_s s_options_vr_turn_speed;
 static menuslider_s s_options_vr_snap;
 static menuslider_s s_options_vr_scale;
 static qboolean s_options_vr_tight;
@@ -2674,6 +2712,20 @@ static void
 VRAimFunc(void *unused)
 {
 	Cvar_SetValue("vr_aim_hand", s_options_vr_aim.curvalue);
+}
+
+static void
+VRUpdateTurnSliders(void)
+{
+	s_options_vr_turn_speed.generic.flags = s_options_vr_turn.curvalue ? QMF_INACTIVE : 0;
+	s_options_vr_snap.generic.flags = s_options_vr_turn.curvalue ? 0 : QMF_INACTIVE;
+}
+
+static void
+VRTurnFunc(void *unused)
+{
+	Cvar_SetValue("vr_turn_mode", s_options_vr_turn.curvalue);
+	VRUpdateTurnSliders();
 }
 #endif
 
@@ -2885,6 +2937,8 @@ ControlsSetMenuItemValues(void)
 #ifdef PP_VR
 	float hand = Cvar_VariableValue("vr_aim_hand");
 	s_options_vr_aim.curvalue = (hand == 1 || hand == 2) ? (int)hand : 0;
+	s_options_vr_turn.curvalue = Cvar_VariableValue("vr_turn_mode") == 1;
+	VRUpdateTurnSliders();
 #endif
 	s_options_oggshuffle_box.curvalue = Cvar_VariableValue("ogg_shuffle");
 	s_options_oggenable_box.curvalue = (Cvar_VariableValue("ogg_enable") != 0);
@@ -2905,7 +2959,8 @@ ControlsResetDefaultsFunc(void *unused)
 	Cbuf_AddText("exec default.cfg\n");
 	Cbuf_AddText("exec yq2.cfg\n");
 #ifdef PP_VR
-	Cbuf_AddText("reset vr_aim_hand\nreset vr_snapturn_angle\nreset vr_render_scale\n");
+	Cbuf_AddText("reset vr_aim_hand\nreset vr_turn_mode\nreset vr_turn_speed\n"
+		"reset vr_snapturn_angle\nreset vr_render_scale\n");
 #endif
 	Cbuf_Execute();
 
@@ -3075,15 +3130,35 @@ Options_MenuInit(void)
 
 #ifdef PP_VR
 	static const char *vr_aim_names[] = {"Headset", "Right Touch", "Left Touch", NULL};
+	static const char *vr_turn_names[] = {"Smooth", "Snap", NULL};
 	s_options_vr_aim.generic.type = MTYPE_SPINCONTROL;
 	s_options_vr_aim.generic.name = "VR aim source";
+	s_options_vr_aim.generic.y = y;
 	s_options_vr_aim.generic.statusbar = "Button mappings stay the same";
 	s_options_vr_aim.generic.callback = VRAimFunc;
 	s_options_vr_aim.itemnames = vr_aim_names;
 	Menu_AddItem(&s_options_menu, &s_options_vr_aim);
 
+	s_options_vr_turn.generic.type = MTYPE_SPINCONTROL;
+	s_options_vr_turn.generic.name = "VR turning";
+	s_options_vr_turn.generic.y = (y += 10);
+	s_options_vr_turn.generic.callback = VRTurnFunc;
+	s_options_vr_turn.itemnames = vr_turn_names;
+	Menu_AddItem(&s_options_menu, &s_options_vr_turn);
+
+	s_options_vr_turn_speed.generic.type = MTYPE_SLIDER;
+	s_options_vr_turn_speed.generic.name = "VR turn speed";
+	s_options_vr_turn_speed.generic.y = (y += 10);
+	s_options_vr_turn_speed.generic.statusbar = "Degrees per second at full tilt";
+	s_options_vr_turn_speed.cvar = "vr_turn_speed";
+	s_options_vr_turn_speed.minvalue = VR_TURN_SPEED_MIN;
+	s_options_vr_turn_speed.maxvalue = VR_TURN_SPEED_MAX;
+	s_options_vr_turn_speed.slidestep = 15;
+	s_options_vr_turn_speed.printformat = "%.0f";
+	Menu_AddItem(&s_options_menu, &s_options_vr_turn_speed);
+
 	s_options_vr_snap.generic.type = MTYPE_SLIDER;
-	s_options_vr_snap.generic.name = "VR snap turn";
+	s_options_vr_snap.generic.name = "VR snap angle";
 	s_options_vr_snap.generic.y = (y += 10);
 	s_options_vr_snap.generic.statusbar = "Degrees per turn (0 = off)";
 	s_options_vr_snap.cvar = "vr_snapturn_angle";
@@ -3281,7 +3356,9 @@ Options_MenuInit(void)
 	Menu_AddItem(&s_options_menu, (void *)&s_options_sensitivity_slider);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_zoom_sensitivity_slider);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_scope_sensitivity_slider);
+#ifndef PP_VR
 	Menu_AddItem(&s_options_menu, (void *)&s_options_aimmode_box);
+#endif
 	Menu_AddItem(&s_options_menu, (void *)&s_options_scopezoom_box);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_alwaysrun_box);
 	Menu_AddItem(&s_options_menu, (void *)&s_options_invertmouse_box);
@@ -5864,9 +5941,11 @@ StartServer_MenuInit(void)
 	s_maxclients_field.generic.type = MTYPE_FIELD;
 	s_maxclients_field.generic.name = "max players";
 	s_maxclients_field.generic.flags = QMF_NUMBERSONLY;
+	s_maxclients_field.generic.statusbar = "LEFT/RIGHT +/-1";
 	s_maxclients_field.length = s_maxclients_field.visible_length = 3;
 	Com_sprintf(s_maxclients_field.buffer, sizeof(s_maxclients_field.buffer), "%d",
 		Cvar_VariableValue("maxclients") > 1 ? (int)Cvar_VariableValue("maxclients") : COOP_MAX_PLAYERS);
+	s_maxclients_field.cursor = strlen(s_maxclients_field.buffer);
 
 	s_hostname_field.generic.type = MTYPE_FIELD;
 	s_hostname_field.generic.name = "hostname";
@@ -5904,17 +5983,21 @@ StartServer_MenuKey(int key)
 {
 	menufield_s *field = Menu_ItemAtCursor(&s_startserver_menu);
 	int direction = Key_GetMenuKey(key);
+	qboolean max_players = field == &s_maxclients_field;
+	qboolean bot_count = field == &s_bot_count_field;
 
 	if (Key_GetEventGamepadIndex() >= 0 &&
-		(field == &s_timelimit_field || field == &s_fraglimit_field || field == &s_bot_count_field) &&
+		(max_players || bot_count || field == &s_timelimit_field || field == &s_fraglimit_field) &&
 		(direction == K_LEFTARROW || direction == K_RIGHTARROW))
 	{
 		long limit = strtol(field->buffer, NULL, 10);
-		int step = field == &s_bot_count_field ? 1 : 5;
-		int max = field == &s_bot_count_field ? MAX_CLIENTS - 1 : 999;
+		int step = max_players || bot_count ? 1 : 5;
+		int min = max_players ? 2 : 0;
+		int max = max_players ? (StartServer_IsCoop() ? COOP_MAX_PLAYERS : MAX_CLIENTS) :
+			(bot_count ? MAX_CLIENTS - 1 : 999);
 
-		limit = Q_clamp(limit, 0, max) + (direction == K_LEFTARROW ? -step : step);
-		Com_sprintf(field->buffer, sizeof(field->buffer), "%ld", Q_clamp(limit, 0, max));
+		limit = Q_clamp(limit, min, max) + (direction == K_LEFTARROW ? -step : step);
+		Com_sprintf(field->buffer, sizeof(field->buffer), "%ld", Q_clamp(limit, min, max));
 		field->cursor = strlen(field->buffer);
 		return menu_move_sound;
 	}

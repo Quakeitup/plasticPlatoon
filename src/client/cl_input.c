@@ -406,8 +406,13 @@ IN_AttackUp(void)
 static qboolean
 IN_ADSToggleMode(void)
 {
+#ifdef PP_VR
+	/* Touch uses a held trigger, including when bracing with both hands. */
+	return false;
+#else
 	/* In a tank the Aim binding is a held machine-gun trigger. */
 	return cl_ads_toggle && cl_ads_toggle->value && cl.frame.playerstate.pmove.pm_type != PM_VEHICLE;
+#endif
 }
 
 static void
@@ -939,7 +944,7 @@ CL_BaseMove(usercmd_t *cmd)
 
 	CL_GameBirdMove(cmd);
 #ifdef PP_VR
-	VR_ApplyInput(cmd);
+	VR_ApplyInput(cmd, frame_msec * 0.001f);
 #endif
 
 	/* adjust for speed key / running */
@@ -1269,11 +1274,7 @@ CL_RefreshCmd(void)
 	cmd->angles[1] = ANGLE2SHORT(cl.viewangles[1]);
 	cmd->angles[2] = ANGLE2SHORT(cl.viewangles[2]);
 #ifdef PP_VR
-	/* The server aligns flight to the boarding command. Enter with the
-	 * headset basis so a controller held to one side cannot turn the cabin. */
-	if (!(cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_BOARD) ||
-		!(in_use.state & 3))
-		VR_ApplyAim(cmd);
+	VR_ApplyAim(cmd, (in_use.state & 2) != 0);
 #endif
 
 	// Update time for prediction

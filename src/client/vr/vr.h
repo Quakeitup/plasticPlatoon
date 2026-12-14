@@ -4,6 +4,9 @@
 
 #include <openxr/openxr.h>
 
+#define VR_TURN_SPEED_MIN 30
+#define VR_TURN_SPEED_MAX 240
+
 bool VR_Init(int *width, int *height);
 void VR_Shutdown(void);
 void VR_BeginFrame(void);
@@ -18,9 +21,12 @@ void VR_ApplyHeadAngles(void);
 bool VR_InputInit(XrInstance instance, XrSession session);
 void VR_InputShutdown(void);
 void VR_InputUpdate(bool focused, XrSpace local, XrTime time, XrQuaternionf head);
-void VR_ApplyInput(usercmd_t *cmd);
-void VR_ApplyAim(usercmd_t *cmd);
+char *VR_TouchButtonName(int key);
+int M_TouchMenuKey(int game_key, int menu_key);
+void VR_ApplyInput(usercmd_t *cmd, float seconds);
+void VR_ApplyAim(usercmd_t *cmd, bool using);
 bool VR_ControllerAim(vec3_t angles);
+bool VR_WeaponBraced(void);
 int VR_AimHand(void);
 bool VR_GripPose(int hand, XrPosef *pose, bool *squeezed);
 void VR_RegisterHands(void);

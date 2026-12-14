@@ -97,7 +97,7 @@ VR_AddHands(refdef_t *scene, XrVector3f head, float yaw, const vec3_t center)
 		/* GL3_RotateForEntity negates alias roll. Calculate the attachment
 		 * in the original pose basis, then submit both models in GL space. */
 		VectorSet(ent.angles, angles[PITCH], angles[YAW], -angles[ROLL]);
-		ent.frame = ent.oldframe = carrying || squeezed;
+		ent.frame = ent.oldframe = carrying || squeezed || (held && i && VR_WeaponBraced());
 		ent.skin = CL_PlayerWeaponSkin(owner, "models/weapons/v_machn/tris.md2");
 		scene->entities[scene->num_entities++] = ent;
 		if (!carrying) continue;

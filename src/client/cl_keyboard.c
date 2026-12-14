@@ -29,6 +29,9 @@
 
 #include "header/client.h"
 #include "cl_splitscreen.h"
+#ifdef PP_VR
+#include "vr/vr.h"
+#endif
 
 void Key_ClearTyping(void);
 void IN_GetClipboardText(char *out, size_t n);
@@ -917,6 +920,11 @@ Key_KeynumToString_Joy(int key)
 	{
 		key -= K_JOY_FIRST_BTN_ALT - K_JOY_FIRST_BTN;
 	}
+
+#ifdef PP_VR
+	char *touch = VR_TouchButtonName(key);
+	if (touch) return touch;
+#endif
 
 	if (lbl_style < 0) // was SDL
 	{

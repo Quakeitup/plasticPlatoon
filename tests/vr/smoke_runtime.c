@@ -31,7 +31,8 @@ void SCR_DrawTankReticle(const refdef_t *view, float dx, float dy);
 #define EYE_SIZE 352
 static unsigned frames, stereo, eye_count, scope_count;
 static unsigned tank_sights;
-static const char *shop_button;
+static const char *pressed_path;
+static bool ultimate_command;
 static int expected_size = EYE_SIZE;
 static float eye_yaw, magnification;
 static vec3_t left_origin;
@@ -252,9 +253,15 @@ XrResult xrSyncActions(XrSession s, const XrActionsSyncInfo *info) { return XR_S
 XrResult xrGetActionStateBoolean(XrSession s, const XrActionStateGetInfo *get, XrActionStateBoolean *state)
 {
 	state->isActive = XR_TRUE;
-	state->currentState = (zoom == ZOOM_2X || zoom == RELEASING) &&
-		!strcmp(get->action->path, "/user/hand/left/input/trigger/value");
-	if (shop_button && !strcmp(get->action->path, shop_button)) state->currentState = XR_TRUE;
+	state->currentState = pressed_path && !strcmp(get->action->path, pressed_path);
+	return XR_SUCCESS;
+}
+XrResult xrGetActionStateFloat(XrSession s, const XrActionStateGetInfo *get, XrActionStateFloat *state)
+{
+	state->isActive = XR_TRUE;
+	state->currentState = ((zoom >= ZOOM_2X && zoom < RELEASING) &&
+		!strcmp(get->action->path, "/user/hand/left/input/squeeze/value")) ||
+		(pressed_path && !strcmp(get->action->path, pressed_path));
 	return XR_SUCCESS;
 }
 XrResult xrGetActionStateVector2f(XrSession s, const XrActionStateGetInfo *get, XrActionStateVector2f *state)
@@ -357,14 +364,35 @@ static void Capture(const vr_target_t *target, const char *name)
  * Leave a neutral poll after each mode change before pressing another button. */
 static void ShopFrame(void)
 {
-	static enum { WAIT_DEATH, OPEN, TAB, BACK, REOPEN, SPAWN, ALIVE } step;
+	static enum {
+		SCORE_PRESS, SCORE_OPEN, SCORE_CLOSE_PRESS, SCORE_CLOSED,
+		WAIT_DEATH, OPEN, TAB, BACK, REOPEN, SPAWN, ALIVE
+	} step;
 	static int next_kill;
 	const int layouts = cl.frame.playerstate.stats[STAT_LAYOUTS];
 	const bool dead = layouts & LAYOUT_RESPAWN_SHOP;
 	const bool shopping = layouts & LAYOUT_QUARTERMASTER;
 	const char *menu = "/user/hand/left/input/menu/click";
+	const char *score = "/user/hand/left/input/y/click";
 	switch (step)
 	{
+	case SCORE_PRESS:
+		pressed_path = score;
+		step = SCORE_OPEN;
+		break;
+	case SCORE_OPEN:
+		if (!(layouts & 1)) break;
+		assert(!dead && !shopping);
+		step = SCORE_CLOSE_PRESS;
+		break;
+	case SCORE_CLOSE_PRESS:
+		pressed_path = score;
+		step = SCORE_CLOSED;
+		break;
+	case SCORE_CLOSED:
+		if (layouts & 1) break;
+		step = WAIT_DEATH;
+		break;
 	case WAIT_DEATH:
 		if (dead)
 			step = OPEN;
@@ -376,41 +404,106 @@ static void ShopFrame(void)
 		}
 		break;
 	case OPEN:
-		shop_button = menu;
+		pressed_path = menu;
 		step = TAB;
 		break;
 	case TAB:
 		if (!shopping || !strstr(cl.layout, "qmperks")) break;
 		assert(dead && strstr(cl.layout, "qmspawn"));
 		Capture(&vr.hud, "shop.rgba");
-		shop_button = "/user/hand/right/input/squeeze/value";
+		pressed_path = "/user/hand/right/input/squeeze/value";
 		step = BACK;
 		break;
 	case BACK:
 		if (!shopping || !strstr(cl.layout, "qmults")) break;
-		shop_button = "/user/hand/right/input/b/click";
+		pressed_path = "/user/hand/right/input/b/click";
 		step = REOPEN;
 		break;
 	case REOPEN:
 		if (shopping) break;
 		assert(dead);
-		shop_button = menu;
+		pressed_path = menu;
 		step = SPAWN;
 		break;
 	case SPAWN:
 		if (!shopping || !strstr(cl.layout, "qmperks")) break;
-		shop_button = menu;
+		pressed_path = menu;
 		step = ALIVE;
 		break;
 	case ALIVE:
 		if (dead || shopping || cl.frame.playerstate.pmove.pm_type != PM_NORMAL) break;
-		puts("Touch respawn shop and VR smoke passed");
+		puts("Touch scores, respawn shop and VR smoke passed");
 		Cbuf_AddText("quit\n");
 		break;
 	}
 }
 
-/* Equip on the local map only. Toggle aim with the left trigger and step up
+static void CombatControlsFrame(void)
+{
+	static enum {
+		GIVE_AMMO, WAIT_AMMO, WAIT_CYCLE, WAIT_THROW, WAIT_ULTIMATE,
+		OPEN_BINDINGS, CLEAR_BINDING, ASSIGN_BINDING, CAPTURE_TRIGGER, VERIFY_BINDING
+	} step;
+	static int attempts, icon, count;
+	const short *stats = cl.frame.playerstate.stats;
+	assert(++attempts < 240);
+	switch (step)
+	{
+	case GIVE_AMMO:
+		Cbuf_AddText("give ammo\n");
+		step = WAIT_AMMO;
+		break;
+	case WAIT_AMMO:
+		if (!stats[STAT_GRENADE_ICON] || !stats[STAT_GRENADES]) break;
+		icon = stats[STAT_GRENADE_ICON];
+		pressed_path = "/user/hand/left/input/trigger/value";
+		step = WAIT_CYCLE;
+		break;
+	case WAIT_CYCLE:
+		if (stats[STAT_GRENADE_ICON] == icon) break;
+		assert(stats[STAT_GRENADE_ICON] && stats[STAT_GRENADES]);
+		count = stats[STAT_GRENADES];
+		pressed_path = "/user/hand/right/input/squeeze/value";
+		step = WAIT_THROW;
+		break;
+	case WAIT_THROW:
+		if (stats[STAT_GRENADES] == count) break;
+		assert(stats[STAT_GRENADES] == count - 1);
+		pressed_path = "/user/hand/right/input/thumbstick/click";
+		step = WAIT_ULTIMATE;
+		break;
+	case WAIT_ULTIMATE:
+		if (!ultimate_command) break;
+		Cbuf_AddText("menu_buttons\n");
+		step = OPEN_BINDINGS;
+		break;
+	case OPEN_BINDINGS:
+		if (cls.key_dest != key_menu) break;
+		for (int i = 0; i < 6; i++) M_Keydown(K_DOWNARROW); /* Cycle Throwables */
+		step = CLEAR_BINDING;
+		break;
+	case CLEAR_BINDING:
+		pressed_path = "/user/hand/left/input/y/click";
+		step = ASSIGN_BINDING;
+		break;
+	case ASSIGN_BINDING:
+		if (keybindings[K_STICK_RIGHT] && keybindings[K_STICK_RIGHT][0]) break;
+		pressed_path = "/user/hand/right/input/a/click";
+		step = CAPTURE_TRIGGER;
+		break;
+	case CAPTURE_TRIGGER:
+		pressed_path = "/user/hand/left/input/trigger/value";
+		step = VERIFY_BINDING;
+		break;
+	case VERIFY_BINDING:
+		if (!keybindings[K_STICK_RIGHT] || strcmp(keybindings[K_STICK_RIGHT], "cyclegrenade")) break;
+		puts("Touch throwable cycle, quick throw, ultimate, menu rebinding and VR smoke passed");
+		Cbuf_AddText("quit\n");
+		break;
+	}
+}
+
+/* Equip on the local map only. Hold aim with the left grip and step up
  * with the right stick. Wait for actual magnification rather than a timer. */
 static void ZoomFrame(void)
 {
@@ -446,7 +539,9 @@ XrResult xrEndFrame(XrSession session, const XrFrameEndInfo *info)
 {
 	static float spawn_yaw;
 	static int start_x, start_y;
-	shop_button = NULL;
+	pressed_path = NULL;
+	if (stereo == 40 && (cl.cmd.buttons & BUTTON_ULTIMATE)) ultimate_command = true;
+	if (stereo == 40 && !*Vehicle() && Com_ServerState()) CombatControlsFrame();
 	assert(info->displayTime == vr.frame.predictedDisplayTime);
 	if (!vr.frame.shouldRender) assert(!info->layerCount);
 	if (info->layerCount < 2)
@@ -490,9 +585,9 @@ XrResult xrEndFrame(XrSession session, const XrFrameEndInfo *info)
 	}
 
 	const pmove_state_t *pm = &cl.frame.playerstate.pmove;
-	if (stereo == 40 && !Com_ServerState())
+	if (stereo == 40)
 	{
-		ShopFrame();
+		if (!Com_ServerState()) ShopFrame();
 		return XR_SUCCESS;
 	}
 	if (stereo == 8)
@@ -531,9 +626,6 @@ XrResult xrEndFrame(XrSession session, const XrFrameEndInfo *info)
 	if (++stereo == 40)
 	{
 		assert(hypotf(pm->origin[0] - start_x, pm->origin[1] - start_y) > 8);
-		if (!Com_ServerState()) return XR_SUCCESS;
-		puts("VR smoke passed");
-		Cbuf_AddText("quit\n");
 	}
 	return XR_SUCCESS;
 }

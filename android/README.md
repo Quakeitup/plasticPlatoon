@@ -30,8 +30,9 @@ Under **Options & controls**, choose **VR aim source** to use Right Touch
 (default), Left Touch or Headset. The selected Touch controller holds the
 equipped item. The other hand closes when you squeeze its grip. Headset
 mode uses the original first-person models. Button mappings stay the same.
-**VR snap turn** changes the turn angle in 5° steps from 0° to 90°. Set it
-to 0° to disable stick turns. **VR resolution** adjusts both eyes from
+**VR turning** defaults to Smooth. Adjust **VR turn speed** from 30° to 240°
+per second. Select Snap to use **VR snap angle** in 5° steps from 0° to 90°.
+A snap angle of 0° disables stick turns. **VR resolution** adjusts both eyes from
 60% to 100% in 5% steps without restarting. Try a lower setting if the
 game stutters. The menus and zoom panel keep their own resolution.
 
@@ -41,15 +42,26 @@ game stutters. The menus and zoom panel keep their own resolution.
 | A or right trigger in menus | Confirm |
 | B in menus or left menu button | Back or pause |
 | Left stick | Move relative to your facing direction |
-| Right stick left or right | Snap turn 30 degrees |
+| Right stick left or right | Turn smoothly at up to 120° per second by default |
 | Right stick up or down | Previous or next item, or change zoom while scoped |
 | A / B | Jump / crouch |
-| X / Y | Use / ultimate |
-| Left / right trigger | Aim / fire |
-| Left / right grip | Scores / quick grenade |
-| Left / right stick click | Walk / cycle grenades |
+| X / Y | Use or grab a ladder / scores |
+| Left / right trigger | Cycle grenades / fire |
+| Left / right grip | Hold to aim / quick grenade |
+| Left / right stick click | Walk / activate a charged multiplayer ultimate |
+
+Hold the left grip and move your free hand in front of the firing hand to
+brace the weapon. Your aim follows the line between your hands. ADS uses
+the equipped weapon's movement and accuracy settings. If you lose tracking
+on the support hand, you can keep aiming one-handed.
+
+Face a ladder, move close, and press X. Push the left stick forward to climb
+and pull it back to descend. Press X again to let go, or A to jump off.
+Press the left trigger to cycle through the throwable types you have in stock.
+To rebind it, choose **Cycle Throwables** under **Gamepad Buttons**.
 
 The archived settings are `vr_aim_hand` (0 headset, 1 right, 2 left),
+`vr_turn_mode` (0 smooth, 1 snap), `vr_turn_speed` (default 120),
 `vr_snapturn_angle` (default 30) and `vr_render_scale` (default 100).
 Gamepad remaps also affect Touch buttons. If a controller loses position
 tracking, its hand disappears. Losing the selected controller's orientation
@@ -92,11 +104,14 @@ Select **JOIN**. The default port is 27910. For a custom port, enter the
 full address, for example `192.168.1.20:27911`. The keypad remembers the
 last address you submitted. **CLEAR** starts a new entry and **B** cancels.
 
+When hosting through **Configure LAN**, highlight **Max Players** and move
+either stick left or right to change it by one slot.
+
 ## First headset check
 
 * In a quiet area of the first mission, hold the controller still and turn
   your head. The reticle should stay on the same point while it is in view.
-  Walk forward while pointing to the side, then test a snap turn.
+  Walk forward while pointing to the side, then test smooth and snap turns.
 * Lean toward a nearby wall. Check that the eyes stay aligned. Recenter the
   headset, pause and resume, then make sure no held menu button activates
   an in-game action.

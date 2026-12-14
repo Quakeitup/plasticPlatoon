@@ -9,15 +9,18 @@
 client_state_t cl;
 client_static_t cls;
 static cvar_t speed = {.value = 200}, snap = {.value = 30}, hand = {.value = 1};
+static cvar_t turn_mode, turn_speed = {.value = 120};
 cvar_t *cl_forwardspeed = &speed, *cl_sidespeed = &speed;
 static int presses[K_LAST], releases[K_LAST], cycles;
 static int gamepad = -1, sets;
-static bool trigger, a, menu, reject_attach, trigger_lost;
+static float trigger, cycle_trigger, squeeze, grenade_grip;
+static bool a, x, y, right_click, menu, reject_attach, trigger_lost;
+static bool aim_held, use_held;
 static int spaces;
 static bool pose_active;
 static XrQuaternionf head = {.w = 1}, right_aim, left_aim;
 static XrPosef grips[2];
-static bool grip_lost[2], squeeze;
+static bool grip_lost[2];
 static XrSpaceLocationFlags tracking = XR_SPACE_LOCATION_ORIENTATION_VALID_BIT |
 	XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT;
 static XrSpace local = (XrSpace)&cl;
@@ -28,15 +31,36 @@ void Com_Printf(const char *fmt, ...) {}
 int Q_strlcpy(char *dst, const char *src, int n) { return snprintf(dst, n, "%s", src); }
 cvar_t *Cvar_Get(const char *name, const char *value, int flags)
 {
-	return !strcmp(name, "vr_aim_hand") ? &hand : &snap;
+	if (!strcmp(name, "vr_turn_mode"))
+	{
+		assert(!strcmp(value, "0"));
+		return &turn_mode;
+	}
+	if (!strcmp(name, "vr_turn_speed"))
+	{
+		assert(!strcmp(value, "120"));
+		return &turn_speed;
+	}
+	if (!strcmp(name, "vr_aim_hand")) return &hand;
+	assert(!strcmp(name, "vr_snapturn_angle"));
+	return &snap;
 }
 void IN_ResetADSState(void) {}
+int M_TouchMenuKey(int game_key, int menu_key) { return menu_key; }
+qboolean CL_IsADSHeld(void) { return aim_held; }
+qboolean CL_UsesModelADS(const player_state_t *ps) { return ps->gunindex != 0; }
+qboolean CL_DualPistols(const player_state_t *ps)
+{
+	return (ps->stats[STAT_DM_PERKS] & (1 << PERK_DUAL_PISTOLS)) != 0;
+}
 void Cbuf_AddText(char *text) { assert(!strcmp(text, "weapprev\n")); cycles++; }
 int Key_GetEventGamepadIndex(void) { return gamepad; }
 void Key_SetEventGamepadIndex(int index) { gamepad = index; }
 void Key_Event(int key, qboolean down, qboolean special)
 {
 	assert(gamepad == 0 && special);
+	if (key == K_TRIG_LEFT) aim_held = down;
+	if (key == K_BTN_WEST) use_held = down;
 	if (down)
 	{
 		presses[key]++;
@@ -73,17 +97,25 @@ XrResult xrCreateAction(XrActionSet set, const XrActionCreateInfo *info, XrActio
 	*action = (XrAction)&inactive;
 	if (!strcmp(info->actionName, "menu")) *action = (XrAction)&menu;
 	if (!strcmp(info->actionName, "a")) *action = (XrAction)&a;
+	if (!strcmp(info->actionName, "x")) *action = (XrAction)&x;
+	if (!strcmp(info->actionName, "y")) *action = (XrAction)&y;
+	if (!strcmp(info->actionName, "right_click")) *action = (XrAction)&right_click;
 	if (!strcmp(info->actionName, "right_trigger")) *action = (XrAction)&trigger;
+	if (!strcmp(info->actionName, "left_trigger")) *action = (XrAction)&cycle_trigger;
 	if (!strcmp(info->actionName, "move")) *action = (XrAction)&move;
 	if (!strcmp(info->actionName, "turn")) *action = (XrAction)&turn;
 	if (!strcmp(info->actionName, "right_aim")) *action = (XrAction)&right_aim;
 	if (!strcmp(info->actionName, "left_aim")) *action = (XrAction)&left_aim;
 	if (!strcmp(info->actionName, "left_grip")) *action = (XrAction)&squeeze;
+	if (!strcmp(info->actionName, "right_grip")) *action = (XrAction)&grenade_grip;
 	if (!strcmp(info->actionName, "right_grip_pose")) *action = (XrAction)&grips[0];
 	if (!strcmp(info->actionName, "left_grip_pose")) *action = (XrAction)&grips[1];
 	if (*action == (XrAction)&right_aim || *action == (XrAction)&left_aim ||
 		*action == (XrAction)&grips[0] || *action == (XrAction)&grips[1])
 		assert(info->actionType == XR_ACTION_TYPE_POSE_INPUT);
+	if (*action == (XrAction)&trigger || *action == (XrAction)&cycle_trigger ||
+		*action == (XrAction)&squeeze || *action == (XrAction)&grenade_grip)
+		assert(info->actionType == XR_ACTION_TYPE_FLOAT_INPUT);
 	return XR_SUCCESS;
 }
 XrResult xrSuggestInteractionProfileBindings(XrInstance instance,
@@ -104,8 +136,15 @@ XrResult xrSyncActions(XrSession session, const XrActionsSyncInfo *info)
 XrResult xrGetActionStateBoolean(XrSession session, const XrActionStateGetInfo *get,
 	XrActionStateBoolean *state)
 {
-	state->isActive = !(trigger_lost && get->action == (XrAction)&trigger);
+	state->isActive = true;
 	state->currentState = *(bool *)get->action;
+	return XR_SUCCESS;
+}
+XrResult xrGetActionStateFloat(XrSession session, const XrActionStateGetInfo *get,
+	XrActionStateFloat *state)
+{
+	state->isActive = !(trigger_lost && get->action == (XrAction)&trigger);
+	state->currentState = *(float *)get->action;
 	return XR_SUCCESS;
 }
 XrResult xrGetActionStateVector2f(XrSession session, const XrActionStateGetInfo *get,
@@ -150,15 +189,46 @@ XrResult xrLocateSpace(XrSpace space, XrSpace base, XrTime time, XrSpaceLocation
 	return XR_SUCCESS;
 }
 
-static usercmd_t frame(void)
+static usercmd_t frame_step(float seconds)
 {
 	usercmd_t cmd = {0};
 	VR_InputUpdate(true, local, 12345, head);
-	VR_ApplyInput(&cmd);
+	VR_ApplyInput(&cmd, seconds);
 	cmd.angles[YAW] = ANGLE2SHORT(cl.viewangles[YAW]);
-	VR_ApplyAim(&cmd);
+	VR_ApplyAim(&cmd, use_held);
 	assert(gamepad == -1);
 	return cmd;
+}
+
+static usercmd_t frame(void) { return frame_step(.02f); }
+
+static void test_smooth_turn(void)
+{
+	turn.x = .20f;
+	frame();
+	assert(cl.viewangles[YAW] == 0);
+	turn.x = 1;
+	frame();
+	frame_step(.03f);
+	assert(fabsf(cl.viewangles[YAW] + 6) < .001f);
+	turn = (XrVector2f){.3f, .9f};
+	frame(); /* Drift onto the diagonal during a turn without changing weapon. */
+	assert(cycles == 0 && cl.viewangles[YAW] < -6);
+	turn = (XrVector2f){0};
+	frame();
+	cl.viewangles[YAW] = 0;
+	turn_speed.value = 180;
+	turn.x = -1;
+	frame_step(.05f);
+	assert(fabsf(cl.viewangles[YAW] - 9) < .001f);
+	VR_InputUpdate(false, local, 12345, head);
+	usercmd_t cmd = {0};
+	VR_ApplyInput(&cmd, .02f);
+	assert(fabsf(cl.viewangles[YAW] - 9) < .001f);
+	turn = (XrVector2f){0};
+	cl.viewangles[YAW] = 0;
+	turn_mode.value = 1;
+	frame();
 }
 
 static void test_aim(void)
@@ -195,8 +265,16 @@ static void test_aim(void)
 	hand.value = 0;
 	assert(frame().forwardmove == 200 && !VR_ControllerAim(NULL));
 	hand.value = 1;
+	x = true; /* Use faces the ladder with the headset, even before server confirmation. */
+	cmd = frame();
+	assert(cmd.forwardmove == 200 && cmd.sidemove == 0 && !VR_ControllerAim(NULL));
+	assert(presses[K_BTN_WEST] == 1 && cmd.angles[YAW] == (short)ANGLE2SHORT(cl.viewangles[YAW]));
+	x = false;
 	cl.frame.playerstate.pmove.pm_flags = PMF_ON_LADDER;
 	assert(frame().forwardmove == 200 && !VR_ControllerAim(NULL));
+	move.y = -1;
+	assert(frame().forwardmove == -200 && !VR_ControllerAim(NULL));
+	move.y = 1;
 	cl.frame.playerstate.pmove.pm_flags = 0;
 	cl.frame.playerstate.pmove.pm_type = PM_VEHICLE;
 	assert(frame().forwardmove == 200 && !VR_ControllerAim(NULL));
@@ -214,6 +292,56 @@ static void test_aim(void)
 	VR_InputUpdate(false, local, 12345, head);
 	assert(!VR_ControllerAim(NULL));
 	move.y = turn.x = cl.viewangles[YAW] = 0;
+	pose_active = false;
+	frame();
+}
+
+static void test_braced_aim(void)
+{
+	vec3_t angles;
+	int initial_presses = presses[K_TRIG_LEFT], initial_releases = releases[K_TRIG_LEFT];
+	cl.frame.playerstate.pmove.delta_angles[YAW] = 0;
+	cl.frame.playerstate.pmove.delta_angles[PITCH] = 0;
+	cl.frame.playerstate.gunindex = 1;
+	pose_active = true;
+	right_aim = left_aim = head;
+	grips[0] = (XrPosef){head, {0, -.30f, -.30f}};
+	grips[1] = (XrPosef){head, {.10f, -.25f, -.60f}};
+	move.y = 1;
+
+	squeeze = .50f;
+	assert(frame().forwardmove == 200 && !VR_WeaponBraced());
+	squeeze = .65f;
+	usercmd_t cmd = frame();
+	assert(VR_WeaponBraced() && VR_ControllerAim(angles));
+	assert(fabsf(angles[YAW] + 18.435f) < .01f && fabsf(angles[PITCH] + 8.985f) < .01f);
+	assert(cmd.forwardmove == 190 && cmd.sidemove == -63);
+	squeeze = .50f;
+	frame();
+	assert(VR_WeaponBraced() && presses[K_TRIG_LEFT] == initial_presses + 1);
+	grip_lost[1] = true;
+	frame();
+	assert(!VR_WeaponBraced() && VR_ControllerAim(angles) && angles[YAW] == 0);
+	grip_lost[1] = false;
+	hand.value = 2;
+	frame(); /* Right hand is now behind the firing hand. */
+	assert(!VR_WeaponBraced());
+	XrPosef grip = grips[0];
+	grips[0] = grips[1];
+	grips[1] = grip;
+	frame();
+	assert(VR_WeaponBraced());
+	cl.frame.playerstate.stats[STAT_DM_PERKS] = 1 << PERK_DUAL_PISTOLS;
+	frame();
+	assert(!VR_WeaponBraced());
+	cl.frame.playerstate.stats[STAT_DM_PERKS] = 0;
+	squeeze = .30f;
+	frame();
+	assert(!VR_WeaponBraced() && releases[K_TRIG_LEFT] == initial_releases + 1);
+
+	hand.value = 1;
+	move.y = 0;
+	squeeze = 0;
 	pose_active = false;
 	frame();
 }
@@ -260,8 +388,30 @@ int main(void)
 	cls.state = ca_active;
 	cls.key_dest = key_game;
 	frame();
+	test_smooth_turn();
 	test_aim();
 	test_grips();
+	test_braced_aim();
+
+	y = true;
+	frame();
+	assert(presses[K_BTN_BACK] == 1 && !presses[K_BTN_NORTH]);
+	y = false;
+	right_click = true;
+	frame();
+	assert(presses[K_BTN_NORTH] == 1 && !presses[K_STICK_RIGHT]);
+	right_click = false;
+	cycle_trigger = 1;
+	grenade_grip = 1;
+	frame();
+	frame();
+	assert(presses[K_STICK_RIGHT] == 1 && presses[K_SHOULDER_RIGHT] == 1 && !aim_held);
+	assert(!strcmp(VR_TouchButtonName(K_BTN_BACK), "Y") &&
+		!strcmp(VR_TouchButtonName(K_TRIG_LEFT), "Left Grip") &&
+		!strcmp(VR_TouchButtonName(K_STICK_RIGHT), "Left Trigger") &&
+		!strcmp(VR_TouchButtonName(K_BTN_NORTH), "Right Stick"));
+	cycle_trigger = grenade_grip = 0;
+	frame();
 
 	move = (XrVector2f){0, 1};
 	turn.x = 1;
@@ -326,5 +476,5 @@ int main(void)
 
 	VR_InputShutdown();
 	assert(!sets && !spaces);
-	puts("Touch aim, movement, menus, snap turns, tracking and focus loss passed");
+	puts("Touch controls, braced aim, ladders, smooth and snap turns, and tracking passed");
 }

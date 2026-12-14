@@ -603,6 +603,30 @@ TestCoopFriendlyVehicleOnly(edict_t *shooter, edict_t *driver, edict_t *other)
 	puts("Co-op friendly vehicle check passed");
 }
 
+static void
+TestSMGSpread(void)
+{
+	gclient_t client = {0};
+	edict_t player = {.client = &client};
+
+	PP_Weapon_Init();
+	assert(fabsf(PP_Weapon_GetSpreadMultiplier(&player, WEAP_PP_SMG) - 0.60f) < .001f);
+	client.weapon_state.ads_active = true;
+	assert(fabsf(PP_Weapon_GetSpreadMultiplier(&player, WEAP_PP_SMG) - 0.21f) < .001f);
+	client.ps.pmove.pm_flags = PMF_DUCKED;
+	assert(fabsf(PP_Weapon_GetSpreadMultiplier(&player, WEAP_PP_SMG) - 0.1407f) < .001f);
+
+	for (int i = 0; i < 12; i++)
+		PP_Weapon_AddBloom(&player, WEAP_PP_SMG);
+
+	assert(fabsf(PP_Weapon_GetSpreadMultiplier(&player, WEAP_PP_SMG) - 0.2814f) < .001f);
+	client.ps.pmove.pm_flags = 0;
+	assert(fabsf(PP_Weapon_GetSpreadMultiplier(&player, WEAP_PP_SMG) - 1.05f) < .001f);
+	client.weapon_state.ads_active = false;
+	assert(fabsf(PP_Weapon_GetSpreadMultiplier(&player, WEAP_PP_SMG) - 3.0f) < .001f);
+	puts("SMG hip, ADS and crouched ADS spread passed for initial shots and sustained fire");
+}
+
 int
 main(void)
 {
@@ -647,6 +671,7 @@ main(void)
 	Player(&edicts[2], &clients[1]);
 	Player(&edicts[3], &clients[2]);
 	TestLoadout(&edicts[1], &edicts[2], &edicts[3]);
+	TestSMGSpread();
 	TestMissionLog(&edicts[1]);
 	TestMissionLogWriteDir(&edicts[1]);
 	return 0;

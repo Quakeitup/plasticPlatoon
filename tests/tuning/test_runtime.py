@@ -30,7 +30,7 @@ class TuningRuntimeTests(unittest.TestCase):
             shutil.copy2(ROOT / 'release/baseq2' / name, cls.base / name)
         shutil.copytree(ROOT / 'release/baseq2/tuning', cls.base / 'tuning')
 
-    def run_game(self, cwd, *, datadir=True, profile_dir=None, rate=35, spread=3):
+    def run_game(self, cwd, *, datadir=True, profile_dir=None, rate=35, spread=1):
         command = [str(self.runtime / 'quake2'), '-portable']
         if datadir:
             command += ['-datadir', str(datadir if isinstance(datadir, Path) else self.runtime)]
@@ -67,6 +67,8 @@ class TuningRuntimeTests(unittest.TestCase):
         self.assertNotIn('not found, using defaults', log)
         self.assertRegex(log,
                          rf'M60:\s+Ammo:[^\n]+\s+Damage: 12, RPS: {rate:.1f}, Spread: {spread:.2f}')
+        self.assertRegex(log, r'SMG:\s+Ammo:[^\n]+\s+Damage: 4, RPS: 15\.0, Spread: 0\.60'
+                              r'\s+ADS: accuracy=0\.35, speed=0\.55')
         self.assertNotIn('/home/austin/.yq2/', log)
         return log
 

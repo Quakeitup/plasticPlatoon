@@ -13,24 +13,36 @@
 #include "vr_vehicle.h"
 
 typedef enum { NO_INPUT, MENU, SHOP, GAME } input_mode_t;
+enum { TOUCH_LEFT_GRIP, TOUCH_RIGHT_GRIP };
 
 static const struct
 {
 	const char *name, *path;
+	char *label;
+	bool analog;
 	int game, menu, shop;
 } buttons[] = {
-	{"menu", "left/input/menu/click", K_ESCAPE, K_ESCAPE, K_BTN_START},
-	{"a", "right/input/a/click", K_BTN_SOUTH, K_ENTER, K_BTN_SOUTH},
-	{"b", "right/input/b/click", K_BTN_EAST, K_ESCAPE, K_ESCAPE},
-	{"x", "left/input/x/click", K_BTN_WEST, 0, 0},
-	{"y", "left/input/y/click", K_BTN_NORTH, 0, 0},
-	{"left_trigger", "left/input/trigger/value", K_TRIG_LEFT, 0, K_TRIG_LEFT},
-	{"right_trigger", "right/input/trigger/value", K_TRIG_RIGHT, K_ENTER, K_TRIG_RIGHT},
-	{"left_grip", "left/input/squeeze/value", K_BTN_BACK, 0, K_SHOULDER_LEFT},
-	{"right_grip", "right/input/squeeze/value", K_SHOULDER_RIGHT, 0, K_SHOULDER_RIGHT},
-	{"left_click", "left/input/thumbstick/click", K_STICK_LEFT, 0, 0},
-	{"right_click", "right/input/thumbstick/click", K_STICK_RIGHT, 0, 0}
+	/* Keep the existing configurable gamepad bindings behind the Touch layout. */
+	[TOUCH_LEFT_GRIP] = {"left_grip", "left/input/squeeze/value", "Left Grip", true, K_TRIG_LEFT, 0, K_SHOULDER_LEFT},
+	[TOUCH_RIGHT_GRIP] = {"right_grip", "right/input/squeeze/value", "Right Grip", true, K_SHOULDER_RIGHT, 0, K_SHOULDER_RIGHT},
+	{"menu", "left/input/menu/click", "Menu", false, K_ESCAPE, K_ESCAPE, K_BTN_START},
+	{"a", "right/input/a/click", "A", false, K_BTN_SOUTH, K_ENTER, K_BTN_SOUTH},
+	{"b", "right/input/b/click", "B", false, K_BTN_EAST, K_ESCAPE, K_ESCAPE},
+	{"x", "left/input/x/click", "X", false, K_BTN_WEST, 0, 0},
+	{"y", "left/input/y/click", "Y", false, K_BTN_BACK, 0, 0},
+	{"left_trigger", "left/input/trigger/value", "Left Trigger", true, K_STICK_RIGHT, 0, K_TRIG_LEFT},
+	{"right_trigger", "right/input/trigger/value", "Right Trigger", true, K_TRIG_RIGHT, K_ENTER, K_TRIG_RIGHT},
+	{"left_click", "left/input/thumbstick/click", "Left Stick", false, K_STICK_LEFT, 0, 0},
+	{"right_click", "right/input/thumbstick/click", "Right Stick", false, K_BTN_NORTH, 0, 0}
 };
+
+char *
+VR_TouchButtonName(int key)
+{
+	for (size_t i = 0; i < ARRLEN(buttons); i++)
+		if (buttons[i].game == key) return buttons[i].label;
+	return NULL;
+}
 
 typedef struct
 {
@@ -49,10 +61,11 @@ static struct
 	input_mode_t mode;
 	bool pressed[ARRLEN(buttons)], blocked[ARRLEN(buttons)], deflected[2];
 	XrVector2f movement;
-	float pending_yaw;
-	cvar_t *snap_angle, *aim_hand;
-	bool pose_valid, aiming;
-	float pitch, yaw_offset, roll;
+	bool turning;
+	float pending_yaw, turn_axis;
+	cvar_t *turn_mode, *turn_speed, *snap_angle, *aim_hand;
+	bool pose_valid, aiming, braced;
+	XrQuaternionf aim_orientation, head_orientation;
 	vec3_t aim_angles;
 } input;
 
@@ -113,7 +126,8 @@ VR_InputInit(XrInstance instance, XrSession session)
 
 	for (size_t i = 0; i < ARRLEN(buttons); i++)
 	{
-		if (!CreateAction(instance, XR_ACTION_TYPE_BOOLEAN_INPUT, buttons[i].name,
+		XrActionType type = buttons[i].analog ? XR_ACTION_TYPE_FLOAT_INPUT : XR_ACTION_TYPE_BOOLEAN_INPUT;
+		if (!CreateAction(instance, type, buttons[i].name,
 			buttons[i].path, &input.button[i], &bindings[i]))
 		{
 			VR_InputShutdown();
@@ -145,6 +159,8 @@ VR_InputInit(XrInstance instance, XrSession session)
 		CreatePoseSpace(session, &input.grip[i], i ? "left grip" : "right grip");
 	}
 	input.session = session;
+	input.turn_mode = Cvar_Get("vr_turn_mode", "0", CVAR_ARCHIVE);
+	input.turn_speed = Cvar_Get("vr_turn_speed", "120", CVAR_ARCHIVE);
 	input.snap_angle = Cvar_Get("vr_snapturn_angle", "30", CVAR_ARCHIVE);
 	input.aim_hand = Cvar_Get("vr_aim_hand", "1", CVAR_ARCHIVE);
 	return true;
@@ -191,7 +207,8 @@ ReleaseInput(void)
 		IN_ResetADSState();
 	}
 	input.movement = (XrVector2f){0};
-	input.pending_yaw = 0;
+	input.pending_yaw = input.turn_axis = 0;
+	input.turning = false;
 	input.pose_valid = input.aiming = false;
 	input.grip_valid[0] = input.grip_valid[1] = false;
 	memset(input.pressed, 0, sizeof(input.pressed));
@@ -223,6 +240,7 @@ ReadStick(int hand, XrVector2f stick)
 	if (radius < 0.35f)
 	{
 		input.deflected[hand] = false;
+		if (hand) input.turning = false;
 	}
 	if (input.deflected[hand])
 	{
@@ -237,13 +255,25 @@ ReadStick(int hand, XrVector2f stick)
 		return;
 	}
 
+	bool horizontal = fabsf(stick.x) > fabsf(stick.y);
+	if (input.mode == GAME && input.turn_mode->value != 1 && (horizontal || input.turning))
+	{
+		const float deadzone = 0.25f;
+		if (fabsf(stick.x) > deadzone)
+		{
+			input.turning = true;
+			input.turn_axis = copysignf((fminf(fabsf(stick.x), 1.0f) - deadzone) /
+				(1.0f - deadzone), stick.x);
+		}
+		return;
+	}
+
 	if (radius < 0.7f)
 	{
 		return;
 	}
 	input.deflected[hand] = true;
 
-	bool horizontal = fabsf(stick.x) > fabsf(stick.y);
 	if (input.mode != GAME)
 	{
 		TapKey(horizontal ? (stick.x > 0 ? K_RIGHTARROW : K_LEFTARROW) :
@@ -294,10 +324,7 @@ VR_GripPose(int hand, XrPosef *pose, bool *squeezed)
 {
 	if (hand < 0 || hand >= 2 || !input.grip_valid[hand] || InputMode() != GAME) return false;
 	*pose = input.grip_pose[hand];
-	*squeezed = false;
-	for (size_t i = 0; i < ARRLEN(buttons); i++)
-		if (buttons[i].game == (hand ? K_BTN_BACK : K_SHOULDER_RIGHT))
-			*squeezed = input.pressed[i];
+	*squeezed = input.pressed[hand ? TOUCH_LEFT_GRIP : TOUCH_RIGHT_GRIP];
 	return true;
 }
 
@@ -311,13 +338,33 @@ ReadControllers(XrSpace local, XrTime time, XrQuaternionf head)
 	XrPosef pose;
 	if (!ReadPose(input.aim[hand], local, time, false, &pose)) return;
 
-	vec3_t aim, look;
-	VR_Angles(pose.orientation, aim);
-	VR_Angles(head, look);
-	input.pitch = Q_clamp(aim[PITCH], -89.0f, 89.0f);
-	input.roll = aim[ROLL];
-	input.yaw_offset = remainderf(aim[YAW] - look[YAW], 360.0f);
+	input.aim_orientation = pose.orientation;
+	input.head_orientation = head;
 	input.pose_valid = true;
+}
+
+static bool
+ReadButton(size_t index, bool *down)
+{
+	XrActionStateGetInfo get = {
+		.type = XR_TYPE_ACTION_STATE_GET_INFO, .action = input.button[index]
+	};
+	if (buttons[index].analog)
+	{
+		XrActionStateFloat state = {.type = XR_TYPE_ACTION_STATE_FLOAT};
+		if (xrGetActionStateFloat(input.session, &get, &state) != XR_SUCCESS ||
+			!state.isActive || !isfinite(state.currentState)) return false;
+		/* A small gap keeps an unsteady pull from sending extra presses. */
+		float threshold = input.pressed[index] || input.blocked[index] ? 0.40f : 0.55f;
+		*down = state.currentState >= threshold;
+		return true;
+	}
+
+	XrActionStateBoolean state = {.type = XR_TYPE_ACTION_STATE_BOOLEAN};
+	if (xrGetActionStateBoolean(input.session, &get, &state) != XR_SUCCESS ||
+		!state.isActive) return false;
+	*down = state.currentState;
+	return true;
 }
 
 void
@@ -325,6 +372,7 @@ VR_InputUpdate(bool focused, XrSpace local, XrTime time, XrQuaternionf head)
 {
 	input.pose_valid = input.aiming = false;
 	input.grip_valid[0] = input.grip_valid[1] = false;
+	input.turn_axis = 0;
 	XrActiveActionSet active = {.actionSet = input.set};
 	XrActionsSyncInfo sync = {
 		.type = XR_TYPE_ACTIONS_SYNC_INFO,
@@ -350,9 +398,8 @@ VR_InputUpdate(bool focused, XrSpace local, XrTime time, XrQuaternionf head)
 
 	for (size_t i = 0; i < ARRLEN(buttons); i++)
 	{
-		XrActionStateBoolean state = {.type = XR_TYPE_ACTION_STATE_BOOLEAN};
-		get.action = input.button[i];
-		if (xrGetActionStateBoolean(input.session, &get, &state) != XR_SUCCESS || !state.isActive)
+		bool down;
+		if (!ReadButton(i, &down))
 		{
 			/* A lost device must release its keys. Require an observed up
 			 * before accepting another press after it reconnects. */
@@ -361,7 +408,6 @@ VR_InputUpdate(bool focused, XrSpace local, XrTime time, XrQuaternionf head)
 			input.blocked[i] = true;
 			continue;
 		}
-		bool down = state.currentState;
 		/* A held confirm must never become a shot on exiting the menu.
 		 * Suppress its matching key-up too, so it cannot release a binding
 		 * that wasn't pressed in this mode. */
@@ -381,7 +427,7 @@ VR_InputUpdate(bool focused, XrSpace local, XrTime time, XrQuaternionf head)
 		}
 		else if (down)
 		{
-			int key = mode == SHOP ? buttons[i].shop : buttons[i].menu;
+			int key = mode == SHOP ? buttons[i].shop : M_TouchMenuKey(buttons[i].game, buttons[i].menu);
 			if (key)
 			{
 				TapKey(key);
@@ -398,7 +444,8 @@ VR_InputUpdate(bool focused, XrSpace local, XrTime time, XrQuaternionf head)
 	{
 		XrActionStateVector2f state = {.type = XR_TYPE_ACTION_STATE_VECTOR2F};
 		get.action = input.stick[hand];
-		if (XR_FAILED(xrGetActionStateVector2f(input.session, &get, &state)) || !state.isActive)
+		if (xrGetActionStateVector2f(input.session, &get, &state) != XR_SUCCESS ||
+			!state.isActive || !isfinite(state.currentState.x) || !isfinite(state.currentState.y))
 		{
 			input.deflected[hand] = true;
 			if (!hand)
@@ -413,49 +460,96 @@ VR_InputUpdate(bool focused, XrSpace local, XrTime time, XrQuaternionf head)
 }
 
 void
-VR_ApplyInput(usercmd_t *cmd)
+VR_ApplyInput(usercmd_t *cmd, float seconds)
 {
 	if (input.mode == GAME && InputMode() == GAME)
 	{
 		cmd->forwardmove += cl_forwardspeed->value * input.movement.y;
 		cmd->sidemove += cl_sidespeed->value * input.movement.x;
 		cl.viewangles[YAW] += input.pending_yaw;
+		if (input.turn_mode->value != 1)
+		{
+			float speed = Q_clamp(input.turn_speed->value, VR_TURN_SPEED_MIN, VR_TURN_SPEED_MAX);
+			cl.viewangles[YAW] -= input.turn_axis * speed * Q_clamp(seconds, 0.0f, 0.1f);
+		}
 	}
 	input.pending_yaw = 0;
+}
+
+/* Point from the firing grip through the support grip. The support hand
+ * must be in front and far enough away to give a stable direction. */
+static bool
+BraceWeapon(const player_state_t *ps, vec3_t aim)
+{
+	int hand = VR_AimHand();
+	if (hand < 0 || !input.grip_valid[hand] || !input.grip_valid[1 - hand] ||
+		!CL_IsADSHeld() || !CL_UsesModelADS(ps) || CL_DualPistols(ps))
+		return false;
+
+	XrVector3f primary = input.grip_pose[hand].position;
+	XrVector3f support = input.grip_pose[1 - hand].position;
+	vec3_t direction = {support.x - primary.x, support.y - primary.y, support.z - primary.z};
+	float length = sqrtf(DotProduct(direction, direction));
+	if (length < 0.12f || length > 0.80f) return false;
+
+	XrVector3f forward = VR_Rotate(input.aim_orientation, (XrVector3f){0, 0, -1});
+	if (direction[0] * forward.x + direction[1] * forward.y + direction[2] * forward.z < 0.6f * length)
+		return false;
+
+	float horizontal = hypotf(direction[0], direction[2]);
+	aim[PITCH] = atan2f(-direction[1], horizontal) * VR_DEGREES;
+	if (horizontal > 0.00001f)
+		aim[YAW] = atan2f(-direction[0], -direction[2]) * VR_DEGREES;
+	return true;
 }
 
 /* The camera keeps cl.viewangles. Only the ordinary player command and its
  * local prediction use the controller direction. No pose data goes on the wire. */
 void
-VR_ApplyAim(usercmd_t *cmd)
+VR_ApplyAim(usercmd_t *cmd, bool using)
 {
 	const player_state_t *ps = &cl.frame.playerstate;
-	input.aiming = false;
+	input.aiming = input.braced = false;
 	bool tank = VR_TankDriver(ps);
 	if (!input.pose_valid || InputMode() != GAME) return;
-	if (!tank && (ps->pmove.pm_type != PM_NORMAL ||
+	/* Use searches in command space. Face a ladder with the headset even
+	 * if the weapon points elsewhere before the ladder flag is available. */
+	if (!tank && (using || ps->pmove.pm_type != PM_NORMAL ||
 		(ps->pmove.pm_flags & (PMF_ON_LADDER | PMF_COOP_DOWNED | PMF_TIME_TELEPORT |
 			PMF_NO_PREDICTION | PMF_CHUTE_OPEN | PMF_WALL_RUN | PMF_GRAPPLING)) ||
 		(cl.predicted_pm_flags & PMF_ON_LADDER) || (ps->rdflags & RDF_UNDERWATER) ||
 		ps->stats[STAT_DM_MOUNT] || VR_HelicopterPilot(ps)))
 		return;
 
+	vec3_t aim, look;
+	VR_Angles(input.aim_orientation, aim);
+	VR_Angles(input.head_orientation, look);
+	input.braced = !tank && BraceWeapon(ps, aim);
+	float yaw_offset = remainderf(aim[YAW] - look[YAW], 360.0f);
+	float pitch = Q_clamp(aim[PITCH], -89.0f, 89.0f);
+
 	/* Pmove interprets the stick in command space. Rotate it back so that
 	 * pushing forward still walks where the player looks, even mid-snap. */
 	if (!tank)
 	{
-		const float c = cosf(input.yaw_offset / VR_DEGREES);
-		const float s = sinf(input.yaw_offset / VR_DEGREES);
+		const float c = cosf(yaw_offset / VR_DEGREES);
+		const float s = sinf(yaw_offset / VR_DEGREES);
 		const float forward = cmd->forwardmove, side = cmd->sidemove;
 		cmd->forwardmove = lroundf(forward * c - side * s);
 		cmd->sidemove = lroundf(forward * s + side * c);
 	}
-	cmd->angles[YAW] = ANGLE2SHORT(cl.viewangles[YAW] + input.yaw_offset);
-	cmd->angles[PITCH] = ANGLE2SHORT(input.pitch - SHORT2ANGLE(ps->pmove.delta_angles[PITCH]));
+	cmd->angles[YAW] = ANGLE2SHORT(cl.viewangles[YAW] + yaw_offset);
+	cmd->angles[PITCH] = ANGLE2SHORT(pitch - SHORT2ANGLE(ps->pmove.delta_angles[PITCH]));
 	for (int i = 0; i < 3; ++i)
 		input.aim_angles[i] = SHORT2ANGLE(cmd->angles[i] + ps->pmove.delta_angles[i]);
-	input.aim_angles[ROLL] = input.roll; /* local model only */
+	input.aim_angles[ROLL] = aim[ROLL]; /* local model only */
 	input.aiming = true;
+}
+
+bool
+VR_WeaponBraced(void)
+{
+	return input.aiming && input.braced;
 }
 
 bool

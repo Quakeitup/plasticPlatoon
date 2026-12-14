@@ -20,6 +20,7 @@ static uintptr_t image_base;
 static void (*add_text)(const char *);
 static void (*close_menu)(void);
 static void (*menu_key)(int);
+static void (*set_gamepad)(int);
 static int *menu_depth;
 static char **popup_text;
 
@@ -39,6 +40,7 @@ static int find_main(struct dl_phdr_info *info, size_t size, void *data)
     add_text = (void *)(image_base + offset("PP_MENU_ADD_OFFSET"));
     close_menu = (void *)(image_base + offset("PP_MENU_CLOSE_OFFSET"));
     menu_key = (void *)(image_base + offset("PP_MENU_KEY_OFFSET"));
+    set_gamepad = (void *)(image_base + offset("PP_MENU_SET_GAMEPAD_OFFSET"));
     menu_depth = (void *)(image_base + offset("PP_MENU_DEPTH_OFFSET"));
     popup_text = (void *)(image_base + offset("PP_MENU_POPUP_OFFSET"));
     return 1;
@@ -75,7 +77,8 @@ static void snapshot(char *text)
     json_string(menu ? menu->title : "custom");
     fprintf(stderr, ",\"selected\":"); json_string(focus ? focus->name : "");
     fprintf(stderr, ",\"value\":");
-    json_string(focus && focus->compact_value ? focus->compact_value(focus) : "");
+    if (focus && focus->type == MTYPE_FIELD) json_string(((menufield_s *)focus)->buffer);
+    else json_string(focus && focus->compact_value ? focus->compact_value(focus) : "");
     fprintf(stderr, ",\"popup\":"); json_string(*popup_text);
     fprintf(stderr, "}\n");
     fflush(stderr);
@@ -94,14 +97,16 @@ static void run_action(action_t *action)
         close_menu();
         snprintf(command, sizeof(command), "%s\n", action->text);
         add_text(command);
-    } else if (!strcmp(action->op, "key")) {
+    } else if (!strcmp(action->op, "key") || !strcmp(action->op, "pad")) {
         int key = !strcmp(action->text, "up") ? K_UPARROW :
                   !strcmp(action->text, "down") ? K_DOWNARROW :
                   !strcmp(action->text, "left") ? K_LEFTARROW :
                   !strcmp(action->text, "right") ? K_RIGHTARROW :
                   !strcmp(action->text, "enter") ? K_ENTER :
                   !strcmp(action->text, "backspace") ? K_BACKSPACE : K_ESCAPE;
+        if (!strcmp(action->op, "pad")) set_gamepad(0);
         menu_key(key);
+        set_gamepad(-1);
     } else if (!strcmp(action->op, "bottom") || !strcmp(action->op, "top")) {
         menuframework_s *menu = menu_from_text(action->text);
         int last = !strcmp(action->op, "bottom");

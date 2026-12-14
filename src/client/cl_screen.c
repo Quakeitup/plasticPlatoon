@@ -3822,11 +3822,8 @@ SCR_TipKeyName(int key)
 {
 	static char letter[2];
 #ifdef PP_VR
-	static const char *face_buttons[] = {"A", "B", "X", "Y"};
-	if (key >= K_BTN_SOUTH && key <= K_BTN_NORTH)
-		return face_buttons[key - K_BTN_SOUTH];
-	if (key == K_BTN_BACK) return "Left Grip";
-	if (key == K_SHOULDER_RIGHT) return "Right Grip";
+	const char *touch = VR_TouchButtonName(key);
+	if (touch) return touch;
 #else
 	static const char *face_buttons[] = {"South button", "East button", "West button", "North button"};
 
@@ -4065,7 +4062,11 @@ SCR_DrawVehicleHint(const player_state_t *ps, int local_player,
 	}
 	else if (layouts & LAYOUT_LADDER_GRAB)
 	{
+#ifdef PP_VR
+		action = "grab ladder";
+#else
 		action = "climb";
+#endif
 	}
 	else
 	{
@@ -4088,6 +4089,11 @@ SCR_DrawVehicleHint(const player_state_t *ps, int local_player,
 		{
 			int use_key = SCR_TipBindingKey(slot, gamepad, "+use", gamepad ? K_BTN_WEST : 'e');
 			const char *use = use_key < 0 ? "Use" : SCR_TipKeyName(use_key);
+#ifdef PP_VR
+			if (ps->pmove.pm_flags & PMF_ON_LADDER)
+				hint = va("Left Stick to climb   %s to let go", use);
+			else
+#endif
 			hint = va("%s to %s", use, action);
 		}
 		if (ps->pmove.pm_type == PM_VEHICLE && !(layouts & LAYOUT_JEEP_DRIVER))
@@ -4944,6 +4950,14 @@ SCR_DrawEyeCrosshair(float x, float y, int width)
 	{
 		/* Keep the one-pixel strokes visible on lower-resolution eyes. */
 		scale = fmaxf(1, scale * width / viddef.width);
+		if (CL_IsADSHeld() && CL_UsesModelADS(&cl.frame.playerstate))
+		{
+			int size = (int)lroundf(scale);
+			int cx = lroundf(x), cy = lroundf(y);
+			Draw_Fill(cx - size, cy - size, 2 * size + 1, 2 * size + 1, 0);
+			Draw_Fill(cx - size / 2, cy - size / 2, size, size, 254);
+			return;
+		}
 		Draw_PicScaled(lroundf(x - crosshair_width * scale / 2),
 			lroundf(y - crosshair_height * scale / 2), crosshair_pic, scale);
 	}
