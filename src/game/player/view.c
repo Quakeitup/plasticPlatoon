@@ -749,11 +749,14 @@ P_FallingDamage(edict_t *ent)
 
 	ent->client->fall_time = level.time + FALL_TIME;
 
-	if (delta > 30)
+	/* Squared impact speed scales with fall height. Only charge damage
+	 * for the distance beyond the player's safe drop. */
+	float safe_drop = DM_HasPerk(ent, PERK_STICKY_BOOTS) ? 60 : 30;
+	if (delta > safe_drop)
 	{
 		if (ent->health > 0)
 		{
-			if (delta >= 55)
+			if (delta >= safe_drop + 25)
 			{
 				ent->s.event = EV_FALLFAR;
 			}
@@ -764,7 +767,7 @@ P_FallingDamage(edict_t *ent)
 		}
 
 		ent->pain_debounce_time = level.time; /* no normal pain sound */
-		damage = (delta - 30) / 2;
+		damage = (delta - safe_drop) / 2;
 
 		if (damage < 1)
 		{

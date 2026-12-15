@@ -235,12 +235,16 @@ or look up to see the canopy.
 
 With **Sticky Boots**, hold Jump and move straight into a wall to run up it,
 or move alongside it with the wall on either side to run across a gap.
+Both moves let you step over bumps and follow recesses up to 18 units deep.
 You can turn from a climb into a sideways run. A straight climb gains about
 210 units from contact, and a sideways run lasts about 1.2 seconds.
-Release Jump during either run to spring up and away, keeping your sideways
-speed. Hold Jump again and move into or along another wall for a fresh run.
-You can bounce between facing walls to climb higher. Steer away while
-holding Jump to leave a wall without springing off.
+Release Jump while climbing to spring straight up. Keep moving forward to
+land on the ledge, or turn toward the opposite wall before releasing Jump
+to kick across the gap. Releasing Jump during a sideways run kicks you
+away from the wall and keeps your sideways speed. Hold Jump again and move
+into or along another wall for a fresh run. Steer away while
+holding Jump to leave a wall without springing off. With the boots equipped,
+you can fall twice as far before taking damage, even without a wall run.
 
 Aim and tap Use to fire the **Grappling Hook**. You can move while the hook
 flies up to 1,344 game units. It passes through players and pulls you in

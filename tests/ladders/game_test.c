@@ -5,6 +5,7 @@
 #include <assert.h>
 
 extern void Pmove(pmove_t *pm);
+extern void P_FallingDamage(edict_t *ent);
 extern game_export_t *GetGameAPI(game_import_t *import);
 
 void Com_DPrintf(const char *format, ...) {}
@@ -37,6 +38,11 @@ static const box_t boxes[] = {
 	{{-800, 600, 0}, {800, 640, 512}, CONTENTS_SOLID},
 	{{-400, 512, 0}, {-140, 600, 96}, CONTENTS_SOLID},
 	{{140, 512, 0}, {400, 600, 96}, CONTENTS_SOLID},
+	/* Wall trim: a vertical rib, a horizontal band and a deeper overhang. */
+	{{900, -300, 0}, {1100, 300, 512}, CONTENTS_SOLID},
+	{{882, -8, 0}, {900, 8, 512}, CONTENTS_SOLID},
+	{{888, -240, 140}, {900, -120, 152}, CONTENTS_SOLID},
+	{{876, 120, 140}, {900, 240, 152}, CONTENTS_SOLID},
 };
 
 static cvar_t vars[128];
@@ -530,6 +536,86 @@ CheckBotInterruptedClimb(void)
 }
 
 static void
+CheckBootLandings(void)
+{
+	Start();
+	deathmatch->value = 1;
+	Place(0, 0, 24.125f);
+	int health = player->health;
+
+	/* Impact speed squared is proportional to the height of a free fall.
+	 * The normal and doubled limits are just under 548 and 775 units/s. */
+	player->client->oldvelocity[2] = -547;
+	P_FallingDamage(player);
+	assert(player->health == health);
+	player->client->oldvelocity[2] = -548;
+	P_FallingDamage(player);
+	assert(player->health == health - 1);
+
+	player->client->loadout.perks = 1 << PERK_STICKY_BOOTS;
+	player->client->oldvelocity[2] = -774;
+	P_FallingDamage(player);
+	assert(player->health == health - 1 && player->s.event == EV_FALLSHORT);
+	player->client->oldvelocity[2] = -775;
+	P_FallingDamage(player);
+	assert(player->health == health - 2);
+	deathmatch->value = 0;
+}
+
+static void
+CheckWallSteps(void)
+{
+	Start();
+	deathmatch->value = 1;
+	gclient_t *client = player->client;
+	client->loadout.perks = 1 << PERK_STICKY_BOOTS;
+	const int intervals[] = {8, 16, 50, 100};
+
+	for (int i = 0; i < ARRLEN(intervals); ++i)
+	{
+		int dt = intervals[i];
+		/* Run onto and back off a full stair-height rib on either shoulder. */
+		for (int sign = -1; sign <= 1; sign += 2)
+		{
+			Place(883.875f, -80 * sign, 240);
+			Think(90 * sign, 400, 400, 0, dt);
+			pmove_t replay = {.s = client->ps.pmove, .trace = PMTrace, .pointcontents = Contents};
+			usercmd_t cmd = {.forwardmove = 400, .upmove = 400, .msec = dt};
+			cmd.angles[YAW] = ANGLE2SHORT(90 * sign);
+			for (int ms = dt; ms < 500; ms += dt)
+			{
+				replay.cmd = cmd;
+				Pmove(&replay);
+				ClientThink(player, &cmd);
+				assert(!memcmp(&replay.s, &client->ps.pmove, sizeof(replay.s)));
+				assert(client->ps.pmove.pm_flags & PMF_WALL_RUN);
+				assert(sign * player->velocity[1] > 299);
+				if (fabsf(player->s.origin[1]) < 20)
+					assert(player->s.origin[0] < 866);
+			}
+			assert(sign * player->s.origin[1] > 65 && player->s.origin[0] > 883);
+		}
+
+		/* Climb past a band without losing upward speed or restarting the run. */
+		Place(883.875f, -180, 64);
+		for (int ms = 0; ms < 500; ms += dt)
+		{
+			Think(0, 400, 400, 0, dt);
+			assert(client->ps.pmove.pm_flags & PMF_WALL_RUN);
+			assert(fabsf(player->velocity[2] - (420 - 0.4f * (ms + dt))) < 8);
+		}
+		assert(player->s.origin[2] > 200 && player->s.origin[0] > 883);
+
+		/* A 24-unit overhang still blocks a climb. */
+		Place(883.875f, 180, 64);
+		for (int ms = 0; ms < 500; ms += dt)
+			Think(0, 400, 400, 0, dt);
+		assert(player->s.origin[2] < 108 && player->s.origin[0] > 883);
+	}
+	deathmatch->value = 0;
+}
+
+static void
 CheckWallRuns(void)
 {
 	Start();
@@ -598,6 +684,29 @@ CheckWallRuns(void)
 	Think(90, 400, 400, 0, 50);
 	assert(!(client->ps.pmove.pm_flags & PMF_WALL_RUN) && player->velocity[2] > 300);
 
+	/* Release near the end of a climb to clear a ledge above normal reach.
+	 * Keep pressing forward to land on top after the vertical launch. */
+	for (int rate = 0; rate < ARRLEN(intervals); ++rate)
+	{
+		int dt = intervals[rate];
+		Place(883, -60, 300);
+		for (int ms = 0; ms < 850; ms += dt)
+			Think(0, 400, 400, 0, dt);
+		assert(client->ps.pmove.pm_flags & PMF_WALL_RUN);
+		float x = player->s.origin[0];
+		pmove_t replay = {.s = client->ps.pmove, .trace = PMTrace, .pointcontents = Contents};
+		replay.cmd = (usercmd_t){.forwardmove = 400, .msec = dt};
+		Pmove(&replay);
+		Think(0, 400, 0, 0, dt);
+		assert(!memcmp(&replay.s, &client->ps.pmove, sizeof(replay.s)));
+		assert(!(client->ps.pmove.pm_flags & PMF_WALL_RUN));
+		assert(player->s.origin[0] == x && player->velocity[0] == 0 &&
+			player->velocity[1] == 0 && player->velocity[2] == 360);
+		for (int ms = dt; ms < 1100 && !player->groundentity; ms += dt)
+			Think(0, 400, 0, 0, dt);
+		assert(player->groundentity && player->s.origin[2] >= 536 && player->s.origin[0] > 884);
+	}
+
 	/* Release near the top, looking back. Hold again to run up the
 	 * opposite face. A second kick can return to the first wall. */
 	for (int rate = 0; rate < ARRLEN(intervals); ++rate)
@@ -636,9 +745,10 @@ CheckWallRuns(void)
 	/* Re-pressing immediately while still in probe range cannot reset the run. */
 	Place(0, 583, 160);
 	Think(90, 400, 400, 0, 8);
-	Think(90, 400, 0, 0, 8);
+	Think(90, 0, 0, 0, 8);
+	assert(player->velocity[1] == 0 && player->velocity[2] > 500);
 	Think(90, 400, 400, 0, 8);
-	assert(!(client->ps.pmove.pm_flags & PMF_WALL_RUN) && player->velocity[1] < -260);
+	assert(!(client->ps.pmove.pm_flags & PMF_WALL_RUN) && player->velocity[2] > 500);
 
 	/* Losing the wall leaves forward momentum intact. */
 	Place(800, 583, 160);
@@ -965,12 +1075,15 @@ main(void)
 	CheckReleases();
 	CheckBotLadderRoute();
 	CheckBotInterruptedClimb();
+	CheckBootLandings();
+	CheckWallSteps();
 	CheckWallRuns();
 	CheckMobility();
 	CheckBotMobility();
 	CheckBotClimbDecision();
 	puts("Ladder grab, climb, turn limit, top, bottom, jump, let go, step-off and release passed");
 	puts("Bot ladder route replay and interrupted climb passed");
+	puts("Sticky Boots fall damage thresholds and wall steps passed");
 	puts("Wall run, parachute, Ultraspeed and grappling hook prediction passed");
 	puts("Bot wall climb, hook, Ultraspeed route replay and parachute landings passed");
 	free(game.clients);

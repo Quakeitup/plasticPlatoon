@@ -30,6 +30,7 @@
 #include "../client/header/client.h"
 
 #define STEPSIZE 18
+#define WALL_CLIMB_DOT 0.75f
 
 /* all of the locals will be zeroed before each
  * pmove, just to make damn sure we don't have
@@ -540,25 +541,48 @@ PM_WaterMove(void)
 	PM_StepSlideMove();
 }
 
-/* Probe in the direction of travel and to either side. Use movement input
- * so a player can also strafe along a wall while looking at it. */
 static qboolean
-PM_WallContact(const vec3_t dir, vec3_t normal)
+PM_IsRunnableWall(const trace_t *trace)
+{
+	return trace->fraction < 1 && !trace->startsolid && (trace->contents & CONTENTS_SOLID) &&
+		(!trace->surface || !(trace->surface->flags & SURF_SKY)) &&
+		fabsf(trace->plane.normal[2]) <= 0.1f;
+}
+
+static void
+PM_LastWallNormal(vec3_t normal)
+{
+	float yaw = PM_LadderTimeToYaw(pm->s.pm_time) * (M_PI / 180.0f);
+	VectorSet(normal, cosf(yaw), sinf(yaw), 0);
+}
+
+/* Keep the current face ahead of a bump's leading edge in the probe order.
+ * Only an ongoing run can follow a recess as deep as a stair step. */
+static qboolean
+PM_WallContact(const vec3_t dir, qboolean running, vec3_t normal)
 {
 	vec3_t probes[] = {
+		{0, 0, 0},
 		{dir[0], dir[1], 0},
 		{-dir[1], dir[0], 0},
 		{dir[1], -dir[0], 0}
 	};
 
-	for (int i = 0; i < 3; ++i)
+	if (running)
+	{
+		PM_LastWallNormal(normal);
+		VectorNegate(normal, probes[0]);
+	}
+
+	for (int i = running ? 0 : 1; i < ARRLEN(probes); ++i)
 	{
 		vec3_t end;
-		VectorMA(pml.origin, 6, probes[i], end);
+		/* Allow for snapping the previous position to eighths. */
+		float reach = i == 0 ? STEPSIZE + 0.125f : 6;
+		VectorMA(pml.origin, reach, probes[i], end);
 		trace_t trace = pm->trace(pml.origin, pm->mins, pm->maxs, end);
-		if (trace.fraction == 1 || trace.startsolid || !(trace.contents & CONTENTS_SOLID) ||
-			(trace.surface && (trace.surface->flags & SURF_SKY)) ||
-			fabsf(trace.plane.normal[2]) > 0.1f)
+		if (!PM_IsRunnableWall(&trace) ||
+			(i == 0 && DotProduct(trace.plane.normal, normal) < MIN_STEP_NORMAL))
 		{
 			continue;
 		}
@@ -568,10 +592,47 @@ PM_WallContact(const vec3_t dir, vec3_t normal)
 		VectorNormalize(normal);
 		if (DotProduct(dir, normal) <= 0.15f)
 		{
+			if (trace.fraction * reach > 6)
+				VectorCopy(trace.endpos, pml.origin);
 			return true;
 		}
 	}
 	return false;
+}
+
+/* A wall step goes out from the wall, along it (including a vertical
+ * climb), then back onto a supporting face. Sweep the hull on all legs. */
+static void
+PM_WallStepSlideMove(const vec3_t normal)
+{
+	vec3_t start, along, goal, remaining, out, ahead;
+	VectorCopy(pml.origin, start);
+	VectorMA(pml.velocity, -DotProduct(pml.velocity, normal), normal, along);
+	VectorMA(start, pml.frametime, along, goal);
+
+	/* Keep the normal move unless it fell short along the wall. */
+	PM_StepSlideMove();
+	VectorSubtract(goal, pml.origin, remaining);
+	if (DotProduct(remaining, along) <= 0)
+		return;
+
+	VectorMA(start, STEPSIZE, normal, out);
+	trace_t trace = pm->trace(start, pm->mins, pm->maxs, out);
+	if (trace.startsolid || trace.fraction == 0)
+		return;
+	VectorCopy(trace.endpos, out);
+
+	VectorMA(out, pml.frametime, along, ahead);
+	trace = pm->trace(out, pm->mins, pm->maxs, ahead);
+	if (trace.startsolid || trace.fraction < 1)
+		return;
+
+	trace = pm->trace(ahead, pm->mins, pm->maxs, goal);
+	if (!PM_IsRunnableWall(&trace) || DotProduct(trace.plane.normal, normal) < MIN_STEP_NORMAL)
+		return;
+
+	VectorCopy(trace.endpos, pml.origin);
+	VectorCopy(along, pml.velocity);
 }
 
 /* Keep the last face in the predicted state, even after a kick. Turning
@@ -585,30 +646,40 @@ PM_ClearWallRun(void)
 }
 
 static qboolean
-PM_WallRun(const vec3_t dir, float speed)
+PM_WallRun(const vec3_t dir, float speed, vec3_t normal)
 {
 	qboolean running = (pm->s.pm_flags & PMF_WALL_RUN) != 0;
-	vec3_t normal;
 
 	pm->s.pm_flags &= ~PMF_WALL_RUN;
 	if (!(pm->s.pm_flags & PMF_STICKY_BOOTS) || (pm->s.pm_flags & (PMF_CHUTE_OPEN | PMF_TIMED)))
 		return false;
 
-	/* Jump is held to run. On release spring off the previous contact,
-	 * even if the player has already turned to face the next wall. */
+	/* Release into the wall to finish a climb straight up. Keep the
+	 * outward kick for side runs and turns toward the opposite wall. */
 	if (running && pm->cmd.upmove >= 0 && pm->cmd.upmove < 10)
 	{
-		float yaw = PM_LadderTimeToYaw(pm->s.pm_time) * (M_PI / 180.0f);
-		VectorSet(normal, cosf(yaw), sinf(yaw), 0);
-		float push = 280 - DotProduct(pml.velocity, normal);
-		VectorMA(pml.velocity, push, normal, pml.velocity);
+		PM_LastWallNormal(normal);
+		/* When movement and Jump are released together, use the view
+		 * and remaining speed to distinguish a climb from a strafe. */
+		qboolean climb = speed >= 100 ? -DotProduct(dir, normal) >= WALL_CLIMB_DOT :
+			-DotProduct(pml.forward, normal) >= WALL_CLIMB_DOT &&
+			hypotf(pml.velocity[0], pml.velocity[1]) < 180;
+		if (climb)
+		{
+			pml.velocity[0] = pml.velocity[1] = 0;
+		}
+		else
+		{
+			float push = 280 - DotProduct(pml.velocity, normal);
+			VectorMA(pml.velocity, push, normal, pml.velocity);
+		}
 		pml.velocity[2] = Q_max(360, pml.velocity[2] + 120);
 		return true;
 	}
 	if (pm->cmd.upmove < 10 || speed < 100 || pml.velocity[2] < -160)
 		return false;
 
-	if (!PM_WallContact(dir, normal))
+	if (!PM_WallContact(dir, running, normal))
 	{
 		/* Carry a blocked climber over the lip. Keep a side runner's speed. */
 		if (running && pml.velocity[2] > 0 && hypotf(pml.velocity[0], pml.velocity[1]) < 180)
@@ -625,7 +696,7 @@ PM_WallRun(const vec3_t dir, float speed)
 		return false;
 
 	float into = -DotProduct(dir, normal);
-	if (into >= 0.75f)
+	if (into >= WALL_CLIMB_DOT)
 	{
 		/* A head-on run gains about 210 units from first contact. */
 		if (!running)
@@ -733,12 +804,16 @@ PM_AirMove(void)
 	}
 	else
 	{
-		if (PM_WallRun(wishdir, wishspeed))
+		vec3_t normal;
+		if (PM_WallRun(wishdir, wishspeed, normal))
 		{
 			/* A slightly inclined face can redirect horizontal speed upward.
 			 * Don't let that refill the run on every collision. */
 			float vertical = pml.velocity[2];
-			PM_StepSlideMove();
+			if (pm->s.pm_flags & PMF_WALL_RUN)
+				PM_WallStepSlideMove(normal);
+			else
+				PM_StepSlideMove(); /* jump off */
 			pml.velocity[2] = Q_min(pml.velocity[2], vertical);
 			return;
 		}
