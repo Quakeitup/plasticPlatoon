@@ -67,8 +67,9 @@ class TuningRuntimeTests(unittest.TestCase):
         self.assertNotIn('not found, using defaults', log)
         self.assertRegex(log,
                          rf'M60:\s+Ammo:[^\n]+\s+Damage: 12, RPS: {rate:.1f}, Spread: {spread:.2f}')
-        self.assertRegex(log, r'SMG:\s+Ammo:[^\n]+\s+Damage: 4, RPS: 15\.0, Spread: 0\.60'
-                              r'\s+ADS: accuracy=0\.35, speed=0\.55')
+        self.assertRegex(log, r'SMG:\s+Ammo:[^\n]+\s+Damage: 4, RPS: 15\.0, Spread: 0\.95'
+                              r'\s+Bloom: per shot=0\.22, recovery/sec=2\.40, max=2\.00'
+                              r'\s+ADS: accuracy=0\.50, speed=0\.55')
         self.assertNotIn('/home/austin/.yq2/', log)
         return log
 

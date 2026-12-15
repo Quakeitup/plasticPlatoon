@@ -629,25 +629,40 @@ TestCoopFriendlyVehicleOnly(edict_t *shooter, edict_t *driver, edict_t *other)
 static void
 TestSMGSpread(void)
 {
-	gclient_t client = {0};
-	edict_t player = {.client = &client};
+	gclient_t client = {0}, rifle_client = {0};
+	edict_t player = {.client = &client}, rifle = {.client = &rifle_client};
 
 	PP_Weapon_Init();
-	assert(fabsf(PP_Weapon_GetSpreadMultiplier(&player, WEAP_PP_SMG) - 0.60f) < .001f);
-	client.weapon_state.ads_active = true;
-	assert(fabsf(PP_Weapon_GetSpreadMultiplier(&player, WEAP_PP_SMG) - 0.21f) < .001f);
+	assert(fabsf(PP_Weapon_GetSpreadMultiplier(&player, WEAP_PP_SMG) - 0.95f) < .001f);
+	client.weapon_state.ads_active = rifle_client.weapon_state.ads_active = true;
+	assert(fabsf(PP_Weapon_GetSpreadMultiplier(&player, WEAP_PP_SMG) - 0.475f) < .001f);
+
+	/* At 10 Hz the SMG alternates one and two rounds, with no recovery
+	 * between rounds in the same tick. Compare every shot for three seconds. */
+	for (int tick = 0; tick < 30; tick++)
+	{
+		PP_Weapon_UpdateBloom(&player, WEAP_PP_SMG, FRAMETIME);
+		PP_Weapon_UpdateBloom(&rifle, WEAP_PP_M16, FRAMETIME);
+		float m16 = PP_Weapon_GetSpreadMultiplier(&rifle, WEAP_PP_M16);
+		for (int shot = 0; shot < 1 + tick % 2; shot++)
+		{
+			float smg = PP_Weapon_GetSpreadMultiplier(&player, WEAP_PP_SMG);
+			assert(smg > m16 && smg < 1.35f * m16);
+			PP_Weapon_AddBloom(&player, WEAP_PP_SMG);
+		}
+		PP_Weapon_AddBloom(&rifle, WEAP_PP_M16);
+	}
+
+	assert(fabsf(PP_Weapon_GetSpreadMultiplier(&player, WEAP_PP_SMG) - 1.425f) < .001f);
 	client.ps.pmove.pm_flags = PMF_DUCKED;
-	assert(fabsf(PP_Weapon_GetSpreadMultiplier(&player, WEAP_PP_SMG) - 0.1407f) < .001f);
-
-	for (int i = 0; i < 12; i++)
-		PP_Weapon_AddBloom(&player, WEAP_PP_SMG);
-
-	assert(fabsf(PP_Weapon_GetSpreadMultiplier(&player, WEAP_PP_SMG) - 0.2814f) < .001f);
+	assert(fabsf(PP_Weapon_GetSpreadMultiplier(&player, WEAP_PP_SMG) - 1.425f * .67f) < .001f);
 	client.ps.pmove.pm_flags = 0;
-	assert(fabsf(PP_Weapon_GetSpreadMultiplier(&player, WEAP_PP_SMG) - 1.05f) < .001f);
 	client.weapon_state.ads_active = false;
-	assert(fabsf(PP_Weapon_GetSpreadMultiplier(&player, WEAP_PP_SMG) - 3.0f) < .001f);
-	puts("SMG hip, ADS and crouched ADS spread passed for initial shots and sustained fire");
+	assert(fabsf(PP_Weapon_GetSpreadMultiplier(&player, WEAP_PP_SMG) - 2.85f) < .001f);
+	for (int tick = 0; tick < 9; tick++)
+		PP_Weapon_UpdateBloom(&player, WEAP_PP_SMG, FRAMETIME);
+	assert(fabsf(PP_Weapon_GetSpreadMultiplier(&player, WEAP_PP_SMG) - 0.95f) < .001f);
+	puts("SMG spread, sustained fire relative to the M16, and recovery passed");
 }
 
 int

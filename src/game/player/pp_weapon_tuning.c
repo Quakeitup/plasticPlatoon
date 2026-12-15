@@ -165,17 +165,18 @@ static const pp_weapon_params_t default_weapons[WEAP_PP_MAX] = {
 		.hitscan = {
 			.rate_rps = 15.0f,
 			.damage = 4,
-			.spread_base = 0.60f,
-			.bloom_per_shot = 0.55f,
-			.bloom_recover_rate = 3.5f,
-			.bloom_max = 4.0f,
+			/* At 15 rounds/sec bloom grows by 0.9/sec, just above the M16's 0.8. */
+			.spread_base = 0.95f,
+			.bloom_per_shot = 0.22f,
+			.bloom_recover_rate = 2.4f,
+			.bloom_max = 2.0f,
 			.pellet_count = 1,
 			.hspread = DEFAULT_BULLET_HSPREAD,
 			.vspread = DEFAULT_BULLET_VSPREAD
 		},
 		.ads = {
 			.enabled = true,
-			.accuracy_multiplier = 0.35f,
+			.accuracy_multiplier = 0.5f,
 			.move_speed_scale = 0.55f,
 			.zoom_enabled = false,
 			.zoom_fov = 90.0f,
@@ -767,13 +768,7 @@ PP_Weapon_GetSpreadMultiplier(edict_t *ent, pp_weapon_id_t weapon_id)
 	/* Apply bloom */
 	if (!steady)
 	{
-		float bloom = ws->current_bloom;
-		if (weapon_id == WEAP_PP_SMG && is_ads && is_crouched)
-		{
-			/* Crouched aim steadies the burst without resetting its bloom. */
-			bloom *= 0.25f;
-		}
-		spread *= 1.0f + bloom;
+		spread *= 1.0f + ws->current_bloom;
 	}
 
 	return spread;
@@ -959,6 +954,8 @@ PP_Cmd_WeaponDump(void)
 		{
 			gi.dprintf("    Damage: %d, RPS: %.1f, Spread: %.2f\n",
 					w->hitscan.damage, w->hitscan.rate_rps, w->hitscan.spread_base);
+			gi.dprintf("    Bloom: per shot=%.2f, recovery/sec=%.2f, max=%.2f\n",
+					w->hitscan.bloom_per_shot, w->hitscan.bloom_recover_rate, w->hitscan.bloom_max);
 		}
 
 		if (w->ads.enabled)
