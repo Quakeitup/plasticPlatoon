@@ -235,98 +235,6 @@ PP_Jeep_ReleaseDriver(edict_t *player)
 	PP_Jeep_Unmount(player);
 }
 
-static qboolean
-PP_Jeep_Settle(edict_t *jeep, vec3_t start, float depth)
-{
-	vec3_t below;
-
-	VectorCopy(start, below);
-	below[2] -= depth;
-	trace_t tr = gi.trace(start, jeep->mins, jeep->maxs, below, jeep, jeep->clipmask);
-	if (tr.startsolid || tr.fraction == 1 || !tr.ent || tr.ent->solid != SOLID_BSP ||
-		tr.plane.normal[2] < 0.7f)
-	{
-		return false;
-	}
-	VectorCopy(tr.endpos, jeep->s.origin);
-	jeep->groundentity = tr.ent;
-	jeep->groundentity_linkcount = tr.ent->linkcount;
-	jeep->velocity[2] = 0;
-	return true;
-}
-
-static qboolean
-PP_Jeep_StepUp(edict_t *jeep, const vec3_t end)
-{
-	vec3_t above, across;
-
-	VectorCopy(jeep->s.origin, above);
-	above[2] += PP_JEEP_STEP_HEIGHT;
-	trace_t tr = gi.trace(jeep->s.origin, jeep->mins, jeep->maxs, above, jeep, jeep->clipmask);
-	if (tr.startsolid || tr.fraction < 1)
-	{
-		return false;
-	}
-	VectorCopy(end, across);
-	across[2] = above[2];
-	tr = gi.trace(above, jeep->mins, jeep->maxs, across, jeep, jeep->clipmask);
-	return !tr.startsolid && tr.fraction == 1 && PP_Jeep_Settle(jeep, across, 2 * PP_JEEP_STEP_HEIGHT);
-}
-
-static void
-PP_Jeep_RefreshGround(edict_t *jeep)
-{
-	if (jeep->groundentity && jeep->groundentity->inuse &&
-		jeep->groundentity->linkcount == jeep->groundentity_linkcount)
-	{
-		return;
-	}
-	jeep->groundentity = NULL;
-	if (jeep->velocity[2] <= 0 && PP_Jeep_Settle(jeep, jeep->s.origin, 2))
-	{
-		gi.linkentity(jeep);
-	}
-}
-
-static void
-PP_Jeep_Move(edict_t *jeep, float seconds)
-{
-	if (!jeep->groundentity)
-	{
-		jeep->velocity[2] -= sv_gravity->value * seconds;
-		SV_FlyMove(jeep, seconds, jeep->clipmask);
-	}
-	else
-	{
-		vec3_t end;
-
-		if (!jeep->velocity[0] && !jeep->velocity[1])
-		{
-			return;
-		}
-		jeep->velocity[2] = 0;
-		VectorMA(jeep->s.origin, seconds, jeep->velocity, end);
-		trace_t tr = gi.trace(jeep->s.origin, jeep->mins, jeep->maxs, end, jeep, jeep->clipmask);
-		if (!tr.startsolid && tr.fraction == 1)
-		{
-			VectorCopy(tr.endpos, jeep->s.origin);
-		}
-		else if (tr.startsolid || tr.plane.normal[2] >= 0.7f || !tr.ent ||
-			tr.ent->solid != SOLID_BSP || !PP_Jeep_StepUp(jeep, end))
-		{
-			SV_FlyMove(jeep, seconds, jeep->clipmask);
-		}
-		if (jeep->inuse && !PP_Jeep_Settle(jeep, jeep->s.origin, PP_JEEP_STEP_HEIGHT))
-		{
-			jeep->groundentity = NULL;
-		}
-	}
-	if (jeep->inuse)
-	{
-		gi.linkentity(jeep);
-	}
-}
-
 static void
 PP_Jeep_Drive(edict_t *jeep, const usercmd_t *cmd)
 {
@@ -341,7 +249,7 @@ PP_Jeep_Drive(edict_t *jeep, const usercmd_t *cmd)
 	{
 		return;
 	}
-	PP_Jeep_RefreshGround(jeep);
+	SV_VehicleRefreshGround(jeep);
 	AngleVectors(heading, forward, NULL, NULL);
 	if (jeep->groundentity)
 	{
@@ -382,7 +290,7 @@ PP_Jeep_Drive(edict_t *jeep, const usercmd_t *cmd)
 	}
 	/* Keep wheel rotation tied to distance, including when backing up. */
 	VectorCopy(jeep->s.origin, start);
-	PP_Jeep_Move(jeep, seconds);
+	SV_VehicleMove(jeep, seconds, PP_JEEP_STEP_HEIGHT);
 	if (jeep->inuse)
 	{
 		VectorSubtract(jeep->s.origin, start, traveled);
@@ -464,10 +372,10 @@ PP_Jeep_Think(edict_t *jeep)
 			PP_Jeep_ReleaseDriver(player);
 		}
 	}
-	PP_Jeep_RefreshGround(jeep);
+	SV_VehicleRefreshGround(jeep);
 	if (!jeep->activator && !jeep->groundentity)
 	{
-		PP_Jeep_Move(jeep, FRAMETIME);
+		SV_VehicleMove(jeep, FRAMETIME, PP_JEEP_STEP_HEIGHT);
 	}
 	if (jeep->inuse)
 	{

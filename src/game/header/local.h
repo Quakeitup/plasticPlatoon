@@ -701,6 +701,8 @@ void SP_vehicle_plastic_helicopter(edict_t *helicopter);
 edict_t *PP_Tank_BoardingTarget(edict_t *player);
 qboolean PP_Tank_ClientThink(edict_t *player, usercmd_t *cmd);
 void PP_Tank_DriverView(edict_t *player);
+void PP_Tank_Think(edict_t *tank);
+void PP_Tank_Physics(edict_t *tank);
 void PP_Tank_ReleaseDriver(edict_t *player);
 short PP_Tank_MachineGunHeat(const edict_t *tank);
 void SP_pp_vehicle_jeep(edict_t *jeep);
@@ -1091,6 +1093,8 @@ void M_ChangeYaw(edict_t *ent);
 
 /* g_phys.c */
 void G_RunEntity(edict_t *ent);
+void SV_VehicleRefreshGround(edict_t *vehicle);
+void SV_VehicleMove(edict_t *vehicle, float seconds, float step);
 int SV_FlyMove(edict_t *ent, float time, int mask);
 
 /* g_main.c */

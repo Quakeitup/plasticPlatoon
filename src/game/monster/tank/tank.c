@@ -1515,6 +1515,7 @@ SP_monster_plastic_tank(edict_t *self)
 }
 
 #define PP_TANK_USE_RANGE 120.0f
+#define PP_TANK_STEP_HEIGHT 24.0f
 #define PP_TANK_FORWARD_SPEED 176.0f
 #define PP_TANK_REVERSE_SPEED 96.0f
 #define PP_TANK_RELOAD_TIME 1.1f
@@ -1776,6 +1777,16 @@ PP_Tank_ReleaseDriver(edict_t *player)
 	PP_Tank_Unmount(player);
 }
 
+static qboolean
+PP_Tank_Grounded(edict_t *tank)
+{
+	/* A falling hull must sweep all the way to contact. Snapping the last
+	 * two units here would skip the landing and leave the camera behind. */
+	if (!tank->velocity[2])
+		SV_VehicleRefreshGround(tank);
+	return tank->groundentity != NULL;
+}
+
 static void
 PP_Tank_Drive(edict_t *tank, const usercmd_t *cmd)
 {
@@ -1783,6 +1794,10 @@ PP_Tank_Drive(edict_t *tank, const usercmd_t *cmd)
 	float throttle = Q_clamp(cmd->forwardmove / 200.0f, -1, 1);
 	float steer = Q_clamp(cmd->sidemove / 200.0f, -1, 1);
 	float speed = tank->moveinfo.current_speed;
+
+	if (!seconds || !PP_Tank_Grounded(tank))
+		return;
+
 	/* Keep small stick errors from turning a straight drive into an arc,
 	 * or creeping forward during a pivot. Bots send precise corrections. */
 	if (!(tank->activator->svflags & SVF_BOT))
@@ -1797,10 +1812,56 @@ PP_Tank_Drive(edict_t *tank, const usercmd_t *cmd)
 	tank->s.angles[YAW] = anglemod(tank->s.angles[YAW] - steer * yaw_rate * seconds);
 	speed += Q_clamp(target_speed - speed, -accel * seconds, accel * seconds);
 	tank->moveinfo.current_speed = speed;
-	if (speed && seconds && !M_walkmove(tank, tank->s.angles[YAW], speed * seconds))
-	{
+	if (!speed)
+		return;
+
+	vec3_t heading = {0, tank->s.angles[YAW], 0}, forward;
+	AngleVectors(heading, forward, NULL, NULL);
+	VectorScale(forward, speed, tank->velocity);
+	SV_VehicleMove(tank, seconds, PP_TANK_STEP_HEIGHT);
+	if (!tank->inuse)
+		return;
+
+	/* Keep the track speed on a glancing hit. Only a complete stop should
+	 * cost the driver their acceleration. Carry the clipped velocity off edges. */
+	if (!tank->velocity[0] && !tank->velocity[1])
 		tank->moveinfo.current_speed = 0;
+	if (tank->groundentity)
+		VectorClear(tank->velocity);
+	G_TouchTriggers(tank);
+}
+
+void
+PP_Tank_Physics(edict_t *tank)
+{
+	if (PP_Tank_Grounded(tank))
+		return;
+
+	SV_VehicleMove(tank, g_frametime, PP_TANK_STEP_HEIGHT);
+	if (!tank->inuse)
+		return;
+
+	if (tank->groundentity)
+	{
+		vec3_t heading = {0, tank->s.angles[YAW], 0}, forward;
+		AngleVectors(heading, forward, NULL, NULL);
+		/* A sloped landing can redirect fall speed along the ground. */
+		float speed = DotProduct(tank->velocity, forward);
+		tank->moveinfo.current_speed = tank->activator ?
+			Q_clamp(speed, -PP_TANK_REVERSE_SPEED, PP_TANK_FORWARD_SPEED) : 0;
+		VectorClear(tank->velocity);
 	}
+	G_TouchTriggers(tank);
+	if (!tank->inuse)
+		return;
+
+	/* Keep the model and the driver's camera together between commands. */
+	edict_t *turret = plastic_tank_turret(tank);
+	if (turret)
+		plastic_tank_sync_turret(tank, turret);
+	edict_t *driver = tank->activator;
+	if (driver && driver->inuse && driver->client && driver->client->tank == tank)
+		PP_Tank_DriverView(driver);
 }
 
 static void
@@ -1996,6 +2057,7 @@ SP_pp_vehicle_tank(edict_t *tank)
 {
 	tank->movetype = MOVETYPE_STEP;
 	tank->solid = SOLID_BBOX;
+	tank->clipmask = MASK_PLAYERSOLID;
 	tank->s.modelindex = gi.modelindex("models/monsters/plastic_tank/hull.md2");
 	tank->s.renderfx |= RF_PP_FRIENDLY_COLOR;
 	VectorSet(tank->mins, -56, -56, -24);

@@ -371,6 +371,109 @@ SV_FlyMove(edict_t *ent, float time, int mask)
 	return blocked;
 }
 
+/* Ground vehicles sweep the full hull. A single supporting contact is
+ * sufficient, so the nose can overhang an edge before the vehicle falls. */
+static qboolean
+SV_VehicleSettle(edict_t *vehicle, vec3_t start, float depth)
+{
+	vec3_t below;
+
+	VectorCopy(start, below);
+	below[2] -= depth;
+	trace_t tr = gi.trace(start, vehicle->mins, vehicle->maxs, below, vehicle, MASK_PLAYERSOLID);
+	if (tr.startsolid || tr.allsolid || tr.fraction == 1 || !tr.ent || tr.ent->solid != SOLID_BSP ||
+		tr.plane.normal[2] < 0.7f)
+	{
+		return false;
+	}
+	VectorCopy(tr.endpos, vehicle->s.origin);
+	vehicle->groundentity = tr.ent;
+	vehicle->groundentity_linkcount = tr.ent->linkcount;
+	vehicle->velocity[2] = 0;
+	return true;
+}
+
+static qboolean
+SV_VehicleStepUp(edict_t *vehicle, const vec3_t end, float step)
+{
+	vec3_t above, across;
+
+	VectorCopy(vehicle->s.origin, above);
+	above[2] += step;
+	trace_t tr = gi.trace(vehicle->s.origin, vehicle->mins, vehicle->maxs, above, vehicle, MASK_PLAYERSOLID);
+	if (tr.startsolid || tr.allsolid || tr.fraction <= 0)
+	{
+		return false;
+	}
+	/* A low ceiling can still leave enough clearance for a small curb. */
+	above[2] = tr.endpos[2];
+	VectorCopy(end, across);
+	across[2] = above[2];
+	tr = gi.trace(above, vehicle->mins, vehicle->maxs, across, vehicle, MASK_PLAYERSOLID);
+	return !tr.startsolid && !tr.allsolid && tr.fraction == 1 &&
+		SV_VehicleSettle(vehicle, across, above[2] - vehicle->s.origin[2] + step);
+}
+
+void
+SV_VehicleRefreshGround(edict_t *vehicle)
+{
+	if (vehicle->groundentity && vehicle->groundentity->inuse &&
+		vehicle->groundentity->linkcount == vehicle->groundentity_linkcount)
+	{
+		return;
+	}
+	vehicle->groundentity = NULL;
+	if (vehicle->velocity[2] <= 0 && SV_VehicleSettle(vehicle, vehicle->s.origin, 2))
+	{
+		gi.linkentity(vehicle);
+	}
+}
+
+void
+SV_VehicleMove(edict_t *vehicle, float seconds, float step)
+{
+	if (!vehicle->groundentity)
+	{
+		vehicle->velocity[2] -= vehicle->gravity * sv_gravity->value * seconds;
+		SV_FlyMove(vehicle, seconds, MASK_PLAYERSOLID);
+	}
+	else
+	{
+		vec3_t end;
+
+		if (!vehicle->velocity[0] && !vehicle->velocity[1])
+		{
+			return;
+		}
+		vehicle->velocity[2] = 0;
+		VectorMA(vehicle->s.origin, seconds, vehicle->velocity, end);
+		trace_t tr = gi.trace(vehicle->s.origin, vehicle->mins, vehicle->maxs, end, vehicle, MASK_PLAYERSOLID);
+		if (!tr.startsolid && !tr.allsolid && tr.fraction == 1)
+		{
+			VectorCopy(tr.endpos, vehicle->s.origin);
+		}
+		else if (!tr.startsolid && !tr.allsolid && tr.plane.normal[2] < 0.7f &&
+			tr.ent && tr.ent->solid == SOLID_BSP && SV_VehicleStepUp(vehicle, end, step))
+		{
+			/* StepUp already found a supporting floor. */
+			gi.linkentity(vehicle);
+			return;
+		}
+		else
+		{
+			SV_FlyMove(vehicle, seconds, MASK_PLAYERSOLID);
+		}
+		if (vehicle->inuse && !SV_VehicleSettle(vehicle, vehicle->s.origin, step))
+		{
+			vehicle->groundentity = NULL;
+		}
+	}
+	if (vehicle->inuse)
+	{
+		gi.linkentity(vehicle);
+	}
+}
+
 void
 SV_AddGravity(edict_t *ent)
 {
@@ -1308,6 +1411,15 @@ G_RunEntity(edict_t *ent)
 			SV_Physics_Noclip(ent);
 			break;
 		case MOVETYPE_STEP:
+			if (ent->think == PP_Tank_Think)
+			{
+				/* Track motion is driven by commands. Only gravity and
+				 * airborne travel advance on the server physics clock. */
+				PP_Tank_Physics(ent);
+				if (ent->inuse)
+					SV_RunThink(ent);
+				break;
+			}
 			SV_Physics_Step(ent);
 			break;
 		case MOVETYPE_TOSS:

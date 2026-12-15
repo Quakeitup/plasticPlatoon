@@ -120,6 +120,7 @@ static edict_t *spawn_tank(int spawnflags)
     level.time = 10;
     globals.num_edicts = 3;
     g_edicts[0].inuse = true;
+    g_edicts[0].solid = SOLID_BSP;
     enemy->inuse = true;
     enemy->health = 100;
     enemy->classname = "player";
@@ -531,6 +532,166 @@ static edict_t *spawn_drivable_tank(edict_t *player)
     return tank;
 }
 
+extern trace_t trace_box(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end,
+                         vec3_t lower, vec3_t upper, int mask);
+static struct { vec3_t lower, upper; } terrain[4];
+static int terrain_count;
+
+static void add_box(float x, float y, float z, float x2, float y2, float z2)
+{
+    assert(terrain_count < ARRLEN(terrain));
+    VectorSet(terrain[terrain_count].lower, x, y, z);
+    VectorSet(terrain[terrain_count].upper, x2, y2, z2);
+    terrain_count++;
+}
+
+static trace_t trace_terrain(vec3_t start, vec3_t mins, vec3_t maxs,
+                             vec3_t end, edict_t *passent, int mask)
+{
+    trace_t best = {.fraction = 1};
+    VectorCopy(end, best.endpos);
+    assert(passent && mask == MASK_PLAYERSOLID);
+    for (int i = 0; i < terrain_count; ++i)
+    {
+        trace_t hit = trace_box(start, mins, maxs, end, terrain[i].lower, terrain[i].upper, mask);
+        assert(!hit.startsolid && !hit.allsolid);
+        if (hit.fraction < best.fraction)
+        {
+            best = hit;
+            best.ent = &g_edicts[0];
+        }
+    }
+    return best;
+}
+
+static edict_t *board_for_terrain(float yaw)
+{
+    gi.trace = trace_world;
+    edict_t *driver = new_tank()->enemy;
+    edict_t *tank = spawn_drivable_tank(driver);
+    usercmd_t cmd = {.buttons = BUTTON_USE, .msec = 100};
+    assert(PP_Tank_ClientThink(driver, &cmd));
+    tank->s.angles[YAW] = yaw;
+    /* The real BSP sweep stops a small distance above the floor. */
+    tank->s.origin[2] += 0.03125f;
+    terrain_count = 0;
+    gi.trace = trace_terrain;
+    return tank;
+}
+
+static void test_tank_terrain(void)
+{
+    usercmd_t cmd = {.msec = 100, .forwardmove = 200};
+    edict_t *tank = board_for_terrain(45);
+    add_box(-512, -512, -256, 512, 512, 0);
+    add_box(96, -512, 0, 128, 512, 128);
+    for (int i = 0; i < 10; i++)
+        assert(PP_Tank_ClientThink(tank->activator, &cmd));
+    /* A 112-wide hull should slide along the wall without entering it. */
+    assert(tank->s.origin[0] > 39 && tank->s.origin[0] <= 40);
+    assert(tank->s.origin[1] > 90 && tank->moveinfo.current_speed == 176);
+    add_box(-512, 176, 0, 512, 208, 128);
+    for (int i = 0; i < 4; i++)
+        assert(PP_Tank_ClientThink(tank->activator, &cmd));
+    assert(tank->s.origin[1] > 119 && tank->s.origin[1] <= 120);
+    assert(!tank->moveinfo.current_speed);
+    cmd.forwardmove = -200;
+    assert(PP_Tank_ClientThink(tank->activator, &cmd));
+    assert(tank->s.origin[0] < 39 && tank->s.origin[1] < 119);
+
+    cmd.forwardmove = 200;
+    tank = board_for_terrain(0);
+    add_box(-512, -512, -256, 512, 512, 0);
+    add_box(96, -512, 0, 144, 512, 20);
+    add_box(-512, -512, 94, 512, 512, 128);
+    for (int i = 0; i < 6; i++)
+        assert(PP_Tank_ClientThink(tank->activator, &cmd));
+    assert(tank->s.origin[0] > 65 && fabsf(tank->s.origin[2] - 44) < 0.1f);
+    for (int i = 0; i < 9; i++)
+        assert(PP_Tank_ClientThink(tank->activator, &cmd));
+    assert(tank->s.origin[0] > 200 && fabsf(tank->s.origin[2] - 24) < 0.1f);
+    assert(tank->groundentity == g_edicts);
+
+    tank = board_for_terrain(0);
+    add_box(-512, -512, -256, 512, 512, 0);
+    add_box(96, -512, 0, 144, 512, 24);
+    for (int i = 0; i < 6; i++)
+        assert(PP_Tank_ClientThink(tank->activator, &cmd));
+    assert(tank->s.origin[0] > 65 && fabsf(tank->s.origin[2] - 48) < 0.1f);
+
+    /* A tall step and insufficient overhead clearance both stop the hull. */
+    for (int low = 0; low <= 1; low++)
+    {
+        tank = board_for_terrain(0);
+        add_box(-512, -512, -256, 512, 512, 0);
+        add_box(96, -512, 0, 144, 512, low ? 20 : 32);
+        if (low) add_box(-512, -512, 88, 512, 512, 128);
+        for (int i = 0; i < 8; i++)
+            assert(PP_Tank_ClientThink(tank->activator, &cmd));
+        assert(tank->s.origin[0] > 39 && tank->s.origin[0] <= 40);
+        assert(tank->groundentity && !tank->moveinfo.current_speed);
+    }
+
+    /* Allow an overhang, leave the edge, then land without driver input.
+     * Run forward and reverse at both standard and higher server rates. */
+    float saved_time = g_frametime;
+    for (int direction = -1; direction <= 1; direction += 2)
+    for (int rate = 10; rate <= 40; rate *= 4)
+    {
+        g_frametime = 1.0f / rate;
+        tank = board_for_terrain(0);
+        add_box(-512, -512, -256, 512, 512, -128);
+        add_box(direction > 0 ? -512 : -24, -512, -128, direction > 0 ? 24 : 512, 512, 0);
+        cmd.forwardmove = direction * 200;
+        cmd.sidemove = 0;
+        for (int i = 0; i < 16 && tank->groundentity; i++)
+        {
+            assert(PP_Tank_ClientThink(tank->activator, &cmd));
+            if (direction * tank->s.origin[0] < 80)
+                assert(tank->groundentity);
+        }
+        assert(!tank->groundentity && direction * tank->s.origin[0] >= 80);
+        float takeoff = tank->s.origin[0];
+        assert(direction * tank->velocity[0] > 90);
+        cmd.sidemove = 200;
+        cmd.forwardmove = -cmd.forwardmove;
+        assert(PP_Tank_ClientThink(tank->activator, &cmd));
+        assert(tank->s.origin[0] == takeoff && !tank->s.angles[YAW]);
+        for (int i = 0; i < rate && !tank->groundentity; i++)
+        {
+            G_RunEntity(tank);
+            assert(tank->s.origin[2] < 24);
+            assert(VectorCompare(tank->s.origin, tank->activator->s.origin));
+            assert(fabsf(turret_of(tank)->s.origin[2] - tank->s.origin[2] - PP_TANK_TURRET_HEIGHT) < 0.01f);
+        }
+        assert(tank->groundentity == g_edicts && fabsf(tank->s.origin[2] + 104) < 0.1f);
+        assert(direction * (tank->s.origin[0] - takeoff) > 40);
+        assert(VectorCompare(tank->velocity, vec3_origin));
+        float landed = tank->s.origin[0];
+        cmd.sidemove = 0;
+        cmd.forwardmove = direction * 200;
+        assert(PP_Tank_ClientThink(tank->activator, &cmd));
+        assert(direction * (tank->s.origin[0] - landed) > 8);
+    }
+    /* A wall during the fall stops horizontal motion but not gravity. */
+    tank = board_for_terrain(0);
+    add_box(-512, -512, -256, 512, 512, -128);
+    add_box(-512, -512, -128, 24, 512, 0);
+    add_box(176, -512, -128, 208, 512, 128);
+    for (int i = 0; i < 12 && tank->groundentity; i++)
+        assert(PP_Tank_ClientThink(tank->activator, &cmd));
+    assert(!tank->groundentity);
+    for (int i = 0; i < 40 && !tank->groundentity; i++)
+        G_RunEntity(tank);
+    assert(tank->s.origin[0] > 119 && tank->s.origin[0] <= 120);
+    assert(tank->groundentity == g_edicts && fabsf(tank->s.origin[2] + 104) < 0.1f);
+    assert(!tank->moveinfo.current_speed);
+    g_frametime = saved_time;
+    gi.trace = trace_world;
+    vehicle_floor = false;
+    puts("Tank sliding, corners, steps, headroom, cliffs, airborne momentum and landing passed");
+}
+
 static void test_drivable_tank(const char *filename)
 {
     edict_t *enemy = new_tank(), *player = enemy->enemy, *tank = spawn_drivable_tank(player);
@@ -637,7 +798,6 @@ static void test_drivable_jeep(const char *filename)
 
     jeep->classname = "pp_vehicle_jeep";
     jeep->health = 175;
-    g_edicts[0].solid = SOLID_BSP;
     VectorSet(driver->mins, -16, -16, -24);
     VectorSet(driver->maxs, 16, 16, 32);
     VectorSet(jeep->s.origin, -165, 0, 16);
@@ -825,6 +985,7 @@ int main(int argc, char **argv)
     test_damage_and_cleanup();
     test_savegame(argv[1]);
     test_death_objective_after_attack(argv[1]);
+    test_tank_terrain();
     test_drivable_tank(argv[1]);
     test_machine_gun_heat(argv[1]);
     test_drivable_jeep(argv[1]);
