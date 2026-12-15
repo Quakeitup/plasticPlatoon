@@ -674,7 +674,22 @@ R_BufferStaticPoly(const glpoly_t *poly)
 	gl_buf.world_buffer = true;
 	gl_buf.xyz_vbo = gl_buf.st_vbo = poly->static_vbo;
 	gl_buf.external_stride = VERTEXSIZE*sizeof(float);
-	memcpy(gl_buf.idx+idx_ptr, poly->static_indices, poly->static_index_count*sizeof(GLushort));
+	/* A single face or a contiguous run can draw directly from the
+	 * registration-owned index array. Only gather into scratch if visibility
+	 * or material ordering breaks the run. Keep the same draw boundaries. */
+	if (!idx_ptr)
+	{
+		gl_buf.external_indices = poly->static_indices;
+	}
+	else if (!gl_buf.external_indices || gl_buf.external_indices + idx_ptr != poly->static_indices)
+	{
+		if (gl_buf.external_indices)
+		{
+			memcpy(gl_buf.idx, gl_buf.external_indices, idx_ptr * sizeof(GLushort));
+			gl_buf.external_indices = NULL;
+		}
+		memcpy(gl_buf.idx + idx_ptr, poly->static_indices, poly->static_index_count * sizeof(GLushort));
+	}
 	idx_ptr += poly->static_index_count;
 	gl_buf.external_vertex_count += poly->numverts;
 	return true;

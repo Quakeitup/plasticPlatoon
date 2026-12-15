@@ -381,8 +381,12 @@ CL_Disconnect(void)
 		cls.download = NULL;
 	}
 
+	CL_ResetPrecacheCheck();
+	CL_ResetDownloadState();
 #ifdef USE_CURL
-	CL_CancelHTTPDownloads(true);
+	/* A new server may never advertise an HTTP endpoint. Dispose of this
+	 * connection's active transfers and retry URL before accepting another. */
+	CL_SetHTTPServer(NULL);
 	cls.downloadReferer[0] = 0;
 	cls.downloadname[0] = 0;
 	cls.downloadposition = 0;
@@ -649,7 +653,6 @@ CL_ConnectionlessPacket(void)
 		}
 
 		Netchan_Setup(NS_CLIENT, &cls.netchan, net_from, cls.quakePort);
-		char *buff = NET_AdrToString(cls.netchan.remote_address);
 
 		for(int i = 1; i < Cmd_Argc(); i++)
 		{
@@ -659,7 +662,8 @@ CL_ConnectionlessPacket(void)
 			{
 #ifdef USE_CURL
 				p += 9;
-				Com_sprintf(cls.downloadReferer, sizeof(cls.downloadReferer), "quake2://%s", buff);
+				Com_sprintf(cls.downloadReferer, sizeof(cls.downloadReferer), "quake2://%s",
+					NET_AdrToString(cls.netchan.remote_address));
 				CL_SetHTTPServer (p);
 
 				if (cls.downloadServer[0])

@@ -27,6 +27,17 @@ void Com_Printf(const char *fmt, ...) { (void)fmt; }
 void *Z_Malloc(int size) { return calloc(1, size); }
 void *Z_TagMalloc(int size, int tag) { (void)tag; return calloc(1, size); }
 
+static int locks, unlocks;
+void SDL_LockAudio(void) { locks++; }
+void SDL_UnlockAudio(void) { unlocks++; }
+void OGG_Stream(void) {}
+void Com_DPrintf(const char *fmt, ...) { (void)fmt; }
+cvar_t *Cvar_Set(const char *name, const char *value) { abort(); }
+void OGG_LoadAsWav(char *filename, wavinfo_t *info, void **buffer) { abort(); }
+int FS_LoadFile(const char *path, void **buffer) { abort(); }
+void FS_FreeFile(void *buffer) { abort(); }
+wavinfo_t GetWavinfo(char *name, byte *wav, int size) { abort(); }
+
 static void TestSDLStereoCache(void)
 {
 	sfx_t effect = {.name = "test.wav"};
@@ -134,8 +145,10 @@ static void Sourcef(ALuint source, ALenum param, ALfloat value)
 }
 static void Source3i(ALuint source, ALenum param, ALint a, ALint b, ALint c) { (void)source; (void)param; (void)a; (void)b; (void)c; }
 static void SourceStop(ALuint source) { (void)source; }
+static int traces;
 trace_t CM_BoxTrace(const vec3_t a, const vec3_t b, const vec3_t c, const vec3_t d, int h, int m)
 {
+	traces++;
 	trace_t trace = {.fraction=1}; (void)a; (void)b; (void)c; (void)d; (void)h; (void)m; return trace;
 }
 int CM_PointContents(vec3_t point, int headnode) { (void)point; (void)headnode; return 0; }
@@ -173,6 +186,17 @@ static void Split(void)
 	slots[1].entities=secondary_entities; slots[1].entity_count=16;
 	s_numlisteners=2; s_listeners[1]=s_listeners[0];
 	s_listeners[1].origin[0]=5000;
+}
+
+static void TestSDLBeforeFirstCallback(void)
+{
+	byte dummy;
+	Reset();
+	s_underwater = s_underwater_gain_hf = s_volume = s_voice_volume = s_show = &zero;
+	sound.buffer = &dummy;
+	SDL_Update();
+	assert(soundtime == 0 && locks == 1 && unlocks == 1);
+	sound.buffer = NULL;
 }
 
 static void TestOneShots(void)
@@ -348,11 +372,29 @@ static void TestOpenALVoiceVolume(void)
 	AL_Spatialize(&ch);
 	assert(al_gain == 1.0f);
 }
+
+static void TestAutoReverb(void)
+{
+	sfx_t effect = {0};
+	channel_t ch = {.sfx = &effect, .entnum = 8, .dist_mult = 0.001f};
+	cvar_t automatic = {.value = -2};
+	Reset();
+	s_reverb_preset = &automatic;
+	ReverbEffect[0] = 1;
+	lastreverteffect = 41; /* zero-distance test room */
+	auto_reverb_updated = false;
+	traces = 0;
+	AL_Spatialize(&ch);
+	ch.entnum = 9;
+	AL_Spatialize(&ch);
+	assert(traces == 6);
+}
 #endif
 
 int main(void)
 {
 	Swap_Init();
+	TestSDLBeforeFirstCallback();
 	TestSDLStereoCache();
 	TestSDLVoiceVolume();
 	TestOneShots(); TestEntitiesAndPriority(); TestLoops(); TestBrushOrigin();
@@ -360,6 +402,7 @@ int main(void)
 	TestOpenAL();
 	TestOpenALVoiceVolume();
 	TestOpenALStereoUpload();
+	TestAutoReverb();
 #endif
 	puts("Shared-listener audio regressions passed");
 	return 0;

@@ -34,7 +34,7 @@ def main():
     settings=dict(vid_renderer='gl3',vid_fullscreen=0,r_mode=-1,r_customwidth=1280,r_customheight=720,
         r_vsync=0,vid_maxfps=120,cl_maxfps=120,s_initsound=0,cheats=1,cl_gun=1,crosshair=0,r_hudscale=0,
         cl_blend=0,con_notifytime=0,cl_bob=0,cl_kickangles=0,cl_gamebird_autolevel=0,in_grab=0,
-        logfile=2,cl_aimassist=0,cl_mflash_tune_mode=0,maxclients=4 if a.four else 2,coop=1,singleplayer=0,deathmatch=0)
+        logfile=2,cl_aimassist=0,cl_ads_toggle=0,cl_mflash_tune_mode=0,maxclients=4 if a.four else 2,coop=1,singleplayer=0,deathmatch=0)
     startup=('cl_bench_local 4 '+a.map.stem) if a.four else ('map '+a.map.stem)
     (base/'ads-recoil.cfg').write_text(''.join(f'set {k} "{v}"\n' for k,v in settings.items())+startup+'\n')
     env=dict(os.environ,SDL_VIDEODRIVER='offscreen',SDL_AUDIODRIVER='dummy',LIBGL_ALWAYS_SOFTWARE='1',LP_NUM_THREADS='2',
@@ -47,14 +47,7 @@ def main():
             '+set','vid_renderer','gl3','+set','r_mode','-1','+set','r_customwidth','1280','+set','r_customheight','720',
             '+exec','ads-recoil.cfg'],cwd=runtime,env=env,stdout=log,stderr=subprocess.STDOUT)
         c=FileControls(control,logpath,process)
-        def wait(fn,label,timeout=30):
-            end=time.monotonic()+timeout
-            while time.monotonic()<end:
-                result=fn()
-                if result:return result
-                if process.poll() is not None:raise RuntimeError('Engine exited: '+label)
-                time.sleep(.04)
-            raise RuntimeError('Timed out: '+label)
+        wait = c.wait
         def rows(label):
             result=[]
             for line in logpath.read_text(errors='replace').splitlines():

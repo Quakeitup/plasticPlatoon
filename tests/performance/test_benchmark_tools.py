@@ -24,6 +24,7 @@ sys.path.insert(0, str(ROOT / "tools/performance"))
 sys.path.insert(0, str(ROOT / "tools/assets"))
 from summarize import percentile, summarize
 from build_overlay import build_overlay
+from qa_controls import FileControls
 
 RUNNER = ROOT / "tools/performance/run_benchmark.py"
 
@@ -66,6 +67,48 @@ with (perf / (label + '-views.csv')).open('w', newline='') as f:
         writer.writerow([frame, 0, frame + 1, 1, 0, 0, -1])
 (perf / (label + '-settings.txt')).write_text('fixture, not a GPU benchmark\n')
 '''
+
+
+class FileControlsTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        log = Path(tmp.name) / 'console.log'
+        log.touch()
+        process = mock.Mock()
+        process.poll.return_value = None
+        self.controls = FileControls(Path(tmp.name) / 'controls.txt', log, process, timeout=1)
+
+    def test_only_new_records_match_and_split_writes_are_retained(self):
+        controls = self.controls
+        controls.log.write_text('PP_COLOR_STATE {"label":"ready","frame":1}\n')
+        chunks = iter([b'corrupt PP_COLOR_STATE {\nPP_COLOR_STATE {"label":"other"}\n'
+                       b'PP_COLOR_STATE {"label":"ready",', b'"frame":2}\n'])
+
+        def append(_):
+            with controls.log.open('ab') as log:
+                log.write(next(chunks))
+
+        with mock.patch('qa_controls.time.sleep', side_effect=append):
+            self.assertEqual(controls.state('ready')['frame'], 2)
+        self.assertEqual(controls.path.read_text(), 'state ready\n')
+
+    def test_capture_record_is_read_at_trigger_time_without_another_request(self):
+        controls = self.controls
+        start = controls.log.stat().st_size
+        controls.log.write_text('PP_FRAME {"label":"image","frame":3}\n'
+                                'PP_FRAME {"label":"image","frame":4}\n')
+        self.assertEqual(controls.wait_record('PP_FRAME ', 'image', start)['frame'], 3)
+        self.assertFalse(controls.path.exists())
+
+    def test_wait_handles_completion_exit_and_timeout(self):
+        controls = self.controls
+        self.assertEqual(controls.wait(lambda: 'answer', 'start'), 'answer')
+        with self.assertRaisesRegex(RuntimeError, 'Timed out waiting for start'):
+            controls.wait(lambda: None, 'start', timeout=0)
+        controls.process.poll.return_value = 1
+        with self.assertRaisesRegex(RuntimeError, 'Engine exited before qa-1'):
+            controls.state()
 
 
 class LauncherTests(unittest.TestCase):
@@ -417,6 +460,8 @@ class OverlayTests(unittest.TestCase):
         previous = self.output.read_bytes()
         manifest = self.output.with_suffix(".manifest.json")
         previous_manifest = manifest.read_bytes()
+        # Force a rebuild so this exercises the failed write, not a cache hit.
+        (self.source / "sprites/muzzle.sp2").write_bytes(b"updated sprite")
         with mock.patch.object(zipfile.ZipFile, "writestr", side_effect=OSError("fixture disk failure")):
             with self.assertRaisesRegex(OSError, "fixture disk failure"):
                 build_overlay(self.source, self.output)

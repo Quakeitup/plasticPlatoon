@@ -520,6 +520,32 @@ static void test_proximity_mine(void)
     puts("PASS proximity mines: surface alignment, moving brushes, arming, hostile-only detection, occlusion, cleanup, shooting and chaining");
 }
 
+static void test_burn_disconnect(void)
+{
+    edict_t *owner = reset(true), *target = &entities[2];
+    gclient_t victim = {0};
+    target->client = &victim;
+    target->takedamage = DAMAGE_YES;
+    target->health = 100;
+    owner->client->pers.connected = true;
+    Player_ApplyBurn(target, owner, 5.0f);
+    level.time += 0.5f;
+    Player_TickBurn(target);
+    assert(direct_mod == MOD_BURNING && damage_attacker == owner);
+
+    entities[3].classname = "fire_puddle";
+    entities[4].classname = "flame";
+    entities[5].classname = "unrelated";
+    entities[3].owner = entities[4].owner = entities[5].owner = owner;
+    PP_ClearBurnCredit(owner);
+    assert(!entities[3].owner && !entities[4].owner && entities[5].owner == owner);
+    /* Same edict now occupied by a connected replacement. */
+    level.time += 0.5f;
+    Player_TickBurn(target);
+    assert(direct_calls == 2 && damage_attacker == world);
+    puts("PASS disconnect preserves ongoing burn without transferring credit");
+}
+
 int main(void)
 {
     gi.modelindex=model_index;gi.soundindex=sound_index;gi.sound=sound_effect;
@@ -529,5 +555,6 @@ int main(void)
     test_spawn_and_orientation();test_player_and_monster_callers();test_contacts_fuses_and_explosions();
     test_mortar_ceiling();
     test_proximity_mine();
+    test_burn_disconnect();
     return 0;
 }

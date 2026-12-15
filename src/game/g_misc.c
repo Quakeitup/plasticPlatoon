@@ -1981,6 +1981,13 @@ misc_viper_bomb_use(edict_t *self, edict_t *other /* unused */, edict_t *activat
 		return;
 	}
 
+	viper = G_Find(NULL, FOFS(classname), "misc_viper");
+	if (!viper)
+	{
+		gi.dprintf("misc_viper_bomb requires a misc_viper\n");
+		return;
+	}
+
 	self->solid = SOLID_BBOX;
 	self->svflags &= ~SVF_NOCLIENT;
 	self->s.effects |= EF_ROCKET;
@@ -1990,7 +1997,6 @@ misc_viper_bomb_use(edict_t *self, edict_t *other /* unused */, edict_t *activat
 	self->touch = misc_viper_bomb_touch;
 	self->activator = activator;
 
-	viper = G_Find(NULL, FOFS(classname), "misc_viper");
 	VectorScale(viper->moveinfo.dir, viper->moveinfo.speed, self->velocity);
 
 	self->timestamp = level.time;

@@ -121,7 +121,12 @@ trace_t CL_TraceSnapshot(const frame_t *frame, const entity_state_t *entities,
 byte *CM_ClusterPVS(int cluster) { (void)cluster; return &test_pvs; }
 byte *CM_ClusterPHS(int cluster) { (void)cluster; return &test_pvs; }
 qboolean CM_AreasConnected(int a, int b) { (void)a; return connected_areas[b]; }
-cvar_t *Cvar_Get(const char *name, const char *value, int flags) { (void)name;(void)value;(void)flags; return &zero; }
+static cvar_t flash_enabled = {.value = 1};
+cvar_t *Cvar_Get(const char *name, const char *value, int flags)
+{
+    (void)value; (void)flags;
+    return !strcmp(name, "cl_mflash_enabled") ? &flash_enabled : &zero;
+}
 int FS_FOpenFile(const char *name, fileHandle_t *f, qboolean game_only) { (void)name; (void)f; (void)game_only; return -1; }
 int FS_FOpenFileTrusted(const char *name, fileHandle_t *f, qboolean game_only) { return FS_FOpenFile(name, f, game_only); }
 void FS_FCloseFile(fileHandle_t f) { (void)f; }
@@ -524,6 +529,11 @@ static void TestScopedModelMuzzleFlashes(void)
             cfg->enabled=true; cfg->scale=2; cfg->duration_ms=50;
             strcpy(cfg->image,"sprites/muzzleFlashSmall.png");
             CL_SetEffectScope(slot,-1,false);
+            flash_enabled.value=0;
+            CL_SpawnMuzzleFlashSprite(origin,forward,right,up,velocity,
+                events[event],false,blend>0.f,slot+1);
+            assert(cl_explosions[0].type==ex_free);
+            flash_enabled.value=1;
             CL_SpawnMuzzleFlashSprite(origin,forward,right,up,velocity,
                 events[event],false,blend>0.f,slot+1);
             assert(cl_explosions[0].type==ex_mflash_cone_h);

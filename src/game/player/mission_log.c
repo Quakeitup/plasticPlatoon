@@ -179,7 +179,7 @@ MatchLog_Enabled(void)
 	return sv_match_log->value != 0 && deathmatch->value;
 }
 
-static int match_log_dir; /* which place worked: 1 = <dir>/logs, 2 = <dir>, 0 = not tried */
+static qboolean prefer_game_dir, match_log_failed;
 
 static void
 MatchLog_Write(const char *event, const char *format, ...)
@@ -211,30 +211,6 @@ MatchLog_Write(const char *event, const char *format, ...)
 	}
 	dir = game->string[0] ? game->string : GAMEVERSION;
 
-	f = NULL;
-	if (match_log_dir != 2)
-	{
-		Com_sprintf(path, sizeof(path), "%s/logs/match-events.log", dir);
-		f = Q_fopen(path, "ab");
-		if (f)
-		{
-			match_log_dir = 1;
-		}
-	}
-	if (!f && match_log_dir != 1)
-	{
-		Com_sprintf(path, sizeof(path), "%s/match-events.log", dir);
-		f = Q_fopen(path, "ab");
-		if (f)
-		{
-			match_log_dir = 2;
-		}
-	}
-	if (!f)
-	{
-		return;
-	}
-
 	now = time(NULL);
 	utc = gmtime(&now);
 	if (!utc || !strftime(stamp, sizeof(stamp), "%Y-%m-%dT%H:%M:%SZ", utc))
@@ -242,8 +218,31 @@ MatchLog_Write(const char *event, const char *format, ...)
 		Q_strlcpy(stamp, "-", sizeof(stamp));
 	}
 
-	fprintf(f, "%s map=%s t=%.1f event=%s %s\n", stamp, level.mapname, level.time, event, extra);
-	fclose(f);
+	/* Remember the successful location, but retry the other on failure. */
+	for (int attempt = 0; attempt < 2; ++attempt)
+	{
+		qboolean root = attempt ? !prefer_game_dir : prefer_game_dir;
+		Com_sprintf(path, sizeof(path), "%s/%smatch-events.log", dir, root ? "" : "logs/");
+		f = Q_fopen(path, "ab");
+		if (!f)
+		{
+			continue;
+		}
+
+		int written = fprintf(f, "%s map=%s t=%.1f event=%s %s\n", stamp, level.mapname, level.time, event, extra);
+		if (fclose(f) == 0 && written >= 0)
+		{
+			prefer_game_dir = root;
+			match_log_failed = false;
+			return;
+		}
+	}
+
+	if (!match_log_failed)
+	{
+		gi.dprintf("Match log: can't write match-events.log under %s/logs or %s.\n", dir, dir);
+		match_log_failed = true;
+	}
 }
 
 /* A name goes into a quoted field: no quote or control characters. */

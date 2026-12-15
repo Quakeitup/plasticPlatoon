@@ -2509,6 +2509,7 @@ ClientDisconnect(edict_t *ent)
 	PP_RemoveOwnedMines(ent);
 	PP_ClearOwnedMortars(ent);
 	PP_ClearMountedRocketCredit(ent);
+	PP_ClearBurnCredit(ent);
 	if (deathmatch->value)
 	{
 		DM_DeployDisconnect(ent);

@@ -760,12 +760,6 @@ BotGraph_Node(int node)
 	return node >= 0 && node < graph.node_count ? graph.nodes[node].origin : NULL;
 }
 
-int
-BotGraph_Nearest(const vec3_t p)
-{
-	return Graph_FindNear(&graph, p, Walkable);
-}
-
 /* Nodes a player at p can walk to (or, reverse, from), nearest first, with
  * the walk's cost in seconds. */
 static int

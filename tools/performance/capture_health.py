@@ -112,16 +112,7 @@ def main():
                                        stderr=subprocess.STDOUT, start_new_session=True)
             controls = FileControls(control_path, logpath, process)
 
-            def wait(check, label, timeout=30):
-                deadline = time.monotonic() + timeout
-                while time.monotonic() < deadline:
-                    result = check()
-                    if result:
-                        return result
-                    if process.poll() is not None:
-                        raise RuntimeError('Engine exited before ' + label)
-                    time.sleep(.04)
-                raise RuntimeError('Timed out: ' + label)
+            wait = controls.wait
 
             def entities():
                 return controls.record('enemy_state', 'PP_COLOR_ENEMIES ')['entities']

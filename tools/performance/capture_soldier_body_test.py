@@ -44,14 +44,7 @@ def main():
             '+set','s_initsound','0','+set','vid_renderer',a.renderer,'+set','r_mode','-1',
             '+set','r_customwidth','1280','+set','r_customheight','720','+exec','body-review.cfg'],cwd=runtime,env=env,stdout=log,stderr=subprocess.STDOUT)
         c=FileControls(control,logpath,process)
-        def wait(fn,what,limit=30):
-            until=time.monotonic()+limit
-            while time.monotonic()<until:
-                v=fn()
-                if v:return v
-                if process.poll() is not None:raise RuntimeError('Engine exited: '+what)
-                time.sleep(.04)
-            raise RuntimeError('Timed out: '+what)
+        wait = c.wait
         def shot(name):
             before=set((base/'scrnshot').glob('*.png'));c.console('screenshot png')
             f=wait(lambda:next(iter(set((base/'scrnshot').glob('*.png'))-before),None),name)

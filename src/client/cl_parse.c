@@ -33,8 +33,6 @@
 void CL_DownloadFileName(char *dest, int destlen, char *fn);
 void CL_ParseDownload(void);
 
-static int bitcounts[32]; /* just for protocol profiling */
-
 void
 CL_ParseScreenImage(cl_screen_image_t *image, sizebuf_t *msg)
 {
@@ -137,7 +135,6 @@ static int
 CL_ParseEntityBits(unsigned *bits)
 {
 	unsigned b, total;
-	int i;
 	int number;
 
 	total = MSG_ReadByte(&net_message);
@@ -158,15 +155,6 @@ CL_ParseEntityBits(unsigned *bits)
 	{
 		b = MSG_ReadByte(&net_message);
 		total |= b << 24;
-	}
-
-	/* count the bits for net profiling */
-	for (i = 0; i < 32; i++)
-	{
-		if (total & (1u << i))
-		{
-			bitcounts[i]++;
-		}
 	}
 
 	if (total & U_NUMBER16)
@@ -1318,7 +1306,6 @@ CL_ParseClientinfo(int player)
 static void
 CL_ParseConfigString(void)
 {
-	size_t length;
 	int i;
 	char *s;
 	char olds[MAX_QPATH];
@@ -1328,32 +1315,22 @@ CL_ParseConfigString(void)
 	if ((i < 0) || (i >= MAX_CONFIGSTRINGS))
 	{
 		Com_Error(ERR_DROP, "%s: configstring > MAX_CONFIGSTRINGS", __func__);
+		return;
 	}
 
 	s = MSG_ReadString(&net_message);
 
+	/* Only the status bar can span rows. Leave room for its terminator. */
+	size_t rows = (i >= CS_STATUSBAR && i < CS_AIRACCEL) ? CS_AIRACCEL - i : 1;
+	size_t width = sizeof(cl.configstrings[0]);
+	size_t length = strlen(s);
+	if (length >= rows * width)
+	{
+		Com_Error(ERR_DROP, "%s: oversize configstring", __func__);
+		return;
+	}
 	Q_strlcpy(olds, cl.configstrings[i], sizeof(olds));
-
-	length = strlen(s);
-	if (i >= CS_STATUSBAR && i < CS_AIRACCEL)
-	{
-		if (length > sizeof(cl.configstrings) - sizeof(cl.configstrings[0]) * i - 1)
-		{
-			Com_Error(ERR_DROP, "%s: oversize configstring", __func__);
-			return;
-		}
-		Q_strlcpy(cl.configstrings[i], s,
-			(CS_AIRACCEL - i) * sizeof(*cl.configstrings));
-	}
-	else
-	{
-		if (length >= sizeof(cl.configstrings[0]))
-		{
-			Com_Error(ERR_DROP, "%s: oversize configstring", __func__);
-			return;
-		}
-		Q_strlcpy(cl.configstrings[i], s, sizeof(cl.configstrings[i]));
-	}
+	memcpy((char *)&cl.configstrings + i * width, s, length + 1);
 
 	/* do something apropriate */
 	if ((i >= CS_LIGHTS) && (i < CS_LIGHTS + MAX_LIGHTSTYLES))

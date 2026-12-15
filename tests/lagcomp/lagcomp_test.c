@@ -16,6 +16,7 @@ static gclient_t clients[3];
 static cvar_t dm, vars[4];
 static int var_count, link_calls, lag_frames;
 static float traced_x;
+static int trace_count;
 
 static cvar_t *cvar(const char *name, const char *value, int flags)
 {
@@ -44,6 +45,7 @@ static trace_t trace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, edict_t
 {
 	trace_t result = {0};
 	(void)start; (void)mins; (void)maxs; (void)end; (void)pass; (void)mask;
+	trace_count++;
 	traced_x = entities[2].s.origin[0];
 	result.fraction = traced_x <= 130 ? 0.5f : 1.0f;
 	result.ent = traced_x <= 130 ? &entities[2] : &entities[0];
@@ -133,6 +135,7 @@ int main(void)
 	/* The shooter acked frame 4 of 5: its view is between frames 3 and 4, 1.5 frames back. */
 	setup();
 	run_frames(5);
+	assert(LagComp_Delay(&entities[0]) == 0 && var_count == 0);
 	back = LagComp_Delay(&entities[1]);
 	assert(back == 1.5f);
 	assert(LagComp_Begin(&entities[1], back));
@@ -148,12 +151,15 @@ int main(void)
 	{
 		trace_t tr = LagComp_Trace(&entities[1], entities[1].s.origin, NULL, NULL,
 			entities[2].s.origin, &entities[1], MASK_SHOT);
-		int traces, gained, lost, swapped;
 
 		assert(tr.ent == &entities[2] && traced_x == 112.0f);
 		assert(entities[2].s.origin[0] == 160.0f);
-		LagComp_Stats(&traces, &gained, &lost, &swapped);
-		assert(traces == 1 && gained == 1 && lost == 0 && swapped == 0);
+		assert(trace_count == 1);
+		sv_lagcomp->value = 0;
+		tr = LagComp_Trace(&entities[1], entities[1].s.origin, NULL, NULL,
+			entities[2].s.origin, &entities[1], MASK_SHOT);
+		assert(trace_count == 2 && tr.ent == world && traced_x == 160.0f);
+		sv_lagcomp->value = 1;
 	}
 
 	/* A bad connection is capped: 5 frames behind is 200 ms (2 frames), not 500. */

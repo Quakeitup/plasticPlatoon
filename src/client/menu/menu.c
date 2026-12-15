@@ -76,7 +76,15 @@ static void M_Menu_ControllerButtons_f(void);
 static void M_Menu_ControllerAltButtons_f(void);
 static void M_Menu_Quit_f(void);
 
-void M_Menu_Credits(void);
+static void M_Credits_Draw(void);
+static char *creditsBuffer;
+
+static void
+M_FreeCredits(void)
+{
+	free(creditsBuffer);
+	creditsBuffer = NULL;
+}
 
 qboolean m_entersound; /* play after drawing a frame, so caching won't disrupt the sound */
 
@@ -125,6 +133,7 @@ M_Banner(const char *name)
 void
 M_ForceMenuOff(void)
 {
+	M_FreeCredits();
 	if (SS_IsLobbyActive())
 	{
 		SplitScreenLobby_Close();
@@ -158,6 +167,10 @@ M_PopMenu(void)
 		return;
 	}
 
+	if (m_active.draw == M_Credits_Draw)
+	{
+		M_FreeCredits();
+	}
 	m_menudepth--;
 
 	m_active.draw = m_layers[m_menudepth].draw;
@@ -185,6 +198,10 @@ M_PopMenuSilent(void)
 		return;
 	}
 
+	if (m_active.draw == M_Credits_Draw)
+	{
+		M_FreeCredits();
+	}
 	m_menudepth--;
 
 	if (m_menudepth)
@@ -472,16 +489,6 @@ M_Print(int x, int y, char *str)
 		}
 		str++;
 	}
-}
-
-/* Unsused, left for backward compability */
-void
-M_DrawPic(int x, int y, char *pic)
-{
-	float scale = SCR_GetMenuScale();
-
-	Draw_PicScaled((x + ((viddef.width - 320) >> 1)) * scale,
-			   (y + ((viddef.height - 240) >> 1)) * scale, pic, scale);
 }
 
 static void
@@ -3437,7 +3444,6 @@ menuframework_s s_credits;
 static int credits_start_time;
 static const char **credits;
 static char *creditsIndex[CREDITS_SIZE];
-static char *creditsBuffer;
 static const char *platooncredits[] = {
 	"+Plastic Platoon",
 	"by Austin Morgan",
@@ -3895,10 +3901,6 @@ M_Credits_Key(int key)
 	key = Key_GetMenuKey(key);
 	if (key == K_ESCAPE)
 	{
-		if (creditsBuffer)
-		{
-			FS_FreeFile(creditsBuffer);
-		}
 		M_PopMenu();
 	}
 
@@ -3909,55 +3911,41 @@ static void
 M_Menu_Credits_f(void)
 {
 	int count;
-	char *p;
+	char *raw;
 
-	creditsBuffer = NULL;
+	s_credits.draw = M_Credits_Draw;
+	s_credits.key = M_Credits_Key;
+	M_PushMenu(&s_credits);
+	if (m_active.draw != M_Credits_Draw)
+	{
+		return;
+	}
+
 	if (M_IsGame(BASEDIRNAME))
 	{
 		credits = platooncredits;
 	}
-	else if ((count = FS_LoadFile("credits", (void **)&creditsBuffer)) != -1)
+	else if ((count = FS_LoadFile("credits", (void **)&raw)) > 0)
 	{
-		int n;
-		p = creditsBuffer;
+		/* FS_LoadFile returns exactly count bytes, even without a final newline. */
+		creditsBuffer = malloc((size_t)count + 1);
+		YQ2_COM_CHECK_OOM(creditsBuffer, "malloc()", (size_t)count + 1)
+		memcpy(creditsBuffer, raw, count);
+		FS_FreeFile(raw);
+		creditsBuffer[count] = 0;
 
-		// CREDITS_SIZE - 1 - last pointer should be NULL
-		for (n = 0; n < CREDITS_SIZE - 1; n++)
+		char *p = creditsBuffer;
+		int n = 0;
+		while (*p && n < CREDITS_SIZE - 1)
 		{
-			creditsIndex[n] = p;
-
-			while (*p != '\r' && *p != '\n')
-			{
-				p++;
-
-				if (--count == 0)
-				{
-					break;
-				}
-			}
-
+			creditsIndex[n++] = p;
+			p += strcspn(p, "\r\n");
 			if (*p == '\r')
-			{
 				*p++ = 0;
-
-				if (--count == 0)
-				{
-					break;
-				}
-			}
-
-			*p++ = 0;
-
-			if (--count == 0)
-			{
-				// no credits any more
-				// move one step futher for set NULL
-				n ++;
-				break;
-			}
+			if (*p == '\n')
+				*p++ = 0;
 		}
-
-		creditsIndex[n] = 0;
+		creditsIndex[n] = NULL;
 		credits = (const char **)creditsIndex;
 	}
 	else
@@ -3979,11 +3967,6 @@ M_Menu_Credits_f(void)
 	}
 
 	credits_start_time = cls.realtime;
-
-	s_credits.draw = M_Credits_Draw;
-	s_credits.key  = M_Credits_Key;
-
-	M_PushMenu(&s_credits);
 }
 
 /*
@@ -3995,7 +3978,7 @@ static menulist_s s_mods_list;
 static menuaction_s s_mods_apply_action;
 static char mods_statusbar[64];
 
-static char **modnames = NULL;
+static char **modnames, **displaynames;
 static int nummods;
 
 void
@@ -4010,6 +3993,9 @@ Mods_NamesFinish(void)
 			free(modnames[i]);
 		}
 
+		free(displaynames);
+		displaynames = NULL;
+		s_mods_list.itemnames = NULL;
 		free(modnames);
 		modnames = NULL;
 	}
@@ -4075,50 +4061,24 @@ ModsApplyActionFunc(void *unused)
 static void
 Mods_MenuInit(void)
 {
-	int currentmod, x = 0, y = 0, i;
-	char modname[MAX_QPATH]; /* TG626 */
-	char **displaynames;
+	int currentmod, x = 0, y = 0;
 
 	Mods_NamesInit();
 
-	/* create array of bracketed display names from folder names - TG626 */
-	displaynames = malloc(sizeof(*displaynames) * (nummods + 1));
-	YQ2_COM_CHECK_OOM(displaynames, "malloc()", sizeof(*displaynames) * (nummods + 1))
+	/* The labels have the same lifetime as the cached mod list. */
 	if (!displaynames)
 	{
-		/* unaware about YQ2_ATTR_NORETURN_FUNCPTR? */
-		return;
+		size_t pointers = sizeof(*displaynames) * (nummods + 1);
+		size_t size = pointers + 18 * nummods;
+		displaynames = malloc(size);
+		YQ2_COM_CHECK_OOM(displaynames, "malloc()", size)
+		for (int i = 0; i < nummods; ++i)
+		{
+			displaynames[i] = (char *)displaynames + pointers + 18 * i;
+			Com_sprintf(displaynames[i], 18, strlen(modnames[i]) > 15 ? "[%.12s...]" : "[%-15s]", modnames[i]);
+		}
+		displaynames[nummods] = NULL;
 	}
-
-	for (i = 0; i < nummods; i++)
-	{
-		strcpy(modname, "[");
-		if (strlen(modnames[i]) < 16)
-		{
-			strcat(modname, modnames[i]);
-			for (int j=0; j < 15 - strlen(modnames[i]); j++)
-			{
-				strcat(modname, " ");
-			}
-		}
-		else
-		{
-			strncat(modname, modnames[i], 12);
-			strcat(modname, "...");
-		}
-		strcat(modname, "]");
-
-		displaynames[i] = strdup(modname);
-		YQ2_COM_CHECK_OOM(displaynames[i], "strdup()", strlen(modname) + 1)
-		if (!displaynames[i])
-		{
-			/* unaware about YQ2_ATTR_NORETURN_FUNCPTR? */
-			return;
-		}
-	}
-
-	displaynames[nummods] = NULL;
-	/* end TG626 */
 
 	/* pre-select the current mod for display in the list */
 	for (currentmod = 0; currentmod < nummods; currentmod++)
@@ -4187,7 +4147,6 @@ M_Menu_Mods_f(void)
  * GAME MENU
  */
 
-static int m_game_cursor;
 
 static menuframework_s s_game_menu;
 static menuaction_s s_easy_game_action;
@@ -4377,7 +4336,6 @@ M_Menu_Game_f(void)
 	s_game_menu.key  = Game_MenuKey;
 
 	M_PushMenu(&s_game_menu);
-	m_game_cursor = 1;
 }
 
 
@@ -7617,6 +7575,8 @@ PlayerConfig_MenuInit(void)
 	if (!Menu_IsCompact()) Menu_AddItem(&s_player_config_menu, &s_player_rate_title);
 	Menu_AddItem(&s_player_config_menu, &s_player_rate_box);
 	Menu_AddItem(&s_player_config_menu, &s_player_download_action);
+	/* Compact mode and skin availability can change between visits. */
+	Menu_AdjustCursor(&s_player_config_menu, 1);
 
 	return true;
 }

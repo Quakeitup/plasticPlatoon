@@ -244,14 +244,16 @@ BotCombat_Loaded(const edict_t *ent, const gitem_t *weapon)
 		return false;
 	if (!weapon->ammo)
 		return true;
-	ammo = FindItem(weapon->ammo);
+	ammo = weapon->ammo_item;
 	return ammo && ent->client->pers.inventory[ITEM_INDEX(ammo)] >= weapon->quantity;
 }
 
 gitem_t *
 BotCombat_Sniper(const edict_t *ent)
 {
-	gitem_t *sniper = FindItemByClassname("weapon_railgun");
+	static gitem_t *sniper;
+	if (!sniper)
+		sniper = FindItemByClassname("weapon_railgun");
 	return BotCombat_Loaded(ent, sniper) ? sniper : NULL;
 }
 
@@ -653,7 +655,7 @@ Bot_NeedsResupply(const edict_t *ent, qboolean fighting)
 		const gitem_t *weapon = &itemlist[i];
 		if (!client->pers.inventory[i] || !(weapon->flags & IT_WEAPON) || !weapon->ammo)
 			continue;
-		gitem_t *ammo = FindItem(weapon->ammo);
+		gitem_t *ammo = weapon->ammo_item;
 		if (!ammo)
 			continue;
 		int count = client->pers.inventory[ITEM_INDEX(ammo)];

@@ -510,7 +510,24 @@ TestMatchLog(edict_t *killer, edict_t *victim)
 		strstr(kill, " ttk=0.50 dmg=100 "));
 	assert(strstr(score, " score=7 ") || strstr(score, " score=10 "));
 	assert(strstr(team, " green=0 red=3"));
-	puts("Match event log passed");
+	/* Start with the cached game directory, then force both fallback directions. */
+	assert(unlink("baseq2/match-events.log") == 0);
+	assert(mkdir("baseq2/match-events.log", 0700) == 0);
+	assert(mkdir("baseq2/logs", 0700) == 0);
+	MatchLog_Kill(victim, killer, MOD_MACHINEGUN);
+	assert(unlink("baseq2/logs/match-events.log") == 0);
+	assert(rmdir("baseq2/logs") == 0);
+	dprintf_calls = 0;
+	MatchLog_Kill(victim, killer, MOD_MACHINEGUN);
+	MatchLog_Kill(victim, killer, MOD_MACHINEGUN);
+	assert(dprintf_calls == 1);
+	assert(rmdir("baseq2/match-events.log") == 0);
+	MatchLog_Kill(victim, killer, MOD_MACHINEGUN);
+	f = fopen("baseq2/match-events.log", "rb");
+	assert(f && fgets(line, sizeof(line), f) && strstr(line, " event=kill "));
+	fclose(f);
+	assert(dprintf_calls == 1);
+	puts("Match event log and fallback passed");
 }
 
 static void

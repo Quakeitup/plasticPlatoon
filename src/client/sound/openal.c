@@ -74,6 +74,7 @@ static ALuint underwaterFilter;
 static ALuint ReverbEffect[QAL_EFX_MAX] = {0};
 static ALuint ReverbEffectSlot[QAL_EFX_MAX] = {0};
 static int lastreverteffect = -1; /* just some invalid index value */
+static qboolean auto_reverb_updated;
 static qboolean snd_is_underwater_enabled = false;
 static float al_voice_gain_limit = 1.0f;
 
@@ -779,13 +780,15 @@ AL_Spatialize(channel_t *ch)
 			if (!snd_is_underwater)
 				qalSourcei(ch->srcnum, AL_DIRECT_FILTER, 0) ;
 
-			/* Auto reverb */
-			if(s_reverb_preset->value == -2)
+			/* The room probes depend on the listener alone. Run them
+			 * once on the first eligible sound in each update. */
+			if (s_reverb_preset->value == -2 && !auto_reverb_updated)
 			{
 				AL_ApplyReverb();
+				auto_reverb_updated = true;
 			}
 
-			/* Forsed reverb effect */
+			/* Forced reverb effect */
 			else if (s_reverb_preset->value >= 0)
 			{
 				AL_SetReverb(s_reverb_preset->value);
@@ -1104,6 +1107,14 @@ AL_UnqueueRawSamples()
 	AL_StreamDie();
 }
 
+qboolean
+AL_RawSamplesPlaying(void)
+{
+	ALint state = AL_STOPPED;
+	qalGetSourcei(streamSource, AL_SOURCE_STATE, &state);
+	return state == AL_PLAYING;
+}
+
 float
 AL_RawPlaybackSeconds(void)
 {
@@ -1250,6 +1261,7 @@ AL_Update(void)
 	}
 
 	/* update spatialization for dynamic sounds */
+	auto_reverb_updated = false;
 	ch = channels;
 
 	for (i = 0; i < s_numchannels; i++, ch++)

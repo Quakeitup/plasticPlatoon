@@ -19,6 +19,7 @@ import subprocess
 import time
 
 from PIL import Image, ImageDraw
+from qa_controls import FileControls
 
 ROOT = Path(__file__).resolve().parents[2]
 WEAPONS = {
@@ -94,7 +95,7 @@ def main():
         cl_mflash_tune_show_viewmodel=0, crosshair=1, cl_blend=0,
         cl_kickangles=0, r_hudscale=1, con_notifytime=0, r_fullbright=int(args.fullbright),
         r_msaa_samples=0, r_anisotropic=0, in_grab=0, logfile=2,
-        cl_aimassist=0, rcon_password=token, skin='soldier/green')
+        cl_aimassist=0, cl_ads_toggle=0, rcon_password=token, skin='soldier/green')
     players = 4 if args.scope == 'split' else 1
     # A listening coop server keeps local UDP RCON available for single-view QA.
     # True single-player (maxclients1) intentionally closes that socket.
@@ -119,17 +120,6 @@ def main():
     log_path = out/'console.log'
     process = None
 
-    def wait(check, message, timeout=15):
-        deadline = time.monotonic()+timeout
-        while time.monotonic() < deadline:
-            value = check()
-            if value:
-                return value
-            if process.poll() is not None:
-                raise RuntimeError('engine exited before '+message)
-            time.sleep(.04)
-        raise RuntimeError('timed out: '+message)
-
     def rcon(cmd):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.settimeout(.25)
@@ -142,24 +132,9 @@ def main():
                 except socket.timeout:
                     return '\n'.join(replies)
 
-    def action(cmd):
-        with controls.open('a') as f:
-            f.write(cmd+'\n')
-
     def state(label, enemies=False):
-        action(('enemy_state ' if enemies else 'state ')+label)
-        prefix = 'PP_COLOR_ENEMIES ' if enemies else 'PP_COLOR_STATE '
-        def read():
-            for line in log_path.read_text(errors='replace').splitlines():
-                if prefix in line:
-                    try:
-                        item = json.loads(line.split(prefix,1)[1])
-                    except json.JSONDecodeError:
-                        # The engine is still appending the current record.
-                        continue
-                    if item['label'] == label:
-                        return item
-        item = wait(read, label)
+        item = (qa.record('enemy_state', 'PP_COLOR_ENEMIES ', label)
+                if enemies else qa.state(label))
         manifest['states'][label] = item
         return item
 
@@ -186,9 +161,11 @@ def main():
         with log_path.open('w') as log:
             process = subprocess.Popen(command, cwd=runtime, env=env, stdout=log,
                                        stderr=subprocess.STDOUT, start_new_session=True)
+            qa = FileControls(controls, log_path, process, timeout=15)
+            action, wait = qa.action, qa.wait
             wait(lambda:'pp_ant_test' in rcon('status'), 'local server',60)
-            for attempt in range(80):
-                ready=state('ready-'+str(attempt))
+            for _ in range(80):
+                ready=state('ready')
                 if ready['connection']==4 and all(c['spawned'] for c in ready['clients'][:players]):
                     break
                 time.sleep(.2)

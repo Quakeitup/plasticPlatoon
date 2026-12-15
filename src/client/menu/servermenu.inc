@@ -48,11 +48,10 @@ typedef struct
 #define SM_MAX_ROSTER 24
 #define SM_MAX_PERS 16
 #define SM_MAX_TRAITS 32
-#define SM_MAX_TEXT 64
 
 static struct
 {
-	qboolean received, fresh, admin, local, tried_login, want_login;
+	qboolean received, fresh, admin, local, tried_login;
 	sm_kv_t kv[SM_MAX_KV];
 	int kv_count;
 	char maps[SM_MAX_MAPS][32], stage_maps[SM_MAX_MAPS][32];
@@ -71,7 +70,7 @@ static struct
 	int vote_active, vote_yes, vote_no, vote_needed, vote_mine, vote_can_call;
 	char vote_text[128];
 	float vote_ends;
-	char text_title[32], text[SM_MAX_TEXT][128];
+	char text_title[32], text[PP_MENU_TEXT_LINES][128];
 	int text_count;
 	char toast[160];
 	int toast_time, last_request, last_server;
@@ -117,7 +116,6 @@ static void SM_Cmd_Begin(void) { sm.stage_player_count = sm.player_count; }
 static void
 SM_Cmd_Auth(void)
 {
-	qboolean was = sm.admin;
 	sm.admin = atoi(Cmd_Argv(1)) != 0;
 	sm.local = atoi(Cmd_Argv(2)) != 0;
 	sm.fresh = !sm.received; /* the page so far was the "waiting" one */
@@ -132,8 +130,6 @@ SM_Cmd_Auth(void)
 		sm.tried_login = true;
 		Cbuf_AddText(va("cmd ppmenu login \"%s\"\n", Cvar_VariableString("rcon_password")));
 	}
-	if (sm.admin && !was && sm.want_login)
-		sm.want_login = false;
 }
 
 static void
@@ -321,7 +317,7 @@ SM_Cmd_TextClear(void)
 static void
 SM_Cmd_Text(void)
 {
-	if (sm.text_count < SM_MAX_TEXT)
+	if (sm.text_count < PP_MENU_TEXT_LINES)
 		Q_strlcpy(sm.text[sm.text_count++], Cmd_Argv(1), sizeof(sm.text[0]));
 }
 

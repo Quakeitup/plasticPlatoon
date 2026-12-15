@@ -730,10 +730,10 @@ Menu_DrawStatusBar(const char *string)
 void
 Menu_DrawString(int x, int y, const char *string)
 {
-	unsigned i;
+	size_t i, length = strlen(string);
 	float scale = SCR_GetMenuScale();
 
-	for (i = 0; i < strlen(string); i++)
+	for (i = 0; i < length; i++)
 	{
 		Draw_CharScaled(x + i * 8 * scale, y * scale, string[i], scale);
 	}
@@ -742,10 +742,10 @@ Menu_DrawString(int x, int y, const char *string)
 void
 Menu_DrawStringDark(int x, int y, const char *string)
 {
-	unsigned i;
+	size_t i, length = strlen(string);
 	float scale = SCR_GetMenuScale();
 
-	for (i = 0; i < strlen(string); i++)
+	for (i = 0; i < length; i++)
 	{
 		Draw_CharScaled(x + i * 8 * scale, y * scale, string[i] + 128, scale);
 	}
@@ -754,24 +754,24 @@ Menu_DrawStringDark(int x, int y, const char *string)
 void
 Menu_DrawStringR2L(int x, int y, const char *string)
 {
-	unsigned i;
+	size_t i, length = strlen(string);
 	float scale = SCR_GetMenuScale();
 
-	for (i = 0; i < strlen(string); i++)
+	for (i = 0; i < length; i++)
 	{
-		Draw_CharScaled(x - i * 8 * scale, y * scale, string[strlen(string) - i - 1], scale);
+		Draw_CharScaled(x - i * 8 * scale, y * scale, string[length - i - 1], scale);
 	}
 }
 
 void
 Menu_DrawStringR2LDark(int x, int y, const char *string)
 {
-	unsigned i;
+	size_t i, length = strlen(string);
 	float scale = SCR_GetMenuScale();
 
-	for (i = 0; i < strlen(string); i++)
+	for (i = 0; i < length; i++)
 	{
-		Draw_CharScaled(x - i * 8 * scale, y * scale, string[strlen(string) - i - 1] + 128, scale);
+		Draw_CharScaled(x - i * 8 * scale, y * scale, string[length - i - 1] + 128, scale);
 	}
 }
 
@@ -791,7 +791,7 @@ Menu_SelectItem(menuframework_s *s)
 {
 	menucommon_s * item = ( menucommon_s * )Menu_ItemAtCursor(s);
 
-	if (item->callback) {
+	if (item && item->callback) {
 
 		item->callback(item);
 

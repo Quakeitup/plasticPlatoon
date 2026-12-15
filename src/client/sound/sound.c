@@ -161,6 +161,7 @@ cvar_t* s_doppler;
 cvar_t* s_occlusion_strength;
 cvar_t* s_reverb_preset;
 static cvar_t* s_ps_sorting;
+static cvar_t *s_game;
 static cvar_t* s_feedback_kind;
 
 channel_t channels[MAX_CHANNELS];
@@ -1432,12 +1433,10 @@ S_StartSoundSpaced(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
 		}
 	}
 
-	cvar_t *game = Cvar_Get("game",  "", CVAR_LATCH | CVAR_SERVERINFO);
-
 	const qboolean is_mission_pack =
-		(strcmp(game->string, "") == 0) ||
-		(strcmp(game->string, "rogue") == 0) ||
-		(strcmp(game->string, "xatrix") == 0);
+		!s_game->string[0] ||
+		(strcmp(s_game->string, "rogue") == 0) ||
+		(strcmp(s_game->string, "xatrix") == 0);
 
 	if ((s_ps_sorting->value == 1 && is_mission_pack) ||
 			s_ps_sorting->value == 2 ||
@@ -1877,6 +1876,7 @@ S_Init(void)
 	s_underwater_gain_hf = Cvar_Get("s_underwater_gain_hf", "0.25", CVAR_ARCHIVE);
 	s_doppler = Cvar_Get("s_doppler", "0", CVAR_ARCHIVE);
 	s_ps_sorting = Cvar_Get("s_ps_sorting", "1", CVAR_ARCHIVE);
+	s_game = Cvar_Get("game", "", CVAR_LATCH | CVAR_SERVERINFO);
 	/* Reverb and occlusion is fully disabled by default */
 	s_reverb_preset = Cvar_Get("s_reverb_preset", "-1", CVAR_ARCHIVE);
 	s_occlusion_strength = Cvar_Get("s_occlusion_strength", "0", CVAR_ARCHIVE);

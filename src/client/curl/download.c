@@ -51,9 +51,7 @@ typedef enum
 
 static CURLM  *multi = NULL;
 static int handleCount = 0;
-static int pendingCount = 0;
 static int abortDownloads = HTTPDL_ABORT_NONE;
-static qboolean downloadingPak = false;
 static qboolean	httpDown = false;
 
 #if defined(CURLOPT_XFERINFODATA)
@@ -239,10 +237,15 @@ static void CL_EscapeHTTPPath(const char *filePath, char *escaped, size_t escape
 	}
 }
 
-/*
- * Removes an entry from the download queue.
- */
-static qboolean CL_RemoveFromQueue(dlqueue_t *entry)
+/* Keep these extensions in sync with fs_packtypes. */
+static qboolean CL_IsHTTPPak(const char *path)
+{
+	const char *ext = strrchr(path, '.');
+	return ext && (!Q_stricmp(ext, ".pak") || !Q_stricmp(ext, ".pk2") ||
+			!Q_stricmp(ext, ".pk3") || !Q_stricmp(ext, ".zip"));
+}
+
+static void CL_RemoveFromQueue(dlqueue_t *entry)
 {
 	dlqueue_t *last = &cls.downloadQueue;
 	dlqueue_t *cur = last->next;
@@ -253,16 +256,18 @@ static qboolean CL_RemoveFromQueue(dlqueue_t *entry)
 		{
 			last->next = cur->next;
 			free(cur);
-			cur = NULL;
-
-			return true;
+			return;
 		}
 
 		last = cur;
 		cur = cur->next;
 	}
+}
 
-	return false;
+static qboolean CL_IsHTTPFileList(const char *path)
+{
+	const char *ext = strrchr(path, '.');
+	return ext && ext != path && !strcmp(ext, ".filelist");
 }
 
 /*
@@ -270,14 +275,14 @@ static qboolean CL_RemoveFromQueue(dlqueue_t *entry)
  * download handle into defined state and adds it
  * to the CURL multihandle.
  */
-static void CL_StartHTTPDownload (dlqueue_t *entry, dlhandle_t *dl)
+static qboolean CL_StartHTTPDownload(dlqueue_t *entry, dlhandle_t *dl)
 {
 	char tempFile[MAX_OSPATH];
 	char escapedFilePath[MAX_OSPATH*3 + 1] = {0};
 
 	size_t len = strlen(entry->quakePath);
 
-	if (len > 9 && !strncmp(entry->quakePath + len - 9, ".filelist", len))
+	if (CL_IsHTTPFileList(entry->quakePath))
 	{
 		// Special case for filelists. The code identifies
 		// filelist by the special handle NULL...
@@ -288,15 +293,12 @@ static void CL_StartHTTPDownload (dlqueue_t *entry, dlhandle_t *dl)
 	{
 		const char *dlroot = FS_ServerDownloadDir();
 
-		if (!dlroot || !dlroot[0])
+		if (!dlroot || !dlroot[0] || strlen(dlroot) + len + sizeof("/.tmp") > sizeof(dl->filePath))
 		{
-			CL_RemoveFromQueue(entry);
-			pendingCount--;
-			return;
+			return false;
 		}
 
-		// Full path to the local file.
-		Com_sprintf (dl->filePath, sizeof(dl->filePath), "%s/%s", dlroot, entry->quakePath);
+		Com_sprintf(dl->filePath, sizeof(dl->filePath), "%s/%s.tmp", dlroot, entry->quakePath);
 
 		// Full path to the remote file.
 		if (dlquirks.gamedir[0] == '\0')
@@ -311,7 +313,6 @@ static void CL_StartHTTPDownload (dlqueue_t *entry, dlhandle_t *dl)
 		CL_EscapeHTTPPath (tempFile, escapedFilePath, sizeof(escapedFilePath));
 
 		// Create a temporary file where the downloaded data is stored...
-		Q_strlcat(dl->filePath, ".tmp", sizeof(dl->filePath));
 		FS_CreatePath (dl->filePath);
 
 		// ...and put it into the download handle.
@@ -320,27 +321,24 @@ static void CL_StartHTTPDownload (dlqueue_t *entry, dlhandle_t *dl)
 		if (!dl->file)
 		{
 			Com_Printf("HTTP download: Couldn't open %s for writing\n", dl->filePath);
-			CL_RemoveFromQueue(entry);
-			pendingCount--;
-
-			return;
+			return false;
 		}
 	}
 
 	// Make sure that the download handle is in empty state.
-	if (dl->tempBuffer) {
-		free(dl->tempBuffer);
-	}
-	dl->tempBuffer = NULL;
 	dl->fileSize = 0;
 	dl->position = 0;
 	dl->fileDownloadedSize = 0;
-	dl->queueEntry = entry;
 
 	// Setup and configure the CURL part of our download handle.
 	if (!dl->curl)
 	{
 		dl->curl = qcurl_easy_init();
+		if (!dl->curl)
+		{
+			Com_Printf("HTTP download: Could not create cURL handle\n");
+			return false;
+		}
 	}
 
 	Com_sprintf(dl->URL, sizeof(dl->URL), "%s%s", cls.downloadServer, escapedFilePath);
@@ -379,20 +377,18 @@ static void CL_StartHTTPDownload (dlqueue_t *entry, dlhandle_t *dl)
 	qcurl_easy_setopt(dl->curl, CURLOPT_REFERER, cls.downloadReferer);
 	qcurl_easy_setopt(dl->curl, CURLOPT_URL, dl->URL);
 
-	size_t ret;
-
-	if ((ret = qcurl_multi_add_handle(multi, dl->curl)) != CURLM_OK)
+	CURLMcode ret = qcurl_multi_add_handle(multi, dl->curl);
+	if (ret != CURLM_OK)
 	{
-		Com_Printf("HTTP download: cURL error - %s\n", qcurl_easy_strerror(ret));
-		CL_RemoveFromQueue(entry);
-
-		return;
+		Com_Printf("HTTP download: cURL error - %s\n", qcurl_multi_strerror(ret));
+		return false;
 	}
 
 	handleCount++;
-
+	dl->queueEntry = entry;
+	entry->state = DLQ_STATE_RUNNING;
 	Com_DPrintf("CL_StartHTTPDownload: Fetching %s...\n", dl->URL);
-	dl->queueEntry->state = DLQ_STATE_RUNNING;
+	return true;
 }
 
 /*
@@ -441,15 +437,7 @@ static void CL_CheckAndQueueDownload(char *path)
 		return;
 	}
 
-	// These file extensions must be in sync with
-	// fs_packtypes in filesystem.c!
-	qboolean pak = false;
-
-	if (!strcmp (ext, "pak") || !strcmp (ext, "pk2") ||
-			!strcmp(ext, "pk3") || !strcmp(ext, "zip"))
-	{
-		pak = true;
-	}
+	qboolean pak = CL_IsHTTPPak(lowerPath);
 
 	// Filter out all filetypes not understood by Quake II.
 	if (!pak && strcmp(ext, "pcx") && strcmp(ext, "wal") && strcmp(ext, "wav") && strcmp(ext, "md2") &&
@@ -602,9 +590,6 @@ static void CL_ParseFileList(dlhandle_t *dl)
 			break;
 		}
 	}
-
-	free(dl->tempBuffer);
-	dl->tempBuffer = NULL;
 }
 
 /*
@@ -616,8 +601,6 @@ static void CL_ReVerifyHTTPQueue (void)
 {
 	dlqueue_t *q = cls.downloadQueue.next;
 
-	pendingCount = 0;
-
 	while (q)
 	{
 		dlqueue_t *next = q->next;
@@ -627,270 +610,149 @@ static void CL_ReVerifyHTTPQueue (void)
 			{
 				CL_RemoveFromQueue(q);
 			}
-			else
-			{
-				pendingCount++;
-			}
 		}
 		q = next;
 	}
 }
 
-/*
- * Processesall finished downloads. React on
- * errors, if there're none process the file.
- */
-static void CL_FinishHTTPDownload(void)
+/* Release transfer resources without destroying the reusable easy handle. */
+static void CL_DiscardHTTPData(dlhandle_t *dl)
 {
-	CURL *curl;
-	char tempName[MAX_OSPATH];
-	dlhandle_t *dl = NULL;
-	int	msgs_in_queue;
-	qboolean isFile;
-	size_t i;
-
-	do
+	if (dl->file)
 	{
-		// Get a message from CURL.
-		CURLMsg *msg = qcurl_multi_info_read(multi, &msgs_in_queue);
+		fclose(dl->file);
+		dl->file = NULL;
+		Sys_Remove(dl->filePath);
+	}
+	free(dl->tempBuffer);
+	dl->tempBuffer = NULL;
+}
 
-		if (!msg)
+static void CL_CompleteHTTPTransfer(dlhandle_t *dl, CURLcode result)
+{
+	const char *path = dl->queueEntry->quakePath;
+	long status = 0;
+
+	if (abortDownloads)
+	{
+		return;
+	}
+
+	if (result == CURLE_OK || result == CURLE_HTTP_RETURNED_ERROR)
+	{
+		qcurl_easy_getinfo(dl->curl, CURLINFO_RESPONSE_CODE, &status);
+		if (status == 404)
 		{
+			Com_Printf("HTTP download: %s - File Not Found\n", path);
+			if (dl->file)
+			{
+				dlquirks.error = true;
+			}
+			return;
+		}
+		if (status != 200)
+		{
+			Com_Printf("HTTP download: %s - HTTP %ld, aborting\n", path, status);
+			CL_CancelHTTPDownloads(true);
+			return;
+		}
+	}
+	else
+	{
+		Com_Printf("HTTP download: %s - %s\n", path, qcurl_easy_strerror(result));
+		if (result == CURLE_COULDNT_RESOLVE_HOST || result == CURLE_COULDNT_CONNECT ||
+				result == CURLE_COULDNT_RESOLVE_PROXY)
+		{
+			CL_CancelHTTPDownloads(true);
+		}
+		else if (dl->file)
+		{
+			dlquirks.error = true;
+		}
+		return;
+	}
+
+	if (dl->file)
+	{
+		char target[MAX_OSPATH];
+		const char *dlroot = FS_ServerDownloadDir();
+		int writeError = ferror(dl->file);
+		int closeError = fclose(dl->file);
+		dl->file = NULL;
+		if (!dlroot || !dlroot[0])
+		{
+			dlquirks.error = true;
+			Sys_Remove(dl->filePath);
+			return;
+		}
+		Com_sprintf(target, sizeof(target), "%s/%s", dlroot, path);
+		if (writeError || closeError || Sys_Rename(dl->filePath, target) != 0)
+		{
+			Com_Printf("HTTP download: Failed to save %s\n", path);
+			Sys_Remove(dl->filePath);
+			dlquirks.error = true;
 			return;
 		}
 
+		if (CL_IsHTTPPak(path) && FS_AddServerDownloadPAK(path))
+		{
+			CL_ReVerifyHTTPQueue();
+		}
+	}
+	else
+	{
+		CL_ParseFileList(dl);
+	}
+	Com_Printf("HTTP download: %s - OK\n", path);
+}
+
+static void CL_FinishHTTPDownload(void)
+{
+	int msgs_in_queue;
+	CURLMsg *msg;
+
+	while ((msg = qcurl_multi_info_read(multi, &msgs_in_queue)) != NULL)
+	{
+		dlhandle_t *dl = NULL;
 		if (msg->msg != CURLMSG_DONE)
 		{
 			continue;
 		}
-
-		// Find the download handle for the message.
-		curl = msg->easy_handle;
-
-		for (i = 0; i < MAX_HTTP_HANDLES; i++)
+		for (int i = 0; i < MAX_HTTP_HANDLES; i++)
 		{
-			if (cls.HTTPHandles[i].curl == curl)
+			if (cls.HTTPHandles[i].curl == msg->easy_handle)
 			{
 				dl = &cls.HTTPHandles[i];
 				break;
 			}
 		}
-
-		if (i == MAX_HTTP_HANDLES)
+		if (!dl || !dl->queueEntry)
 		{
 			Com_Error(ERR_DROP, "CL_FinishHTTPDownload: Handle not found");
+			return;
 		}
 
-		// Some files aren't saved but read
-		// into memory buffers. This is used
-		// for filelists only.
-		if (dl->file)
-		{
-			isFile = true;
-
-			// Mkay, it's a file. Let's
-			// close it's handle.
-			fclose(dl->file);
-			dl->file = NULL;
-		}
-		else
-		{
-			isFile = false;
-		}
-
-		// All downloads might have been aborted.
-		// This is the case if the backend (or the
-		// whole client) shuts down.
-		if (pendingCount)
-		{
-			pendingCount--;
-		}
-
-		// The file finished downloading, it's
-		// handle it's now empty and ready for
-		// reuse.
+		CL_CompleteHTTPTransfer(dl, msg->data.result);
+		qcurl_multi_remove_handle(multi, dl->curl);
+		CL_DiscardHTTPData(dl);
+		CL_RemoveFromQueue(dl->queueEntry);
+		dl->queueEntry = NULL;
 		handleCount--;
+	}
 
-		// Get the download result (success, some
-		// error, etc.) from CURL and process it.
-		CURLcode result = msg->data.result;
-		long responseCode = 0;
-
-		switch (result)
-		{
-			case CURLE_HTTP_RETURNED_ERROR:
-			case CURLE_OK:
-				qcurl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &responseCode);
-
-				if (responseCode == 404)
-				{
-					Com_Printf("HTTP download: %s - File Not Found\n", dl->queueEntry->quakePath);
-
-					// We got a 404, reset pak downloading state...
-					size_t len = strlen(dl->queueEntry->quakePath);
-
-					if (len >= 4 && (!strcmp(dl->queueEntry->quakePath + len - 4, ".pak")
-							|| !strcmp(dl->queueEntry->quakePath + len - 4, ".pk2")
-							|| !strcmp(dl->queueEntry->quakePath + len - 4, ".pk3")
-							|| !strcmp(dl->queueEntry->quakePath + len - 4, ".zip")))
-					{
-						downloadingPak = false;
-					}
-
-					// ...remove the target file...
-					if (isFile)
-					{
-						Sys_Remove(dl->filePath);
-					}
-
-					// ...remove it from the CURL multihandle...
-					qcurl_multi_remove_handle(multi, dl->curl);
-					CL_RemoveFromQueue(dl->queueEntry);
-					dl->queueEntry = NULL;
-
-					// ...and communicate the error.
-					if (isFile)
-					{
-						dlquirks.error = true;
-						isFile = false;
-					}
-
-					break;
-
-				}
-				else if (responseCode == 200)
-				{
-					Com_Printf("HTTP download: %s - OK\n", dl->queueEntry->quakePath);
-
-					// This wasn't a file, so it must be a filelist.
-					if (!isFile && !abortDownloads)
-					{
-						CL_ParseFileList(dl);
-						CL_RemoveFromQueue(dl->queueEntry);
-						dl->queueEntry = NULL;
-					}
-
-					break;
-				}
-
-
-			// Everything that's not 200 and 404 is fatal, fall through.
-			case CURLE_COULDNT_RESOLVE_HOST:
-			case CURLE_COULDNT_CONNECT:
-			case CURLE_COULDNT_RESOLVE_PROXY:
-				Com_Printf("HTTP download: %s - Server broken, aborting\n", dl->queueEntry->quakePath);
-
-				// The download failed. Reset pak downloading state...
-				size_t len = strlen(dl->queueEntry->quakePath);
-
-				if (len >= 4 && (!strcmp(dl->queueEntry->quakePath + len - 4, ".pak")
-						|| !strcmp(dl->queueEntry->quakePath + len - 4, ".pk2")
-						|| !strcmp(dl->queueEntry->quakePath + len - 4, ".pk3")
-						|| !strcmp(dl->queueEntry->quakePath + len - 4, ".zip")))
-				{
-					downloadingPak = false;
-				}
-
-				// remove the temporary file...
-				if (isFile)
-				{
-					Sys_Remove(dl->filePath);
-					isFile = false;
-				}
-
-				// ...and the handle from CURLs mutihandle.
-				qcurl_multi_remove_handle(multi, dl->curl);
-
-				// Special case: We're already aborting HTTP downloading,
-				// so we can't just kill everything. Otherwise we'll get
-				// stuck.
-				if (abortDownloads)
-				{
-					CL_RemoveFromQueue(dl->queueEntry);
-					dl->queueEntry = NULL;
-				}
-
-				// Abort all HTTP downloads.
-				CL_CancelHTTPDownloads (true);
-				CL_RemoveFromQueue(dl->queueEntry);
-				dl->queueEntry = NULL;
-
-				break;
-
-			default:
-				Com_Printf ("HTTP download: cURL error - %s\n", qcurl_easy_strerror(result));
-
-				// The download failed. Clear the Remove the temporary file...
-				if (isFile)
-				{
-					Sys_Remove(dl->filePath);
-					isFile = false;
-				}
-
-				// ...and the handle from CURLs mutihandle.
-				qcurl_multi_remove_handle (multi, dl->curl);
-				CL_RemoveFromQueue(dl->queueEntry);
-				dl->queueEntry = NULL;
-
-				break;
-		}
-
-		if (isFile)
-		{
-			const char *dlroot = FS_ServerDownloadDir();
-
-			if (dlroot && dlroot[0])
-			{
-				// Rename the temporary file to it's final location
-				Com_sprintf(tempName, sizeof(tempName), "%s/%s", dlroot, dl->queueEntry->quakePath);
-				Sys_Rename(dl->filePath, tempName);
-
-				// Pak files are special because they contain
-				// other files that we may be downloading...
-				i = strlen(tempName);
-
-				// The list of file types must be consistent with fs_packtypes in filesystem.c.
-				if (i >= 4 && (!strcmp (tempName + i - 4, ".pak") || !strcmp (tempName + i - 4, ".pk2") ||
-						!strcmp (tempName + i - 4, ".pk3") || !strcmp (tempName + i - 4, ".zip")))
-				{
-					FS_AddServerDownloadPAK(dl->queueEntry->quakePath);
-					CL_ReVerifyHTTPQueue ();
-					downloadingPak = false;
-				}
-			}
-			else
-			{
-				Sys_Remove(dl->filePath);
-			}
-
-			CL_RemoveFromQueue(dl->queueEntry);
-			dl->queueEntry = NULL;
-		}
-
-		// Remove the file fo CURLs multihandle.
-		qcurl_multi_remove_handle (multi, dl->curl);
-	} while (msgs_in_queue > 0);
-
-
-	// No more downloads are in in flight, so...
-	if (handleCount == 0)
+	if (!handleCount)
 	{
 		if (abortDownloads == HTTPDL_ABORT_SOFT)
 		{
-			// ...if we're soft aborting we're done.
 			abortDownloads = HTTPDL_ABORT_NONE;
 		}
 		else if (abortDownloads == HTTPDL_ABORT_HARD)
 		{
-			// ...if we're hard aborting we need to prevent future downloads.
 			Q_strlcpy(cls.downloadServerRetry, cls.downloadServer, sizeof(cls.downloadServerRetry));
 			cls.downloadServer[0] = 0;
 		}
 	}
 
-	// All downloads done. Let's check if we've got more files to
-	// request. This can be the case if we've processed a filelist
-	// or downloaded a BSP that references other assets.
 	if (cls.state == ca_connected && !CL_PendingHTTPDownloads())
 	{
 		CL_RequestNextDownload();
@@ -920,35 +782,35 @@ static dlhandle_t *CL_GetFreeDLHandle(void)
  */
 static void CL_StartNextHTTPDownload(void)
 {
-	dlqueue_t *q = &cls.downloadQueue;
-
-	while (q->next)
+	/* Entries start in queue order. Only a running package blocks later
+	 * transfers, so removal or teardown automatically releases the gate. */
+	for (dlqueue_t *q = cls.downloadQueue.next; q; q = q->next)
 	{
-		q = q->next;
-
-		if (q->state == DLQ_STATE_NOT_STARTED)
+		if (q->state == DLQ_STATE_RUNNING)
 		{
-			dlhandle_t *dl = CL_GetFreeDLHandle();
-
-			if (!dl)
+			if (CL_IsHTTPPak(q->quakePath))
 			{
 				return;
 			}
-
-			CL_StartHTTPDownload(q, dl);
-
-			size_t len = strlen(q->quakePath);
-
-			if (len >= 4 && (!strcmp(q->quakePath + len - 4, ".pak")
-					|| !strcmp(q->quakePath + len - 4, ".pk2")
-					|| !strcmp(q->quakePath + len - 4, ".pk3")
-					|| !strcmp(q->quakePath + len - 4, ".zip")))
-			{
-				downloadingPak = true;
-			}
-
-			break;
+			continue;
 		}
+
+		dlhandle_t *dl = CL_GetFreeDLHandle();
+		if (dl && !CL_StartHTTPDownload(q, dl))
+		{
+			/* Even a failure before fopen must advance the precache retry pass. */
+			if (!CL_IsHTTPFileList(q->quakePath))
+			{
+				dlquirks.error = true;
+			}
+			CL_DiscardHTTPData(dl);
+			CL_RemoveFromQueue(q);
+			if (cls.state == ca_connected && !CL_PendingHTTPDownloads())
+			{
+				CL_RequestNextDownload();
+			}
+		}
+		return;
 	}
 }
 
@@ -985,55 +847,26 @@ void CL_HTTP_Cleanup(qboolean fullShutdown)
 	{
 		dlhandle_t *dl = &cls.HTTPHandles[i];
 
-		if (dl->file)
-		{
-			fclose (dl->file);
-			Sys_Remove (dl->filePath);
-			dl->file = NULL;
-		}
-
-		if (dl->tempBuffer)
-		{
-			free(dl->tempBuffer);
-			dl->tempBuffer = NULL;
-		}
-
 		if (dl->curl)
 		{
-			if (multi)
+			if (multi && dl->queueEntry)
 			{
 				qcurl_multi_remove_handle(multi, dl->curl);
 			}
-
 			qcurl_easy_cleanup(dl->curl);
 			dl->curl = NULL;
 		}
-
+		CL_DiscardHTTPData(dl);
 		dl->queueEntry = NULL;
 	}
 
-	// Cleanup download queue.
-	dlqueue_t *q = &cls.downloadQueue;
-	dlqueue_t *last = NULL;
-
-	while (q->next)
+	while (cls.downloadQueue.next)
 	{
-		q = q->next;
-
-		if (last)
-		{
-			free(last);
-		}
-
-		last = q;
+		CL_RemoveFromQueue(cls.downloadQueue.next);
 	}
-
-	if (last)
-	{
-		free(last);
-		last = NULL;
-	}
-	cls.downloadQueue.next = NULL;
+	handleCount = 0;
+	abortDownloads = HTTPDL_ABORT_NONE;
+	cls.downloadServer[0] = 0;
 
 	// Cleanup CURL multihandle.
 	if (multi)
@@ -1080,13 +913,9 @@ void CL_SetHTTPServer (const char *URL)
 
 	CL_HTTP_Cleanup(false);
 
-	memset (&cls.downloadQueue, 0, sizeof(cls.downloadQueue));
-
-	// Cleanup internal state.
-	abortDownloads = HTTPDL_ABORT_NONE;
-	handleCount = pendingCount = 0;
 	cls.downloadServerRetry[0] = 0;
 	dlquirks.error = false;
+	dlquirks.filelist = true;
 
 	if (urllen >= sizeof(server) || (Q_strncasecmp(server, "http://", 7) != 0 &&
 		Q_strncasecmp(server, "https://", 8) != 0))
@@ -1101,13 +930,12 @@ void CL_SetHTTPServer (const char *URL)
 	}
 	memcpy(cls.downloadServer, server, urllen + 1);
 
-	// Initializes a new multihandle.
-	if (multi)
-	{
-		Com_Error(ERR_DROP, "HTTP download: Still have old handle?!");
-	}
-
 	multi = qcurl_multi_init();
+	if (!multi)
+	{
+		Com_Printf("HTTP download: Could not create cURL multi handle\n");
+		cls.downloadServer[0] = 0;
+	}
 }
 
 /*
@@ -1136,12 +964,17 @@ void CL_CancelHTTPDownloads(qboolean permKill)
 		q = next;
 	}
 
-	if (!pendingCount && !handleCount && abortDownloads == HTTPDL_ABORT_HARD)
+	if (!handleCount)
 	{
-		cls.downloadServer[0] = 0;
+		if (permKill)
+		{
+			cls.downloadServer[0] = 0;
+		}
+		else
+		{
+			abortDownloads = HTTPDL_ABORT_NONE;
+		}
 	}
-
-	pendingCount = 0;
 }
 
 /*
@@ -1237,9 +1070,6 @@ qboolean CL_QueueHTTPDownload(const char *quakePath, qboolean gamedirForFilelist
 		CL_QueueHTTPDownload(listPath, false);
 	}
 
-	// If we're here CL_FinishHTTPDownload() is guaranteed to be called.
-	pendingCount++;
-
 	Com_Printf("HTTP download: %s - Queued\n", q->quakePath);
 
 	return true;
@@ -1253,12 +1083,8 @@ qboolean CL_QueueHTTPDownload(const char *quakePath, qboolean gamedirForFilelist
  */
 qboolean CL_PendingHTTPDownloads(void)
 {
-	if (!cls.downloadServer[0])
-	{
-		return false;
-	}
-
-	return ((pendingCount + handleCount) > 0);
+	/* Both queued and running transfers own exactly one entry. */
+	return cls.downloadServer[0] && cls.downloadQueue.next != NULL;
 }
 
 /*
@@ -1281,12 +1107,6 @@ void CL_RunHTTPDownloads(void)
 	do
 	{
 		ret = qcurl_multi_perform(multi, &newHandleCount);
-
-		if (newHandleCount < handleCount)
-		{
-			CL_FinishHTTPDownload();
-			handleCount = newHandleCount;
-		}
 	}
 	while (ret == CURLM_CALL_MULTI_PERFORM);
 
@@ -1294,13 +1114,23 @@ void CL_RunHTTPDownloads(void)
 	if (ret != CURLM_OK)
 	{
 		Com_Printf("HTTP download: cURL error - %s\n", qcurl_multi_strerror(ret));
+		Q_strlcpy(cls.downloadServerRetry, cls.downloadServer, sizeof(cls.downloadServerRetry));
 		CL_CancelHTTPDownloads(true);
+		CL_HTTP_Cleanup(false);
+		if (cls.state == ca_connected)
+		{
+			CL_RequestNextDownload();
+		}
+		return;
 	}
 
-	// Not enough downloads running, start some more.
-	if (pendingCount && abortDownloads == HTTPDL_ABORT_NONE &&
-			handleCount < cl_http_max_connections->value &&
-			!downloadingPak)
+	if (newHandleCount < handleCount)
+	{
+		CL_FinishHTTPDownload();
+	}
+
+	if (CL_PendingHTTPDownloads() && abortDownloads == HTTPDL_ABORT_NONE &&
+			handleCount < cl_http_max_connections->value)
 	{
 		CL_StartNextHTTPDownload();
 	}

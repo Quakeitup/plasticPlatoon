@@ -46,10 +46,46 @@ def asset_files(source):
     return files
 
 
+def asset_entry(name, data):
+    return {'path': name, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+
+
+def cached_overlay(source, output, files, packer_hash):
+    """Reuse only an intact archive produced by this packer from these inputs."""
+    try:
+        manifest = json.loads(output.with_suffix('.manifest.json').read_text())
+        if (not isinstance(manifest, dict) or manifest.get('schema') != 1
+                or manifest.get('packer_sha256') != packer_hash
+                or not isinstance(manifest.get('files'), list)
+                or len(manifest['files']) != len(files)
+                or manifest.get('archive_bytes') != output.stat().st_size):
+            return None
+        for path, entry in zip(files, manifest['files']):
+            name = path.relative_to(source).as_posix()
+            data = path.read_bytes()
+            if entry != asset_entry(name, data):
+                return None
+            if name.startswith('tuning/') and (output.parent / name).read_bytes() != data:
+                return None
+        if manifest.get('archive_sha256') != hashlib.sha256(output.read_bytes()).hexdigest():
+            return None
+        with zipfile.ZipFile(output) as archive:
+            if archive.namelist() != [entry['path'] for entry in manifest['files']]:
+                return None
+        return manifest
+    except (OSError, ValueError, zipfile.BadZipFile):
+        # A missing, stale or interrupted build is a cache miss.
+        return None
+
+
 def build_overlay(source, output):
     source, output = Path(source).resolve(), Path(output).resolve()
     files = asset_files(source)
-    manifest = {'schema': 1, 'files': []}
+    packer_hash = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    existing = cached_overlay(source, output, files, packer_hash)
+    if existing is not None:
+        return existing
+    manifest = {'schema': 1, 'packer_sha256': packer_hash, 'files': []}
     tuning = {}
     output.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=output.name + '-', dir=output.parent)
@@ -58,8 +94,7 @@ def build_overlay(source, output):
         with zipfile.ZipFile(temporary, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
             for p in files:
                 data = p.read_bytes()
-                entry = {'path': p.relative_to(source).as_posix(), 'bytes': len(data),
-                         'sha256': hashlib.sha256(data).hexdigest()}
+                entry = asset_entry(p.relative_to(source).as_posix(), data)
                 if entry['path'].startswith('tuning/'):
                     if not isinstance(json.loads(data), dict):
                         raise ValueError(f'tuning profile must be a JSON object: {p}')
@@ -177,7 +212,7 @@ def verify_overlay(source, output):
                 loose = output.parent / name
                 if not loose.is_file() or loose.read_bytes() != data:
                     raise ValueError(f'loose tuning differs from archive: {name}')
-            entries.append({'path': name, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()})
+            entries.append(asset_entry(name, data))
             assets[name] = data
     if manifest.get('files') != entries:
         raise ValueError('manifest entries differ from archive contents')

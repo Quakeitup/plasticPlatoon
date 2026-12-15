@@ -396,14 +396,6 @@
         "pitch_kick": 7.0,
         "push_back": 8.0
       },
-      "projectile": {
-        "bounce": true,
-        "contact_detonation": false,
-        "speed_multiplier_vs_q2": 1.10,
-        "fuse_time_sec": 1.80,
-        "damage": 120,
-        "radius": 160
-      },
       "ads": {
         "enabled": true,
         "accuracy_multiplier": 0.5,
@@ -460,11 +452,6 @@
         "interval": 0.6,
         "pitch_kick": 5.0,
         "push_back": 6.0
-      },
-      "projectile": {
-        "speed_multiplier_vs_q2": 1.10,
-        "damage": 100,
-        "radius": 120
       },
       "ads": {
         "enabled": true,
@@ -650,47 +637,6 @@
     }, 
     "muzzle_flash_ads": { "up": -1 },
     "muzzle_flash2_ads": { "up": -1 }
-    }
-  },
-
-  "throwables": {
-    "GRENADE": {
-      "speed": 650,
-      "fuse_time_sec": 2.5,
-      "damage": 120,
-      "radius": 160
-    },
-    "MINE": {
-      "speed": 550,
-      "arm_delay_sec": 0.6,
-      "damage": 160,
-      "radius": 200
-    },
-    "SATCHEL": {
-      "speed": 550,
-      "fuse_time_sec": 1.5,
-      "damage": 240,
-      "radius": 260
-    }
-  },
-
-  "resupply_items": {
-    "BALLISTICS_AMMO_CRATE": {
-      "grants": {
-        "LIGHT_ROUNDS": 200,
-        "HEAVY_ROUNDS": 150,
-        "SHELLS": 30,
-        "SNIPER_ROUNDS": 5
-      }
-    },
-    "EXPLOSIVES_AMMO_CRATE": {
-      "grants": {
-        "GL_ROUNDS_40MM": 10,
-        "ROCKETS": 4,
-        "THROWABLE_GRENADE": 1,
-        "THROWABLE_MINE": 1,
-        "THROWABLE_SATCHEL": 1
-      }
     }
   }
 }

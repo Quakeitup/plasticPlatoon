@@ -290,6 +290,7 @@ typedef struct gitem_s
 	int tag;
 
 	char *precaches; /* string of all models, sounds, and images this item will use */
+	struct gitem_s *ammo_item; /* resolved once in InitItems */
 } gitem_t;
 
 /* this structure is left intact through an entire game
@@ -897,6 +898,7 @@ qboolean fire_proximity_mine(edict_t *self, vec3_t start, vec3_t aimdir,
 void PP_RemoveOwnedMines(edict_t *owner);
 void PP_ClearOwnedMortars(edict_t *owner);
 void G_ClearHeatSpots(void);
+void PP_ClearBurnCredit(edict_t *owner);
 void fire_mortar(edict_t *self, vec3_t start, vec3_t eye, vec3_t aimdir,
 		int damage, float damage_radius);
 void Mortar_FindTarget(edict_t *self, vec3_t eye, vec3_t aimdir, vec3_t target);
@@ -1027,7 +1029,6 @@ qboolean LagComp_Begin(const edict_t *shooter, float back);
 void LagComp_End(void);
 trace_t LagComp_Trace(const edict_t *shooter, vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end,
 	edict_t *passent, int contentmask);
-void LagComp_Stats(int *traces, int *gained, int *lost, int *swapped);
 
 /* player/mission_log.c */
 void MissionLog_LevelStart(void);

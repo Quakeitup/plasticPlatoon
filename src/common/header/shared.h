@@ -189,6 +189,7 @@ typedef unsigned char byte;
 #define MAX_SOUNDS 256              /* so they cannot be blindly increased */
 #define MAX_IMAGES 256
 #define MAX_ITEMS 256
+#define PP_MENU_TEXT_LINES 64           /* ppm_text lines in a server menu report */
 #define MAX_GENERAL (MAX_CLIENTS * 2)       /* general config strings */
 
 /* game print flags */

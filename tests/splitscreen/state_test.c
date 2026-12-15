@@ -675,7 +675,9 @@ static void test_secondary_ads_toggle(void)
 	/* Held again: down with the key, up with it. */
 	ads_toggle_value = 0;
 	assert(SS_HandleGameplayKey(K_TRIG_LEFT, true) && p2->ads_down);
-	assert(SS_HandleGameplayKey(K_TRIG_LEFT, false) && !p2->ads_down);
+	SS_UpdateSlotCombatVisualState(1, &p2->frame.playerstate, true);
+	assert(p2->ads_down && p2->ads_key_down);
+	assert(SS_HandleGameplayKey(K_TRIG_LEFT, false) && !p2->ads_down && !p2->ads_key_down);
 }
 
 static void test_guest_camera_waits_for_new_level(void)

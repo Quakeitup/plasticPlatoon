@@ -168,15 +168,15 @@ typedef struct
 	int color;
 } graphsamp_t;
 
-static int current;
-static graphsamp_t values[2024];
+static unsigned graph_next;
+static graphsamp_t graph_samples[2048];
 
 void
 SCR_DebugGraph(float value, int color)
 {
-	values[current & 2023].value = value;
-	values[current & 2023].color = color;
-	current++;
+	graphsamp_t *sample = &graph_samples[graph_next++ % ARRLEN(graph_samples)];
+	sample->value = value;
+	sample->color = color;
 }
 
 static void
@@ -188,17 +188,21 @@ SCR_DrawDebugGraph(void)
 
 	/* draw the graph */
 	w = scr_vrect.width;
+	if (scr_graphheight->value < 1)
+	{
+		return;
+	}
 
 	x = scr_vrect.x;
 	y = scr_vrect.y + scr_vrect.height;
 	Draw_Fill(x, y - scr_graphheight->value,
 			w, scr_graphheight->value, 8);
 
-	for (a = 0; a < w; a++)
+	for (a = 0; a < w && a < ARRLEN(graph_samples); a++)
 	{
-		i = (current - 1 - a + 1024) & 1023;
-		v = values[i].value;
-		color = values[i].color;
+		i = (graph_next - 1 - a) % ARRLEN(graph_samples);
+		v = graph_samples[i].value;
+		color = graph_samples[i].color;
 		v = v * scr_graphscale->value + scr_graphshift->value;
 
 		if (v < 0)
@@ -3636,8 +3640,8 @@ SCR_DrawADSOverlay(void)
 		return;
 	}
 
-	overlay_pic = CL_PlayerADSPic(CL_ColorClientinfo(CL_CameraClientNum(&cl.frame.playerstate)),
-		CL_GetADSOverlayPicName());
+	const char *base_pic = CL_GetADSOverlayPicName();
+	overlay_pic = CL_PlayerADSPic(CL_ColorClientinfo(CL_CameraClientNum(&cl.frame.playerstate)), base_pic);
 	if (!overlay_pic)
 	{
 		ads_kick_offset = 0.0f;
@@ -3652,7 +3656,7 @@ SCR_DrawADSOverlay(void)
 		return;
 	}
 
-	kick_enabled = Q_stricmp(CL_GetADSOverlayPicName(), "ads_railgun.png") != 0;
+	kick_enabled = Q_stricmp(base_pic, "ads_railgun.png") != 0;
 
 	if (kick_enabled)
 	{

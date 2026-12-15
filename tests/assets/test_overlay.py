@@ -3,17 +3,19 @@
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import wave
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/assets'))
-from build_overlay import build_overlay, check_image_dependencies, model_images, verify_overlay
+from build_overlay import build_overlay, check_image_dependencies, main as package, model_images, verify_overlay
 from import_soldier_sounds import mono_wav
 
 
@@ -106,6 +108,63 @@ class OverlayVerificationTests(unittest.TestCase):
         self.assertEqual(manifest, actual)
         self.assertEqual(references, {'image_references': 2, 'external_images': []})
 
+    def test_unchanged_build_reuses_archive_and_manifest_even_after_touch(self):
+        manifest = build_overlay(self.source, self.output)
+        receipt = self.output.with_suffix('.manifest.json')
+        for output in (self.output, receipt):
+            os.utime(output, (100, 100))
+        (self.source / 'models/prop/skin.png').touch()
+        self.assertEqual(build_overlay(self.source, self.output), manifest)
+        for output in (self.output, receipt):
+            self.assertEqual(output.stat().st_mtime, 100)
+
+    def test_rebuild_after_added_removed_and_same_size_modified_inputs(self):
+        original = build_overlay(self.source, self.output)
+        extra = self.source / 'sprites/extra.png'
+        extra.write_bytes(b'first')
+        added = build_overlay(self.source, self.output)
+        self.assertNotEqual(original, added)
+        verify_overlay(self.source, self.output)
+        stamp = extra.stat().st_mtime_ns
+        extra.write_bytes(b'other')
+        os.utime(extra, ns=(stamp, stamp))
+        self.assertNotEqual(build_overlay(self.source, self.output), added)
+        verify_overlay(self.source, self.output)
+        extra.unlink()
+        self.assertEqual(build_overlay(self.source, self.output), original)
+        verify_overlay(self.source, self.output)
+
+    def test_repair_corrupt_archive_or_manifest(self):
+        original = build_overlay(self.source, self.output)
+        receipt = self.output.with_suffix('.manifest.json')
+        data = self.output.read_bytes()
+        self.output.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
+        self.assertEqual(build_overlay(self.source, self.output), original)
+        self.assertEqual(self.output.read_bytes(), data)
+        for broken in ('{', '[]', json.dumps(dict(original, packer_sha256='old'))):
+            receipt.write_text(broken)
+            self.assertEqual(build_overlay(self.source, self.output), original)
+            self.assertEqual(json.loads(receipt.read_text()), original)
+
+    def test_cache_hit_still_stages_missions_music_and_platform_launchers(self):
+        release = self.root / 'release'
+        output = release / 'baseq2/plastic-platoon.pk3'
+        build_overlay(self.source, output)
+        for name in ('baseq2/operation-test.pk3', 'baseq2/music/test.ogg', 'LICENSE',
+                     'ASSET-LICENSE.md', 'tools/assets/asset-provenance.json',
+                     'packaging/portable/README.txt', 'packaging/portable/launch.bat',
+                     'packaging/portable/launch-pc.bat'):
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(name)
+        with mock.patch('build_overlay.ROOT', self.root), mock.patch.object(
+                sys, 'argv', ['build_overlay.py', '--platform', 'windows']), mock.patch.object(
+                zipfile.ZipFile, 'writestr', side_effect=AssertionError('unexpected recompression')):
+            package()
+        for name in ('baseq2/operation-test.pk3', 'baseq2/music/test.ogg', 'LICENSE'):
+            self.assertEqual((release / name).read_text(), name)
+        self.assertEqual((release / 'play-pc.bat').read_text(), 'packaging/portable/launch-pc.bat')
+
     def test_tuning_is_packed_and_staged_identically_for_game_module(self):
         profile = self.source / 'tuning/default.json'
         profile.parent.mkdir()
@@ -127,6 +186,8 @@ class OverlayVerificationTests(unittest.TestCase):
         staged.unlink()
         with self.assertRaisesRegex(ValueError, 'loose tuning differs'):
             verify_overlay(self.source, release)
+        build_overlay(self.source, release)
+        self.assertEqual(staged.read_bytes(), data)
 
     def test_invalid_tuning_cannot_replace_release(self):
         build_overlay(self.source, self.output)
@@ -142,7 +203,7 @@ class OverlayVerificationTests(unittest.TestCase):
     def test_release_tuning_matches_the_pinned_profile(self):
         data = (ROOT / 'baseq2/tuning/default.json').read_bytes()
         self.assertEqual(hashlib.sha256(data).hexdigest(),
-                         '9cc6a41f49da6da2d64edbabcd3d0ec8cfe267f2c98befe9dcfa58c9c9995955')
+                         '28183521542108719e43544adb1511e600c8ee2397e2559799a821547185fb5b')
         fire_mode = json.loads(data)['weapon_overrides']['M60']['fire_mode']
         self.assertEqual(fire_mode['rate_rps'], 35)
         self.assertEqual(fire_mode['spread_standing_hip'], 3)

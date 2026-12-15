@@ -2444,6 +2444,33 @@ G_ClearHeatSpots(void)
 	memset(heat_spots, 0, sizeof(heat_spots));
 }
 
+/* Client edicts are reused. Detach ongoing effects before another player
+ * can inherit their credit, immunity or accumulated heat. */
+void
+PP_ClearBurnCredit(edict_t *owner)
+{
+	for (int i = 1; i < globals.num_edicts; ++i)
+	{
+		edict_t *ent = &g_edicts[i];
+		if (ent->client && ent->client->burn_attacker == owner)
+		{
+			ent->client->burn_attacker = NULL;
+		}
+		if (ent->inuse && ent->owner == owner && ent->classname &&
+			(!strcmp(ent->classname, "fire_puddle") || !strcmp(ent->classname, "flame")))
+		{
+			ent->owner = NULL;
+		}
+	}
+	for (int i = 0; i < MAX_HEAT_SPOTS; ++i)
+	{
+		if (heat_spots[i].owner == owner)
+		{
+			heat_spots[i].active = false;
+		}
+	}
+}
+
 static heat_spot_t *
 find_or_create_heat_spot(vec3_t origin, edict_t *owner)
 {
@@ -2754,7 +2781,7 @@ Flame_Touch(edict_t *self, edict_t *other, cplane_t *plane, csurface_t *surf)
 	if (other->takedamage)
 	{
 		/* Direct hit: stronger initial damage, shorter burn */
-		T_Damage(other, self, self->owner, self->velocity, self->s.origin,
+		T_Damage(other, self, self->owner ? self->owner : world, self->velocity, self->s.origin,
 				plane ? plane->normal : vec3_origin, self->dmg, 0, 0, MOD_FLAME);
 
 		if (other->client)

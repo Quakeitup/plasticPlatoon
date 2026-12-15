@@ -118,6 +118,49 @@ ClearDisplayIndices(void)
 	SDL_free(displays);
 }
 
+/* Desktop fullscreen uses a NULL mode. Only pass SDL a display mode
+ * when an exclusive fullscreen query actually succeeded. */
+static qboolean
+SetFullscreenMode(int fullscreen, int w, int h)
+{
+	SDL_DisplayMode closest;
+	const SDL_DisplayMode *mode = NULL;
+
+	if (fullscreen == FULLSCREEN_EXCLUSIVE)
+	{
+		SDL_DisplayID display = displays[last_display];
+		float rate = vid_rate->value;
+		if (!SDL_GetClosestFullscreenDisplayMode(display, w, h, rate, false, &closest))
+		{
+			Com_Printf("SDL was unable to find a mode close to %ix%i@%f\n", w, h, rate);
+			if (!rate)
+			{
+				return false;
+			}
+
+			Com_Printf("Retrying with desktop refresh rate\n");
+			if (!SDL_GetClosestFullscreenDisplayMode(display, w, h, 0, false, &closest))
+			{
+				Com_Printf("SDL was unable to find a mode close to %ix%i@0\n", w, h);
+				return false;
+			}
+			Cvar_SetValue("vid_rate", 0);
+		}
+
+		Com_Printf("User requested %ix%i@%f, setting closest mode %ix%i@%f\n",
+				w, h, rate, closest.w, closest.h, closest.refresh_rate);
+		mode = &closest;
+	}
+
+	if (!SDL_SetWindowFullscreenMode(window, mode) || !SDL_SetWindowFullscreen(window, true)
+		|| !SDL_SyncWindow(window))
+	{
+		Com_Printf("Couldn't switch fullscreen mode: %s\n", SDL_GetError());
+		return false;
+	}
+	return true;
+}
+
 static qboolean
 CreateSDLWindow(SDL_WindowFlags flags, int fullscreen, int w, int h)
 {
@@ -167,66 +210,13 @@ CreateSDLWindow(SDL_WindowFlags flags, int fullscreen, int w, int h)
 			last_display = GetDisplayIndex(current);
 		}
 
-		/* Set requested fullscreen mode. */
-		if (flags & SDL_WINDOW_FULLSCREEN)
+		/* SDL creates fullscreen windows at the desktop resolution. */
+		if ((flags & SDL_WINDOW_FULLSCREEN) && fullscreen == FULLSCREEN_EXCLUSIVE &&
+			!SetFullscreenMode(fullscreen, w, h))
 		{
-            /* SDLs behavior changed between SDL 2 and SDL 3: In SDL 2
-			   the fullscreen window could be set with whatever mode
-			   was requested. In SDL 3 the fullscreen window is always
-			   created at desktop resolution. If a fullscreen window
-			   is requested, we can't do anything else and are done here. */
-			if (fullscreen == FULLSCREEN_DESKTOP)
-			{
-				return true;
-			}
-
-			/* Otherwise try to find a mode near the requested one and
-			   switch to it in exclusive fullscreen mode. */
-			SDL_DisplayMode closestMode;
-
-			if (SDL_GetClosestFullscreenDisplayMode(displays[last_display], w, h, vid_rate->value, false, &closestMode) != true)
-			{
-				Com_Printf("SDL was unable to find a mode close to %ix%i@%f\n", w, h, vid_rate->value);
-
-				if (vid_rate->value != 0)
-				{
-					Com_Printf("Retrying with desktop refresh rate\n");
-
-					if (SDL_GetClosestFullscreenDisplayMode(displays[last_display], w, h, vid_rate->value, false, &closestMode) == true)
-					{
-						Cvar_SetValue("vid_rate", 0);
-					}
-					else
-					{
-						Com_Printf("SDL was unable to find a mode close to %ix%i@0\n", w, h);
-						return false;
-					}
-				}
-			}
-
-			Com_Printf("User requested %ix%i@%f, setting closest mode %ix%i@%f\n",
-					w, h, vid_rate->value, closestMode.w, closestMode.h , closestMode.refresh_rate);
-
-
-			/* TODO SDL3: Same code is in InitGraphics(), refactor into
-			 * a function? */
-			if (!SDL_SetWindowFullscreenMode(window, &closestMode))
-			{
-				Com_Printf("Couldn't set closest mode: %s\n", SDL_GetError());
-				return false;
-			}
-
-			if (!SDL_SetWindowFullscreen(window, true))
-			{
-				Com_Printf("Couldn't switch to exclusive fullscreen: %s\n", SDL_GetError());
-				return false;
-			}
-
-			if (!SDL_SyncWindow(window))
-			{
-				Com_Printf("Couldn't synchronize window state: %s\n", SDL_GetError());
-				return false;
-			}
+			SDL_DestroyWindow(window);
+			window = NULL;
+			return false;
 		}
 	}
 	else
@@ -542,73 +532,12 @@ GLimp_InitGraphics(int fullscreen, int *pwidth, int *pheight)
 	initialized rendering backend GLimp_InitGraphics() is also
 	called when recovering if creating GL context fails or the
 	one we got is unusable. */
-	if (initSuccessful && GetWindowSize(&curWidth, &curHeight)
-			&& (curWidth == width) && (curHeight == height))
+	if (initSuccessful && fs_flag && GetWindowSize(&curWidth, &curHeight) &&
+		curWidth == width && curHeight == height && GetFullscreenType() &&
+		SetFullscreenMode(fullscreen, width, height) && GetFullscreenType() == fullscreen)
 	{
-		SDL_DisplayMode closestMode;
-
-
-		/* If we want fullscreen, but aren't */
-		if (GetFullscreenType())
-		{
-			if (fullscreen == FULLSCREEN_EXCLUSIVE)
-			{
-				if (SDL_GetClosestFullscreenDisplayMode(displays[last_display], width, height, vid_rate->value, false, &closestMode) != true)
-				{
-					Com_Printf("SDL was unable to find a mode close to %ix%i@%f\n", width, height, vid_rate->value);
-
-					if (vid_rate->value != 0)
-					{
-						Com_Printf("Retrying with desktop refresh rate\n");
-
-						if (SDL_GetClosestFullscreenDisplayMode(displays[last_display], width, height, 0, false, &closestMode) == true)
-						{
-							Cvar_SetValue("vid_rate", 0);
-						}
-						else
-						{
-							Com_Printf("SDL was unable to find a mode close to %ix%i@0\n", width, height);
-							return false;
-						}
-					}
-				}
-			}
-			else if (fullscreen == FULLSCREEN_DESKTOP)
-			{
-				/* Fullscreen window */
-				/* closestMode = NULL; */
-			}
-
-			if (!SDL_SetWindowFullscreenMode(window, &closestMode))
-			{
-				Com_Printf("Couldn't set fullscreen modmode: %s\n", SDL_GetError());
-				Cvar_SetValue("vid_fullscreen", 0);
-			}
-			else
-			{
-				if (!SDL_SetWindowFullscreen(window, true))
-				{
-					Com_Printf("Couldn't switch to exclusive fullscreen: %s\n", SDL_GetError());
-					Cvar_SetValue("vid_fullscreen", 0);
-				}
-				else
-				{
-					if (!SDL_SyncWindow(window))
-					{
-						Com_Printf("Couldn't synchronize window state: %s\n", SDL_GetError());
-						Cvar_SetValue("vid_fullscreen", 0);
-					}
-				}
-			}
-
-			Cvar_SetValue("vid_fullscreen", fullscreen);
-		}
-
-		/* Are we now? */
-		if (GetFullscreenType())
-		{
-			return true;
-		}
+		Cvar_SetValue("vid_fullscreen", fullscreen);
+		return true;
 	}
 
 	/* Is the surface used? */

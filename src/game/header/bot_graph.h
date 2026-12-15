@@ -80,7 +80,6 @@ void BotGraph_Frame(void);
 void BotGraph_Disturbed(edict_t *ent);
 int BotGraph_Route(const vec3_t from, const vec3_t goal, int *path, int max);
 const float *BotGraph_Node(int node);
-int BotGraph_Nearest(const vec3_t p);
 void BotGraph_HopFailed(int from, int to, qboolean clean);
 void BotGraph_Report(void);
 

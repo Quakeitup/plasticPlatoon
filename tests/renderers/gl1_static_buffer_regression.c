@@ -2,6 +2,7 @@
  * No display, GL context, GPU synchronization or renderer test hooks required. */
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 #include "../../src/client/refresh/gl1/gl1_buffer.c"
 
 glconfig_t gl_config;
@@ -98,6 +99,25 @@ int main(void)
 	assert(R_BufferStaticPoly(&poly)); R_ApplyGLBuffer();
 	assert(draws == 2 && draw_vbo[0] == 77 && draw_vbo[1] == 78);
 	assert(indices == 6 && maximum_index == 65534);
+
+	/* Consecutive faces can share one direct draw. A gap or reordering
+	 * gathers the previous run exactly once and retains submission order. */
+	GLushort source[] = {0,1,2, 3,4,5, 6,7,8, 9,10,11};
+	GLushort expected[] = {0,1,2, 3,4,5, 9,10,11, 6,7,8};
+	memset(gl_buf.idx, 0xff, sizeof(source));
+	poly.static_indices = source;
+	assert(R_BufferStaticPoly(&poly));
+	poly.static_indices = source + 3;
+	assert(R_BufferStaticPoly(&poly));
+	assert(gl_buf.external_indices == source && gl_buf.idx[0] == 65535);
+	poly.static_indices = source + 9;
+	assert(R_BufferStaticPoly(&poly));
+	poly.static_indices = source + 6;
+	assert(R_BufferStaticPoly(&poly));
+	assert(!gl_buf.external_indices && !memcmp(gl_buf.idx, expected, sizeof(expected)));
+	R_ApplyGLBuffer();
+	assert(draws == 3 && draw_count[2] == 12);
+	poly.static_indices = triangle;
 
 	draws = indices = 0; poly.static_vbo = 77;
 	for (int i = 0; i < 21846; ++i)

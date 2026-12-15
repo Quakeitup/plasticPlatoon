@@ -19,6 +19,8 @@ import socket
 import subprocess
 import time
 
+from qa_controls import FileControls
+
 ROOT = Path(__file__).resolve().parents[2]
 
 WEAPON_MODELS = {'Rifle': 'v_machn/', 'Pistol': 'v_blast/',
@@ -109,7 +111,7 @@ def main():
                     crosshair=0, cl_blend=0, cl_kickangles=0, r_hudscale=0,
                     con_notifytime=0, r_fullbright=int(a.fullbright), r_novis=0, r_cull=1,
                     r_msaa_samples=0, r_anisotropic=0, in_grab=0, logfile=2,
-                    cl_aimassist=0, rcon_password=token)
+                    cl_aimassist=0, cl_ads_toggle=0, rcon_password=token)
     startup = ('cl_bench_local 4 ' + map_name if a.four else
                'set maxclients 2\nset coop 1\nset singleplayer 0\nset deathmatch 0\nmap ' + map_name)
     cfg = '\n'.join(f'set {k} "{v}"' for k, v in settings.items()) + '\n' + startup + '\n'
@@ -136,17 +138,6 @@ def main():
     process = None
     logpath = out / 'console.log'
 
-    def wait(check, label, timeout=20):
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            result = check()
-            if result:
-                return result
-            if process.poll() is not None:
-                raise RuntimeError('engine exited before ' + label)
-            time.sleep(.04)
-        raise RuntimeError('timeout: ' + label)
-
     def rcon(cmd):
         if a.file_controls:
             action('console ' + cmd)
@@ -162,30 +153,19 @@ def main():
                 except socket.timeout:
                     return '\n'.join(replies)
 
-    def action(cmd):
-        with controls.open('a') as f:
-            f.write(cmd + '\n')
-
-    def state(label):
-        action('state ' + label)
-        def read():
-            for line in logpath.read_text(errors='replace').splitlines():
-                if 'PP_COLOR_STATE ' in line:
-                    try:
-                        item = json.loads(line.split('PP_COLOR_STATE ', 1)[1])
-                    except json.JSONDecodeError:
-                        continue
-                    if item['label'] == label:
-                        return item
-        result = wait(read, 'state ' + label)
+    def state(label, capture_start=None):
+        # Frame and recoil hooks already recorded the exact state when they
+        # requested a screenshot. A new state request would observe a later frame.
+        result = (qa.state(label) if capture_start is None
+                  else qa.wait_record('PP_COLOR_STATE ', label, capture_start))
         manifest['states'][label] = result
         return result
 
     def selected_weapon(label):
         # Wall-clock delays alone can photograph the previous attachment when
         # a slow host is still lowering the intervening regression weapon.
-        for attempt in range(80):
-            current = state(f'{label}-{attempt}')
+        for _ in range(80):
+            current = state(label)
             if all(WEAPON_MODELS[weapon] in current['clients'][slot]['gunmodel']
                    for slot, weapon in enumerate(slot_weapons)):
                 time.sleep(.2)  # Let the matching third-person snapshot settle.
@@ -196,8 +176,8 @@ def main():
     def ads_settled(label, expected):
         # Effect-heavy frames can consume several wall-clock intervals before
         # every viewport has completed its normal per-frame aim transition.
-        for attempt in range(80):
-            current = state(f'{label}-{attempt}')
+        for _ in range(80):
+            current = state(label)
             blends = [c['model_ads_blend'] for c in current['clients'][:players]]
             models_match = all(WEAPON_MODELS[weapon] in current['clients'][slot]['gunmodel']
                                for slot, weapon in enumerate(slot_weapons))
@@ -207,8 +187,8 @@ def main():
         raise RuntimeError('aim endpoints did not arrive: ' + str(expected))
 
     def pose_ready(label, low, high, crouched):
-        for attempt in range(80):
-            client = state(f'{label}-{attempt}')['clients'][0]
+        for _ in range(80):
+            client = state(label)['clients'][0]
             if low <= client['bodyframe'] <= high and bool(client['pm_flags'] & 1) == crouched:
                 return client
             time.sleep(.05)
@@ -222,17 +202,7 @@ def main():
         manifest['views'][-1].update(bodyframe=client['bodyframe'], pm_flags=client['pm_flags'])
 
     def enemy_state(label):
-        action('enemy_state ' + label)
-        def read():
-            for line in logpath.read_text(errors='replace').splitlines():
-                if 'PP_COLOR_ENEMIES ' in line:
-                    try:
-                        item = json.loads(line.split('PP_COLOR_ENEMIES ', 1)[1])
-                    except json.JSONDecodeError:
-                        continue
-                    if item['label'] == label:
-                        return item
-        result = wait(read, 'enemy state ' + label)
+        result = qa.record('enemy_state', 'PP_COLOR_ENEMIES ', label)
         manifest.setdefault('enemies', {})[label] = result
         return result
 
@@ -250,6 +220,7 @@ def main():
     def recoil_shot(name, threshold=.65):
         """Photograph actual firing as soon as the local recoil reaches its kick."""
         before = set((base / 'scrnshot').glob('*.png'))
+        capture_start = logpath.stat().st_size
         action(f'capturerecoil 0 {threshold} {name}')
         action('attack 0 1')
         path = wait(lambda: next(iter(set((base / 'scrnshot').glob('*.png')) - before), None), name)
@@ -257,7 +228,7 @@ def main():
         wait(lambda: path.read_bytes().endswith(b'IEND\xaeB`\x82'), 'PNG complete')
         dest = shots / (name + '.png')
         shutil.copy2(path, dest)
-        observed = state(name)['clients'][0]['viewmodel_recoil']
+        observed = state(name, capture_start)['clients'][0]['viewmodel_recoil']
         assert observed >= threshold
         manifest['views'].append(dict(name=name, screenshot=dest.name, sha256=digest(dest),
                                       view='near-peak firing recoil', observed_recoil=observed))
@@ -268,6 +239,7 @@ def main():
         """Capture an authored pose during real firing at a known gunframe."""
         before = set((base / 'scrnshot').glob('*.png'))
         model = WEAPON_MODELS[slot_weapons[slot]]
+        capture_start = logpath.stat().st_size
         action(f'captureframe {slot} {frame} {model} {name}')
         action(f'attack {slot} 1')
         path = wait(lambda: next(iter(set((base / 'scrnshot').glob('*.png')) - before), None), name)
@@ -275,7 +247,7 @@ def main():
         wait(lambda: path.read_bytes().endswith(b'IEND\xaeB`\x82'), 'PNG complete')
         dest = shots / (name + '.png')
         shutil.copy2(path, dest)
-        captured = state(name)['clients'][slot]
+        captured = state(name, capture_start)['clients'][slot]
         assert captured['gunframe'] == frame and model in captured['gunmodel']
         manifest['views'].append(dict(name=name, screenshot=dest.name, sha256=digest(dest),
                                       view=view, weapon_frame=frame, slot=slot))
@@ -286,10 +258,12 @@ def main():
         with logpath.open('w') as log:
             process = subprocess.Popen(command, cwd=runtime, stdout=log, stderr=subprocess.STDOUT,
                                        env=env, start_new_session=True)
+            qa = FileControls(controls, logpath, process, timeout=20)
+            action, wait = qa.action, qa.wait
             if not a.file_controls:
                 wait(lambda: map_name in rcon('status'), 'local server', 60)
-            for i in range(80):
-                ready = state('ready-' + str(i))
+            for _ in range(80):
+                ready = state('ready')
                 if ready['connection'] == 4 and all(c['spawned'] for c in ready['clients'][:players]):
                     break
                 time.sleep(.2)
@@ -354,7 +328,7 @@ def main():
                     frame_shot('fps-drum-index', 10, 'drum indexing after firing')
                 if a.ads:
                     action('ads 0 1')
-                    time.sleep(.5)
+                    ads_settled('ads-ready', [1])
                     shot('ads', view='actual-model sights')
                     assert state('ads')['clients'][0]['model_ads_blend'] == 1
                     if a.weapon == 'Shotgun':
@@ -370,22 +344,22 @@ def main():
                         shot('ads-fire', view='aimed firing')
                         rcon('-attack')
                     action('ads 0 0')
-                    time.sleep(.5)
+                    ads_settled('ads-return-ready', [0])
                     shot('fps-return', view='return from sights')
                     assert state('ads-return')['clients'][0]['model_ads_blend'] == 0
                     if a.weapon in ('Rocket Launcher', 'Sniper Rifle', 'Mortar Cannon'):
                         recoil_shot('fps-fire')
                     action('clientcmd 0 use Rifle')
-                    for attempt in range(80):
-                        other = state(f'rifle-equipped-{attempt}')['clients'][0]
+                    for _ in range(80):
+                        other = state('rifle-equipped')['clients'][0]
                         if 'v_machn/' in other['gunmodel'] and other['model_ads_blend'] == 0:
                             break
                         time.sleep(.05)
                     else:
                         raise RuntimeError('regression Rifle did not arrive')
                     action('ads 0 1')
-                    for attempt in range(80):
-                        other = state(f'rifle-aimed-{attempt}')['clients'][0]
+                    for _ in range(80):
+                        other = state('rifle-aimed')['clients'][0]
                         if 'v_machn/' in other['gunmodel'] and other['model_ads_blend'] == 1:
                             break
                         time.sleep(.05)

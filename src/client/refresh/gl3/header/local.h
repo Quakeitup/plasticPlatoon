@@ -59,18 +59,6 @@
 
 #include "HandmadeMath.h"
 
-#if 0 // only use this for development ..
-#define STUB_ONCE(msg) do { \
-		static int show=1; \
-		if(show) { \
-			show = 0; \
-			Com_Printf("STUB: %s() %s\n", __FUNCTION__, msg); \
-		} \
-	} while(0);
-#else // .. so make this a no-op in released code
-#define STUB_ONCE(msg)
-#endif
-
 // a wrapper around glVertexAttribPointer() to stay sane
 // (caller doesn't have to cast to GLintptr and then void*)
 static inline void
@@ -491,7 +479,6 @@ extern void GL3_SurfInit(void);
 extern void GL3_SurfShutdown(void);
 extern void GL3_DrawGLPoly(msurface_t *fa);
 extern void GL3_DrawGLFlowingPoly(msurface_t *fa);
-extern void GL3_DrawTriangleOutlines(void);
 extern void GL3_DrawAlphaSurfaces(void);
 extern void GL3_DrawBrushModel(entity_t *e, gl3model_t *currentmodel);
 extern void GL3_DrawWorld(void);

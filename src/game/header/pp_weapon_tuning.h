@@ -102,21 +102,6 @@ typedef struct {
 } pp_hitscan_params_t;
 
 /* ============================================================================
- * PROJECTILE FIRE MODE PARAMETERS
- * ============================================================================ */
-
-typedef struct {
-	qboolean bounce;             /* Bounces off surfaces */
-	qboolean contact_detonation; /* Explodes on contact */
-	float speed;                 /* Projectile speed (units/sec) */
-	float fuse_time_sec;         /* Time until detonation */
-	float gravity_scale;         /* Gravity multiplier (1.0 = normal) */
-	int damage;                  /* Direct hit damage */
-	int radius;                  /* Explosion radius */
-	int radius_damage;           /* Splash damage */
-} pp_projectile_params_t;
-
-/* ============================================================================
  * M60 BRACING PARAMETERS (SPECIAL CASE)
  * ============================================================================ */
 
@@ -126,27 +111,6 @@ typedef struct {
 	float spread_crouched_hip;   /* Spread when crouched, not ADS */
 	float spread_ads;            /* Spread when ADS (any stance) */
 } pp_bracing_params_t;
-
-/* ============================================================================
- * FLAMETHROWER PARAMETERS
- * ============================================================================ */
-
-typedef struct {
-	float fuel_per_tick;         /* Fuel consumed per tick */
-	float tick_rate_hz;          /* Ticks per second */
-	float range_units;           /* Max range */
-	int damage_per_tick;         /* Damage per tick to targets */
-	float ignite_chance;         /* Chance to ignite (0.0-1.0) */
-} pp_flamethrower_params_t;
-
-typedef struct {
-	qboolean enabled;
-	float spawn_rate_hz;         /* Burn pile spawn rate */
-	float lifetime_sec;          /* How long burn piles last */
-	int damage_per_tick;         /* Damage to entities in burn pile */
-	float tick_rate_hz;          /* Burn pile damage tick rate */
-	int max_active;              /* Max simultaneous burn piles */
-} pp_burn_pile_params_t;
 
 /* ============================================================================
  * AIRSTRIKE PARAMETERS
@@ -187,9 +151,6 @@ typedef struct {
 
 	/* Fire mode params (use appropriate one based on fire_mode_type) */
 	pp_hitscan_params_t hitscan;
-	pp_projectile_params_t projectile;
-	pp_flamethrower_params_t flamethrower;
-	pp_burn_pile_params_t burn_piles;
 	pp_airstrike_params_t airstrike;
 
 	/* ADS */
@@ -197,15 +158,6 @@ typedef struct {
 
 	/* M60 special bracing */
 	pp_bracing_params_t bracing;
-
-	/* Weapon pickup grants ammo */
-	int pickup_ammo_amount;
-
-	/* Frame timing (animation) */
-	int frame_activate_last;
-	int frame_fire_last;
-	int frame_idle_last;
-	int frame_deactivate_last;
 } pp_weapon_params_t;
 
 /* ============================================================================
@@ -259,9 +211,6 @@ typedef struct {
 	float ads_move_speed_default;
 	float ads_accuracy_mult_default;
 	float throw_cooldown_sec;
-
-	/* Checksum for network sync */
-	unsigned int checksum;
 } pp_weapon_profile_t;
 
 /* ============================================================================
@@ -291,17 +240,14 @@ typedef struct {
 
 /* Profile management */
 void PP_Weapon_Init(void);
-void PP_Weapon_Shutdown(void);
 qboolean PP_Weapon_LoadProfile(const char *profile_name);
 void PP_Weapon_ReloadProfile(void);
-const pp_weapon_profile_t *PP_Weapon_GetProfile(void);
 
 /* Get parameters */
 const pp_weapon_params_t *PP_Weapon_GetParams(pp_weapon_id_t weapon_id);
 
 /* Apply ADS effects */
 float PP_Weapon_GetSpreadMultiplier(edict_t *ent, pp_weapon_id_t weapon_id);
-float PP_Weapon_GetMoveSpeedScale(edict_t *ent, pp_weapon_id_t weapon_id);
 int PP_Weapon_ADSMoveScaleMilli(const edict_t *ent);
 
 /* Bloom management */
@@ -312,13 +258,6 @@ const pp_throwable_params_t *PP_Throwable_GetParams(pp_ammo_id_t throwable_type)
 
 /* Utility */
 pp_weapon_id_t PP_Weapon_FromQ2Weapon(int q2_weapmodel);
-const char *PP_Weapon_GetName(pp_weapon_id_t weapon_id);
-const char *PP_Ammo_GetName(pp_ammo_id_t ammo_id);
-
-/* Network sync (multiplayer) */
-void PP_Weapon_BroadcastProfile(void);
-void PP_Weapon_ReceiveProfile(const void *data, int len);
-
 /* Console commands */
 void PP_Cmd_WeaponReload(void);
 void PP_Cmd_WeaponDump(void);
@@ -330,7 +269,6 @@ void PP_Cmd_WeaponProfile(void);
 
 extern cvar_t *sv_weapon_profile;
 extern cvar_t *sv_weapon_profile_dir;
-extern cvar_t *sv_pure_weapons;
 
 /* ============================================================================
  * GLOBAL RUNTIME STATE

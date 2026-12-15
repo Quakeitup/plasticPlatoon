@@ -115,23 +115,8 @@ def main():
     try:
         with logpath.open('w')as log:
             process=subprocess.Popen(command,cwd=runtime,env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
-            controls=FileControls(controls_path,logpath,process)
-            def wait(check,label,timeout=60):
-                until=time.monotonic()+timeout
-                while time.monotonic()<until:
-                    result=check()
-                    if result:return result
-                    if process.poll()is not None:raise RuntimeError('Engine exited: '+label)
-                    time.sleep(.025)
-                raise RuntimeError('Timed out: '+label)
-            def record(marker,label):
-                def read():
-                    for line in logpath.read_text(errors='replace').splitlines():
-                        if marker not in line:continue
-                        try:item=json.loads(line.split(marker,1)[1])
-                        except json.JSONDecodeError:continue
-                        if item.get('label')==label:return item
-                return wait(read,label)
+            controls=FileControls(controls_path, logpath, process, timeout=60, interval=.025)
+            wait = controls.wait
             def entities(label):return controls.record('projectiles','PP_PROJECTILE_STATE ',label)['projectiles']
             def camera(point,target):
                 d=[b-a for a,b in zip(point,target)]
@@ -171,14 +156,15 @@ def main():
                 controls.console('set timescale .25')
                 label=key+'-flight'
                 before=set((base/'scrnshot').glob('*.png'))
+                start = logpath.stat().st_size
                 controls.action(f'captureflight {model} {gate_x} {0 if args.split else 1} {label}')
                 controls.action('attack 0 1')
                 if key=='hand':
                     wait(lambda:controls.state()['clients'][0]['server_gunframe']==11,'grenade release frame')
                     controls.action('attack 0 0')
-                gate=record('PP_PROJECTILE_GATE ',label)
+                gate=controls.wait_record('PP_PROJECTILE_GATE ', label, start)
                 controls.action('attack 0 0')
-                first=next(e for e in record('PP_PROJECTILE_STATE ',label)['projectiles']if e['classname']==classname)
+                first=next(e for e in controls.wait_record('PP_PROJECTILE_STATE ', label, start)['projectiles']if e['classname']==classname)
                 if args.split:
                     photo(label,before,phase='unpaused live flight in two local views',projectile=first)
                     report['cases'][key]=dict(first=first,split_observer=True)
@@ -194,10 +180,11 @@ def main():
                 if frozen['origin']!=first['origin'] or frozen['angles']!=first['angles']:
                     raise RuntimeError('World did not remain paused: '+key+' '+str(frozen))
                 label=key+'-later'
+                start = logpath.stat().st_size
                 controls.action(f'captureflight {model} {point[0]+80} 1 {label}')
                 controls.console('set timescale .25');controls.console('set paused 0')
-                record('PP_PROJECTILE_GATE ',label)
-                second=next(e for e in record('PP_PROJECTILE_STATE ',label)['projectiles']if e['classname']==classname)
+                controls.wait_record('PP_PROJECTILE_GATE ', label, start)
+                second=next(e for e in controls.wait_record('PP_PROJECTILE_STATE ', label, start)['projectiles']if e['classname']==classname)
                 controls.console('set timescale 1')
                 point=second['origin']
                 cam=camera([point[0]+10,point[1]-55,point[2]+12],point)
@@ -205,9 +192,10 @@ def main():
                 camera([320,-500,180],[320,0,100])
                 label=key+'-impact'
                 before=set((base/'scrnshot').glob('*.png'))
+                start = logpath.stat().st_size
                 controls.action(f'captureimpact {model} {label}')
                 controls.console('set timescale 1');controls.console('set paused 0')
-                impact=record('PP_PROJECTILE_IMPACT ',label)
+                impact=controls.wait_record('PP_PROJECTILE_IMPACT ', label, start)
                 photo(label,before,phase='normal-speed native impact/fuse expiry',impact=impact)
                 checks=dict(displaced=first['origin']!=second['origin'],
                             spin_changed=(first['angles']!=second['angles']) if key!='rocket' else first['angles']==second['angles'],

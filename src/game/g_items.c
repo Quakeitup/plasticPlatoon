@@ -128,15 +128,15 @@ FindItem(const char *pickup_name)
 	{
 		name = "Pistol";
 	}
-	else if (!Q_stricmp(name, "Super Shotgun") || !Q_stricmp(name, "super shotgun"))
+	else if (!Q_stricmp(name, "Super Shotgun"))
 	{
 		name = "Double Barrel Shotgun";
 	}
-	else if (!Q_stricmp(name, "Machinegun") || !Q_stricmp(name, "machinegun"))
+	else if (!Q_stricmp(name, "Machinegun"))
 	{
 		name = "Rifle";
 	}
-	else if (!Q_stricmp(name, "Chaingun") || !Q_stricmp(name, "chaingun"))
+	else if (!Q_stricmp(name, "Chaingun"))
 	{
 		name = "Heavy Machinegun";
 	}
@@ -144,19 +144,19 @@ FindItem(const char *pickup_name)
 	{
 		name = "Heavy Bullets";
 	}
-	else if (!Q_stricmp(name, "Railgun") || !Q_stricmp(name, "railgun"))
+	else if (!Q_stricmp(name, "Railgun"))
 	{
 		name = "Sniper Rifle";
 	}
-	else if (!Q_stricmp(name, "Cells") || !Q_stricmp(name, "cells"))
+	else if (!Q_stricmp(name, "Cells"))
 	{
 		name = "Napalm";
 	}
-	else if (!Q_stricmp(name, "Slugs") || !Q_stricmp(name, "slugs"))
+	else if (!Q_stricmp(name, "Slugs"))
 	{
 		name = "Sniper Rounds";
 	}
-	else if (!Q_stricmp(name, "HyperBlaster") || !Q_stricmp(name, "hyperblaster"))
+	else if (!Q_stricmp(name, "HyperBlaster"))
 	{
 		name = "M1 Flamethrower";
 	}
@@ -1012,32 +1012,12 @@ Pickup_AddAmmo(edict_t *pickup, edict_t *player, gitem_t *ammo, int amount)
 qboolean
 Pickup_Ammo(edict_t *ent, edict_t *other)
 {
-	int oldcount;
-	int count;
-	qboolean weapon;
-
 	if (!ent || !other)
 	{
 		return false;
 	}
 
-	weapon = (ent->item->flags & IT_WEAPON);
-
-	if ((weapon) && ((int)dmflags->value & DF_INFINITE_AMMO))
-	{
-		count = 1000;
-	}
-	else if (ent->count)
-	{
-		count = ent->count;
-	}
-	else
-	{
-		count = ent->item->quantity;
-	}
-
-	oldcount = other->client->pers.inventory[ITEM_INDEX(ent->item)];
-
+	int count = ent->count ? ent->count : ent->item->quantity;
 	if (!Pickup_AddAmmo(ent, other, ent->item, count))
 	{
 		return false;
@@ -1050,16 +1030,6 @@ Pickup_Ammo(edict_t *ent, edict_t *other)
 	else if (ent->item->tag == AMMO_PROX_MINES)
 	{
 		PP_ShowTip(other, PP_TIP_CYCLE_GRENADE, true);
-	}
-
-	if (weapon && ent->item->use && !oldcount)
-	{
-		if ((other->client->pers.weapon != ent->item) &&
-			(!deathmatch->value ||
-			 (other->client->pers.weapon == FindItem("blaster"))))
-		{
-			other->client->newweapon = ent->item;
-		}
 	}
 
 	if (!(ent->spawnflags & (DROPPED_ITEM | DROPPED_PLAYER_ITEM)) &&
@@ -3318,6 +3288,11 @@ InitItems(void)
 	memset(itemlist, 0, sizeof(itemlist));
 	memcpy(itemlist, gameitemlist, sizeof(gameitemlist));
 	game.num_items = ARRLEN(gameitemlist) - 1;
+	for (int i = 1; i < game.num_items; ++i)
+	{
+		if (itemlist[i].ammo)
+			itemlist[i].ammo_item = FindItem(itemlist[i].ammo);
+	}
 }
 
 /*

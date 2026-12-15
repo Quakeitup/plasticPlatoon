@@ -68,6 +68,38 @@ void Sys_Error(const char *error, ...)
 	abort();
 }
 
+static void check_faded_scaling(image_t *pic)
+{
+	static const int widths[] = {1, 5, 9, 16, 18, 30, 47, 64, 119};
+	for (size_t i = 0; i < sizeof(test_pixels); ++i)
+		test_pixels[i] = (i % 11) ? (byte)i : TRANSPARENT_COLOR;
+
+	for (int transparent = 0; transparent <= 1; ++transparent)
+	for (int opacity = 0; opacity < 16; ++opacity)
+	for (int x = -17; x <= 31; x += 12)
+	for (size_t i = 0; i < sizeof(widths) / sizeof(widths[0]); ++i)
+	{
+		int w = widths[i], h = 51, y = -7;
+		pic->transparent = transparent;
+		ui_opacity = opacity;
+		memset(vid_buffer, 23, vid_buffer_width * vid_buffer_height);
+		RE_Draw_StretchPicImplementation(x, y, w, h, pic);
+		for (int v = 0; v < vid_buffer_height; ++v)
+		for (int u = 0; u < vid_buffer_width; ++u)
+		{
+			byte expected = 23;
+			if (u >= x && u < x+w && v < y+h && Draw_UIPixelVisible(u, v))
+			{
+				int sx = (u - x) * pic->width / w, sy = (v - y) * pic->height / h;
+				byte sample = test_pixels[sy * pic->width + sx];
+				if (!transparent || sample != TRANSPARENT_COLOR)
+					expected = sample;
+			}
+			assert(vid_buffer[v * vid_buffer_width + u] == expected);
+		}
+	}
+}
+
 int main(void)
 {
 	image_t pic = {0};
@@ -111,6 +143,7 @@ int main(void)
 	ui_opacity = 16;
 	RE_Draw_StretchPicImplementation(56, 40, 16, 16, &pic);
 	assert(vid_buffer[47 * vid_buffer_width + 63] == 42);
+	check_faded_scaling(&pic);
 	assert(bad_coord_prints == 0);
 
 	free(vid_buffer);

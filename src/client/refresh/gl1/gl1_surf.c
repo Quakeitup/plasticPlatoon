@@ -1261,31 +1261,81 @@ R_DrawTextureChains(void)
 	}
 }
 
+/* The BSP, face planes and lightmap samples all use the brush's original
+ * coordinates. Use the same inverse transform for the eye and the lights. */
+static void
+R_BrushPoint(const vec3_t point, const vec3_t origin, const vec3_t *axes, vec3_t local)
+{
+	vec3_t delta;
+	VectorSubtract(point, origin, delta);
+	if (axes)
+	{
+		local[0] = DotProduct(delta, axes[0]);
+		local[1] = -DotProduct(delta, axes[1]);
+		local[2] = DotProduct(delta, axes[2]);
+	}
+	else
+	{
+		VectorCopy(delta, local);
+	}
+}
+
+static qboolean
+R_PrepareBrush(const entity_t *entity, const model_t *model, vec3_t eye, qboolean mark_lights)
+{
+	vec3_t mins, maxs, axes[3];
+	qboolean rotated = entity->angles[0] || entity->angles[1] || entity->angles[2];
+
+	if (rotated)
+	{
+		for (int i = 0; i < 3; ++i)
+		{
+			mins[i] = entity->origin[i] - model->radius;
+			maxs[i] = entity->origin[i] + model->radius;
+		}
+	}
+	else
+	{
+		VectorAdd(entity->origin, model->mins, mins);
+		VectorAdd(entity->origin, model->maxs, maxs);
+	}
+	if (r_cull->value && R_CullBox(mins, maxs, frustum))
+	{
+		return false;
+	}
+
+	if (rotated)
+	{
+		AngleVectors(entity->angles, axes[0], axes[1], axes[2]);
+	}
+	R_BrushPoint(r_newrefdef.vieworg, entity->origin, rotated ? axes : NULL, eye);
+
+	if (mark_lights && !gl1_flashblend->value)
+	{
+		for (int i = 0; i < r_newrefdef.num_dlights; ++i)
+		{
+			dlight_t local = r_newrefdef.dlights[i];
+			R_BrushPoint(local.origin, entity->origin, rotated ? axes : NULL, local.origin);
+			VectorCopy(local.origin, model->brush_light_origins[i]);
+			PP_DP_WORLD_ADD(DPW_BRUSH_LIGHT_DLIGHT_TESTS, 1);
+			R_MarkLights(&local, 1u << i, model->nodes + model->firstnode,
+				r_dlightframecount, R_MarkSurfaceLights);
+		}
+	}
+	return true;
+}
+
 static void
 R_DrawInlineBModel(entity_t *currententity, const model_t *currentmodel)
 {
-	int i, k;
+	int i;
 	cplane_t *pplane;
 	float dot;
 	msurface_t *psurf;
-	dlight_t *lt;
 	image_t *image;
 	msurface_t **order = r_gl1_batch_inline && r_gl1_batch_inline->value &&
 		inline_static_world && inline_static_world->value && gl_config.multitexture &&
 		!(currententity->flags & RF_TRANSLUCENT) ? currentmodel->inline_surface_order : NULL;
-
-	/* calculate dynamic lighting for bmodel */
-	if (!gl_config.multitexture && !gl1_flashblend->value)
-	{
-		lt = r_newrefdef.dlights;
-
-		for (k = 0; k < r_newrefdef.num_dlights; k++, lt++)
-		{
-			R_MarkLights(lt, 1 << k,
-				currentmodel->nodes + currentmodel->firstnode,
-				r_dlightframecount, R_MarkSurfaceLights);
-		}
-	}
 
 	if (currententity->flags & RF_TRANSLUCENT)
 	{
@@ -1350,39 +1400,13 @@ R_DrawInlineBModel(entity_t *currententity, const model_t *currentmodel)
 void
 R_DrawBrushModel(entity_t *currententity, const model_t *currentmodel)
 {
-	vec3_t mins, maxs;
-	int i;
-	qboolean rotated;
-
-	if (currentmodel->nummodelsurfaces == 0)
+	if (!currentmodel->nummodelsurfaces ||
+		!R_PrepareBrush(currententity, currentmodel, modelorg, !gl_config.multitexture))
 	{
 		return;
 	}
 
 	gl_state.currenttextures[0] = gl_state.currenttextures[1] = -1;
-
-	if (currententity->angles[0] || currententity->angles[1] || currententity->angles[2])
-	{
-		rotated = true;
-
-		for (i = 0; i < 3; i++)
-		{
-			mins[i] = currententity->origin[i] - currentmodel->radius;
-			maxs[i] = currententity->origin[i] + currentmodel->radius;
-		}
-	}
-	else
-	{
-		rotated = false;
-		VectorAdd(currententity->origin, currentmodel->mins, mins);
-		VectorAdd(currententity->origin, currentmodel->maxs, maxs);
-	}
-
-	if (r_cull->value && R_CullBox(mins, maxs, frustum))
-	{
-		return;
-	}
-
 	if (gl_zfix->value)
 	{
 		glEnable(GL_POLYGON_OFFSET_FILL);
@@ -1390,20 +1414,6 @@ R_DrawBrushModel(entity_t *currententity, const model_t *currentmodel)
 
 	glColor4f(1, 1, 1, 1);
 	memset(gl_lms.lightmap_surfaces, 0, sizeof(gl_lms.lightmap_surfaces));
-
-	VectorSubtract(r_newrefdef.vieworg, currententity->origin, modelorg);
-
-	if (rotated)
-	{
-		vec3_t temp;
-		vec3_t forward, right, up;
-
-		VectorCopy(modelorg, temp);
-		AngleVectors(currententity->angles, forward, right, up);
-		modelorg[0] = DotProduct(temp, forward);
-		modelorg[1] = -DotProduct(temp, right);
-		modelorg[2] = DotProduct(temp, up);
-	}
 
 	glPushMatrix();
 	currententity->angles[0] = -currententity->angles[0];
@@ -1673,10 +1683,9 @@ static void
 R_GetBrushesLighting(void)
 {
 	int i, k;
-	vec3_t mins, maxs;
+	vec3_t eye;
 	msurface_t *surf;
 	cplane_t *pplane;
-	dlight_t *lt;
 	float dot;
 
 	if (!gl_config.multitexture || !r_drawentities->value || gl1_flashblend->value)
@@ -1701,35 +1710,9 @@ R_GetBrushesLighting(void)
 		}
 
 		PP_DP_WORLD_ADD(DPW_BRUSH_LIGHT_MODELS, 1);
-		// from R_DrawBrushModel()
-		if (currententity->angles[0] || currententity->angles[1] || currententity->angles[2])
-		{
-			for (k = 0; k < 3; k++)
-			{
-				mins[k] = currententity->origin[k] - currentmodel->radius;
-				maxs[k] = currententity->origin[k] + currentmodel->radius;
-			}
-		}
-		else
-		{
-			VectorAdd(currententity->origin, currentmodel->mins, mins);
-			VectorAdd(currententity->origin, currentmodel->maxs, maxs);
-		}
-
-		if (r_cull->value && R_CullBox(mins, maxs, frustum))
+		if (!R_PrepareBrush(currententity, currentmodel, eye, true))
 		{
 			continue;
-		}
-
-		// from R_DrawInlineBModel()
-		lt = r_newrefdef.dlights;
-
-		for (k = 0; k < r_newrefdef.num_dlights; k++, lt++)
-		{
-			PP_DP_WORLD_ADD(DPW_BRUSH_LIGHT_DLIGHT_TESTS, 1);
-			R_MarkLights(lt, 1 << k,
-				currentmodel->nodes + currentmodel->firstnode,
-				r_dlightframecount, R_MarkSurfaceLights);
 		}
 
 		surf = &currentmodel->surfaces[currentmodel->firstmodelsurface];
@@ -1745,7 +1728,7 @@ R_GetBrushesLighting(void)
 
 			// find which side of the node we are on
 			pplane = surf->plane;
-			dot = DotProduct(modelorg, pplane->normal) - pplane->dist;
+			dot = DotProduct(eye, pplane->normal) - pplane->dist;
 
 			if (((surf->flags & SURF_PLANEBACK) && (dot < -BACKFACE_EPSILON)) ||
 				(!(surf->flags & SURF_PLANEBACK) && (dot > BACKFACE_EPSILON)))

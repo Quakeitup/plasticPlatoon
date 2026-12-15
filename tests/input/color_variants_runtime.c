@@ -580,7 +580,7 @@ static void controls(void)
 	else if (!strcmp(op, "ads") && sscanf(line, "%*s %d %d", &slot, &value) == 2 &&
 		slot >= 0 && slot < SS_MAX_LOCAL_PLAYERS && (value == 0 || value == 1)) {
 		ss_local_player_t *player = get_slot(slot);
-		if (player) player->ads_down = value != 0;
+		if (player) player->ads_key_down = player->ads_down = value != 0;
 		if (!slot) {
 			if (add_text) add_text(value ? "+ads\n" : "-ads\n");
 			else fputs("PP_COLOR_ERROR primary ads needs PP_COLOR_Cbuf_AddText\n", stderr);

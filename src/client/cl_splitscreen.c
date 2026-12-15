@@ -5216,11 +5216,11 @@ SS_HandleGameplayKey(int key, qboolean down)
 		return true; \
 	}
 	SS_ACTION_BINDING("+attack", attack_down, BUTTON_ATTACK)
-	if (!strcmp(binding, "+ads") && in_tank)
+	if (!strcmp(binding, "+ads") && (in_tank || !Cvar_VariableValue("cl_ads_toggle")))
 	{
 		slot->ads_key_down = down;
 	}
-	else if (!strcmp(binding, "+ads") && Cvar_VariableValue("cl_ads_toggle"))
+	else if (!strcmp(binding, "+ads"))
 	{
 		/* Toggled aim: each press flips it, the release does nothing. */
 		if (down && !slot->ads_key_down)

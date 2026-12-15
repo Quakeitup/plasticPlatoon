@@ -1000,6 +1000,10 @@ typedef struct
 	float used;
 	int map_serial;
 	brain_cell_t cells[BRAIN_CELLS];
+	/* Area scoring shares one ordered list across candidate destinations. */
+	float threat_time;
+	int threat_count;
+	struct { int index; float value; } threats[BRAIN_CELLS];
 	brain_opponent_t opponents[BRAIN_OPPONENTS];
 	brain_score_t weapons[16];
 	brain_score_t retreat;
@@ -1020,12 +1024,6 @@ static int map_serial;
 static float leader[MAX_CLIENTS];
 static float next_leader, chat_global_after;
 static cvar_t *bot_learning, *bot_grudges, *bot_chat, *bot_zones;
-
-float
-Brain_Now(void)
-{
-	return brain_clock;
-}
 
 static float
 Score_Fade(const brain_score_t *s, float half)
@@ -1067,32 +1065,46 @@ Brain_Learning(void)
 static bot_brain_t *
 Brain_Get(const edict_t *ent)
 {
-	bot_brain_t *free_slot = NULL;
-	const char *name;
+	static bot_brain_t *by_slot[MAX_CLIENTS];
 	if (!ent || !ent->client || !(ent->svflags & SVF_BOT))
 		return NULL;
-	name = ent->client->pers.netname;
-	for (int i = 0; i < BRAIN_BOTS; i++)
+
+	const char *name = ent->client->pers.netname;
+	int slot = ent - g_edicts - 1;
+	if (slot < 0 || slot >= MAX_CLIENTS)
+		return NULL;
+	bot_brain_t *b = by_slot[slot];
+	/* Names, client slots and brain records can each be reused independently. */
+	if (!b || strcmp(b->name, name))
 	{
-		if (!strcmp(brains[i].name, name))
+		bot_brain_t *oldest = brains;
+		b = NULL;
+		for (int i = 0; i < BRAIN_BOTS; i++)
 		{
-			bot_brain_t *b = &brains[i];
-			b->used = brain_clock;
-			if (b->map_serial != map_serial)
+			if (!strcmp(brains[i].name, name))
 			{
-				memset(b->cells, 0, sizeof(b->cells));
-				b->map_serial = map_serial;
+				b = &brains[i];
+				break;
 			}
-			return b;
+			if (brains[i].used < oldest->used)
+				oldest = &brains[i];
 		}
-		if (!free_slot || brains[i].used < free_slot->used)
-			free_slot = &brains[i];
+		if (!b)
+		{
+			b = oldest;
+			memset(b, 0, sizeof(*b));
+			Q_strlcpy(b->name, name, sizeof(b->name));
+		}
+		by_slot[slot] = b;
 	}
-	memset(free_slot, 0, sizeof(*free_slot));
-	Q_strlcpy(free_slot->name, name, sizeof(free_slot->name));
-	free_slot->used = brain_clock;
-	free_slot->map_serial = map_serial;
-	return free_slot;
+	b->used = brain_clock;
+	if (b->map_serial != map_serial)
+	{
+		memset(b->cells, 0, sizeof(b->cells));
+		b->map_serial = map_serial;
+		b->threat_count = 0;
+	}
+	return b;
 }
 
 static int
@@ -1110,6 +1122,9 @@ Brain_Cell(bot_brain_t *b, const vec3_t p, qboolean create, float half)
 	int key = Brain_CellKey(p), start = (unsigned int)(key * 2654435761u) % BRAIN_CELLS;
 	brain_cell_t *stalest = NULL;
 	float stalest_weight = 0;
+	/* A writer may replace a cell or change its score within this frame. */
+	if (create)
+		b->threat_count = -1;
 	for (int i = 0; i < 16; i++)
 	{
 		brain_cell_t *c = &b->cells[(start + i) % BRAIN_CELLS];
@@ -1212,10 +1227,9 @@ Brain_Spawned(edict_t *ent)
 }
 
 void
-Brain_Alive(edict_t *ent, qboolean fighting)
+Brain_Alive(edict_t *ent)
 {
 	bot_brain_t *b;
-	(void)fighting;
 	if (!ent || !Brain_Learning() || !(b = Brain_Get(ent)) || brain_clock < b->next_passage)
 		return;
 	b->next_passage = brain_clock + 2;
@@ -1811,13 +1825,25 @@ Brain_AreaFactor(const edict_t *bot, const vec3_t origin)
 	}
 	VectorCopy(origin, eye);
 	eye[2] += 22;
-	for (int i = 0; i < BRAIN_CELLS; i++)
+	if (b->threat_count < 0 || b->threat_time != brain_clock)
 	{
-		brain_cell_t *t = &b->cells[i];
-		float threat;
+		b->threat_time = brain_clock;
+		b->threat_count = 0;
+		for (int i = 0; i < BRAIN_CELLS; i++)
+		{
+			brain_cell_t *t = &b->cells[i];
+			float threat;
+			if (!t->key || (threat = Score_Effect(&t->threat, HALF_THREAT)) < 0.15f)
+				continue;
+			b->threats[b->threat_count].index = i;
+			b->threats[b->threat_count++].value = threat;
+		}
+	}
+	for (int i = 0; i < b->threat_count; i++)
+	{
+		brain_cell_t *t = &b->cells[b->threats[i].index];
+		float threat = b->threats[i].value;
 		vec3_t d;
-		if (!t->key || (threat = Score_Effect(&t->threat, HALF_THREAT)) < 0.15f)
-			continue;
 		VectorSubtract(t->center, origin, d);
 		if (VectorLength(d) < 320)
 			score += threat * style->contest * 0.6f; /* go and take that spot */
@@ -2043,10 +2069,12 @@ Shown(float score)
 }
 
 void
-Brain_Report(const char *bot, void (*line)(void *context, const char *text), void *context)
+Brain_Report(const char *bot, void (*line)(void *context, const char *text), void *context, qboolean menu)
 {
 	bot_brain_t *b = NULL;
 	char text[160];
+	/* Title, retreat and the four section headings. */
+	int available = PP_MENU_TEXT_LINES - 6;
 	const bot_personality_t *style = &table[0];
 	edict_t *ent = NULL;
 	for (int i = 0; i < BRAIN_BOTS; i++)
@@ -2078,6 +2106,7 @@ Brain_Report(const char *bot, void (*line)(void *context, const char *text), voi
 		brain_opponent_t *o = &b->opponents[i];
 		if (!*o->name || (!o->seen && !o->grudge.time && !o->respect.time))
 			continue;
+		available--;
 		Com_sprintf(text, sizeof(text), "  %-15s grudge %3d  respect %3d  seen %s", o->name,
 			Shown(Score_Get(&o->grudge, HALF_GRUDGE)), Shown(Score_Get(&o->respect, HALF_RESPECT)),
 			o->seen ? va("%.0fs ago", brain_clock - o->seen) : "never");
@@ -2107,22 +2136,46 @@ Brain_Report(const char *bot, void (*line)(void *context, const char *text), voi
 		}
 		for (int i = 0; i < count && i < 6; i++)
 		{
+			available--;
 			Com_sprintf(text, sizeof(text), "  near %5.0f %5.0f %4.0f  safety %3d", list[i]->center[0],
 				list[i]->center[1], list[i]->center[2], Shown(Score_Get(&list[i]->danger, style->danger_memory)));
 			line(context, text);
 		}
 	}
+	/* Keep the complete weapon section. Only trim threats for the menu. */
+	for (int r = 0; r < BOT_RANKED_WEAPONS; r++)
+		if (b->weapons[style->ranking[r]].time > 0)
+			available--;
+	struct { brain_cell_t *cell; float value; } threats[BRAIN_CELLS];
+	int count = 0;
 	line(context, "Where it was shot from (threat):");
-	for (int i = 0; i < BRAIN_CELLS; i++)
+	for (int i = 0; b->map_serial == map_serial && i < BRAIN_CELLS; i++)
 	{
 		brain_cell_t *c = &b->cells[i];
 		float v = c->key ? Score_Get(&c->threat, HALF_THREAT) : 0;
-		if (v >= 0.1f)
+		if (v < 0.1f)
+			continue;
+		int j = count++;
+		while (j > 0 && v > threats[j - 1].value)
 		{
-			Com_sprintf(text, sizeof(text), "  near %5.0f %5.0f %4.0f  threat %3d", c->center[0], c->center[1],
-				c->center[2], (int)roundf(100 * v));
-			line(context, text);
+			threats[j] = threats[j - 1];
+			j--;
 		}
+		threats[j].cell = c;
+		threats[j].value = v;
+	}
+	int shown = menu && count > available ? available - 1 : count;
+	for (int i = 0; i < shown; i++)
+	{
+		brain_cell_t *c = threats[i].cell;
+		Com_sprintf(text, sizeof(text), "  near %5.0f %5.0f %4.0f  threat %3d", c->center[0], c->center[1],
+			c->center[2], (int)roundf(100 * threats[i].value));
+		line(context, text);
+	}
+	if (shown < count)
+	{
+		Com_sprintf(text, sizeof(text), "  %d more threats omitted", count - shown);
+		line(context, text);
 	}
 	line(context, "Weapons (how they worked for it):");
 	for (int r = 0; r < BOT_RANKED_WEAPONS; r++)

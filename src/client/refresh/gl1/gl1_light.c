@@ -197,7 +197,7 @@ R_PushDlights(void)
 
 	for (i = 0; i < r_newrefdef.num_dlights; i++, l++)
 	{
-		R_MarkLights(l, 1 << i, r_worldmodel->nodes, r_dlightframecount,
+		R_MarkLights(l, 1u << i, r_worldmodel->nodes, r_dlightframecount,
 			R_MarkSurfaceLights);
 	}
 }
@@ -397,15 +397,16 @@ R_AddDynamicLights(msurface_t *surf)
 
 	for (lnum = 0; lnum < r_newrefdef.num_dlights; lnum++)
 	{
-		if (!(surf->dlightbits & (1 << lnum)))
+		if (!(surf->dlightbits & (1u << lnum)))
 		{
 			continue; /* not lit by this light */
 		}
 		if (pp_drawprofile_active) ++dp_hits;
 
 		dl = &r_newrefdef.dlights[lnum];
+		const float *origin = surf->brush_light_origins ? surf->brush_light_origins[lnum] : dl->origin;
 		frad = dl->intensity;
-		fdist = DotProduct(dl->origin, surf->plane->normal) -
+		fdist = DotProduct(origin, surf->plane->normal) -
 				surf->plane->dist;
 		frad -= fabs(fdist);
 
@@ -422,7 +423,7 @@ R_AddDynamicLights(msurface_t *surf)
 
 		for (i = 0; i < 3; i++)
 		{
-			impact[i] = dl->origin[i] -
+			impact[i] = origin[i] -
 						surf->plane->normal[i] * fdist;
 		}
 

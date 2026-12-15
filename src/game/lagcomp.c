@@ -53,9 +53,6 @@ static int saved_count;
 
 static cvar_t *sv_lagcomp, *sv_lagcomp_max, *sv_lagcomp_lerp;
 
-/* counters for the match log: shots traced, and what rewinding changed */
-static int stat_traces, stat_gained, stat_lost, stat_swapped;
-
 static void
 LagComp_Init(void)
 {
@@ -93,7 +90,6 @@ LagComp_Reset(void)
 		history[i].framenum = -1;
 	}
 	saved_count = 0;
-	stat_traces = stat_gained = stat_lost = stat_swapped = 0;
 }
 
 /* Called at the end of every game frame: this is what the snapshots show. */
@@ -145,9 +141,14 @@ LagComp_Delay(const edict_t *shooter)
 	float lerp, back;
 	int lag, snapshot;
 
+	if (!shooter || !shooter->client || (shooter->svflags & SVF_BOT) ||
+		!gi.GetClientLagFrames || !deathmatch->value)
+	{
+		return 0;
+	}
+
 	LagComp_Init();
-	if (!sv_lagcomp->value || !deathmatch->value || !shooter || !shooter->client ||
-		(shooter->svflags & SVF_BOT) || !gi.GetClientLagFrames)
+	if (!sv_lagcomp->value)
 	{
 		return 0;
 	}
@@ -303,45 +304,12 @@ LagComp_Trace(const edict_t *shooter, vec3_t start, vec3_t mins, vec3_t maxs, ve
 	edict_t *passent, int contentmask)
 {
 	float back = LagComp_Delay(shooter);
-	trace_t now, then;
+	qboolean rewound = back > 0 && LagComp_Begin(shooter, back);
+	trace_t result = gi.trace(start, mins, maxs, end, passent, contentmask);
 
-	now = gi.trace(start, mins, maxs, end, passent, contentmask);
-	if (back <= 0 || !LagComp_Begin(shooter, back))
+	if (rewound)
 	{
-		return now;
+		LagComp_End();
 	}
-
-	then = gi.trace(start, mins, maxs, end, passent, contentmask);
-	LagComp_End();
-
-	stat_traces++;
-	if (now.ent != then.ent)
-	{
-		const qboolean was_player = now.ent && now.ent->client;
-		const qboolean is_player = then.ent && then.ent->client;
-
-		if (!was_player && is_player)
-		{
-			stat_gained++;
-		}
-		else if (was_player && !is_player)
-		{
-			stat_lost++;
-		}
-		else if (was_player && is_player)
-		{
-			stat_swapped++;
-		}
-	}
-
-	return then;
-}
-
-void
-LagComp_Stats(int *traces, int *gained, int *lost, int *swapped)
-{
-	*traces = stat_traces;
-	*gained = stat_gained;
-	*lost = stat_lost;
-	*swapped = stat_swapped;
+	return result;
 }

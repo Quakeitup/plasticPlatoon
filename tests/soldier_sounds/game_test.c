@@ -18,6 +18,22 @@ static char sound_names[128][MAX_QPATH];
 static int sound_count, last_sound, last_channel, played;
 static int previous_alert_phrase = -1;
 
+/* A full RunFrame also registers the roster and server menu settings. */
+static cvar_t *cvar(const char *name, const char *value, int flags)
+{
+    static cvar_t vars[32];
+    static int count;
+    for (int i = 0; i < count; i++)
+        if (!strcmp(vars[i].name, name)) return &vars[i];
+    assert(count < ARRLEN(vars));
+    cvar_t *var = &vars[count++];
+    var->name = (char *)name;
+    var->string = (char *)value;
+    var->value = atof(value);
+    var->flags = flags;
+    return var;
+}
+
 static const struct {
     const char *path;
     int phrase;
@@ -375,6 +391,7 @@ static void test_alert_variations(struct soldier_case *test)
 int main(void)
 {
     size_t i;
+    gi.cvar = cvar;
     gi.modelindex = model_index;
     gi.setmodel = set_model;
     gi.soundindex = sound_index;

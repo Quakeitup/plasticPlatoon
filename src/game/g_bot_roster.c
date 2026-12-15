@@ -143,7 +143,7 @@ Roster_ServerCommand(const char *cmd)
 		if (gi.argc() < 3)
 			gi.dprintf("Usage: sv botmemory <bot name>\n");
 		else
-			Brain_Report(gi.argv(2), Roster_PrintLine, NULL);
+			Brain_Report(gi.argv(2), Roster_PrintLine, NULL, false);
 		return;
 	}
 	if (!Q_stricmp(cmd, "bot_reload"))

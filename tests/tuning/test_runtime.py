@@ -90,6 +90,18 @@ class TuningRuntimeTests(unittest.TestCase):
         (custom / 'default.json').write_text(json.dumps(profile))
         self.run_game(self.outside, profile_dir=custom, rate=31)
 
+    def test_legacy_profile_reports_unused_sections_and_keeps_valid_overrides(self):
+        custom = self.root / 'legacy'
+        custom.mkdir()
+        profile = json.loads((self.base / 'tuning/default.json').read_text())
+        profile['weapon_overrides']['M60']['fire_mode']['rate_rps'] = 31
+        profile['weapon_overrides']['GRENADE_LAUNCHER']['projectile'] = {}
+        profile['throwables'] = {}
+        (custom / 'default.json').write_text(json.dumps(profile))
+        log = self.run_game(self.outside, profile_dir=custom, rate=31)
+        self.assertIn('GRENADE_LAUNCHER projectile and fire effects use compiled settings', log)
+        self.assertIn('throwables and resupply items use compiled settings', log)
+
     def test_selected_datadir_has_priority_over_binary_folder(self):
         data = self.root / 'selected-data'
         (data / 'baseq2/tuning').mkdir(parents=True)

@@ -72,6 +72,7 @@ typedef struct msurface_s
 	/* lighting info */
 	int dlightframe;
 	int dlightbits;
+	const vec3_t *brush_light_origins; /* NULL on world faces */
 	qboolean dirty_lightmap;	// lightmap has dynamic lights from previous frame (mtex only)
 
 	int lightmaptexturenum;
@@ -104,6 +105,7 @@ typedef struct model_s
 
 	/* brush model */
 	int firstmodelsurface, nummodelsurfaces;
+	vec3_t *brush_light_origins; /* per-view light positions in inline model space */
 	int lightmap; /* only for submodels */
 
 	int numsubmodels;

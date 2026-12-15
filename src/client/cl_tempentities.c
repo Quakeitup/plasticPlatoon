@@ -604,6 +604,11 @@ CL_SpawnMuzzleFlashSprite(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up
 	qboolean attached_muzzle = false;
 	qboolean launcher_flash = false;
 
+	if (cl_mflash_enabled && !cl_mflash_enabled->value)
+	{
+		return;
+	}
+
 	/* MZ_GRENADE is also used by hand-grenade tuning/review. The local
 	 * split parser installs the shooter's playerstate before reaching here;
 	 * only the launcher model may select its authored muzzle alignment. */

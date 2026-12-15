@@ -10,9 +10,19 @@ char *CopyString(const char *s) { return strdup(s); }
 void Com_Printf(const char *fmt,...) { if (strstr(fmt,"deprecated")) ++warnings; }
 void Cmd_RemoveCommand(const char *name) { (void)name; }
 
+int Com_ServerState(void) { return 1; }
+void FS_BuildGameSpecificSearchPath(const char *dir) { (void)dir; assert(!"unexpected game change"); }
+
 int main(void)
 {
     cvar_lookup_cache=Cvar_Get("cvar_lookup_cache","1",0);
+    cvar_t *latched = Cvar_Get("test_latch", "0", CVAR_LATCH);
+    Cvar_Set("test_latch", "1");
+    Cvar_Set("test_latch", "2");
+    assert(latched->value == 0 && !strcmp(latched->latched_string, "2"));
+    Cvar_GetLatchedVars();
+    Cvar_GetLatchedVars();
+    assert(!latched->latched_string && latched->value == 2 && !strcmp(latched->string, "2"));
     cvar_t *vars[2048]; char name[64];
     for (unsigned i=0;i<2048;++i) {
         snprintf(name,sizeof(name),"lookup_test_%04u",i);

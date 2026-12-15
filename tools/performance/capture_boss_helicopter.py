@@ -48,14 +48,7 @@ def main():
             '+set','vid_renderer',a.renderer,'+set','r_mode','-1','+set','r_customwidth','1280','+set','r_customheight','720',
             '+exec','boss-review.cfg'],cwd=runtime,env=env,stdout=log,stderr=subprocess.STDOUT)
         c=FileControls(control,logpath,process)
-        def wait(fn,label,timeout=30):
-            end=time.monotonic()+timeout
-            while time.monotonic()<end:
-                value=fn()
-                if value:return value
-                if process.poll() is not None:raise RuntimeError('Engine exited: '+label)
-                time.sleep(.04)
-            raise RuntimeError('Timed out: '+label)
+        wait = c.wait
         def state():return c.record('boss_state','PP_BOSS_STATE ')
         def boss():return next(iter(state()['bosses']),None)
         def render():return c.record('boss_render','PP_BOSS_RENDER ')

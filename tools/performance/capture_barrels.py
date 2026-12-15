@@ -49,14 +49,7 @@ def main():
             '+set','s_initsound','0','+set','vid_renderer',args.renderer,'+exec','barrel-review.cfg'],
             cwd=runtime,env=env,stdout=log,stderr=subprocess.STDOUT)
         c = FileControls(control,logpath,process)
-        def wait(fn,label,timeout=30):
-            deadline = time.monotonic()+timeout
-            while time.monotonic()<deadline:
-                value = fn()
-                if value:return value
-                if process.poll() is not None:raise RuntimeError('Engine exited: '+label)
-                time.sleep(.04)
-            raise RuntimeError('Timed out: '+label)
+        wait = c.wait
         def entities():return c.record('enemy_state','PP_COLOR_ENEMIES ')['entities']
         def barrel():return next((e for e in entities() if e['model']==MODEL),None)
         def pose(eye,target):

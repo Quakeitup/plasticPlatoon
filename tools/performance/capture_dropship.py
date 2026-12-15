@@ -146,17 +146,8 @@ def main():
     try:
         with logpath.open('w') as log:
             process = subprocess.Popen(command,cwd=runtime,env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
-            controls = FileControls(control,logpath,process)
-            def wait(check, label, timeout=40):
-                end = time.monotonic()+timeout
-                while time.monotonic()<end:
-                    value = check()
-                    if value:
-                        return value
-                    if process.poll() is not None:
-                        raise RuntimeError('Engine exited: '+label)
-                    time.sleep(.04)
-                raise RuntimeError('Timed out: '+label)
+            controls = FileControls(control, logpath, process, timeout=40)
+            wait = controls.wait
             def ships():
                 return controls.record('dropship_state','PP_DROPSHIP_STATE ')['dropships']
             def ship(name):

@@ -313,6 +313,9 @@ Mod_LoadSubmodels (model_t *loadmodel, byte *mod_base, lump_t *l)
 
 	loadmodel->submodels = out;
 	loadmodel->numsubmodels = count;
+	/* Atlas regeneration visits surfaces in texture order after all moving
+	 * brushes have been marked. Keep their local origins until then. */
+	vec3_t *origins = count > 1 ? Hunk_Alloc((count - 1) * MAX_DLIGHTS * sizeof(vec3_t)) : NULL;
 
 	for (i = 0; i < count; i++, in++, out++)
 	{
@@ -344,10 +347,23 @@ Mod_LoadSubmodels (model_t *loadmodel, byte *mod_base, lump_t *l)
 		// visleafs
 		out->numleafs = 0;
 		//  check limits
-		if (out->firstnode >= loadmodel->numnodes)
+		if ((out->firstnode < 0 && out->nummodelsurfaces) || out->firstnode >= loadmodel->numnodes)
 		{
 			Com_Error(ERR_DROP, "%s: Inline model %i has bad firstnode",
 					__func__, i);
+		}
+		if (out->firstmodelsurface < 0 || out->nummodelsurfaces < 0 ||
+			out->firstmodelsurface > loadmodel->numsurfaces - out->nummodelsurfaces)
+		{
+			Com_Error(ERR_DROP, "%s: Inline model %i has bad face range", __func__, i);
+		}
+		if (i)
+		{
+			out->brush_light_origins = origins + (i - 1) * MAX_DLIGHTS;
+			for (j = 0; j < out->nummodelsurfaces; ++j)
+			{
+				out->surfaces[out->firstmodelsurface + j].brush_light_origins = out->brush_light_origins;
+			}
 		}
 	}
 }
@@ -740,6 +756,7 @@ Mod_LoadBrushModel(model_t *mod, void *buffer, int modfilelen)
 	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_LEAFS], sizeof(dleaf_t), sizeof(mleaf_t), 0);
 	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_NODES], sizeof(dnode_t), sizeof(mnode_t), 0);
 	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_MODELS], sizeof(dmodel_t), sizeof(model_t), 0);
+	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_MODELS], sizeof(dmodel_t), MAX_DLIGHTS * sizeof(vec3_t), 0);
 
 	mod->extradata = Hunk_Begin(hunkSize);
 	mod->type = mod_brush;

@@ -1216,6 +1216,10 @@ SDL_Update(void)
 
 	if (!soundtime)
 	{
+#ifndef USE_SDL3
+		/* The first callback needs this lock to advance playpos. */
+		SDL_UnlockAudio();
+#endif
 		return;
 	}
 

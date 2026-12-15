@@ -53,16 +53,34 @@ static qboolean httpSecondChance = true;
    still got errors we're falling back to UDP. So:
      - 0: Virgin state, r1q2-style URLs.
      - 1: Second iteration, q2pro-style URL.
-     - 3: Third iteration, UDP downloads. */
+     - 2: Third iteration, UDP downloads. */
 static unsigned int precacherIteration;
 
 /* Another quirk: Don't restart texture downloading from the beginning,
    instead continue after the last requested texture. This is used to
    skip over a texture missing on the server. */
 static qboolean dont_restart_texture_stage;
+static qboolean second_try;
 
 // r1q2 searches the global filelist at /, q2pro at /gamedir...
 static qboolean gamedirForFilelist;
+
+/* Retry passes within a map share this state. A completed map or a
+ * disconnect must leave the next server on the first URL layout. */
+void
+CL_ResetDownloadState(void)
+{
+	forceudp = false;
+	precacherIteration = 0;
+	gamedirForFilelist = false;
+	httpSecondChance = true;
+	dont_restart_texture_stage = false;
+	second_try = false;
+#ifdef USE_CURL
+	dlquirks.filelist = true;
+	dlquirks.error = false;
+#endif
+}
 
 static const char *env_suf[6] = {"rt", "bk", "lf", "ft", "up", "dn"};
 static const char *sky_exts[] = {"tga", "pcx", "png"};
@@ -601,16 +619,7 @@ CL_RequestNextDownload(void)
 	}
 #endif
 
-	/* This map is done, start over for next map. */
-	forceudp = false;
-	precacherIteration = 0;
-	gamedirForFilelist = false;
-	httpSecondChance = true;
-	dont_restart_texture_stage = false;
-
-#ifdef USE_CURL
-	dlquirks.filelist = true;
-#endif
+	CL_ResetDownloadState();
 
 	CL_RegisterSounds();
 	CL_PrepRefresh();
@@ -695,7 +704,6 @@ CL_DownloadFilter(const char *filename)
 	char *nodownload_token = strtok(nodownload, " ");
 	while (nodownload_token != NULL)
 	{
-		Com_Printf("Token: %s\n", nodownload_token);
 		if (Q_strcasestr(filename, nodownload_token))
 		{
 			Com_Printf("Filename is filtered by cl_nodownload_list: %s\n", filename);
@@ -875,15 +883,29 @@ CL_Download_f(void)
 	cls.downloadnumber++;
 }
 
-/*
- * A download message has been received from the server
- */
+static void
+CL_FinishDownload(qboolean failed)
+{
+	/* Sky requests normally retry the current variant until it exists.
+	 * Do not get stuck re-requesting a file we could not save. */
+	if (failed && precache_check > ENV_CNT && precache_check < TEXTURE_CNT)
+	{
+		precache_check++;
+		dont_restart_texture_stage = true;
+	}
+	cls.download = NULL;
+	cls.downloadpercent = 0;
+	cls.downloadname[0] = 0;
+	cls.downloadtempname[0] = 0;
+	CL_RequestNextDownload();
+}
+
+/* A download message has been received from the server. */
 void
 CL_ParseDownload(void)
 {
 	char name[MAX_OSPATH];
-	int r, percent, size;
-	static qboolean second_try;
+	int percent, size;
 
 	/* read the data */
 	size = MSG_ReadShort(&net_message);
@@ -912,9 +934,7 @@ CL_ParseDownload(void)
 			second_try = true;
 		}
 
-		cls.downloadname[0] = 0;
-		cls.downloadtempname[0] = 0;
-		CL_RequestNextDownload();
+		CL_FinishDownload(false);
 		return;
 	}
 
@@ -939,17 +959,16 @@ CL_ParseDownload(void)
 		{
 			net_message.readcount += size;
 			Com_Printf("Failed to open %s\n", cls.downloadtempname);
-			cls.downloadname[0] = 0;
-			cls.downloadtempname[0] = 0;
-			CL_RequestNextDownload();
+			CL_FinishDownload(true);
 			return;
 		}
 	}
 
-	fwrite(net_message.data + net_message.readcount, 1, size, cls.download);
+	size_t written = fwrite(net_message.data + net_message.readcount, 1, size, cls.download);
 	net_message.readcount += size;
 
-	if (percent != 100)
+	qboolean failed = written != (size_t)size || ferror(cls.download);
+	if (!failed && percent != 100)
 	{
 		/* request next block */
 		cls.downloadpercent = percent;
@@ -957,30 +976,29 @@ CL_ParseDownload(void)
 		MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
 		SZ_Print(&cls.netchan.message, "nextdl");
 		cls.forcePacket = true;
+		return;
+	}
+
+	/* Buffered writes can first report a full disk at close. */
+	if (fclose(cls.download) != 0)
+	{
+		failed = true;
+	}
+	CL_DownloadFileName(name, sizeof(name), cls.downloadtempname);
+	if (failed)
+	{
+		Com_Printf("Failed to write %s\n", cls.downloadtempname);
+		Sys_Remove(name);
 	}
 	else
 	{
-		char oldn[MAX_OSPATH];
-		char newn[MAX_OSPATH];
-
-		fclose(cls.download);
-
-		/* rename the temp file to it's final name */
-		CL_DownloadFileName(oldn, sizeof(oldn), cls.downloadtempname);
-		CL_DownloadFileName(newn, sizeof(newn), cls.downloadname);
-		r = Sys_Rename(oldn, newn);
-
-		if (r)
+		char target[MAX_OSPATH];
+		CL_DownloadFileName(target, sizeof(target), cls.downloadname);
+		if (Sys_Rename(name, target) != 0)
 		{
-			Com_Printf("failed to rename.\n");
+			Com_Printf("Failed to rename %s to %s\n", name, target);
+			failed = true;
 		}
-
-		cls.download = NULL;
-		cls.downloadpercent = 0;
-		cls.downloadname[0] = 0;
-		cls.downloadtempname[0] = 0;
-
-		/* get another file if needed */
-		CL_RequestNextDownload();
 	}
+	CL_FinishDownload(failed);
 }

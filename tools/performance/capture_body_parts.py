@@ -58,14 +58,7 @@ def main():
             '+set','vid_renderer',a.renderer,'+set','r_mode','-1','+set','r_customwidth','1280','+set','r_customheight','720',
             '+exec','parts-review.cfg'],cwd=runtime,env=env,stdout=log,stderr=subprocess.STDOUT)
         c=FileControls(control,logpath,process)
-        def wait(fn,label,timeout=30):
-            deadline=time.monotonic()+timeout
-            while time.monotonic()<deadline:
-                value=fn()
-                if value:return value
-                if process.poll() is not None:raise RuntimeError('Engine exited: '+label)
-                time.sleep(.04)
-            raise RuntimeError('Timed out: '+label)
+        wait = c.wait
         def entities():return c.record('enemy_state','PP_COLOR_ENEMIES ')['entities']
         def pose(eye,target):
             d=[b-a for a,b in zip(eye,target)];yaw=math.degrees(math.atan2(d[1],d[0]));pitch=-math.degrees(math.atan2(d[2],math.hypot(*d[:2])))

@@ -12,7 +12,7 @@
 #include <stdlib.h>
 
 /* Forward declaration for file reading */
-static char *PP_ReadFile(const char *filename, int *len_out);
+static char *PP_ReadFile(const char *filename);
 
 /* ============================================================================
  * CVARS
@@ -20,7 +20,6 @@ static char *PP_ReadFile(const char *filename, int *len_out);
 
 cvar_t *sv_weapon_profile;
 cvar_t *sv_weapon_profile_dir;
-cvar_t *sv_pure_weapons;
 
 /* ============================================================================
  * GLOBAL RUNTIME STATE
@@ -79,11 +78,6 @@ static const pp_weapon_params_t default_weapons[WEAP_PP_MAX] = {
 			.scope_overlay = false
 		},
 		.bracing = { .enabled = false },
-		.pickup_ammo_amount = 40,
-		.frame_activate_last = 4,
-		.frame_fire_last = 8,
-		.frame_idle_last = 52,
-		.frame_deactivate_last = 55
 	},
 
 	/* WEAP_PP_SHOTGUN - Replaces Shotgun */
@@ -113,11 +107,6 @@ static const pp_weapon_params_t default_weapons[WEAP_PP_MAX] = {
 			.scope_overlay = false
 		},
 		.bracing = { .enabled = false },
-		.pickup_ammo_amount = 10,
-		.frame_activate_last = 7,
-		.frame_fire_last = 18,
-		.frame_idle_last = 36,
-		.frame_deactivate_last = 39
 	},
 
 	/* WEAP_PP_DOUBLE_BARREL - Replaces Super Shotgun */
@@ -147,11 +136,6 @@ static const pp_weapon_params_t default_weapons[WEAP_PP_MAX] = {
 			.scope_overlay = false
 		},
 		.bracing = { .enabled = false },
-		.pickup_ammo_amount = 10,
-		.frame_activate_last = 6,
-		.frame_fire_last = 17,
-		.frame_idle_last = 57,
-		.frame_deactivate_last = 61
 	},
 
 	/* WEAP_PP_SMG - Compact automatic */
@@ -183,11 +167,6 @@ static const pp_weapon_params_t default_weapons[WEAP_PP_MAX] = {
 			.scope_overlay = false
 		},
 		.bracing = { .enabled = false },
-		.pickup_ammo_amount = 80,
-		.frame_activate_last = 3,
-		.frame_fire_last = 6,
-		.frame_idle_last = 14,
-		.frame_deactivate_last = 18
 	},
 
 	/* WEAP_PP_M16 - M16 profile */
@@ -217,11 +196,6 @@ static const pp_weapon_params_t default_weapons[WEAP_PP_MAX] = {
 			.scope_overlay = false
 		},
 		.bracing = { .enabled = false },
-		.pickup_ammo_amount = 60,
-		.frame_activate_last = 3,
-		.frame_fire_last = 5,
-		.frame_idle_last = 45,
-		.frame_deactivate_last = 49
 	},
 
 	/* WEAP_PP_M60 - Replaces Chaingun */
@@ -256,11 +230,6 @@ static const pp_weapon_params_t default_weapons[WEAP_PP_MAX] = {
 			.spread_crouched_hip = 1.0f,
 			.spread_ads = 0.5f
 		},
-		.pickup_ammo_amount = 60,
-		.frame_activate_last = 4,
-		.frame_fire_last = 31,
-		.frame_idle_last = 61,
-		.frame_deactivate_last = 64
 	},
 
 	/* WEAP_PP_FLAMETHROWER - Replaces Hyperblaster */
@@ -271,21 +240,6 @@ static const pp_weapon_params_t default_weapons[WEAP_PP_MAX] = {
 		.ammo_type = AMMO_FLAME_FUEL,
 		.ammo_per_shot = 1,
 		.fire_mode_type = FIRE_MODE_CONE_STREAM,
-		.flamethrower = {
-			.fuel_per_tick = 1.0f,
-			.tick_rate_hz = 15.0f,
-			.range_units = 220.0f,
-			.damage_per_tick = 6,
-			.ignite_chance = 1.0f
-		},
-		.burn_piles = {
-			.enabled = true,
-			.spawn_rate_hz = 6.0f,
-			.lifetime_sec = 6.0f,
-			.damage_per_tick = 8,
-			.tick_rate_hz = 5.0f,
-			.max_active = 32
-		},
 		.ads = {
 			.enabled = false,
 			.accuracy_multiplier = 1.0f,
@@ -295,11 +249,6 @@ static const pp_weapon_params_t default_weapons[WEAP_PP_MAX] = {
 			.scope_overlay = false
 		},
 		.bracing = { .enabled = false },
-		.pickup_ammo_amount = 100,
-		.frame_activate_last = 5,
-		.frame_fire_last = 20,
-		.frame_idle_last = 49,
-		.frame_deactivate_last = 53
 	},
 
 	/* WEAP_PP_GRENADE_LAUNCHER - Replaces Grenade Launcher */
@@ -310,16 +259,6 @@ static const pp_weapon_params_t default_weapons[WEAP_PP_MAX] = {
 		.ammo_type = AMMO_GL_ROUNDS_40MM,
 		.ammo_per_shot = 1,
 		.fire_mode_type = FIRE_MODE_PROJECTILE,
-		.projectile = {
-			.bounce = true,
-			.contact_detonation = false,
-			.speed = 660.0f,  /* Q2 default 600 * 1.1 */
-			.fuse_time_sec = 1.8f,
-			.gravity_scale = 1.0f,
-			.damage = 120,
-			.radius = 160,
-			.radius_damage = 120
-		},
 		.ads = {
 			.enabled = true,
 			.accuracy_multiplier = 0.5f,
@@ -329,11 +268,6 @@ static const pp_weapon_params_t default_weapons[WEAP_PP_MAX] = {
 			.scope_overlay = false
 		},
 		.bracing = { .enabled = false },
-		.pickup_ammo_amount = 8,
-		.frame_activate_last = 5,
-		.frame_fire_last = 16,
-		.frame_idle_last = 59,
-		.frame_deactivate_last = 64
 	},
 
 	/* WEAP_PP_BAZOOKA - Replaces Rocket Launcher */
@@ -344,16 +278,6 @@ static const pp_weapon_params_t default_weapons[WEAP_PP_MAX] = {
 		.ammo_type = AMMO_PP_ROCKETS,
 		.ammo_per_shot = 1,
 		.fire_mode_type = FIRE_MODE_PROJECTILE,
-		.projectile = {
-			.bounce = false,
-			.contact_detonation = true,
-			.speed = 715.0f,  /* Q2 default 650 * 1.1 */
-			.fuse_time_sec = 10.0f,
-			.gravity_scale = 0.0f,
-			.damage = 100,
-			.radius = 120,
-			.radius_damage = 120
-		},
 		.ads = {
 			.enabled = true,
 			.accuracy_multiplier = 0.5f,
@@ -363,11 +287,6 @@ static const pp_weapon_params_t default_weapons[WEAP_PP_MAX] = {
 			.scope_overlay = false
 		},
 		.bracing = { .enabled = false },
-		.pickup_ammo_amount = 3,
-		.frame_activate_last = 4,
-		.frame_fire_last = 12,
-		.frame_idle_last = 50,
-		.frame_deactivate_last = 54
 	},
 
 	/* WEAP_PP_SNIPER_RIFLE - Replaces Railgun */
@@ -397,11 +316,6 @@ static const pp_weapon_params_t default_weapons[WEAP_PP_MAX] = {
 			.scope_overlay = true
 		},
 		.bracing = { .enabled = false },
-		.pickup_ammo_amount = 6,
-		.frame_activate_last = 3,
-		.frame_fire_last = 18,
-		.frame_idle_last = 56,
-		.frame_deactivate_last = 61
 	},
 
 	/* WEAP_PP_MORTAR_CANNON - Replaces BFG */
@@ -412,16 +326,6 @@ static const pp_weapon_params_t default_weapons[WEAP_PP_MAX] = {
 		.ammo_type = AMMO_MORTAR_ROUNDS,
 		.ammo_per_shot = 1,
 		.fire_mode_type = FIRE_MODE_PROJECTILE,
-		.projectile = {
-			.bounce = false,
-			.contact_detonation = true,
-			.speed = 650.0f,
-			.fuse_time_sec = 10.0f,
-			.gravity_scale = 0.3f,
-			.damage = 200,
-			.radius = 480,
-			.radius_damage = 200
-		},
 		.ads = {
 			.enabled = true,
 			.accuracy_multiplier = 0.5f,
@@ -431,11 +335,6 @@ static const pp_weapon_params_t default_weapons[WEAP_PP_MAX] = {
 			.scope_overlay = false
 		},
 		.bracing = { .enabled = false },
-		.pickup_ammo_amount = 3,
-		.frame_activate_last = 8,
-		.frame_fire_last = 32,
-		.frame_idle_last = 55,
-		.frame_deactivate_last = 58
 	},
 
 	/* WEAP_PP_AIRSTRIKE_MARKER - New ultimate */
@@ -462,11 +361,6 @@ static const pp_weapon_params_t default_weapons[WEAP_PP_MAX] = {
 			.scope_overlay = false
 		},
 		.bracing = { .enabled = false },
-		.pickup_ammo_amount = 1,
-		.frame_activate_last = 4,
-		.frame_fire_last = 8,
-		.frame_idle_last = 20,
-		.frame_deactivate_last = 24
 	},
 	{
 		.id = WEAP_PP_THUNDERHEAD,
@@ -490,11 +384,6 @@ static const pp_weapon_params_t default_weapons[WEAP_PP_MAX] = {
 			.accuracy_multiplier = 0.43f,
 			.move_speed_scale = 0.45f
 		},
-		.pickup_ammo_amount = 10,
-		.frame_activate_last = 3,
-		.frame_fire_last = 6,
-		.frame_idle_last = 14,
-		.frame_deactivate_last = 18
 	}
 };
 
@@ -565,9 +454,6 @@ PP_Weapon_LoadDefaults(void)
 	g_weapon_profile.ads_move_speed_default = ADS_MOVE_SPEED_DEFAULT;
 	g_weapon_profile.ads_accuracy_mult_default = ADS_ACCURACY_MULT_DEFAULT;
 	g_weapon_profile.throw_cooldown_sec = 0.4f;
-
-	/* Checksum will be computed after any overrides are applied */
-	g_weapon_profile.checksum = 0;
 }
 
 void
@@ -576,7 +462,6 @@ PP_Weapon_Init(void)
 	/* Register cvars */
 	sv_weapon_profile = gi.cvar("sv_weapon_profile", "default", CVAR_SERVERINFO);
 	sv_weapon_profile_dir = gi.cvar("sv_weapon_profile_dir", "tuning", 0);
-	sv_pure_weapons = gi.cvar("sv_pure_weapons", "1", CVAR_SERVERINFO);
 
 	/* Load defaults */
 	PP_Weapon_LoadDefaults();
@@ -589,22 +474,6 @@ PP_Weapon_Init(void)
 			gi.dprintf("Weapon profile '%s' not found, using defaults\n", sv_weapon_profile->string);
 		}
 	}
-}
-
-void
-PP_Weapon_Shutdown(void)
-{
-	/* Nothing to clean up currently */
-}
-
-/* ============================================================================
- * PROFILE MANAGEMENT
- * ============================================================================ */
-
-const pp_weapon_profile_t *
-PP_Weapon_GetProfile(void)
-{
-	return &g_weapon_profile;
 }
 
 void
@@ -658,28 +527,6 @@ PP_Weapon_FromQ2Weapon(int q2_weapmodel)
 		case WEAP_BFG:            return WEAP_PP_MORTAR_CANNON;
 		default:                  return WEAP_PP_NONE;
 	}
-}
-
-const char *
-PP_Weapon_GetName(pp_weapon_id_t weapon_id)
-{
-	if (weapon_id < 0 || weapon_id >= WEAP_PP_MAX)
-	{
-		return "Unknown";
-	}
-
-	return g_weapon_profile.weapons[weapon_id].ui_name;
-}
-
-const char *
-PP_Ammo_GetName(pp_ammo_id_t ammo_id)
-{
-	if (ammo_id < 0 || ammo_id >= AMMO_PP_MAX)
-	{
-		return "Unknown";
-	}
-
-	return ammo_names[ammo_id];
 }
 
 /* ============================================================================
@@ -772,33 +619,6 @@ PP_Weapon_GetSpreadMultiplier(edict_t *ent, pp_weapon_id_t weapon_id)
 	}
 
 	return spread;
-}
-
-float
-PP_Weapon_GetMoveSpeedScale(edict_t *ent, pp_weapon_id_t weapon_id)
-{
-	const pp_weapon_params_t *params;
-	pp_client_weapon_state_t *ws;
-
-	if (!ent || !ent->client)
-	{
-		return 1.0f;
-	}
-
-	params = PP_Weapon_GetParams(weapon_id);
-	if (!params)
-	{
-		return 1.0f;
-	}
-
-	ws = &ent->client->weapon_state;
-
-	if (ws->ads_active && params->ads.enabled && !DM_UltimateActive(ent, ULT_ULTRASPEED))
-	{
-		return params->ads.move_speed_scale;
-	}
-
-	return 1.0f;
 }
 
 /* Walk speed while aiming down sights with the current weapon, in thousandths.
@@ -984,31 +804,11 @@ PP_Cmd_WeaponProfile(void)
 }
 
 /* ============================================================================
- * NETWORK SYNC (STUB - TO BE IMPLEMENTED)
- * ============================================================================ */
-
-void
-PP_Weapon_BroadcastProfile(void)
-{
-	/* TODO: Implement multiplayer profile broadcasting */
-	/* This would send the effective profile to all connected clients */
-}
-
-void
-PP_Weapon_ReceiveProfile(const void *data, int len)
-{
-	/* TODO: Implement client-side profile reception */
-	/* This would receive and apply the server's profile */
-	(void)data;
-	(void)len;
-}
-
-/* ============================================================================
  * FILE READING
  * ============================================================================ */
 
 static char *
-PP_ReadFile(const char *filename, int *len_out)
+PP_ReadFile(const char *filename)
 {
 	FILE *f;
 	char *buffer;
@@ -1046,11 +846,6 @@ PP_ReadFile(const char *filename, int *len_out)
 
 	buffer[size] = '\0';
 	fclose(f);
-
-	if (len_out)
-	{
-		*len_out = (int)size;
-	}
 
 	return buffer;
 }
@@ -1125,51 +920,6 @@ PP_ApplyFireModeOverrides(pp_hitscan_params_t *hitscan, json_value_t *fire_mode)
 
 	val = JSON_GetMember(fire_mode, "bloom_max");
 	if (val) hitscan->bloom_max = PP_ClampFloat(JSON_GetFloat(val, hitscan->bloom_max), 0.0f, 10.0f);
-
-	/* M60 special spread values */
-	val = JSON_GetMember(fire_mode, "spread_standing_hip");
-	if (val) ; /* Handled in bracing */
-
-	val = JSON_GetMember(fire_mode, "spread_crouched_hip");
-	if (val) ; /* Handled in bracing */
-
-	val = JSON_GetMember(fire_mode, "spread_ads");
-	if (val) ; /* Handled in bracing */
-}
-
-/* Apply projectile overrides */
-static void
-PP_ApplyProjectileOverrides(pp_projectile_params_t *proj, json_value_t *projectile)
-{
-	json_value_t *val;
-
-	if (!proj || !projectile) return;
-
-	val = JSON_GetMember(projectile, "bounce");
-	if (val) proj->bounce = JSON_GetBool(val, proj->bounce);
-
-	val = JSON_GetMember(projectile, "contact_detonation");
-	if (val) proj->contact_detonation = JSON_GetBool(val, proj->contact_detonation);
-
-	val = JSON_GetMember(projectile, "speed_multiplier_vs_q2");
-	if (val)
-	{
-		float mult = PP_ClampFloat(JSON_GetFloat(val, 1.0f), 0.5f, 3.0f);
-		/* Base Q2 speeds: grenade=600, rocket=650 */
-		if (proj->bounce)
-			proj->speed = 600.0f * mult;
-		else
-			proj->speed = 650.0f * mult;
-	}
-
-	val = JSON_GetMember(projectile, "fuse_time_sec");
-	if (val) proj->fuse_time_sec = PP_ClampFloat(JSON_GetFloat(val, proj->fuse_time_sec), 0.1f, 10.0f);
-
-	val = JSON_GetMember(projectile, "damage");
-	if (val) proj->damage = PP_ClampInt(JSON_GetInt(val, proj->damage), 0, 1000);
-
-	val = JSON_GetMember(projectile, "radius");
-	if (val) proj->radius = PP_ClampInt(JSON_GetInt(val, proj->radius), 0, 1024);
 }
 
 /* Apply ADS overrides */
@@ -1216,7 +966,6 @@ PP_ApplyWeaponOverrides(json_value_t *weapon_overrides)
 	json_value_t *weapon_obj;
 	json_value_t *fire_mode;
 	json_value_t *ads;
-	json_value_t *projectile;
 	pp_weapon_id_t weap_id;
 	pp_weapon_params_t *params;
 
@@ -1251,11 +1000,10 @@ PP_ApplyWeaponOverrides(json_value_t *weapon_overrides)
 			}
 		}
 
-		/* Apply projectile overrides */
-		projectile = JSON_GetMember(weapon_obj, "projectile");
-		if (projectile)
+		if (JSON_GetMember(weapon_obj, "projectile") || JSON_GetMember(weapon_obj, "flamethrower") ||
+			JSON_GetMember(weapon_obj, "burn_piles"))
 		{
-			PP_ApplyProjectileOverrides(&params->projectile, projectile);
+			gi.dprintf("Profile: %s projectile and fire effects use compiled settings.\n", weapon_obj->key);
 		}
 
 		/* Apply ADS overrides */
@@ -1283,7 +1031,6 @@ PP_Weapon_LoadProfile(const char *profile_name)
 	json_value_t *weapon_overrides;
 	json_value_t *val;
 	int i;
-	int file_len;
 	const char *root_cvars[] = { "fs_datadir", "fs_binarydir" };
 	const char *search_templates[] = {
 		"%s/%s.json",
@@ -1315,7 +1062,7 @@ PP_Weapon_LoadProfile(const char *profile_name)
 	 * roots. Older engines without these cvars retain the cwd-based fallbacks. */
 	snprintf(filepath, sizeof(filepath), "%s/%s.json",
 		sv_weapon_profile_dir->string, profile_name);
-	file_content = PP_ReadFile(filepath, &file_len);
+	file_content = PP_ReadFile(filepath);
 	for (i = 0; !file_content && i < (int)(sizeof(root_cvars) / sizeof(root_cvars[0])); i++)
 	{
 		cvar_t *root_dir = gi.cvar(root_cvars[i], "", CVAR_NOSET);
@@ -1328,7 +1075,7 @@ PP_Weapon_LoadProfile(const char *profile_name)
 		{
 			continue;
 		}
-		file_content = PP_ReadFile(filepath, &file_len);
+		file_content = PP_ReadFile(filepath);
 	}
 
 	for (i = 0; !file_content && i < search_template_count; i++)
@@ -1343,7 +1090,7 @@ PP_Weapon_LoadProfile(const char *profile_name)
 			snprintf(filepath, sizeof(filepath), search_templates[i], profile_name);
 		}
 
-		file_content = PP_ReadFile(filepath, &file_len);
+		file_content = PP_ReadFile(filepath);
 		if (file_content)
 		{
 			break;
@@ -1354,7 +1101,7 @@ PP_Weapon_LoadProfile(const char *profile_name)
 	{
 		snprintf(basedir_path, sizeof(basedir_path), "%s/%s.json",
 			sv_weapon_profile_dir->string, profile_name);
-		file_content = PP_ReadFile(basedir_path, &file_len);
+		file_content = PP_ReadFile(basedir_path);
 
 		if (!file_content)
 		{
@@ -1426,6 +1173,11 @@ PP_Weapon_LoadProfile(const char *profile_name)
 			"Quartermaster upgrades set ammo limits.\n", profile_name);
 	}
 
+	if (JSON_GetMember(root, "throwables") || JSON_GetMember(root, "resupply_items"))
+	{
+		gi.dprintf("Profile '%s': throwables and resupply items use compiled settings.\n", profile_name);
+	}
+
 	/* Apply weapon overrides */
 	weapon_overrides = JSON_GetMember(root, "weapon_overrides");
 	if (weapon_overrides && weapon_overrides->type == JSON_OBJECT)
@@ -1436,10 +1188,6 @@ PP_Weapon_LoadProfile(const char *profile_name)
 	{
 		gi.dprintf("Warning: weapon_overrides section is not a valid object in profile '%s'\n", profile_name);
 	}
-
-	/* Compute checksum (simple sum for now) */
-	/* TODO: Implement proper checksum for network sync */
-	g_weapon_profile.checksum = (unsigned int)file_len;
 
 	gi.dprintf("Loaded weapon profile: %s (v%d by %s)\n",
 		g_weapon_profile.name, g_weapon_profile.version, g_weapon_profile.author);

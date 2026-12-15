@@ -418,21 +418,8 @@ CL_IsKnifeEquipped(const player_state_t *ps)
 }
 
 static pp_weapon_type_t
-PP_DetectWeaponType(const player_state_t *ps)
+PP_ClassifyWeaponModel(const char *model)
 {
-	const char *model;
-
-	if (!ps || ps->gunindex <= 0 || ps->gunindex >= MAX_MODELS)
-	{
-		return PP_WEAPON_UNKNOWN;
-	}
-
-	model = cl.configstrings[CS_MODELS + ps->gunindex];
-	if (!model || !model[0])
-	{
-		return PP_WEAPON_UNKNOWN;
-	}
-
 	if (strstr(model, "v_blast")) return PP_WEAPON_M9_PISTOL;
 	if (strstr(model, "v_shotg2")) return PP_WEAPON_SUPER_SHOTGUN;
 	if (strstr(model, "v_shotg")) return PP_WEAPON_SHOTGUN;
@@ -448,6 +435,26 @@ PP_DetectWeaponType(const player_state_t *ps)
 	if (strstr(model, "v_bfg")) return PP_WEAPON_MORTAR;
 
 	return PP_WEAPON_UNKNOWN;
+}
+
+static pp_weapon_type_t
+PP_DetectWeaponType(const player_state_t *ps)
+{
+	/* Each split view may use a different gun. Check the name too, since
+	 * configstrings can be replaced in place and indices reused across maps. */
+	static struct { char name[MAX_QPATH]; pp_weapon_type_t type; } cache[MAX_MODELS];
+
+	if (!ps || ps->gunindex <= 0 || ps->gunindex >= MAX_MODELS)
+		return PP_WEAPON_UNKNOWN;
+
+	int index = ps->gunindex;
+	const char *model = cl.configstrings[CS_MODELS + index];
+	if (strcmp(cache[index].name, model))
+	{
+		Q_strlcpy(cache[index].name, model, sizeof(cache[index].name));
+		cache[index].type = PP_ClassifyWeaponModel(model);
+	}
+	return cache[index].type;
 }
 
 /* How far a model frame change that began at `start` (servertime) has

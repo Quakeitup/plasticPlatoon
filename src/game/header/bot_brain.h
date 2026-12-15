@@ -98,11 +98,10 @@ int Brain_SkillFor(const edict_t *ent, int match_skill, int levels);
 
 /* learning */
 void Brain_Frame(void);
-float Brain_Now(void);
 void Brain_Damage(edict_t *targ, edict_t *attacker, int take);
 void Brain_Death(edict_t *victim, edict_t *attacker, int mod);
 void Brain_Spawned(edict_t *ent);
-void Brain_Alive(edict_t *ent, qboolean fighting);
+void Brain_Alive(edict_t *ent);
 void Brain_Saw(edict_t *bot, edict_t *other, qboolean new_contact);
 float Brain_AreaFactor(const edict_t *bot, const vec3_t origin);
 float Brain_TargetBias(const edict_t *bot, const edict_t *other);
@@ -112,7 +111,7 @@ qboolean Brain_HuntTarget(const edict_t *bot, vec3_t where);
 float Brain_RetreatShift(const edict_t *bot);
 float Brain_WeaponLearned(const edict_t *bot, int weapmodel);
 float Brain_Leader(const edict_t *other);
-void Brain_Report(const char *bot, void (*line)(void *context, const char *text), void *context);
+void Brain_Report(const char *bot, void (*line)(void *context, const char *text), void *context, qboolean menu);
 
 /* g_bot_roster.c: bot_fill keeps the roster playing */
 edict_t *Roster_FindPlayer(const char *name);

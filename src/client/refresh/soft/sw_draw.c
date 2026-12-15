@@ -300,17 +300,30 @@ RE_Draw_StretchPicImplementation (int x, int y, int w, int h, const image_t *pic
 
 	if (ui_opacity < 16)
 	{
+		/* Step by the exact ratio so faded images keep their original
+		 * nearest-neighbour samples, even on clipped, noninteger scales. */
+		const unsigned step = pic_width / w, remainder = pic_width % w;
+		const uint64_t first = (uint64_t)skip_x * pic_width;
+		const unsigned start = first / w, fraction = first % w;
+
 		for (int v = 0; v < height; v++, dest += vid_buffer_width)
 		{
-			source = pic_pixels + (skip_y + v) * pic_height / h * pic_width;
+			unsigned sx = start, error = fraction;
+			source = pic_pixels + (uint64_t)(skip_y + v) * pic_height / h * pic_width;
 			for (int u = 0; u < width; u++)
 			{
-				byte pixel = source[(skip_x + u) * pic_width / w];
-
-				if (Draw_UIPixelVisible(x + u, y + v) &&
-					(!pic->transparent || pixel != TRANSPARENT_COLOR))
+				if (Draw_UIPixelVisible(x + u, y + v))
 				{
-					dest[u] = pixel;
+					byte pixel = source[sx];
+					if (!pic->transparent || pixel != TRANSPARENT_COLOR)
+						dest[u] = pixel;
+				}
+				sx += step;
+				error += remainder;
+				if (error >= (unsigned)w)
+				{
+					error -= w;
+					++sx;
 				}
 			}
 		}

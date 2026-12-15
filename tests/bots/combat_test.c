@@ -438,6 +438,67 @@ CheckHitOutranksNoise(void)
 	assert(combat.heard_kind == BOT_HEARD_NONE);
 }
 
+typedef struct
+{
+	int lines, threats, omitted, weapons;
+} report_t;
+
+static void
+ReportLine(void *context, const char *text)
+{
+	report_t *r = context;
+	r->lines++;
+	if (strstr(text, "  threat "))
+		r->threats++;
+	if (strstr(text, "more threats omitted"))
+		r->omitted = atoi(text);
+	if (!strncmp(text, "  #", 3))
+		r->weapons++;
+}
+
+static void
+CheckMemoryReport(void)
+{
+	report_t menu = {0}, console = {0};
+	Start();
+	Brain_LevelReset();
+	Brain_Forget("");
+	Brain_Frame();
+	bot->svflags |= SVF_BOT;
+	strcpy(bot->client->pers.netname, "Tester");
+	strcpy(target->client->pers.netname, "Opponent");
+	bot->client->pers.weapon = FindItem("Rifle");
+	assert(bot->client->pers.weapon->ammo_item == FindItem(bot->client->pers.weapon->ammo));
+	Brain_Damage(target, bot, 10);
+	/* A new death must invalidate the cached threats even in this frame. */
+	VectorSet(target->s.origin, -40 * 256, 1024, 24);
+	float safe = Brain_AreaFactor(bot, target->s.origin);
+	for (int i = 0; i < 80; i++)
+	{
+		VectorSet(target->s.origin, (i - 40) * 256, 1024, 24);
+		Brain_Death(bot, target, MOD_MACHINEGUN);
+		if (!i)
+			assert(Brain_AreaFactor(bot, target->s.origin) > safe);
+	}
+	Brain_Report("Tester", ReportLine, &menu, true);
+	Brain_Report("Tester", ReportLine, &console, false);
+	assert(console.threats > PP_MENU_TEXT_LINES && !console.omitted);
+	assert(menu.lines == PP_MENU_TEXT_LINES && menu.threats > 0 && menu.omitted > 0);
+	assert(menu.threats + menu.omitted == console.threats);
+	assert(menu.weapons == 1 && console.weapons == 1);
+	Brain_LevelReset();
+	VectorSet(target->s.origin, -40 * 256, 1024, 24);
+	assert(Brain_AreaFactor(bot, target->s.origin) == safe);
+
+	/* A new name in the same client slot gets a different memory. */
+	strcpy(bot->client->pers.netname, "NewBot");
+	Brain_Spawned(bot);
+	report_t fresh = {0};
+	Brain_Report("NewBot", ReportLine, &fresh, true);
+	assert(!fresh.threats && !fresh.weapons);
+	Brain_Forget("");
+}
+
 static void
 CheckServerMenu(void)
 {
@@ -517,6 +578,8 @@ main(void)
 	puts("Bots hear gunfire once, roughly placed, never silenced shots, notarget or impacts");
 	CheckHitOutranksNoise();
 	puts("A hit outranks other gunfire for a second; a new map forgets all sounds");
+	CheckMemoryReport();
+	puts("Bot memory preserves weapon results and reports omitted threats");
 	CheckServerMenu();
 	puts("Menu permissions, human votes, slot reuse and map changes passed");
 	return 0;

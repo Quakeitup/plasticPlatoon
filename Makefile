@@ -525,15 +525,16 @@ assets:
 	python3 tools/assets/verify_soldier_body_test.py
 	python3 tools/assets/build_color_variants.py
 	python3 tools/assets/build_pickup_lods.py --verify
+# These three sync commands each verify their result before returning.
 	python3 tools/assets/build_projectile_overlays.py
-	python3 tools/assets/build_projectile_overlays.py --verify
 	python3 tools/assets/build_health_overlays.py
-	python3 tools/assets/build_health_overlays.py --verify
 	python3 tools/assets/build_dropship_overlays.py
-	python3 tools/assets/build_dropship_overlays.py --verify
 	python3 tools/assets/build_overlay.py --output "$(BINDIR)/baseq2/plastic-platoon.pk3" $(if $(filter Windows,$(YQ2_OSTYPE)),--platform windows)
-	cp baseq2/operation-heavy-test.pk3 baseq2/operation-rocket-test.pk3 baseq2/operation-tank-test.pk3 baseq2/operation-helicopter-test.pk3 "$(BINDIR)/baseq2/"
-	cp baseq2/operation-quartermaster-test.pk3 "$(BINDIR)/baseq2/"
+# build_overlay stages all operation packs. Keep required fixtures mandatory.
+	@for fixture in heavy rocket tank helicopter quartermaster; do \
+		pack="baseq2/operation-$$fixture-test.pk3"; \
+		test -f "$$pack" || { echo "Missing $$pack"; exit 1; }; \
+	done
 
 # ----------
 

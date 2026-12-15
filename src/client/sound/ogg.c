@@ -418,6 +418,23 @@ OGG_Stream(void)
 		return;
 	}
 
+	/* Decoder EOF may precede the last audible sample by several seconds.
+	 * Keep the fanfare clock available to the Quartermaster until the
+	 * backend finishes the queued tail. */
+	if (ogg_status == STOP && ogg_mission_active)
+	{
+		if (sound_started == SS_SDL && SDL_RawPlaybackFrame() >= s_rawend)
+		{
+			OGG_Stop();
+		}
+#ifdef USE_OPENAL
+		else if (sound_started == SS_OAL && !AL_RawSamplesPlaying())
+		{
+			OGG_Stop();
+		}
+#endif
+	}
+
 	if (ogg_pausewithgame->modified)
 	{
 		if ((ogg_pausewithgame->value == 0 && ogg_status == PAUSE) ||
@@ -650,8 +667,8 @@ OGG_PlayTrack(const char *track, qboolean cdtrack, qboolean immediate)
 			__func__, trackNo);
 	}
 
-	/* Check running music. */
-	if (ogg_status != STOP)
+	/* Replacing a buffered fanfare must also clear its playback clock. */
+	if (ogg_status != STOP || ogg_mission_active)
 	{
 		if (ogg_curfile == trackNo)
 		{

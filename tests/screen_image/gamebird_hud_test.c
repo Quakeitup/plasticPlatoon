@@ -8,7 +8,7 @@ viddef_t viddef;
 
 static cvar_t hud_scale, compact_hud;
 static int draws, icon_x[4], icon_y[4], last_x, last_y, last_w, last_h;
-static int fills, fields, digit_count;
+static int fills, fields, digit_count, graph_columns;
 static char digits[64];
 static float digit_scale;
 static qboolean check_bounds;
@@ -56,6 +56,11 @@ void Draw_PicScaled(int x, int y, const char *name, float scale)
 
 void Draw_Fill(int x, int y, int w, int h, int c)
 {
+    if (graph_columns && w == 1)
+    {
+        assert(x == --graph_columns);
+        assert(c == 4097 + x - (scr_vrect.width - 1));
+    }
     ++fills;
     if (h == 4 && c != PP_UI_EDGE) { meter_fill = w; meter_color = c; }
     if (c == PP_UI_BRASS && x >= 196 && x <= 202 && y >= 115 && y <= 120)
@@ -401,6 +406,18 @@ int main(void)
     test_respawn_shop();
     test_loadout();
     test_tank_hud();
+
+    /* The debug graph must read consecutive samples after multiple wraps. */
+    cvar_t height = {.value = 32}, scale = {.value = 1}, shift = {0};
+    scr_graphheight = &height;
+    scr_graphscale = &scale;
+    scr_graphshift = &shift;
+    scr_vrect.width = graph_columns = 160;
+    scr_vrect.height = 100;
+    for (int i = 1; i <= 4097; i++)
+        SCR_DebugGraph(1, i);
+    SCR_DrawDebugGraph();
+    assert(graph_columns == 0);
     puts("Game Bird HUD bounds, stat columns, grenade placement and word-wrapped mission help passed");
     puts("Quartermaster upgrade pop, balance countdown and consecutive purchases passed");
     return 0;

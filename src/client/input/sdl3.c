@@ -932,6 +932,25 @@ IN_UpdateGamepadAxes(void)
 	}
 }
 
+static void
+IN_GamepadBatteryUpdated(const SDL_JoyBatteryEvent *battery)
+{
+	if (!controller || battery->which != SDL_GetJoystickID(SDL_GetGamepadJoystick(controller))
+		|| battery->state != SDL_POWERSTATE_ON_BATTERY
+		|| battery->percent < 0 || battery->percent > 20)
+	{
+		return;
+	}
+	if (battery->percent <= 1)
+	{
+		SCR_CenterPrint("ALERT: Gamepad battery almost Empty.\n");
+	}
+	else
+	{
+		Com_Printf("WARNING: Gamepad battery Low, it is recommended to connect it by cable.\n");
+	}
+}
+
 /*
  * Updates the input queue state. Called every
  * frame by the client and does nearly all the
@@ -1366,18 +1385,7 @@ IN_Update(void)
 				break;
 
 			case SDL_EVENT_JOYSTICK_BATTERY_UPDATED :
-				if (!controller || event.jbattery.which != SDL_GetJoystickID(SDL_GetGamepadJoystick(controller)))
-				{
-					break;
-				}
-				if (event.jbattery.percent >= 0 && event.jbattery.percent <= 1)
-				{
-					SCR_CenterPrint("ALERT: Gamepad battery almost Empty.\n");
-				}
-				else if (event.jbattery.percent >= 0 && event.jbattery.percent <= 20)
-				{
-					Com_Printf("WARNING: Gamepad battery Low, it is recommended to connect it by cable.\n");
-				}
+				IN_GamepadBatteryUpdated(&event.jbattery);
 				break;
 
 			case SDL_EVENT_QUIT :

@@ -374,6 +374,7 @@ void AL_RawSamples(int samples, int rate, int width,
  * still in flight
  */
 void AL_UnqueueRawSamples();
+qboolean AL_RawSamplesPlaying(void);
 float AL_RawPlaybackSeconds(void);
 
 void AL_Underwater();

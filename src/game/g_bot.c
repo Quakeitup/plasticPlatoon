@@ -51,7 +51,7 @@ typedef struct
 	qboolean extendable, ultraspeed;
 	/* holding high ground: since when, last contact, health on arrival */
 	qboolean zone_hold, was_dead;
-	float hold_started, hold_contact;
+	float hold_contact;
 	int hold_health;
 	/* looking around while waiting for a route */
 	float scan_base;
@@ -310,7 +310,7 @@ Bot_ReadLoadout(edict_t *ent, bot_loadout_t *loadout)
 		if (!weapon || !(weapon->flags & IT_WEAPON) || (weapon->flags & IT_AMMO) ||
 			!ent->client->pers.inventory[i] || !weapon->ammo)
 			continue;
-		gitem_t *ammo = FindItem(weapon->ammo);
+		gitem_t *ammo = weapon->ammo_item;
 		if (!ammo)
 			continue;
 		loadout->uses_ammo[ITEM_INDEX(ammo)] = true;
@@ -367,7 +367,7 @@ Bot_BaseItemValue(edict_t *ent, const edict_t *item, const bot_loadout_t *loadou
 		{
 			if ((int)dmflags->value & DF_WEAPONS_STAY)
 				return 0;
-			gitem_t *ammo = type->ammo ? FindItem(type->ammo) : NULL;
+			gitem_t *ammo = type->ammo_item;
 			return ammo ? Bot_AmmoValue(ent, ammo, loadout) : 0;
 		}
 		float quality = BotCombat_WeaponPreference(ent, type);
@@ -860,7 +860,7 @@ Bot_EndGoal(edict_t *ent, bot_actor_t *actor, qboolean arrived)
 		actor->perch_logged = false;
 		actor->hold_until = level.time + (actor->sniper_hold ? style->dwell :
 			actor->zone_hold ? style->dwell * Brain_AreaFactor(ent, target->s.origin) : BOT_VANTAGE_DWELL);
-		actor->hold_started = actor->hold_contact = level.time;
+		actor->hold_contact = level.time;
 		actor->hold_health = ent->health;
 		actor->hold_target = number;
 		actor->hold_looks = 0;
@@ -2116,7 +2116,7 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 		}
 		Bot_RecordTrail(ent, actor);
 		if (g_step_frame)
-			Brain_Alive(ent, was_fighting);
+			Brain_Alive(ent);
 	}
 	Bot_TrackDive(ent, actor);
 	if (Bot_NeedsAir(ent, actor))

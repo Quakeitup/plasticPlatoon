@@ -511,13 +511,7 @@ Cvar_GetLatchedVars(void)
 			continue;
 		}
 
-		if (var->latched_string)
-	{
-		Z_Free(var->latched_string);
-		var->latched_string = NULL;
-	}
-
-	Z_Free(var->string);
+		Z_Free(var->string);
 		var->string = var->latched_string;
 		var->latched_string = NULL;
 		var->value = strtod(var->string, (char **)NULL);

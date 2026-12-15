@@ -151,6 +151,18 @@ def main():
     action('state', f"slots_raised {symbols[MENU_SYMBOLS['startserver']]}")
     action('pad', 'left')
     action('state', f"slots_restored {symbols[MENU_SYMBOLS['startserver']]}")
+    resize = width > 400 and height > 300
+    if resize:
+        # Compact mode drops section headings. Reopen with the desktop
+        # menu's last selection and press Enter before moving the cursor.
+        player_menu = symbols[MENU_SYMBOLS['playerconfig']]
+        action('open', 'menu_playerconfig', delay=250)
+        action('bottom', player_menu)
+        action('key', 'escape')
+        action('cmd', 'set r_customwidth 400; set r_customheight 300; vid_restart')
+        action('open', 'menu_playerconfig', delay=1500)
+        action('state', f'player_compact {player_menu}')
+        action('key', 'enter')
     action('quit', delay=250)
     controls = output/'actions.txt'
     controls.write_text('\n'.join(script)+'\n')
@@ -215,6 +227,11 @@ def main():
           'New Game did not start in the Sandstorm briefing room')
     check(snapshots.get('binding_prompt', {}).get('value') == 'Press a button...', 'binding prompt did not become active')
     check('reserved' in snapshots.get('reserved_save_popup', {}).get('popup', ''), 'reserved-slot popup did not open')
+    if resize:
+        compact = snapshots.get('player_compact', {})
+        check(compact.get('depth', 0) > 0 and
+              0 <= compact['cursor'] < compact['items'] <= snapshots['playerconfig_bottom']['cursor'],
+              'Player Setup did not restore a valid selection after switching to compact mode')
     for label, slots in [('slots_initial', '4'), ('slots_raised', '5'), ('slots_restored', '4')]:
         state = snapshots.get(label, {})
         check(state.get('selected') == 'max players' and state.get('value') == slots,

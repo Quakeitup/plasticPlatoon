@@ -40,8 +40,9 @@ def compile_controls(source, output, extra_sources=(), defines=()):
 
 
 class FileControls:
-    def __init__(self, path, log, process):
+    def __init__(self, path, log, process, *, timeout=30, interval=.04):
         self.path, self.log, self.process = path, log, process
+        self.timeout, self.interval = timeout, interval
         self.serial = 0
 
     def action(self, command):
@@ -51,25 +52,50 @@ class FileControls:
     def console(self, command):
         self.action('console ' + command)
 
-    def record(self, command, marker, label=None, timeout=30):
-        self.serial += 1
-        label = label or ('qa-' + str(self.serial))
-        self.action(command + ' ' + label)
-        deadline = time.monotonic() + timeout
+    def wait(self, check, label, timeout=None):
+        deadline = time.monotonic() + (self.timeout if timeout is None else timeout)
         while time.monotonic() < deadline:
-            for line in self.log.read_text(errors='replace').splitlines():
-                if marker not in line:
-                    continue
-                try:
-                    item = json.loads(line.split(marker, 1)[1])
-                except json.JSONDecodeError:
-                    continue
-                if item.get('label') == label:
-                    return item
+            result = check()
+            if result:
+                return result
             if self.process.poll() is not None:
                 raise RuntimeError('Engine exited before ' + label)
-            time.sleep(.04)
+            time.sleep(self.interval)
         raise RuntimeError('Timed out waiting for ' + label)
+
+    def wait_record(self, marker, label, start, timeout=None):
+        """Read a response from an append-only console log, including split writes."""
+        prefix = marker.encode()
+        with self.log.open('rb') as stream:
+            stream.seek(start)
+
+            def read():
+                while True:
+                    pos = stream.tell()
+                    line = stream.readline()
+                    if not line.endswith(b'\n'):
+                        # The engine prints a single JSON record in several writes.
+                        stream.seek(pos)
+                        return None
+                    if prefix not in line:
+                        continue
+                    try:
+                        item = json.loads(line.split(prefix, 1)[1].decode(errors='replace'))
+                    except json.JSONDecodeError:
+                        continue
+                    if isinstance(item, dict) and item.get('label') == label:
+                        return item
+
+            return self.wait(read, label, timeout)
+
+    def record(self, command, marker, label=None, timeout=None):
+        self.serial += 1
+        label = label or ('qa-' + str(self.serial))
+        # Capture the offset before issuing the command. A reused label must
+        # resolve to the new response even when the engine answers at once.
+        start = self.log.stat().st_size
+        self.action(command + ' ' + label)
+        return self.wait_record(marker, label, start, timeout)
 
     def state(self, label=None):
         return self.record('state', 'PP_COLOR_STATE ', label)

@@ -184,10 +184,13 @@ TestTruncation(void)
 	sizebuf_t tiny;
 	byte data[64];
 	Reset();
-	svs.next_client_entities = ARRLEN(history) - 1;
+	/* Cross the old signed limit and a physical ring boundary in the same
+	 * snapshot. Truncated deltas must still copy the correct old suffix. */
+	svs.next_client_entities = INT32_MAX;
 	edicts[3].s.modelindex = 27;
 	edicts[3].s.event = EV_FOOTSTEP;
 	SV_SendClientDatagram(&peer);
+	assert(svs.next_client_entities == (int64_t)INT32_MAX + 2);
 	peer.lastframe = sv.framenum++;
 	edicts[3].svflags = SVF_NOCLIENT;
 	SV_BuildClientFrame(&peer);

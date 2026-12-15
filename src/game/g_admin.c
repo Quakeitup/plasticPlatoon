@@ -480,7 +480,7 @@ Admin_SendState(edict_t *ent, qboolean full)
 	char a[128], b[128], c[64], d[64];
 	char maps[48][32];
 	int count, admin = Admin_Is(ent);
-	static const char *keys[] = {"hostname", "fraglimit", "timelimit", "maxclients", "dmflags", "bot_difficulty",
+	static const char *keys[] = {"hostname", "fraglimit", "timelimit", "maxclients", "bot_difficulty",
 		"bot_count", "bot_fill", "bot_free_slots", "bot_chat", "bot_learning", "bot_grudges", "bot_zones",
 		"vote_allow", "vote_time"};
 
@@ -494,7 +494,6 @@ Admin_SendState(edict_t *ent, qboolean full)
 	Out(ent, "ppm_kv mode_next \"%s\"", gi.cvar("sv_team_deathmatch", "0", 0)->value ? "team" : "ffa");
 	Out(ent, "ppm_kv password_set \"%d\"", *gi.cvar("password", "", 0)->string != 0);
 	Out(ent, "ppm_kv zones \"%d\"", Brain_ZoneCount());
-	Out(ent, "ppm_kv roster_size \"%d\"", Brain_RosterCount());
 	for (int i = 0; i < ARRLEN(flags); i++)
 		Out(ent, "ppm_kv flag_%s \"%d\"", flags[i].name,
 			(((int)dmflags->value & flags[i].bit) != 0) != flags[i].inverted);
@@ -1076,7 +1075,7 @@ Admin_Do(edict_t *ent)
 	else if (!Q_stricmp(action, "memory"))
 	{
 		Out(ent, "ppm_text_clear \"%s\"", a1);
-		Brain_Report(a1, Admin_TextLine, ent);
+		Brain_Report(a1, Admin_TextLine, ent, true);
 		Out(ent, "ppm_text_end");
 	}
 	else if (!Q_stricmp(action, "forget"))

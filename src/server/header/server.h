@@ -122,7 +122,7 @@ typedef struct
 	byte areabits[MAX_MAP_AREAS / 8];       /* portalarea visibility bits */
 	player_state_t ps;
 	int num_entities;
-	int first_entity;                       /* into the circular sv_packet_entities[] */
+	int64_t first_entity;                   /* absolute position in the shared history */
 	int senttime;                           /* for ping calculations */
 } client_frame_t;
 
@@ -213,7 +213,7 @@ typedef struct
 
 	client_t *clients;                  /* [maxclients->value]; */
 	int num_client_entities;            /* maxclients->value*UPDATE_BACKUP*MAX_PACKET_ENTITIES */
-	int next_client_entities;           /* next client_entity to use */
+	int64_t next_client_entities;       /* counts entities across all clients and maps */
 	entity_state_t *client_entities;    /* [num_client_entities] */
 
 	int last_heartbeat;
