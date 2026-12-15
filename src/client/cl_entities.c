@@ -2540,11 +2540,11 @@ CL_ResetScopeState(void)
 	pp_plain_fov = 0.0f;
 }
 
-/* The sniper's chosen step, kept in the cl_scope_level setting. */
+/* The sniper's chosen magnification step. */
 int
 CL_ScopeLevel(void)
 {
-	return PP_ScopeClampLevel((int)Cvar_VariableValue("cl_scope_level"));
+	return PP_ScopeClampLevel((int)Cvar_VariableValue(PP_SCOPE_LEVEL_CVAR));
 }
 
 /* A scope with steps is up: the aim key is down on the sniper rifle. */
@@ -2566,7 +2566,7 @@ CL_ScopeStep(int direction)
 
 	if (stepped != level)
 	{
-		Cvar_SetValue("cl_scope_level", (float)stepped);
+		Cvar_SetValue(PP_SCOPE_LEVEL_CVAR, (float)stepped);
 	}
 }
 

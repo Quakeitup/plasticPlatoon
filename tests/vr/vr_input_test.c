@@ -11,7 +11,7 @@ client_static_t cls;
 static cvar_t speed = {.value = 200}, snap = {.value = 30}, hand = {.value = 1};
 static cvar_t turn_mode, turn_speed = {.value = 120};
 cvar_t *cl_forwardspeed = &speed, *cl_sidespeed = &speed;
-static int presses[K_LAST], releases[K_LAST], cycles;
+static int presses[K_LAST], releases[K_LAST], cycles, next_cycles;
 static int gamepad = -1, sets;
 static float trigger, cycle_trigger, squeeze, grenade_grip;
 static bool a, x, y, right_click, menu, reject_attach, trigger_lost;
@@ -26,11 +26,16 @@ static XrSpaceLocationFlags tracking = XR_SPACE_LOCATION_ORIENTATION_VALID_BIT |
 static XrSpace local = (XrSpace)&cl;
 static XrVector2f move, turn;
 static XrResult status;
+static XrTime pose_time = 12345;
+static bool scoped;
+static cvar_t smoothing = {.value = 60};
+qboolean CL_ScopeAvailable(void) { return scoped; }
 
 void Com_Printf(const char *fmt, ...) {}
 int Q_strlcpy(char *dst, const char *src, int n) { return snprintf(dst, n, "%s", src); }
 cvar_t *Cvar_Get(const char *name, const char *value, int flags)
 {
+	if (!strcmp(name, "vr_scope_stabilization")) return &smoothing;
 	if (!strcmp(name, "vr_turn_mode"))
 	{
 		assert(!strcmp(value, "0"));
@@ -53,7 +58,12 @@ qboolean CL_DualPistols(const player_state_t *ps)
 {
 	return (ps->stats[STAT_DM_PERKS] & (1 << PERK_DUAL_PISTOLS)) != 0;
 }
-void Cbuf_AddText(char *text) { assert(!strcmp(text, "weapprev\n")); cycles++; }
+void Cbuf_AddText(char *text)
+{
+	if (!strcmp(text, "weapnext\n")) next_cycles++;
+	else assert(!strcmp(text, "weapprev\n"));
+	cycles++;
+}
 int Key_GetEventGamepadIndex(void) { return gamepad; }
 void Key_SetEventGamepadIndex(int index) { gamepad = index; }
 void Key_Event(int key, qboolean down, qboolean special)
@@ -174,7 +184,7 @@ XrResult xrGetActionStatePose(XrSession session, const XrActionStateGetInfo *get
 }
 XrResult xrLocateSpace(XrSpace space, XrSpace base, XrTime time, XrSpaceLocation *location)
 {
-	assert(base == local && time == 12345);
+	assert(base == local && time == pose_time);
 	for (int i = 0; i < 2; ++i)
 	{
 		if (space != (XrSpace)&grips[i]) continue;
@@ -200,7 +210,8 @@ bool VR_GrappleInReach(const usercmd_t *cmd)
 static usercmd_t frame_step(float seconds)
 {
 	usercmd_t cmd = {0};
-	VR_InputUpdate(true, local, 12345, head);
+	pose_time += (XrTime)(seconds * 1e9f);
+	VR_InputUpdate(true, local, pose_time, head);
 	VR_ApplyInput(&cmd, seconds);
 	cmd.angles[YAW] = ANGLE2SHORT(cl.viewangles[YAW]);
 	VR_ApplyAim(&cmd, use_held, false);
@@ -237,6 +248,56 @@ static void test_smooth_turn(void)
 	cl.viewangles[YAW] = 0;
 	turn_mode.value = 1;
 	frame();
+}
+
+static void test_stick_cycles(void)
+{
+	for (int snap_turn = 0; snap_turn <= 1; snap_turn++)
+	{
+		turn_mode.value = snap_turn;
+		for (int dir = -1; dir <= 1; dir += 2)
+		{
+			int before = cycles, next_before = next_cycles;
+			cl.viewangles[YAW] = 0;
+			/* A fast diagonal can cross both thresholds in the first frame. */
+			turn = (XrVector2f){.4f * dir, .9f * dir};
+			frame();
+			turn = (XrVector2f){0, dir};
+			frame();
+			assert(cycles == before);
+			turn = (XrVector2f){dir, 0};
+			frame();
+			assert(cl.viewangles[YAW] * dir < 0 && cycles == before);
+			turn = (XrVector2f){0};
+			frame();
+
+			/* Start sideways below the snap threshold, then roll vertically. */
+			turn = (XrVector2f){.5f * dir, 0};
+			frame();
+			turn = (XrVector2f){0, dir};
+			frame();
+			assert(cycles == before);
+			turn = (XrVector2f){0};
+			frame();
+
+			/* A deliberate push gives one step, even if held or rolled sideways. */
+			float yaw = cl.viewangles[YAW];
+			turn = (XrVector2f){.1f, .84f * dir};
+			frame();
+			assert(cycles == before);
+			turn.y = .85f * dir;
+			frame();
+			assert(cycles == before + 1 && next_cycles == next_before + (dir < 0));
+			frame();
+			turn = (XrVector2f){dir, 0};
+			frame();
+			assert(cycles == before + 1 && cl.viewangles[YAW] == yaw);
+			turn = (XrVector2f){0};
+			frame();
+		}
+	}
+	cycles = next_cycles = 0;
+	cl.viewangles[YAW] = 0;
 }
 
 static void test_aim(void)
@@ -374,6 +435,39 @@ static void test_braced_aim(void)
 	frame();
 }
 
+static float scope_sample(float degrees)
+{
+	float a = degrees * 0.5f / VR_DEGREES;
+	right_aim = (XrQuaternionf){0, sinf(a), 0, cosf(a)};
+	usercmd_t cmd = frame_step(.014f);
+	vec3_t aim;
+	assert(VR_ControllerAim(aim));
+	assert(fabsf(aim[YAW] - SHORT2ANGLE(cmd.angles[YAW])) < .001f);
+	return aim[YAW];
+}
+
+static void test_scope_filter(void)
+{
+	pose_active = scoped = true;
+	assert(scope_sample(0) == 0);
+	float small = scope_sample(.2f);
+	assert(small > 0 && small < .1f);
+	assert(fabsf(scope_sample(10) - 10) < .01f);
+	smoothing.value = 0;
+	assert(fabsf(scope_sample(10.2f) - 10.2f) < .01f);
+	smoothing.value = 60;
+	assert(fabsf(scope_sample(179.9f) - 179.9f) < .01f);
+	assert(scope_sample(-179.9f) > 179.9f);
+	pose_active = false;
+	frame();
+	pose_active = true;
+	assert(fabsf(scope_sample(-179.8f) + 179.8f) < .01f);
+	scoped = false;
+	assert(fabsf(scope_sample(-179.6f) + 179.6f) < .01f);
+	pose_active = false;
+	frame();
+}
+
 static void test_grips(void)
 {
 	XrPosef pose;
@@ -420,9 +514,11 @@ int main(void)
 	cls.key_dest = key_game;
 	frame();
 	test_smooth_turn();
+	test_stick_cycles();
 	test_aim();
 	test_grips();
 	test_braced_aim();
+	test_scope_filter();
 
 	y = true;
 	frame();
@@ -507,5 +603,5 @@ int main(void)
 
 	VR_InputShutdown();
 	assert(!sets && !spaces);
-	puts("Touch controls, braced aim, ladders, smooth and snap turns, and tracking passed");
+	puts("Touch controls, stick cycling, scope stabilization, braced aim, ladders, turns and tracking passed");
 }

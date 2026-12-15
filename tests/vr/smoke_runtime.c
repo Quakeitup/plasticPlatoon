@@ -37,7 +37,7 @@ static int expected_size = EYE_SIZE;
 static float eye_yaw, magnification;
 static vec3_t left_origin;
 static struct model_s *right_hand, *left_hand;
-static enum { NO_ZOOM, EQUIPPING, ZOOM_2X, ZOOM_5X, FAIL_SCOPE, CHECK_FALLBACK, RELEASING } zoom;
+static enum { NO_ZOOM, EQUIPPING, ZOOM_2X, ZOOM_3X, RECENTER_STICK, ZOOM_5X, CLOSING, REOPEN, FAIL_SCOPE, CHECK_FALLBACK, RELEASING } zoom;
 
 static const char *Vehicle(void) { return Cvar_VariableString("vr_test_vehicle"); }
 
@@ -111,7 +111,7 @@ void ObserveEye(refdef_t *eye)
 	else if (stereo > 8 && stereo < 40) CheckHands(eye);
 	if (vr.scope.acquired)
 	{
-		assert(CL_ScopeAvailable() && eye->width == 512 && eye->height == 512);
+		assert((CL_ScopeAvailable() || zoom == CLOSING) && eye->width == 512 && eye->height == 512);
 		assert(eye->fov_x > 0 && eye->fov_x < 40);
 		assert(fabsf(remainderf(eye->viewangles[YAW] - eye_yaw - HandYaw() + HeadYaw(), 360)) < .1f);
 		XrVector3f p = vr.scope_layer.pose.position;
@@ -287,7 +287,7 @@ XrResult xrGetActionStateBoolean(XrSession s, const XrActionStateGetInfo *get, X
 XrResult xrGetActionStateFloat(XrSession s, const XrActionStateGetInfo *get, XrActionStateFloat *state)
 {
 	state->isActive = XR_TRUE;
-	state->currentState = ((zoom >= ZOOM_2X && zoom < RELEASING) &&
+	state->currentState = ((zoom >= ZOOM_2X && zoom < RELEASING && zoom != CLOSING) &&
 		!strcmp(get->action->path, "/user/hand/left/input/squeeze/value")) ||
 		(pressed_path && !strcmp(get->action->path, pressed_path));
 	return XR_SUCCESS;
@@ -297,7 +297,9 @@ XrResult xrGetActionStateVector2f(XrSession s, const XrActionStateGetInfo *get, 
 	state->isActive = XR_TRUE;
 	if (!*Vehicle() && stereo >= 10 && stereo < 40 && !strcmp(get->action->path, "/user/hand/left/input/thumbstick"))
 		state->currentState.y = 1;
-	if (zoom == ZOOM_5X && !CL_ScopeLevel() && !strcmp(get->action->path, "/user/hand/right/input/thumbstick"))
+	if (((zoom == ZOOM_3X && CL_ScopeLevel() == 0) ||
+		(zoom == ZOOM_5X && CL_ScopeLevel() == 1)) &&
+		!strcmp(get->action->path, "/user/hand/right/input/thumbstick"))
 		state->currentState.y = 1;
 	return XR_SUCCESS;
 }
@@ -542,14 +544,34 @@ static void ZoomFrame(void)
 	assert(++attempts < 240);
 	if (zoom == EQUIPPING && CL_IsSniperEquipped(&cl.frame.playerstate))
 		zoom = ZOOM_2X;
-	else if (zoom == ZOOM_2X && vr.scope_drawn && fabsf(magnification - 2) < .001f)
+	else if (zoom == ZOOM_2X && vr.scope_drawn && vr.lens_open == 1 && fabsf(magnification - 2) < .001f)
 	{
 		Capture(&vr.scope, "scope2x.rgba");
+		zoom = ZOOM_3X;
+	}
+	else if (zoom == ZOOM_3X && vr.scope_drawn && fabsf(magnification - 3) < .001f)
+	{
+		Capture(&vr.scope, "scope3x.rgba");
+		zoom = RECENTER_STICK;
+	}
+	else if (zoom == RECENTER_STICK)
+	{
+		/* A held stick must never step again until released. */
 		zoom = ZOOM_5X;
 	}
 	else if (zoom == ZOOM_5X && vr.scope_drawn && fabsf(magnification - 5) < .001f)
 	{
 		Capture(&vr.scope, "scope5x.rgba");
+		zoom = CLOSING;
+	}
+	else if (zoom == CLOSING && !vr.scope_drawn && !CL_IsADSHeld())
+	{
+		assert(vr.lens_open == 0);
+		zoom = REOPEN;
+	}
+	else if (zoom == REOPEN && vr.scope_drawn)
+	{
+		assert(vr.lens_open > 0 && vr.lens_open < 1);
 		zoom = FAIL_SCOPE;
 	}
 	else if (zoom == FAIL_SCOPE)
@@ -584,7 +606,7 @@ XrResult xrEndFrame(XrSession session, const XrFrameEndInfo *info)
 	const XrCompositionLayerProjection *layer = (const void *)info->layers[0];
 	assert(layer->type == XR_TYPE_COMPOSITION_LAYER_PROJECTION && layer->viewCount == 2);
 	assert(eye_count == 2);
-	assert(scope_count == (CL_ScopeAvailable() && (!vr.scope_disabled || zoom == FAIL_SCOPE)));
+	assert(scope_count == ((CL_ScopeAvailable() || (zoom == CLOSING && vr.lens_open > 0)) && (!vr.scope_disabled || zoom == FAIL_SCOPE)));
 	assert(info->layerCount == 2 + vr.scope_drawn);
 	for (int i = 0; i < 2; i++)
 	{
@@ -598,6 +620,7 @@ XrResult xrEndFrame(XrSession session, const XrFrameEndInfo *info)
 	{
 		const XrCompositionLayerQuad *scope = (const void *)info->layers[1];
 		assert(scope->type == XR_TYPE_COMPOSITION_LAYER_QUAD && scope->subImage.swapchain == vr.scope.handle);
+		assert(scope->layerFlags & XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT);
 		assert(scope->space == vr.local && scope->eyeVisibility == XR_EYE_VISIBILITY_BOTH);
 	}
 	eye_count = scope_count = 0;
@@ -634,7 +657,8 @@ XrResult xrEndFrame(XrSession session, const XrFrameEndInfo *info)
 		start_y = pm->origin[1];
 		if (Com_ServerState())
 		{
-			Cbuf_AddText("set cl_scope_level 0\ngive Sniper Rifle\nuse Sniper Rifle\n");
+			assert(CL_ScopeLevel() == 0);
+			Cbuf_AddText("give Sniper Rifle\nuse Sniper Rifle\n");
 			zoom = EQUIPPING;
 		}
 	}

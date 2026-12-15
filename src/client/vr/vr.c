@@ -45,6 +45,10 @@ static struct
 	cvar_t *render_scale;
 	XrCompositionLayerQuad scope_layer;
 	bool scope_drawn, scope_disabled;
+	GLuint lens_program;
+	GLint lens_radius;
+	float lens_open;
+	XrTime lens_time;
 	XrView views[2];
 	XrFrameState frame;
 	XrTime recenter_time;
@@ -276,6 +280,7 @@ VR_Shutdown(void)
 	for (int i = 0; i < 2; ++i) VR_DestroyTarget(&vr.eyes[i]);
 	VR_DestroyTarget(&vr.hud);
 	VR_DestroyTarget(&vr.scope);
+	if (vr.lens_program) glDeleteProgram(vr.lens_program);
 	if (vr.view) xrDestroySpace(vr.view);
 	if (vr.local) xrDestroySpace(vr.local);
 	if (vr.session) xrDestroySession(vr.session);
@@ -492,14 +497,105 @@ VR_ScopeVisible(void)
 	return vr.scope_drawn;
 }
 
+/* One full-screen triangle masks both the rendered scene and reticle.
+ * RGB scales the existing image while alpha replaces its opacity. */
+static bool
+VR_CreateLens(void)
+{
+	static const char *sources[] = {
+		"#version 300 es\n"
+		"out highp vec2 uv;\n"
+		"void main() {\n"
+		"  uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2) * 2.0 - 1.0;\n"
+		"  gl_Position = vec4(uv, 0.0, 1.0);\n"
+		"}\n",
+		"#version 300 es\n"
+		"precision highp float;\n"
+		"in vec2 uv; uniform float radius; out vec4 mask;\n"
+		"void main() {\n"
+		"  float edge = radius - length(uv);\n"
+		"  float inside = smoothstep(0.024, 0.030, edge);\n"
+		"  mask = vec4(vec3(inside), smoothstep(0.0, 0.006, edge));\n"
+		"}\n"
+	};
+	GLuint program = glCreateProgram();
+	for (int i = 0; i < 2; i++)
+	{
+		GLuint shader = glCreateShader(i ? GL_FRAGMENT_SHADER : GL_VERTEX_SHADER);
+		glShaderSource(shader, 1, &sources[i], NULL);
+		glCompileShader(shader);
+		glAttachShader(program, shader);
+		glDeleteShader(shader);
+	}
+	glLinkProgram(program);
+	GLint linked;
+	glGetProgramiv(program, GL_LINK_STATUS, &linked);
+	if (!linked)
+	{
+		char log[512] = {0};
+		glGetProgramInfoLog(program, sizeof(log), NULL, log);
+		Com_Printf("OpenXR: lens mask failed: %s\n", log);
+		glDeleteProgram(program);
+		return false;
+	}
+	vr.lens_program = program;
+	vr.lens_radius = glGetUniformLocation(program, "radius");
+	return true;
+}
+
+static void
+VR_MaskLens(void)
+{
+	/* Restore renderer-owned state, including its cached program and VAO. */
+	GLint program, vao, src, dst, src_alpha, dst_alpha;
+	glGetIntegerv(GL_CURRENT_PROGRAM, &program);
+	glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &vao);
+	glGetIntegerv(GL_BLEND_SRC_RGB, &src);
+	glGetIntegerv(GL_BLEND_DST_RGB, &dst);
+	glGetIntegerv(GL_BLEND_SRC_ALPHA, &src_alpha);
+	glGetIntegerv(GL_BLEND_DST_ALPHA, &dst_alpha);
+	GLboolean blend = glIsEnabled(GL_BLEND), depth = glIsEnabled(GL_DEPTH_TEST);
+	GLboolean cull = glIsEnabled(GL_CULL_FACE);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_CULL_FACE);
+	glEnable(GL_BLEND);
+	glBlendFuncSeparate(GL_ZERO, GL_SRC_COLOR, GL_ONE, GL_ZERO);
+	glBindVertexArray(0);
+	glUseProgram(vr.lens_program);
+	float t = vr.lens_open;
+	glUniform1f(vr.lens_radius, t * t * (3 - 2 * t));
+	glDrawArrays(GL_TRIANGLES, 0, 3);
+	glUseProgram(program);
+	glBindVertexArray(vao);
+	glBlendFuncSeparate(src, dst, src_alpha, dst_alpha);
+	if (!blend) glDisable(GL_BLEND);
+	if (depth) glEnable(GL_DEPTH_TEST);
+	if (cull) glEnable(GL_CULL_FACE);
+}
+
 /* Render the magnified picture once. Both eyes see the same small panel
  * through the compositor, with their normal field of view all around it. */
 static void
 VR_DrawScope(const refdef_t *view, float yaw)
 {
-	if (vr.scope_disabled || !vr.focused || cl_paused->value || !CL_ScopeAvailable() ||
-		(cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER)) return;
-	if (!vr.scope.handle && !VR_CreateTarget(&vr.scope, SCOPE_SIZE, SCOPE_SIZE))
+	if (vr.scope_disabled || !vr.focused || cl_paused->value || cls.key_dest != key_game ||
+		!CL_IsSniperEquipped(&cl.frame.playerstate) ||
+		cl.frame.playerstate.stats[STAT_SPECTATOR] ||
+		(cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER))
+	{
+		vr.lens_open = 0;
+		vr.lens_time = 0;
+		return;
+	}
+	/* Animate just the aperture. Changing the panel size would distort zoom. */
+	XrTime now = vr.frame.predictedDisplayTime;
+	float dt = vr.lens_time ? (now - vr.lens_time) * 1e-9f : cls.rframetime;
+	vr.lens_time = now;
+	float step = Q_clamp(dt, 0.0f, 0.05f) / 0.11f;
+	vr.lens_open = Q_clamp(vr.lens_open + (CL_ScopeAvailable() ? step : -step), 0.0f, 1.0f);
+	if (vr.lens_open <= 0) return;
+	if (!vr.scope.handle && (!VR_CreateTarget(&vr.scope, SCOPE_SIZE, SCOPE_SIZE) ||
+		!VR_CreateLens()))
 	{
 		vr.scope_disabled = true;
 		Com_Printf("OpenXR: extra view unavailable, continuing without zoom\n");
@@ -507,7 +603,7 @@ VR_DrawScope(const refdef_t *view, float yaw)
 	}
 	if (!VR_Acquire(&vr.scope)) return;
 
-	const float width = 0.84f, distance = 1.5f;
+	const float width = 1.0f, distance = 1.5f;
 	const float t = VR_PanelTangent(width, distance, CL_PlainFov(), CL_ScopedFov());
 	refdef_t scope = *view; /* Original scene, without the local hands. */
 	scope.x = scope.y = 0;
@@ -519,6 +615,7 @@ VR_DrawScope(const refdef_t *view, float yaw)
 	scope.viewangles[ROLL] = 0;
 	vr.scope_layer = (XrCompositionLayerQuad){
 		.type = XR_TYPE_COMPOSITION_LAYER_QUAD, .space = vr.local,
+		.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT,
 		.eyeVisibility = XR_EYE_VISIBILITY_BOTH, .size = {width, width},
 		.pose = VR_PanelPose(vr.head.position, scope.viewangles[PITCH], scope.viewangles[YAW] - yaw, distance),
 		.subImage = {.swapchain = vr.scope.handle, .imageRect.extent = vr.scope.size}
@@ -527,11 +624,6 @@ VR_DrawScope(const refdef_t *view, float yaw)
 	R_RenderFrame(&scope);
 	/* Compact viewfinder with high-contrast marks against light or dark maps. */
 	const int n = SCOPE_SIZE, mid = n / 2;
-	for (int i = 0; i <= n - 5; i += n - 5)
-	{
-		Draw_Fill(i, 0, 5, n, 0);
-		Draw_Fill(0, i, n, 5, 0);
-	}
 	for (int i = 0; i <= 1; i++)
 	{
 		int start = i ? mid + 6 : mid - 86;
@@ -541,6 +633,7 @@ VR_DrawScope(const refdef_t *view, float yaw)
 		Draw_Fill(mid - 1, start, 2, 80, 15);
 	}
 	R_EndFrame();
+	VR_MaskLens();
 	vr.scope_drawn = VR_Release(&vr.scope);
 }
 

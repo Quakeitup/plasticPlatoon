@@ -67,6 +67,11 @@ static struct
 	bool pose_valid, aiming, braced;
 	XrQuaternionf aim_orientation, head_orientation;
 	vec3_t aim_angles;
+	cvar_t *stabilization;
+	XrTime pose_time, filtered_time;
+	vec3_t filtered;
+	int filtered_hand;
+	bool filtered_braced;
 } input;
 
 static bool
@@ -159,6 +164,7 @@ VR_InputInit(XrInstance instance, XrSession session)
 		CreatePoseSpace(session, &input.grip[i], i ? "left grip" : "right grip");
 	}
 	input.session = session;
+	input.stabilization = Cvar_Get("vr_scope_stabilization", "60", CVAR_ARCHIVE);
 	input.turn_mode = Cvar_Get("vr_turn_mode", "0", CVAR_ARCHIVE);
 	input.turn_speed = Cvar_Get("vr_turn_speed", "120", CVAR_ARCHIVE);
 	input.snap_angle = Cvar_Get("vr_snapturn_angle", "30", CVAR_ARCHIVE);
@@ -209,6 +215,7 @@ ReleaseInput(void)
 	input.movement = (XrVector2f){0};
 	input.pending_yaw = input.turn_axis = 0;
 	input.turning = false;
+	input.filtered_time = 0;
 	input.pose_valid = input.aiming = false;
 	input.grip_valid[0] = input.grip_valid[1] = false;
 	memset(input.pressed, 0, sizeof(input.pressed));
@@ -231,8 +238,7 @@ VR_InputShutdown(void)
 	memset(&input, 0, sizeof(input));
 }
 
-/* Require a return near center before another step. A diagonal can only
- * perform one action, even if it moves across the 45-degree boundary. */
+/* Require a return near center before another step or a change of action. */
 static void
 ReadStick(int hand, XrVector2f stick)
 {
@@ -256,37 +262,37 @@ ReadStick(int hand, XrVector2f stick)
 	}
 
 	bool horizontal = fabsf(stick.x) > fabsf(stick.y);
-	if (input.mode == GAME && input.turn_mode->value != 1 && (horizontal || input.turning))
-	{
-		const float deadzone = 0.25f;
-		if (fabsf(stick.x) > deadzone)
-		{
-			input.turning = true;
-			input.turn_axis = copysignf((fminf(fabsf(stick.x), 1.0f) - deadzone) /
-				(1.0f - deadzone), stick.x);
-		}
-		return;
-	}
-
-	if (radius < 0.7f)
-	{
-		return;
-	}
-	input.deflected[hand] = true;
-
 	if (input.mode != GAME)
 	{
+		if (radius < 0.7f) return;
+		input.deflected[hand] = true;
 		TapKey(horizontal ? (stick.x > 0 ? K_RIGHTARROW : K_LEFTARROW) :
 			(stick.y > 0 ? K_UPARROW : K_DOWNARROW));
+		return;
 	}
-	else if (horizontal)
+
+	/* Only a firm vertical push from center can cycle items or zoom.
+	 * Even a partial turn below the snap threshold blocks cycling. */
+	const float deadzone = 0.25f;
+	if (fabsf(stick.x) <= deadzone)
 	{
+		if (input.turning || fabsf(stick.y) < 0.85f) return;
+		input.deflected[hand] = true;
+		Cbuf_AddText(stick.y > 0 ? "weapprev\n" : "weapnext\n");
+		return;
+	}
+
+	input.turning = true;
+	if (input.turn_mode->value != 1)
+	{
+		input.turn_axis = copysignf((fminf(fabsf(stick.x), 1.0f) - deadzone) /
+			(1.0f - deadzone), stick.x);
+	}
+	else if (horizontal && radius >= 0.7f)
+	{
+		input.deflected[hand] = true;
 		float angle = Q_clamp(input.snap_angle->value, 0.0f, 90.0f);
 		input.pending_yaw += stick.x > 0 ? -angle : angle;
-	}
-	else
-	{
-		Cbuf_AddText(stick.y > 0 ? "weapprev\n" : "weapnext\n");
 	}
 }
 
@@ -346,6 +352,7 @@ ReadControllers(XrSpace local, XrTime time, XrQuaternionf head)
 	}
 	if (!tracked[hand]) return;
 
+	input.pose_time = time;
 	input.aim_orientation = rays[hand].orientation;
 	input.head_orientation = head;
 	input.pose_valid = true;
@@ -511,12 +518,42 @@ BraceWeapon(const player_state_t *ps, vec3_t aim)
 	return true;
 }
 
+/* Smooth in tracking space before applying game yaw or constructing the
+ * command. The lens and reticle then see exactly the same direction. */
+static void
+StabilizeScope(vec3_t aim, XrTime previous)
+{
+	float strength = Q_clamp(input.stabilization->value, 0.0f, 100.0f) * 0.01f;
+	if (strength <= 0 || !CL_ScopeAvailable()) return;
+
+	int hand = VR_AimHand();
+	if (previous && input.pose_time >= previous && input.pose_time - previous < 100000000 &&
+		input.filtered_hand == hand && input.filtered_braced == input.braced)
+	{
+		float dt = (input.pose_time - previous) * 1e-9f;
+		float pitch = aim[PITCH] - input.filtered[PITCH];
+		float yaw = remainderf(aim[YAW] - input.filtered[YAW], 360.0f);
+		/* Up to 80 ms time constant for tiny motions, tapering to
+		 * unfiltered tracking for deliberate changes of 2 degrees. */
+		float t = Q_clamp((hypotf(pitch, yaw) - 0.2f) / 1.8f, 0.0f, 1.0f);
+		float retained = (1 - t * t * (3 - 2 * t)) * expf(-dt / (0.08f * strength));
+		aim[PITCH] -= retained * pitch;
+		aim[YAW] -= retained * yaw;
+	}
+	VectorCopy(aim, input.filtered);
+	input.filtered_time = input.pose_time;
+	input.filtered_hand = hand;
+	input.filtered_braced = input.braced;
+}
+
 /* The camera keeps cl.viewangles. Only the ordinary player command and its
  * local prediction use the controller direction. No pose data goes on the wire. */
 void
 VR_ApplyAim(usercmd_t *cmd, bool use_tap, bool firing)
 {
 	const player_state_t *ps = &cl.frame.playerstate;
+	XrTime previous = input.filtered_time;
+	input.filtered_time = 0;
 	input.aiming = input.braced = false;
 	bool tank = VR_TankDriver(ps);
 	if (!input.pose_valid || InputMode() != GAME) return;
@@ -537,6 +574,7 @@ VR_ApplyAim(usercmd_t *cmd, bool use_tap, bool firing)
 	VR_Angles(input.aim_orientation, aim);
 	VR_Angles(input.head_orientation, look);
 	input.braced = !tank && BraceWeapon(ps, aim);
+	if (!tank) StabilizeScope(aim, previous);
 	float yaw_offset = remainderf(aim[YAW] - look[YAW], 360.0f);
 	float pitch = Q_clamp(aim[PITCH], -89.0f, 89.0f);
 

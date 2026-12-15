@@ -128,7 +128,7 @@ def check_frames(path, output, scoped=False, shop=False):
     images = {}
     views = ["left", "right"]
     if scoped:
-        views.extend(["scope2x", "scope5x"])
+        views.extend(["scope2x", "scope3x", "scope5x"])
     for label in [*views, "hud"] + (["shop"] if shop else []):
         with (path / (label + ".rgba")).open("rb") as image:
             size = tuple(map(int, image.readline().split()))
@@ -139,8 +139,17 @@ def check_frames(path, output, scoped=False, shop=False):
             images[label].save(output / (label + ".png"))
     if images["left"].tobytes() == images["right"].tobytes():
         raise SystemExit("The two eyes rendered identical images")
-    if scoped and images["scope2x"].tobytes() == images["scope5x"].tobytes():
-        raise SystemExit("Scope zoom did not change the picture")
+    if scoped:
+        lenses = [images[key] for key in ("scope2x", "scope3x", "scope5x")]
+        if len({lens.tobytes() for lens in lenses}) != 3:
+            raise SystemExit("Scope zoom did not change the picture")
+        for lens in lenses:
+            alpha = lens.getchannel("A")
+            for point in ((0, 0), (511, 0), (0, 511), (511, 511), (60, 60)):
+                if alpha.getpixel(point) != 0:
+                    raise SystemExit("Scope corners should be transparent")
+            if alpha.getpixel((256, 256)) != 255 or alpha.getpixel((256, 4)) != 255:
+                raise SystemExit("Scope center and rim should be opaque")
     for label in views:
         if len(images[label].getchannel("G").getcolors()) < 16:
             raise SystemExit(f"The {label} image was blank")

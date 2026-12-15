@@ -15,13 +15,23 @@
  * the same ground per second at any depth. */
 
 #define PP_SCOPE_SECONDS 0.10f     /* a full zoom in or out */
+#ifdef PP_VR
+/* Separate preference so a saved desktop level or older Quest install
+ * doesn't select a higher magnification on first use. */
+#define PP_SCOPE_LEVEL_CVAR "vr_scope_level"
+#define PP_SCOPE_LEVELS 3
+#define PP_SCOPE_DEFAULT_LEVEL 0
+static const float pp_scope_levels[PP_SCOPE_LEVELS] = {2.0f, 3.0f, 5.0f};
+#else
+#define PP_SCOPE_LEVEL_CVAR "cl_scope_level"
 #define PP_SCOPE_LEVELS 2
 #define PP_SCOPE_DEFAULT_LEVEL 1
-#define PP_SCOPE_SIGHTS_ANGLE_DIVISOR 2.0f
 
 /* Magnification of the sniper's two steps. The maps are small, so the scope
  * stops at 5x; the weaker step is about the sights' 2.4x. */
 static const float pp_scope_levels[PP_SCOPE_LEVELS] = {2.0f, 5.0f};
+#endif
+#define PP_SCOPE_SIGHTS_ANGLE_DIVISOR 2.0f
 
 typedef struct
 {

@@ -1092,7 +1092,7 @@ CL_InitInput(void)
 	Cvar_Get("cl_aimassist_speed", "30", CVAR_ARCHIVE);
 	cl_zoom_sensitivity = Cvar_Get("cl_zoom_sensitivity", "1", CVAR_ARCHIVE);
 	cl_scope_sensitivity = Cvar_Get("cl_scope_sensitivity", "1", CVAR_ARCHIVE);
-	cl_scope_level = Cvar_Get("cl_scope_level", "1", CVAR_ARCHIVE);
+	cl_scope_level = Cvar_Get(PP_SCOPE_LEVEL_CVAR, va("%i", PP_SCOPE_DEFAULT_LEVEL), CVAR_ARCHIVE);
 	cl_scope_wheel = Cvar_Get("cl_scope_wheel", "1", CVAR_ARCHIVE);
 	cl_ads_toggle = Cvar_Get("cl_ads_toggle", "1", CVAR_ARCHIVE);
 	Cvar_Get("cl_scope_size", "65", CVAR_ARCHIVE); /* scope circle, % of the view's shorter side */

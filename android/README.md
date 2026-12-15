@@ -43,12 +43,16 @@ game stutters. The menus and zoom panel keep their own resolution.
 | B in menus or left menu button | Back or pause |
 | Left stick | Move relative to your facing direction |
 | Right stick left or right | Turn smoothly at up to 120° per second by default |
-| Right stick up or down | Previous or next item, or change zoom while scoped |
+| Right stick straight up or down | Previous or next item, or change zoom while scoped |
 | A / B | Jump / crouch |
 | X / Y | Use or grab a ladder / scores |
 | Left / right trigger | Cycle grenades / fire |
 | Left / right grip | Hold to aim / quick grenade |
 | Left / right stick click | Walk / activate a charged multiplayer ultimate |
+
+To change items or zoom, start at center and push the right stick at least
+85% of the way up or down. After moving the stick sideways to turn, let it
+return to center before switching. This applies to both smooth and snap turns.
 
 Hold the left grip and move your free hand in front of the firing hand to
 brace the weapon. Your aim follows the line between your hands. ADS uses
@@ -74,10 +78,15 @@ controller misses and you aren't firing, the hook tries the direction you're
 looking. The pull starts when the hook catches. Tap X again to cancel the
 shot or drop the rope early.
 
-With the in-game scope active, a small 2× or 5× view follows the selected
-aim direction. Your peripheral view stays at the headset's normal scale.
-By default the right stick changes magnification while scoped. This follows
-the existing `cl_scope_wheel` setting.
+The circular zoom view opens at 2× on first use. Flick the right stick up
+or down to step between 2×, 3× and 5×, returning to center between steps.
+**Options → Sniper zoom** remembers the selected level (`vr_scope_level`
+0–2). Stick zoom follows the existing `cl_scope_wheel` setting.
+
+**Options → VR scope stabilization** smooths small Touch movements while
+zoomed. Try the default 60%, or set it to 0% to compare raw tracking
+(`vr_scope_stabilization` 0–100). Larger movements remain responsive.
+Headset aiming and peripheral vision stay at normal tracking speed.
 
 Use X to board or exit a vehicle when prompted. The jeep camera follows
 steering while allowing you to look around. The tank's controls keep
@@ -185,7 +194,7 @@ python3 tests/vr/run_smoke.py --crossplay --vehicles --capture-dir build/vr-eyes
 ```
 
 The default run exercises both eyes in Bedroom, loss and recovery of
-tracking, movement, changing resolution and both zoom levels. `--crossplay`
+tracking, movement, changing resolution and all three zoom levels. `--crossplay`
 adds a shared Switchyard match over loopback. `--vehicles` exercises the
 jeep, tank and helicopter on their test maps. Captures show the individual
 eye images, HUD and zoom layers before compositor blending.

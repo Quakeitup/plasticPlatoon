@@ -2929,7 +2929,7 @@ AimModeFunc(void *unused)
 static void
 ScopeZoomFunc(void *unused)
 {
-	Cvar_SetValue("cl_scope_level", (float)s_options_scopezoom_box.curvalue);
+	Cvar_SetValue(PP_SCOPE_LEVEL_CVAR, (float)s_options_scopezoom_box.curvalue);
 }
 
 static void
@@ -2952,7 +2952,7 @@ ControlsSetMenuItemValues(void)
 	s_options_quality_list.curvalue = (Cvar_VariableValue("s_openal") == 0);
 	s_options_alwaysrun_box.curvalue = (cl_run->value != 0);
 	s_options_aimmode_box.curvalue = (Cvar_VariableValue("cl_ads_toggle") != 0);
-	s_options_scopezoom_box.curvalue = ClampCvar(0, 1, Cvar_VariableValue("cl_scope_level"));
+	s_options_scopezoom_box.curvalue = CL_ScopeLevel();
 	s_options_invertmouse_box.curvalue = (m_pitch->value < 0);
 	s_options_lookstrafe_box.curvalue = (lookstrafe->value != 0);
 	s_options_freelook_box.curvalue = (freelook->value != 0);
@@ -2967,7 +2967,8 @@ ControlsResetDefaultsFunc(void *unused)
 	Cbuf_AddText("exec yq2.cfg\n");
 #ifdef PP_VR
 	Cbuf_AddText("reset vr_aim_hand\nreset vr_turn_mode\nreset vr_turn_speed\n"
-		"reset vr_snapturn_angle\nreset vr_render_scale\n");
+		"reset vr_snapturn_angle\nreset vr_render_scale\n"
+		"reset vr_scope_level\nreset vr_scope_stabilization\n");
 #endif
 	Cbuf_Execute();
 
@@ -3106,6 +3107,9 @@ Options_MenuInit(void)
 	static const char *scopezoom_names[] =
 	{
 		"2x",
+#ifdef PP_VR
+		"3x",
+#endif
 		"5x",
 		0
 	};
@@ -3256,11 +3260,22 @@ Options_MenuInit(void)
 	s_options_scope_sensitivity_slider.generic.type = MTYPE_SLIDER;
 	s_options_scope_sensitivity_slider.generic.x = 0;
 	s_options_scope_sensitivity_slider.generic.y = (y += 10);
+#ifdef PP_VR
+	s_options_scope_sensitivity_slider.generic.name = viddef.width / scale < 384 ?
+		"VR scope smoothing" : "VR scope stabilization";
+	s_options_scope_sensitivity_slider.generic.statusbar = "Smooth Touch aim at zoom (0 = off)";
+	s_options_scope_sensitivity_slider.cvar = "vr_scope_stabilization";
+	s_options_scope_sensitivity_slider.minvalue = 0;
+	s_options_scope_sensitivity_slider.maxvalue = 100;
+	s_options_scope_sensitivity_slider.slidestep = 5;
+	s_options_scope_sensitivity_slider.printformat = "%.0f%%";
+#else
 	s_options_scope_sensitivity_slider.generic.name = "scope speed";
 	s_options_scope_sensitivity_slider.cvar = "cl_scope_sensitivity";
 	s_options_scope_sensitivity_slider.minvalue = 0.1f;
 	s_options_scope_sensitivity_slider.maxvalue = 2;
 	s_options_scope_sensitivity_slider.slidestep = 0.1f;
+#endif
 
 	s_options_aimmode_box.generic.type = MTYPE_SPINCONTROL;
 	s_options_aimmode_box.generic.x = 0;
