@@ -189,13 +189,21 @@ XrResult xrLocateSpace(XrSpace space, XrSpace base, XrTime time, XrSpaceLocation
 	return XR_SUCCESS;
 }
 
+static bool controller_hits, head_hits;
+static int hook_traces;
+bool VR_GrappleInReach(const usercmd_t *cmd)
+{
+	++hook_traces;
+	return cmd->angles[YAW] == (short)ANGLE2SHORT(cl.viewangles[YAW]) ? head_hits : controller_hits;
+}
+
 static usercmd_t frame_step(float seconds)
 {
 	usercmd_t cmd = {0};
 	VR_InputUpdate(true, local, 12345, head);
 	VR_ApplyInput(&cmd, seconds);
 	cmd.angles[YAW] = ANGLE2SHORT(cl.viewangles[YAW]);
-	VR_ApplyAim(&cmd, use_held);
+	VR_ApplyAim(&cmd, use_held, false);
 	assert(gamepad == -1);
 	return cmd;
 }
@@ -246,6 +254,26 @@ static void test_aim(void)
 	assert(cmd.forwardmove == 0 && cmd.sidemove == 200);
 	assert(fabsf(aim[YAW] - 105) < .01f && fabsf(aim[PITCH]) < .01f);
 	assert(cmd.angles[ROLL] == 0);
+	cl.frame.playerstate.stats[STAT_DM_PERKS] = 1 << PERK_GRAPPLING_HOOK;
+	usercmd_t look = {.forwardmove = 200};
+	look.angles[YAW] = ANGLE2SHORT(cl.viewangles[YAW]);
+	head_hits = true;
+	VR_ApplyAim(&look, true, false);
+	assert(hook_traces == 2 && look.forwardmove == 200 && !look.sidemove);
+	assert(look.angles[YAW] == (short)ANGLE2SHORT(cl.viewangles[YAW]));
+	controller_hits = true;
+	VR_ApplyAim(&look, true, false);
+	assert(hook_traces == 3 && look.sidemove == 200 && look.angles[YAW] == cmd.angles[YAW]);
+	controller_hits = false;
+	look = (usercmd_t){.forwardmove = 200};
+	VR_ApplyAim(&look, true, true);
+	assert(hook_traces == 3 && look.angles[YAW] == cmd.angles[YAW]);
+	cl.frame.playerstate.stats[STAT_LAYOUTS] = LAYOUT_HELICOPTER_BOARD;
+	look = (usercmd_t){.forwardmove = 200};
+	VR_ApplyAim(&look, true, false);
+	assert(hook_traces == 3 && look.forwardmove == 200 && !VR_ControllerAim(NULL));
+	cl.frame.playerstate.stats[STAT_LAYOUTS] = 0;
+	cl.frame.playerstate.stats[STAT_DM_PERKS] = 0;
 	hand.value = 2;
 	cmd = frame();
 	assert(VR_ControllerAim(aim) && fabsf(aim[YAW] + 75) < .01f);
@@ -354,7 +382,8 @@ static void test_grips(void)
 	head = (XrQuaternionf){.w = 1};
 	right_aim = (XrQuaternionf){0, 0, sqrtf(.5f), sqrtf(.5f)};
 	grips[0] = (XrPosef){head, {.2f, -.3f, -.4f}};
-	grips[1] = (XrPosef){head, {-.2f, -.3f, -.4f}};
+	left_aim = head;
+	grips[1] = (XrPosef){{sqrtf(.5f), 0, 0, sqrtf(.5f)}, {-.2f, -.3f, -.4f}};
 	pose_active = true;
 	squeeze = true;
 	usercmd_t cmd = frame();
@@ -362,6 +391,8 @@ static void test_grips(void)
 	assert(VR_ControllerAim(angles) && fabsf(angles[ROLL] + 90) < .01f && cmd.angles[ROLL] == 0);
 	assert(VR_AimHand() == 0 && VR_GripPose(0, &pose, &down) && !down && pose.position.x == .2f);
 	assert(VR_GripPose(1, &pose, &down) && down && pose.position.x == -.2f);
+	VR_Angles(pose.orientation, angles);
+	assert(fabsf(angles[PITCH]) < .01f && fabsf(angles[ROLL]) < .01f);
 	grip_lost[0] = true;
 	squeeze = false;
 	frame();

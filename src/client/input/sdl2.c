@@ -1632,7 +1632,7 @@ IN_Move(usercmd_t *cmd)
 	{
 		const int axes[] = {joystick_left_x, joystick_left_y, joystick_right_x, joystick_right_y};
 		flick_yaw = IN_GamepadMove(&primary_gamepad, axes, cl.viewangles, cmd,
-			cls.rframetime, CL_ADSLookScale(), CL_WalkHeld(),
+			cls.rframetime, CL_ADSLookScale(), CL_UseBaseMoveSpeed(),
 			joy_pitchspeed->value * SS_ProfilePitchFactor(primary, joy_pitchspeed->value), turn_scale);
 	}
 

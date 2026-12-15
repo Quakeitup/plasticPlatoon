@@ -25,6 +25,7 @@
  */
 
 #include "header/client.h"
+#include "header/helicopter_rotor.h"
 #include "input/header/input.h"
 #include "cl_feedback.h"
 #include "cl_splitscreen.h"
@@ -804,6 +805,27 @@ CL_ShowNetCmd(int cmd)
 	}
 }
 
+/* Rotor entity numbers can precede the body after slot reuse. Associate
+ * their spin with the body only once the entire snapshot is decoded. */
+static void
+CL_RecordAircraftMotion(const entity_state_t *body)
+{
+	remote_pose_t *pose = CL_RecordRemoteAircraft(&cl.remote_motion, body);
+	if (!pose)
+		return;
+	for (int i = 0; i < cl.frame.num_entities; ++i)
+	{
+		const entity_state_t *part = &cl_parse_entities[(cl.frame.parse_entities + i) & (MAX_PARSE_ENTITIES - 1)];
+		if (part->skinnum != body->number || part->modelindex <= 0 || part->modelindex >= MAX_MODELS)
+			continue;
+		int rotor = PP_HelicopterRotorIndex(cl.configstrings[CS_MODELS + part->modelindex]);
+		if (rotor >= 0 && part->frame >= 0 && part->frame < 360)
+			pose->rotor_phase[rotor] = part->frame;
+		if (pose->rotor_phase[0] >= 0 && pose->rotor_phase[1] >= 0)
+			break;
+	}
+}
+
 static void
 CL_ParseFrame(void)
 {
@@ -816,6 +838,7 @@ CL_ParseFrame(void)
 	cl.frame.serverframe = MSG_ReadLong(&net_message);
 	cl.frame.deltaframe = MSG_ReadLong(&net_message);
 	cl.frame.servertime = cl.frame.serverframe * cl.serverframetime;
+	cl.frame.command_ack = cls.netchan.incoming_acknowledged;
 
 	/* BIG HACK to let old demos continue to work */
 	if (cls.serverProtocol != 26)
@@ -915,10 +938,15 @@ CL_ParseFrame(void)
 	/* save the frame off in the backup array for later delta comparisons */
 	cl.frames[cl.frame.serverframe & UPDATE_MASK] = cl.frame;
 
-	/* the view weapon's frame changes, timed for CL_AddViewWeapon */
+	/* Local cosmetic motion follows the render clock between snapshots.
+	 * Demo playback keeps the recorded timeline, including during seeks. */
 	if (cl.frame.valid)
 	{
 		const player_state_t *ps = &cl.frame.playerstate;
+
+		CL_RecordViewOffsets(&cl.view_offsets, ps, cls.realtime, cl.serverframetime);
+		if (!cl.view_offsets.valid || (ps->pmove.pm_flags & PMF_TIME_TELEPORT))
+			cl.view_sway.valid = false;
 
 		if (ps->gunindex != cl.gun_anim_index)
 		{
@@ -930,7 +958,8 @@ CL_ParseFrame(void)
 		{
 			cl.gun_anim_from = cl.gun_anim_frame;
 			cl.gun_anim_frame = ps->gunframe;
-			cl.gun_anim_time = cl.frame.servertime - cl.serverframetime;
+			cl.gun_anim_time = cl.attractloop ?
+				(unsigned)(cl.frame.servertime - cl.serverframetime) : cls.realtime;
 		}
 	}
 
@@ -964,18 +993,24 @@ CL_ParseFrame(void)
 			}
 		}
 
-		/* Keep every valid network snapshot, even when several arrive
-		 * before a single draw. Never feed the loopback or demo views. */
+		/* Keep every valid snapshot, even when several arrive before a
+		 * draw. A listen host sees the same uneven remote inputs as any
+		 * other client. Split views have separate entity streams. */
 		netadrtype_t address = cls.netchan.remote_address.type;
 		if (cl_player_smoothing->value && !cl.attractloop && !cl_timedemo->value &&
-			(address == NA_IP || address == NA_IP6))
+			!SS_IsSessionActive() && (address == NA_IP || address == NA_IP6 ||
+				(address == NA_LOOPBACK && CL_MaxClients() > 1)))
 		{
 			CL_RemoteSnapshot(&cl.remote_motion, cl.frame.servertime, cl.serverframetime, cls.realtime);
 			for (int i = 0; i < cl.frame.num_entities; ++i)
 			{
 				const entity_state_t *state = &cl_parse_entities[(cl.frame.parse_entities + i) & (MAX_PARSE_ENTITIES - 1)];
-				if (state->number != cl.playernum + 1)
+				if (state->modelindex == 255 && state->number != cl.playernum + 1)
 					CL_RecordRemotePlayer(&cl.remote_motion, state);
+				else if ((state->renderfx & RF_PP_PLAYER_COLOR) &&
+					state->modelindex > 0 && state->modelindex < MAX_MODELS &&
+					PP_IsPlasticHelicopterBody(cl.configstrings[CS_MODELS + state->modelindex]))
+					CL_RecordAircraftMotion(state);
 			}
 		}
 		else
@@ -987,12 +1022,7 @@ CL_ParseFrame(void)
 		CL_FireEntityEvents(&cl.frame);
 		CL_FirePredict_Frame();
 
-		if (!(!cl_predict->value ||
-			  (cl.frame.playerstate.pmove.pm_flags &
-			   PMF_NO_PREDICTION)))
-		{
-			CL_CheckPredictionError();
-		}
+		CL_CheckPredictionError();
 	}
 }
 

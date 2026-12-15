@@ -78,6 +78,12 @@ int main(void)
 	assert(draw(0) == 3 && entities[2].model == hands[1] && entities[2].frame == 1);
 	braced = false;
 	ps->stats[STAT_DM_PERKS] = 1 << PERK_DUAL_PISTOLS;
+	/* Each pistol shares its own hand's orientation, including the off hand. */
+	grips[1].orientation = (XrQuaternionf){0, sinf(.25f), 0, cosf(.25f)};
+	assert(draw(0) == 4 && entities[2].model == hands[1]);
+	assert(VectorCompare(entities[2].angles, entities[3].angles));
+	assert(fabsf(entities[2].angles[PITCH]) < .01f);
+	assert(fabsf(entities[2].angles[YAW] - 90 - .5f * VR_DEGREES) < .01f);
 	primary = 1;
 	assert(draw(0) == 4 && entities[0].model == hands[1] && entities[1].model == entities[3].model);
 	assert(draw(MAX_ENTITIES - 1) == MAX_ENTITIES - 1);

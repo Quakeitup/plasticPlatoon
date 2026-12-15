@@ -1,0 +1,60 @@
+/* Exercise command replay and reconciliation independently of collision.
+ * A test move advances one eighth-unit per millisecond. */
+#include "../../src/client/cl_prediction.c"
+#include <assert.h>
+
+client_state_t cl;
+client_static_t cls;
+entity_state_t cl_parse_entities[MAX_PARSE_ENTITIES];
+float pm_airaccelerate;
+static cvar_t yes = {.value = 1}, no;
+cvar_t *cl_predict = &yes, *cl_paused = &no, *cl_showmiss = &no;
+void Com_Printf(const char *fmt, ...) { abort(); }
+void Pmove(pmove_t *pm) { pm->s.origin[0] += pm->cmd.msec; }
+int CM_HeadnodeForBox(vec3_t a, vec3_t b) { abort(); }
+int CM_PointContents(vec3_t p, int head) { abort(); }
+int CM_TransformedPointContents(vec3_t p, int head, vec3_t org, vec3_t ang) { abort(); }
+trace_t CM_BoxTrace(const vec3_t start, const vec3_t end, const vec3_t mins,
+	const vec3_t maxs, int head, int mask) { abort(); }
+trace_t CM_TransformedBoxTrace(const vec3_t start, const vec3_t end,
+	const vec3_t mins, const vec3_t maxs, int head, int mask,
+	const vec3_t org, const vec3_t ang) { abort(); }
+
+int main(void)
+{
+	cls.state = ca_active;
+	cl.frame.valid = true;
+	cl.serverframetime = 25;
+	cl.frame.command_ack = 10;
+	cls.netchan.incoming_acknowledged = 11; /* a reliable-only packet */
+	cls.netchan.outgoing_sequence = 13;
+	cl.cmds[11].msec = 16;
+	cl.cmds[12].msec = 16;
+	cl.cmds[13].msec = 8; /* still being built */
+	CL_PredictMovement();
+	assert(cl.predicted_origin[0] == 5);
+	assert(cl.predicted_origins[11][0] == 16 && cl.predicted_sequences[11] == 11);
+	/* Snapshot finally arrives with a one-unit correction. */
+	cls.realtime = 100;
+	cl.frame.command_ack = 11;
+	cl.frame.playerstate.pmove.origin[0] = 24;
+	CL_CheckPredictionError();
+	assert(cl.prediction_error[0] == 1 && cl.prediction_error_time == 100);
+	CL_PredictMovement();
+	assert(cl.predicted_origin[0] == 6);
+	cls.realtime += 10;
+	CL_CheckPredictionError();
+	assert(cl.prediction_error[0] == 1 && cl.prediction_error_time == 100);
+	/* Neither an old ring entry nor a teleport should pull the view. */
+	cl.frame.command_ack += CMD_BACKUP;
+	cl.frame.playerstate.pmove.origin[0] += 16;
+	CL_CheckPredictionError();
+	assert(cl.prediction_error[0] == 0);
+	cl.frame.command_ack = 12;
+	cl.frame.playerstate.pmove.origin[0] = 8000;
+	cl.predicted_step = 12;
+	CL_CheckPredictionError();
+	assert(cl.prediction_error[0] == 0 && cl.predicted_step == 0);
+	puts("Movement prediction: reliable-only ACKs, pending input, corrections and stale history passed");
+	return 0;
+}

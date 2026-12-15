@@ -724,7 +724,7 @@ void PP_HelicopterPilotCommand(edict_t *helicopter, const usercmd_t *cmd,
 		const vec3_t viewangles);
 void PP_HelicopterEnterPlayer(edict_t *pilot, edict_t *helicopter);
 void PP_HelicopterRestorePlayer(edict_t *pilot, const vec3_t exitpoint);
-void PP_HelicopterCamera(edict_t *helicopter, const vec3_t viewangles, vec3_t camera);
+void PP_HelicopterCamera(edict_t *helicopter, vec3_t camera);
 void PP_AimAssist_ResetClient(edict_t *ent);
 void PP_AimAssist_Update(edict_t *ent, const usercmd_t *cmd);
 qboolean PP_AimAssist_BeginShot(edict_t *ent, vec3_t saved_angles);
@@ -1007,7 +1007,6 @@ qboolean DM_ShockwaveTarget(edict_t *player, edict_t *foe);
 void DM_UseUltimate(edict_t *player);
 void DM_DropSprues(edict_t *victim);
 void DM_DropFirecracker(edict_t *player);
-#define DM_FIRECRACKER_MODEL "models/objects/firecracker/tris.md2"
 void DM_DeployPrecache(void);
 qboolean DM_DeployUltimate(edict_t *player, int ultimate);
 edict_t *DM_NearbyMount(edict_t *player);
@@ -1016,9 +1015,9 @@ void DM_LeaveMount(edict_t *player);
 void DM_DeployDisconnect(edict_t *player);
 void DM_MountView(edict_t *player);
 void DM_UseGrapple(edict_t *player, gitem_t *item);
-qboolean DM_PreviewGrapple(edict_t *player, const vec3_t angles, short *stats);
+int DM_PreviewGrapple(edict_t *player, const vec3_t angles, short *stats);
 void DM_MobilityInput(edict_t *player, pmove_t *pm);
-void DM_MobilityResult(edict_t *player, const pmove_t *pm);
+void DM_MobilityResult(edict_t *player, pmove_t *pm);
 
 /* lagcomp.c */
 void LagComp_Reset(void);
@@ -1362,9 +1361,12 @@ struct gclient_s
 	int spawn_protect_framenum; /* damage from others is absorbed until then */
 	qboolean respawn_shop;
 	dm_loadout_t loadout;
+	qboolean ultraspeed_half_frame;
 	float grapple_ready;
 	float grapple_end;
 	int grapple_frame;
+	vec3_t grapple_tip, grapple_dir;
+	float grapple_remaining;
 
 	/* Transient combat feedback (player/pp_feedback.c); never saved. */
 	pp_feedback_t feedback;

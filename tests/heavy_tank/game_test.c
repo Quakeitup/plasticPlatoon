@@ -556,10 +556,19 @@ static void test_drivable_tank(const char *filename)
     assert(tank->s.origin[0] > 0 && fabsf(tank->s.origin[1]) < 0.01f);
     assert(fabsf(angle_difference(tank->s.angles[YAW], 0)) < 0.01f);
     assert(fabsf(angle_difference(turret->s.angles[YAW], 30)) < 0.01f);
+    input.sidemove = 18;
+    for (int step = 0; step < 4; step++)
+        assert(PP_Tank_ClientThink(player, &input));
+    assert(fabsf(angle_difference(tank->s.angles[YAW], 0)) < 0.01f);
+    assert(tank->moveinfo.current_speed == 176);
+    input.forwardmove = 18;
+    for (int step = 0; step < 3; step++)
+        assert(PP_Tank_ClientThink(player, &input));
+    assert(tank->moveinfo.current_speed == 0);
     input.forwardmove = 0;
     input.sidemove = 200;
     assert(PP_Tank_ClientThink(player, &input));
-    assert(fabsf(angle_difference(tank->s.angles[YAW], 0)) > 3);
+    assert(fabsf(angle_difference(tank->s.angles[YAW], 0)) > 12);
     assert(fabsf(angle_difference(turret->s.angles[YAW], 30)) < 0.01f);
 
     input.sidemove = 0;
@@ -702,7 +711,7 @@ static void test_machine_gun_heat(const char *filename)
 {
     edict_t *enemy = new_tank(), *player = enemy->enemy, *tank = spawn_drivable_tank(player);
     int tank_number = tank - g_edicts;
-    int enemy_health = enemy->health;
+    int enemy_health = enemy->health = 2000;
     int heat;
     usercmd_t input = {.buttons = BUTTON_USE, .msec = 100};
 
@@ -716,17 +725,17 @@ static void test_machine_gun_heat(const char *filename)
     blocked_shots = 0;
 
     assert(PP_Tank_ClientThink(player, &input));
-    assert(enemy->health < enemy_health && PP_Tank_MachineGunHeat(tank) == 8);
+    assert(enemy->health < enemy_health && PP_Tank_MachineGunHeat(tank) == 2);
     enemy_health = enemy->health;
     assert(PP_Tank_ClientThink(player, &input));
-    assert(enemy->health == enemy_health && PP_Tank_MachineGunHeat(tank) == 8);
-    for (int shot = 2; shot <= 13; shot++)
+    assert(enemy->health == enemy_health && PP_Tank_MachineGunHeat(tank) == 2);
+    for (int shot = 2; shot <= 50; shot++)
     {
         tick_drivable_tank(tank);
         assert(PP_Tank_ClientThink(player, &input));
         assert(enemy->health < enemy_health);
         enemy_health = enemy->health;
-        assert(PP_Tank_MachineGunHeat(tank) == (shot == 13 ? -100 : 8 * shot));
+        assert(PP_Tank_MachineGunHeat(tank) == (shot == 50 ? -100 : 2 * shot));
     }
 
     WriteLevel(filename);
@@ -755,7 +764,7 @@ static void test_machine_gun_heat(const char *filename)
         }
     }
     assert(heat > 0 && heat <= 25);
-    assert(enemy->health < enemy_health && PP_Tank_MachineGunHeat(tank) == heat + 8);
+    assert(enemy->health < enemy_health && PP_Tank_MachineGunHeat(tank) == heat + 2);
 
     heat = PP_Tank_MachineGunHeat(tank);
     input.buttons = BUTTON_USE;

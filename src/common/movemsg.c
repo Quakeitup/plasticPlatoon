@@ -201,44 +201,60 @@ MSG_ConfigString_Size(const char *s)
 	return strlen(s) + 4; /* string length + null char + message type + index */
 }
 
+/* Compare the values the client can actually receive. In particular, a
+ * slowly rotating or bobbing entity can change on every simulation tick
+ * while its byte angle or eighth-unit position stays the same. */
+static inline int
+MSG_CoordBits(float f)
+{
+	return (int)(f * 8);
+}
+
+static inline int
+MSG_AngleBits(float f)
+{
+	return (int)(f * 256 / 360) & 255;
+}
+
 static int
 DeltaEntityBits(const entity_state_t *from,
 		const entity_state_t *to,
-		qboolean newentity)
+		qboolean force, qboolean newentity)
 {
 	int bits = 0;
 
-	if (to->number >= 256)
-	{
-		bits |= U_NUMBER16; /* number8 is implicit otherwise */
-	}
-
-	if (to->origin[0] != from->origin[0])
+	if (to->origin[0] != from->origin[0] &&
+		MSG_CoordBits(to->origin[0]) != MSG_CoordBits(from->origin[0]))
 	{
 		bits |= U_ORIGIN1;
 	}
 
-	if (to->origin[1] != from->origin[1])
+	if (to->origin[1] != from->origin[1] &&
+		MSG_CoordBits(to->origin[1]) != MSG_CoordBits(from->origin[1]))
 	{
 		bits |= U_ORIGIN2;
 	}
 
-	if (to->origin[2] != from->origin[2])
+	if (to->origin[2] != from->origin[2] &&
+		MSG_CoordBits(to->origin[2]) != MSG_CoordBits(from->origin[2]))
 	{
 		bits |= U_ORIGIN3;
 	}
 
-	if (to->angles[0] != from->angles[0])
+	if (to->angles[0] != from->angles[0] &&
+		MSG_AngleBits(to->angles[0]) != MSG_AngleBits(from->angles[0]))
 	{
 		bits |= U_ANGLE1;
 	}
 
-	if (to->angles[1] != from->angles[1])
+	if (to->angles[1] != from->angles[1] &&
+		MSG_AngleBits(to->angles[1]) != MSG_AngleBits(from->angles[1]))
 	{
 		bits |= U_ANGLE2;
 	}
 
-	if (to->angles[2] != from->angles[2])
+	if (to->angles[2] != from->angles[2] &&
+		MSG_AngleBits(to->angles[2]) != MSG_AngleBits(from->angles[2]))
 	{
 		bits |= U_ANGLE3;
 	}
@@ -351,6 +367,13 @@ DeltaEntityBits(const entity_state_t *from,
 		bits |= U_OLDORIGIN;
 	}
 
+	/* A wide ID alone is not a change. Otherwise every static entity
+	 * numbered 256 and up costs four bytes in every snapshot. */
+	if ((bits || force) && to->number >= 256)
+	{
+		bits |= U_NUMBER16;
+	}
+
 	if (bits & 0xff000000)
 	{
 		bits |= U_MOREBITS3 | U_MOREBITS2 | U_MOREBITS1;
@@ -386,7 +409,7 @@ MSG_DeltaEntity_Size(const entity_state_t *from, const entity_state_t *to,
 		to = &es_nullstate;
 	}
 
-	bits = DeltaEntityBits(from, to, newentity);
+	bits = DeltaEntityBits(from, to, force, newentity);
 
 	if (!bits && !force)
 	{
@@ -611,7 +634,7 @@ MSG_WriteString(sizebuf_t *sb, const char *s)
 void
 MSG_WriteCoord(sizebuf_t *sb, float f)
 {
-	MSG_WriteShort(sb, (int)(f * 8));
+	MSG_WriteShort(sb, MSG_CoordBits(f));
 }
 
 void
@@ -625,7 +648,7 @@ MSG_WritePos(sizebuf_t *sb, vec3_t pos)
 void
 MSG_WriteAngle(sizebuf_t *sb, float f)
 {
-	MSG_WriteByte(sb, (int)(f * 256 / 360) & 255);
+	MSG_WriteByte(sb, MSG_AngleBits(f));
 }
 
 void
@@ -813,7 +836,7 @@ MSG_WriteDeltaEntity(const entity_state_t *from,
 	}
 
 	/* send an update */
-	bits = DeltaEntityBits(from, to, newentity);
+	bits = DeltaEntityBits(from, to, force, newentity);
 
 	if (!bits && !force)
 	{

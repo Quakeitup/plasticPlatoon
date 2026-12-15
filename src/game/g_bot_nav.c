@@ -847,6 +847,7 @@ Nav_TryClimb(edict_t *ent, const vec3_t goal, const vec3_t lip, qboolean hook,
 	pmove_t pm = Nav_PlayerMove(ent);
 	vec3_t delta;
 	short stats[MAX_STATS] = {0};
+	int flight = 0;
 	qboolean airborne = false;
 	nav_action_t action = {.forward = 300, .kind = BOT_MOVE_CLIMB};
 
@@ -863,9 +864,11 @@ Nav_TryClimb(edict_t *ent, const vec3_t goal, const vec3_t lip, qboolean hook,
 		pm.cmd = Nav_Command(&pm.s, &action, 0);
 		if ((ent->client->buttons & BUTTON_USE) || DM_NearbyMount(ent) ||
 			PP_HelicopterBoardingTarget(ent) || PP_GroundVehicleBoardingHint(ent) ||
-			PP_Ladder_NavUse(ent, &pm) || !DM_PreviewGrapple(ent, angles, stats))
+			PP_Ladder_NavUse(ent, &pm))
 			return 0;
-		pm.s.pm_flags |= PMF_GRAPPLING;
+		flight = DM_PreviewGrapple(ent, angles, stats);
+		if (!flight)
+			return 0;
 	}
 	VectorSubtract(goal, ent->s.origin, delta);
 	float initial = VectorLength(delta);
@@ -881,10 +884,12 @@ Nav_TryClimb(edict_t *ent, const vec3_t goal, const vec3_t lip, qboolean hook,
 		}
 		step->cmd = pm.cmd = Nav_Command(&pm.s, &action, i);
 		step->kind = BOT_MOVE_CLIMB;
-		if (hook)
+		if (hook && flight <= 0)
 			PM_GrapplePull(&pm, stats);
 		--*budget;
 		gi.Pmove(&pm);
+		if (flight > 0 && (flight -= pm.cmd.msec) <= 0)
+			pm.s.pm_flags |= PMF_GRAPPLING;
 		pm.snapinitial = false;
 		memcpy(step->end, pm.s.origin, sizeof(step->end));
 		if (pm.waterlevel >= 2 || (pm.watertype & (CONTENTS_LAVA | CONTENTS_SLIME)) ||

@@ -77,8 +77,10 @@ static void snapshot(char *text)
     json_string(menu ? menu->title : "custom");
     fprintf(stderr, ",\"selected\":"); json_string(focus ? focus->name : "");
     fprintf(stderr, ",\"value\":");
-    if (focus && focus->type == MTYPE_FIELD) json_string(((menufield_s *)focus)->buffer);
-    else json_string(focus && focus->compact_value ? focus->compact_value(focus) : "");
+    if (focus && focus->type == MTYPE_FIELD)
+        json_string(((menufield_s *)focus)->buffer);
+    else
+        json_string(focus && focus->compact_value ? focus->compact_value(focus) : "");
     fprintf(stderr, ",\"popup\":"); json_string(*popup_text);
     fprintf(stderr, "}\n");
     fflush(stderr);
@@ -107,6 +109,19 @@ static void run_action(action_t *action)
         if (!strcmp(action->op, "pad")) set_gamepad(0);
         menu_key(key);
         set_gamepad(-1);
+    } else if (!strcmp(action->op, "buttons")) {
+        for (const char *p = action->text; *p; p++) {
+            switch (*p) {
+            case 'U': menu_key(K_DPAD_UP); break;
+            case 'D': menu_key(K_DPAD_DOWN); break;
+            case 'L': menu_key(K_DPAD_LEFT); break;
+            case 'R': menu_key(K_DPAD_RIGHT); break;
+            case 'A': menu_key(K_BTN_SOUTH); break;
+            case 'B': menu_key(K_BTN_EAST); break;
+            case ' ': break;
+            default: exit(95);
+            }
+        }
     } else if (!strcmp(action->op, "bottom") || !strcmp(action->op, "top")) {
         menuframework_s *menu = menu_from_text(action->text);
         int last = !strcmp(action->op, "bottom");

@@ -14,3 +14,8 @@ ${CC:-cc} -std=c11 -D_DEFAULT_SOURCE -O2 -UNDEBUG -ffunction-sections -fdata-sec
     ${TEST_CFLAGS:-} tests/helicopter/rotor_render_test.c src/common/shared/shared.c \
     -Wl,--gc-sections -lm -o "$test_build/rotor_render_test"
 "$test_build/rotor_render_test"
+${CC:-cc} -std=c11 -D_DEFAULT_SOURCE -DYQ2ARCH='"test"' -DYQ2OSTYPE='"test"' \
+    -O2 -UNDEBUG -ffunction-sections -fdata-sections ${TEST_CFLAGS:-} \
+    tests/helicopter/pilot_view_test.c src/client/cl_entities.c src/common/shared/shared.c \
+    -Wl,--gc-sections -lm -o "$test_build/pilot_view_test"
+"$test_build/pilot_view_test"

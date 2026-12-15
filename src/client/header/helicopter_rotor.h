@@ -5,7 +5,23 @@
 #include <math.h>
 #include "../../common/header/shared.h"
 
-static void
+static inline qboolean
+PP_IsPlasticHelicopterBody(const char *path)
+{
+	return !Q_stricmp(path, "models/monsters/plastic_helicopter/body.md2");
+}
+
+static inline int
+PP_HelicopterRotorIndex(const char *path)
+{
+	if (!Q_stricmp(path, "models/monsters/plastic_helicopter/main_rotor.md2"))
+		return 0;
+	if (!Q_stricmp(path, "models/monsters/plastic_helicopter/tail_rotor.md2"))
+		return 1;
+	return -1;
+}
+
+static inline void
 PP_ComposeRotorAngles(const vec3_t forward, const vec3_t right, const vec3_t up,
 	float phase, qboolean tail, vec3_t angles)
 {
@@ -29,7 +45,7 @@ PP_ComposeRotorAngles(const vec3_t forward, const vec3_t right, const vec3_t up,
 		DotProduct(world_right, base_right)) * (180.0f / M_PI);
 }
 
-static void
+static inline void
 PP_HelicopterRotorTransform(const vec3_t body_origin, const vec3_t body_angles,
 	float phase, qboolean tail, vec3_t origin, vec3_t angles)
 {
@@ -45,7 +61,7 @@ PP_HelicopterRotorTransform(const vec3_t body_origin, const vec3_t body_angles,
 	PP_ComposeRotorAngles(forward, right, up, phase, tail, angles);
 }
 
-static void
+static inline void
 PP_Boss2RotorTransform(float phase, vec3_t origin, vec3_t angles)
 {
 	vec3_t forward, right, up, rotor_right;

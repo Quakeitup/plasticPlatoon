@@ -16,6 +16,19 @@ crashed frequently anyways and Win9x had the same bug and crashed after
 
 Apart from this, we'll only document changes/additions here.
 
+## Saving server addresses
+
+Open **Address Book** from the server list and select one of the nine slots
+to open the on-screen keyboard. Move with the D-pad or either VR stick.
+Press the menu confirm button or the right Touch trigger to enter a key.
+The keypad on the right includes the dot and colon for addresses such as
+`192.168.1.20:27910`. You can also enter hostnames such as `game-1.example.org`.
+
+Use **CAPS** for uppercase letters, **<** and **>** to move the cursor, and
+**DEL** to erase the previous character. Choose **SAVE** to keep the entry
+or press Back to discard the draft. To remove an entry, choose **CLR** and
+then **SAVE**. Return to the server list and choose **Refresh server list**
+to look for saved servers.
 
 
 ## Security considerations
@@ -125,22 +138,35 @@ For example: `q2ded +set sv_maplist '"q2dm1 q2dm2 q2dm3"' +map q2dm1`
 
 ## Network movement
 
-Dedicated servers use the simulation rate independently of the client's
-saved `cl_maxfps`. Run `netstats` on the server to see the configured tick
-rate, per-client snapshot rates, ping, and dropped or truncated updates.
+Deathmatch defaults to `sv_fps 40` on the server and `cl_updaterate 40`
+on the client. That gives each player a new snapshot every 25 ms when
+the connection and host can keep up. A listen server can run a tick
+between the host's display frames. Single-player and co-op still run at
+10 Hz. Local split-screen uses a 10 Hz snapshot stream.
 
-On a network connection, `cl_player_smoothing 1` (default) keeps a short
-history of other players and bots. The client blends their movement across
-late or missing updates. It targets one snapshot interval plus up to 40 ms
-of extra buffering as arrival times vary. When updates stop, players hold
-their last known position. Teleports and respawns reset the history.
-Your own movement, local split-screen and demo playback keep their existing
-timing.
+Hosts and joining players both get `cl_player_smoothing 1` by default.
+It buffers other players, bots and occupied helicopters for one snapshot
+interval plus up to 40 ms for uneven delivery. At 20 and 40 Hz the client
+also averages two player poses up to 25 ms apart. This adds up to 12.5 ms
+of visual delay to other players and smooths uneven command arrivals.
+If packets stop, players settle at their last known positions. Teleports
+and visibility changes reset the history.
 
-Use `cl_player_smoothing 0` to compare the previous behavior without
-reconnecting. For timing diagnostics, `showclamp 2` prints the local
-clock, latest snapshot, original clock and remote playback time in
-milliseconds on each network draw. Return to `showclamp 0` after testing.
+Your movement prediction, first-person weapon sway and helicopter camera
+turns use local input. The server controls flight and confirms shots.
+The first shot with a new model still needs a server response before
+the client can learn its effects. Split-screen and demos use their own
+playback paths.
+
+For a comparison, use `cl_player_smoothing 0` and restore it to `1` after
+testing. No reconnect is needed. Use `showclamp 2` to print the local
+clock, latest snapshot, original clock and player playback time each draw.
+Return to `showclamp 0` afterward. Run `netstats` on the server to see each
+client's update rate, ping, skipped snapshots (`dropped`), truncated entity
+lists (`cut`) and discarded effects batches (`fxlost`).
+
+See [Netplay timing tests](performance/netplay.md) for measurements and
+regression checks.
 
 ## Spectating deathmatch
 

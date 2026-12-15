@@ -2,44 +2,37 @@
 
 #include "../header/local.h"
 
-#define GRAPPLE_RANGE 768.0f
 #define GRAPPLE_COOLDOWN 5.0f
-#define GRAPPLE_TIMEOUT 2.0f
+#define GRAPPLE_TIMEOUT 3.0f
+#define GRAPPLE_SPEED 1600.0f
 
-static qboolean
-GrappleTrace(edict_t *player, const vec3_t angles, short *stats)
+static void
+GrapplePosition(short *stats, const vec3_t tip)
 {
-	vec3_t forward, start, end;
-	trace_t trace;
-
-	AngleVectors(angles, forward, NULL, NULL);
-	VectorCopy(player->s.origin, start);
-	start[2] += player->viewheight;
-	VectorMA(start, GRAPPLE_RANGE, forward, end);
-	trace = gi.trace(start, NULL, NULL, end, player, MASK_SHOT);
-	if (trace.fraction == 1 || trace.startsolid || trace.ent != world ||
-		(trace.surface && (trace.surface->flags & SURF_SKY)))
-	{
-		return false;
-	}
-
 	for (int i = 0; i < 3; ++i)
-	{
-		stats[STAT_GRAPPLE_X + i] =
-			(short)Q_clamp(trace.endpos[i] * 8, -32768, 32767);
-	}
-	return true;
+		stats[STAT_GRAPPLE_X + i] = (short)Q_clamp(tip[i] * 8, -32768, 32767);
 }
 
-/* A tap latches the cable to solid scenery. Tap again to let go early
- * and keep momentum. Misses don't cost a cooldown. */
+/* Only scenery can catch the line. The anchor stays fixed in world space. */
+static qboolean
+GrappleHit(const trace_t *trace)
+{
+	return trace->fraction < 1 && !trace->startsolid && !trace->allsolid &&
+		!(trace->surface && (trace->surface->flags & SURF_SKY)) &&
+		(trace->ent == world || (trace->ent && trace->ent->solid == SOLID_BSP &&
+			VectorCompare(trace->ent->velocity, vec3_origin) &&
+			VectorCompare(trace->ent->avelocity, vec3_origin)));
+}
+
 static void
 GrappleUse(edict_t *player, pmove_state_t *state, const vec3_t angles)
 {
 	gclient_t *client = player->client;
+	short *stats = client->ps.stats;
 
-	if (state->pm_flags & PMF_GRAPPLING)
+	if (stats[STAT_GRAPPLE_FLIGHT] || (state->pm_flags & PMF_GRAPPLING))
 	{
+		stats[STAT_GRAPPLE_FLIGHT] = 0;
 		state->pm_flags &= ~PMF_GRAPPLING;
 		return;
 	}
@@ -48,15 +41,40 @@ GrappleUse(edict_t *player, pmove_state_t *state, const vec3_t angles)
 		gi.centerprintf(player, "Hook ready in %ds", (int)ceilf(client->grapple_ready - level.time));
 		return;
 	}
-	if (!GrappleTrace(player, angles, client->ps.stats))
-	{
-		gi.centerprintf(player, "Aim the hook at a solid surface");
-		return;
-	}
-	client->grapple_ready = level.time + GRAPPLE_COOLDOWN;
-	client->grapple_end = level.time + GRAPPLE_TIMEOUT;
+
+	VectorCopy(player->s.origin, client->grapple_tip);
+	client->grapple_tip[2] += player->viewheight;
+	AngleVectors(angles, client->grapple_dir, NULL, NULL);
+	client->grapple_remaining = PP_GRAPPLE_RANGE;
 	client->grapple_frame = -1;
-	state->pm_flags |= PMF_GRAPPLING;
+	GrapplePosition(stats, client->grapple_tip);
+	stats[STAT_GRAPPLE_FLIGHT] = 1;
+}
+
+/* Sweep only the distance flown this command. Turning and moving after
+ * launch affect the player end of the cable, never the shot's direction. */
+static void
+GrappleAdvance(edict_t *player, pmove_t *pm)
+{
+	gclient_t *client = player->client;
+	short *stats = client->ps.stats;
+	vec3_t end;
+	float step = Q_min(client->grapple_remaining, GRAPPLE_SPEED * pm->cmd.msec * 0.001f);
+	VectorMA(client->grapple_tip, step, client->grapple_dir, end);
+	trace_t trace = gi.trace(client->grapple_tip, NULL, NULL, end, player, MASK_SOLID);
+	client->grapple_remaining -= step;
+	VectorCopy(trace.endpos, client->grapple_tip);
+	GrapplePosition(stats, trace.endpos);
+	if (trace.fraction == 1 && !trace.startsolid && !trace.allsolid && client->grapple_remaining > 0)
+		return;
+
+	stats[STAT_GRAPPLE_FLIGHT] = 0;
+	if (GrappleHit(&trace))
+	{
+		client->grapple_ready = level.time + GRAPPLE_COOLDOWN;
+		client->grapple_end = level.time + GRAPPLE_TIMEOUT;
+		pm->s.pm_flags |= PMF_GRAPPLING;
+	}
 }
 
 static qboolean
@@ -73,12 +91,26 @@ GrappleAvailable(edict_t *player, const pmove_state_t *state)
 		!client->tank && !client->jeep && !PP_HelicopterForPilot(player);
 }
 
-/* Predict a proposed hook without spending the charge or publishing an anchor. */
-qboolean
+/* A bot can trace the proposed path once, then simulate ordinary movement
+ * for this many milliseconds before reeling in. Zero means no viable shot. */
+int
 DM_PreviewGrapple(edict_t *player, const vec3_t angles, short *stats)
 {
-	return player->client->grapple_ready <= level.time &&
-		GrappleAvailable(player, &player->client->ps.pmove) && GrappleTrace(player, angles, stats);
+	gclient_t *client = player->client;
+	vec3_t start, forward, end;
+	if (client->grapple_ready > level.time || client->ps.stats[STAT_GRAPPLE_FLIGHT] ||
+		!GrappleAvailable(player, &client->ps.pmove))
+		return 0;
+
+	VectorCopy(player->s.origin, start);
+	start[2] += player->viewheight;
+	AngleVectors(angles, forward, NULL, NULL);
+	VectorMA(start, PP_GRAPPLE_RANGE, forward, end);
+	trace_t trace = gi.trace(start, NULL, NULL, end, player, MASK_SOLID);
+	if (!GrappleHit(&trace))
+		return 0;
+	GrapplePosition(stats, trace.endpos);
+	return Q_max(1, (int)ceilf(trace.fraction * PP_GRAPPLE_RANGE * 1000 / GRAPPLE_SPEED));
 }
 
 /* Also accessible through the inventory and "use Grappling Hook". */
@@ -98,6 +130,8 @@ DM_MobilityInput(edict_t *player, pmove_t *pm)
 	pmove_state_t *s = &pm->s;
 
 	s->pm_flags &= ~(PMF_PARACHUTE | PMF_STICKY_BOOTS | PMF_ULTRASPEED);
+	if (client->ps.stats[STAT_GRAPPLE_FLIGHT] && !GrappleAvailable(player, s))
+		client->ps.stats[STAT_GRAPPLE_FLIGHT] = 0;
 	if (s->pm_type != PM_NORMAL)
 	{
 		return;
@@ -142,7 +176,7 @@ DM_MobilityInput(edict_t *player, pmove_t *pm)
 }
 
 void
-DM_MobilityResult(edict_t *player, const pmove_t *pm)
+DM_MobilityResult(edict_t *player, pmove_t *pm)
 {
 	gclient_t *client = player->client;
 	int flags = pm->s.pm_flags;
@@ -161,24 +195,33 @@ DM_MobilityResult(edict_t *player, const pmove_t *pm)
 		 * canopy or catching the hook can slow a fall within one command. */
 		client->oldvelocity[2] = Q_max(client->oldvelocity[2], -85);
 	}
-	if ((flags & PMF_GRAPPLING) && client->grapple_frame != level.framenum)
+	if (client->ps.stats[STAT_GRAPPLE_FLIGHT])
 	{
-		vec3_t hand, right, anchor;
+		if (flags & (PMF_TIME_WATERJUMP | PMF_TIME_TELEPORT | PMF_ON_LADDER))
+			client->ps.stats[STAT_GRAPPLE_FLIGHT] = 0;
+		else
+			GrappleAdvance(player, pm);
+	}
+	if ((client->ps.stats[STAT_GRAPPLE_FLIGHT] || (pm->s.pm_flags & PMF_GRAPPLING)) &&
+		client->grapple_frame != level.framenum)
+	{
+		vec3_t origin, offset, anchor;
 
 		client->grapple_frame = level.framenum;
-		AngleVectors(pm->viewangles, NULL, right, NULL);
+		AngleVectors(pm->viewangles, NULL, offset, NULL);
+		VectorScale(offset, 8, offset);
 		for (int i = 0; i < 3; ++i)
 		{
 			anchor[i] = client->ps.stats[STAT_GRAPPLE_X + i] * 0.125f;
-			hand[i] = pm->s.origin[i] * 0.125f + right[i] * 8;
+			origin[i] = pm->s.origin[i] * 0.125f;
 		}
-		hand[2] += pm->viewheight - 9;
-		/* Render a cable once per server tick using the built-in beam,
-		 * including on clients without a separate grapple model. */
+		offset[2] += pm->viewheight - 9;
 		gi.WriteByte(svc_temp_entity);
-		gi.WriteByte(TE_BFG_LASER);
-		gi.WritePosition(hand);
+		gi.WriteByte(TE_GRAPPLE_CABLE);
+		gi.WriteShort(player - g_edicts);
+		gi.WritePosition(origin);
 		gi.WritePosition(anchor);
-		gi.multicast(hand, MULTICAST_PVS);
+		gi.WritePosition(offset);
+		gi.multicast(origin, MULTICAST_PVS);
 	}
 }

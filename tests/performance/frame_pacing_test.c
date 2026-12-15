@@ -13,6 +13,7 @@ int c_traces, c_brush_traces, c_pointcontents;
 static qboolean vsync_active;
 static float refresh_rate;
 static int client_frames, server_frames;
+static int tick_period, leftover, ticks, max_late;
 static cvar_t cvars[10];
 static unsigned cvar_count;
 
@@ -51,7 +52,27 @@ void Cvar_SetValue(const char *name, float value)
 float GLimp_GetRefreshRate(void) { return refresh_rate; }
 FILE *Q_fopen(const char *file, const char *mode) { (void)file; (void)mode; return NULL; }
 qboolean R_IsVSyncActive(void) { return vsync_active; }
-void SV_Frame(int usec) { (void)usec; ++server_frames; }
+qboolean SV_FrameDue(int usec)
+{
+	return tick_period && leftover + usec >= tick_period;
+}
+void SV_Frame(int usec)
+{
+	++server_frames;
+	if (tick_period)
+	{
+		leftover += usec;
+		if (SV_FrameDue(0))
+		{
+			++ticks;
+			leftover -= tick_period;
+			max_late = Q_max(max_late, leftover);
+			/* Same one-tick debt cap as SV_RunGameFrame. */
+			if (leftover >= 2 * tick_period)
+				leftover = tick_period;
+		}
+	}
+}
 char *Sys_ConsoleInput(void) { return NULL; }
 long long Sys_Microseconds(void) { return 0; }
 int Sys_Milliseconds(void) { return 0; }
@@ -112,6 +133,26 @@ int main(void)
 	server_state = 2;
 	sv_fps = 40;
 	Pace(false, 0.0f, 400, 40);
+	/* Even if the host renders at 60 Hz, its 40 Hz snapshots should not
+	   alternate between ~16 and ~33 ms when the main loop is free. */
+	vid_maxfps->value = 60;
+	cl_maxfps->value = 60;
+	tick_period = 25000;
+	client_frames = 0;
+	for (int i = 0; i < 2000; ++i)
+		Qcommon_Frame(500);
+	assert(abs(client_frames - 60) <= 2);
+	assert(ticks == 40 && max_late < 500);
+
+	/* A blocking 30 Hz display often crosses two 40 Hz deadlines. */
+	for (int i = 0; i < 30; ++i)
+		Qcommon_Frame(i % 3 ? 34000 : 32000);
+	assert(ticks == 80);
+	for (int i = 0; i < 25; ++i)
+		Qcommon_Frame(40000);
+	assert(ticks == 120);
+	Qcommon_Frame(400000);
+	assert(ticks == 122); /* long stalls have bounded catch-up */
 	server_state = 0;
 	cl_maxfps->value = -1;
 	vid_maxfps->value = 300;

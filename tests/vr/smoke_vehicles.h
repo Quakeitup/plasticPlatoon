@@ -34,7 +34,7 @@ VehicleFrame(void)
 	if (stage == APPROACH || stage == DISMOUNT) return;
 	if (helicopter)
 	{
-		int id = VR_HelicopterEntity(&cl.frame, cl_parse_entities);
+		int id = CL_LocalHelicopter(&cl.frame, cl_parse_entities);
 		assert(id > 0 && VR_HelicopterPilot(ps));
 		/* The range aircraft faces 90 degrees even with Touch pointing aside. */
 		assert(fabsf(SHORT2ANGLE(ps->pmove.delta_angles[YAW]) - 90) < .1f);

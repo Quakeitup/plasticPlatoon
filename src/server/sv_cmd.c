@@ -494,7 +494,8 @@ SV_Status_f(void)
  * the 4096-byte snapshot limit are doing to real play. "dropped" snapshots were
  * skipped for being over rate; "cut" ones ran out of room and left entities out
  * (the highest entity numbers, i.e. projectiles and effects, go first); "lost"
- * ones overflowed and were replaced by an empty packet.
+ * ones overflowed and were replaced by an empty packet. "fxlost" counts
+ * oversized unreliable event batches discarded to save the snapshot.
  */
 static void
 SV_NetStats_f(void)
@@ -509,8 +510,8 @@ SV_NetStats_f(void)
 	}
 
 	Com_Printf("server frames: %i a second\n", sv.fps > 0 ? sv.fps : 10);
-	Com_Printf("num name            fps rate   ping  snaps  avg  max dropped   cut  lost cmddrop uinfo events lost\n");
-	Com_Printf("--- --------------- --- ------ ---- ------ ---- ---- ------- ----- ----- ------- ----- ------ ----\n");
+	Com_Printf("num name            fps rate   ping  snaps  avg  max dropped   cut  lost cmddrop uinfo events lost fxlost\n");
+	Com_Printf("--- --------------- --- ------ ---- ------ ---- ---- ------- ----- ----- ------- ----- ------ ---- ------\n");
 
 	for (i = 0, cl = svs.clients; i < maxclients->value; i++, cl++)
 	{
@@ -519,12 +520,13 @@ SV_NetStats_f(void)
 			continue;
 		}
 
-		Com_Printf("%3i %-15s %3i %6i %4i %6i %4i %4i %7i %5i %5i %7i %5i %6i %4i\n", i, cl->name,
+		Com_Printf("%3i %-15s %3i %6i %4i %6i %4i %4i %7i %5i %5i %7i %5i %6i %4i %6i\n", i, cl->name,
 			SV_ClientSnapshotsPerSecond(cl), cl->rate,
 			cl->ping < 9999 ? cl->ping : 9999, cl->net_snapshots,
-			cl->net_snapshots ? cl->net_bytes / cl->net_snapshots : 0, cl->net_max_bytes,
+			cl->net_snapshots ? (int)(cl->net_bytes / cl->net_snapshots) : 0, cl->net_max_bytes,
 			cl->net_rate_dropped, cl->net_truncated, cl->net_overflowed,
-			cl->net_cmds_dropped, cl->net_userinfo_held, cl->net_events, cl->net_events_lost);
+			cl->net_cmds_dropped, cl->net_userinfo_held, cl->net_events, cl->net_events_lost,
+			cl->net_datagram_dropped);
 	}
 
 	Com_Printf("\n");

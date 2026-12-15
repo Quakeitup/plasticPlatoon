@@ -536,16 +536,21 @@ G_RunSubFrame(void)
 
 		if ((i > 0) && (i <= maxclients->value))
 		{
-			ClientSubFrame(ent);
 			continue;
 		}
 
 		G_RunEntity(ent);
 	}
 
+	/* Finish player snapshots after physics, just like the full game step.
+	 * Otherwise a pilot follows the aircraft's previous position. */
 	for (i = 0, ent = g_edicts; i < globals.num_edicts; i++, ent++)
 	{
-		if (ent->inuse && ent->think == plastic_helicopter_rotor_think)
+		if (ent->inuse && i > 0 && i <= maxclients->value)
+		{
+			ClientSubFrame(ent);
+		}
+		else if (ent->inuse && ent->think == plastic_helicopter_rotor_think)
 		{
 			plastic_helicopter_sync_rotor(ent);
 		}

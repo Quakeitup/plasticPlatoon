@@ -96,9 +96,9 @@ TestLocalPlaytest(edict_t *player)
 	client->pers.health = client->pers.max_health = 100;
 	QM_ApplyDeathmatchUpgrades(player);
 	DM_LoadoutSpawn(player);
-	assert(player->health == 140 && QM_ArmorPoints(player) == 40);
+	assert(player->health == 175 && QM_ArmorPoints(player) == 75);
 	for (int i = 0; i < QM_UPGRADE_COUNT; i++)
-		assert(client->quartermaster.progress.tier[i] == 4);
+		assert(client->quartermaster.progress.tier[i] == 5);
 	assert(kit->perks == kit->owned_perks && kit->perks == (1u << PERK_COUNT) - 1);
 	assert(client->pers.inventory[ITEM_INDEX(FindItem("Grappling Hook"))] == 1);
 	assert(client->pers.inventory[ITEM_INDEX(FindItem("Pistol"))] == 2);
@@ -194,12 +194,12 @@ TestBotShopping(edict_t *bot)
 		const char *style;
 		int budget, first, second, ultimate, upgrade;
 	} choices[] = {
-		{"rusher",    165, PERK_STICKY_BOOTS, PERK_STRAPPED,       ULT_ULTRASPEED,  QM_HEALTH},
-		{"sniper",    250, PERK_CRACKSHOT,    PERK_GRAPPLING_HOOK, ULT_MOUNTED,     QM_BANDOLIER},
-		{"grenadier", 275, PERK_GRENADIER,    PERK_STRAPPED,       ULT_AIR_SUPPORT, QM_BANDOLIER},
-		{"cautious",  225, PERK_SALVAGE,      PERK_ITEM_MAGNET,    ULT_MEDIC,       QM_ARMOR},
-		{"hunter",    275, PERK_DUAL_PISTOLS, PERK_GRAPPLING_HOOK, ULT_POWER_SURGE, QM_BANDOLIER},
-		{"recruit",   200, PERK_ITEM_MAGNET,  PERK_PARACHUTE,      ULT_HARD_SHELL,  QM_HEALTH}
+		{"rusher",    550, PERK_STICKY_BOOTS, PERK_STRAPPED,       ULT_ULTRASPEED,  QM_HEALTH},
+		{"sniper",    650, PERK_CRACKSHOT,    PERK_GRAPPLING_HOOK, ULT_MOUNTED,     QM_BANDOLIER},
+		{"grenadier", 975, PERK_GRENADIER,    PERK_STRAPPED,       ULT_AIR_SUPPORT, QM_BANDOLIER},
+		{"cautious",  325, PERK_SALVAGE,      PERK_ITEM_MAGNET,    ULT_MEDIC,       QM_ARMOR},
+		{"hunter",    700, PERK_DUAL_PISTOLS, PERK_GRAPPLING_HOOK, ULT_POWER_SURGE, QM_BANDOLIER},
+		{"recruit",   300, PERK_ITEM_MAGNET,  PERK_PARACHUTE,      ULT_HARD_SHELL,  QM_HEALTH}
 	};
 	gclient_t *client = bot->client;
 	quartermaster_progress_t *wallet = &client->quartermaster.progress;
@@ -233,19 +233,19 @@ TestBotShopping(edict_t *bot)
 				assert(kit->perks == pair && kit->owned_perks == pair &&
 					kit->owned_ultimates == (1u << kit->ultimate));
 			for (int track = 0; track < QM_UPGRADE_COUNT; ++track)
-				assert(wallet->tier[track] <= 4 && wallet->tier[track] <= before.tier[track] + 1);
+				assert(wallet->tier[track] <= 5 && wallet->tier[track] <= before.tier[track] + 1);
 		}
-		assert(wallet->tier[choices[i].upgrade] == 4);
+		assert(wallet->tier[choices[i].upgrade] == 5);
 		if (!strcmp(choices[i].style, "recruit"))
-			assert(!(kit->owned_perks & (1u << PERK_GRENADIER)) && wallet->tier[QM_FIELD_TRAINING] == 4);
+			assert(!(kit->owned_perks & (1u << PERK_GRENADIER)) && wallet->tier[QM_FIELD_TRAINING] == 5);
 	}
 
 	/* Starting broke, a sniper can bank small payouts for the whole kit
-	 * (125 + 100 + 100) and a Bandolier tier (25). */
+	 * (500 + 400 + 100) and a Bandolier tier (50). */
 	Player(bot, client);
 	bot->svflags |= SVF_BOT;
 	Info_SetValueForKey(client->pers.userinfo, "personality", "sniper");
-	for (int visit = 0; visit < 14; ++visit)
+	for (int visit = 0; visit < 42; ++visit)
 	{
 		wallet->sprues += 25;
 		InitClientResp(client);
@@ -254,7 +254,7 @@ TestBotShopping(edict_t *bot)
 	assert(!wallet->sprues && wallet->tier[QM_BANDOLIER] == 1);
 	assert(kit->perks == ((1u << PERK_CRACKSHOT) | (1u << PERK_GRAPPLING_HOOK)));
 	assert(kit->ultimate == ULT_MOUNTED);
-	wallet->sprues += 75;
+	wallet->sprues += 150;
 	InitClientResp(client);
 	QM_Enter(bot);
 	assert(!wallet->sprues && wallet->tier[QM_ARMOR] == 1 && wallet->tier[QM_BANDOLIER] == 2);
@@ -405,10 +405,33 @@ TestLoadout(edict_t *bot, edict_t *foe, edict_t *ally)
 	foe->s.origin[0] = 260;
 	assert(!DM_ShockwaveTarget(bot, foe));
 	foe->s.origin[0] = 112;
+	foe->health = 100;
 	BotCombat_UseUltimate(bot, &fight);
-	assert(foe->health == 25 && foe->velocity[0] > 0 && foe->velocity[2] > 0);
+	assert(foe->health == 15 && foe->velocity[0] > 0 && foe->velocity[2] > 0);
 	assert(ally->health == 80 && !VectorLength(ally->velocity) && bot->health == 40);
 	assert(!client->deathmatch_round.ultimate_charge && !DM_UltimateActive(bot, ULT_SHOCKWAVE));
+
+	/* Measure raw damage with enough health to survive even a contact hit. */
+	static const struct { int distance, damage; } hits[] = {
+		{0, 200}, {32, 200}, {64, 147}, {96, 103}, {128, 69}, {160, 44}, {224, 25}, {225, 0}
+	};
+	for (int i = 0; i < ARRLEN(hits); ++i)
+	{
+		foe->health = 250;
+		foe->s.origin[0] = hits[i].distance;
+		VectorClear(foe->velocity);
+		Charge(bot, ULT_SHOCKWAVE);
+		DM_UseUltimate(bot);
+		assert(foe->health == 250 - hits[i].damage);
+		assert((foe->velocity[2] > 0) == (hits[i].damage > 0));
+		assert(ally->health == 80 && bot->health == 40);
+	}
+	foe->s.origin[0] = 32;
+	Charge(foe, ULT_HARD_SHELL);
+	DM_UseUltimate(foe);
+	Charge(bot, ULT_SHOCKWAVE);
+	DM_UseUltimate(bot);
+	assert(foe->health == 130); /* Hard Shell reduces the 200 hit to 120. */
 
 	Charge(bot, ULT_MEDIC);
 	bot->health = 100;

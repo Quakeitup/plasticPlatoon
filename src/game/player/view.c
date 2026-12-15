@@ -1342,19 +1342,16 @@ ClientUpdateLayouts(edict_t *ent)
 }
 
 void
-PP_HelicopterCamera(edict_t *helicopter, const vec3_t viewangles, vec3_t camera)
+PP_HelicopterCamera(edict_t *helicopter, vec3_t camera)
 {
-	vec3_t start, desired, look, lift;
-	vec3_t mins = {-5, -5, -5}, maxs = {5, 5, 5};
-	trace_t trace;
+	const float r = PP_VEHICLE_CAMERA_RADIUS;
+	vec3_t mins = {-r, -r, -r}, maxs = {r, r, r}, desired;
 
-	AngleVectors(viewangles, look, NULL, lift);
-	VectorCopy(helicopter->s.origin, start);
-	start[2] += 24;
-	VectorMA(start, -184, look, desired);
-	VectorMA(desired, 40, lift, desired);
-	trace = gi.trace(start, mins, maxs, desired, helicopter, MASK_SOLID);
-	VectorCopy(trace.endpos, camera);
+	VectorCopy(helicopter->s.origin, desired);
+	desired[2] += PP_HELICOPTER_SEAT_HEIGHT;
+	trace_t trace = gi.trace(helicopter->s.origin, mins, maxs, desired, helicopter, MASK_SOLID);
+	const float *seat = trace.startsolid || trace.allsolid ? helicopter->s.origin : trace.endpos;
+	VectorCopy(seat, camera);
 }
 
 static void
@@ -1371,7 +1368,7 @@ ClientUpdateVehicleFollowers(edict_t *driver)
 }
 
 static void
-ClientEndHelicopterFrame(edict_t *pilot, edict_t *helicopter)
+ClientEndHelicopterFrame(edict_t *pilot, edict_t *helicopter, qboolean subframe)
 {
 	gclient_t *client = pilot->client;
 	vec3_t camera;
@@ -1379,7 +1376,7 @@ ClientEndHelicopterFrame(edict_t *pilot, edict_t *helicopter)
 	VectorCopy(helicopter->s.origin, pilot->s.origin);
 	VectorCopy(helicopter->s.angles, pilot->s.angles);
 	gi.linkentity(pilot);
-	PP_HelicopterCamera(helicopter, client->v_angle, camera);
+	PP_HelicopterCamera(helicopter, camera);
 	client->ps.pmove.pm_type = PM_FREEZE;
 	client->ps.pmove.pm_flags = PMF_NO_PREDICTION;
 	for (int i = 0; i < 3; i++)
@@ -1388,15 +1385,23 @@ ClientEndHelicopterFrame(edict_t *pilot, edict_t *helicopter)
 		client->ps.pmove.velocity[i] = helicopter->velocity[i] * 8;
 	}
 	VectorCopy(client->v_angle, client->ps.viewangles);
-	client->ps.viewangles[ROLL] = helicopter->s.angles[ROLL] * 0.28f;
+	client->ps.viewangles[ROLL] = helicopter->s.angles[ROLL] * PP_HELICOPTER_CAMERA_BANK;
 	VectorClear(client->ps.viewoffset);
 	VectorClear(client->ps.kick_angles);
 	client->ps.gunindex = 0;
 	client->ps.blend[3] = 0;
 	client->ps.rdflags &= ~RDF_UNDERWATER;
-	G_SetStats(pilot);
-	G_CheckChaseStats(pilot);
-	ClientUpdateLayouts(pilot);
+	/* Publish the pilot flag immediately on boarding. Keep subsequent HUD
+	 * work and layout messages on the normal 100 ms game step. */
+	if (!subframe || !(client->ps.stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_PILOT))
+	{
+		G_SetStats(pilot);
+		G_CheckChaseStats(pilot);
+	}
+	if (!subframe)
+	{
+		ClientUpdateLayouts(pilot);
+	}
 	ClientUpdateVehicleFollowers(pilot);
 }
 
@@ -1411,9 +1416,14 @@ ClientSubFrame(edict_t *ent)
 	gclient_t *client = ent->client;
 	int i;
 
-	if (!client || level.intermissiontime || client->tank || client->jeep || client->dm_mount ||
-		PP_HelicopterForPilot(ent))
+	if (!client || level.intermissiontime || client->tank || client->jeep || client->dm_mount)
 	{
+		return;
+	}
+	edict_t *helicopter = PP_HelicopterForPilot(ent);
+	if (helicopter)
+	{
+		ClientEndHelicopterFrame(ent, helicopter, true);
 		return;
 	}
 
@@ -1462,7 +1472,7 @@ ClientEndServerFrame(edict_t *ent)
 	edict_t *helicopter = PP_HelicopterForPilot(ent);
 	if (helicopter && !level.intermissiontime)
 	{
-		ClientEndHelicopterFrame(ent, helicopter);
+		ClientEndHelicopterFrame(ent, helicopter, false);
 		return;
 	}
 

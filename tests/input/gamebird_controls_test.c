@@ -208,6 +208,10 @@ static void test_modifier_use(void)
 
     reset();
     cl.frame.playerstate.stats[STAT_LAYOUTS] = LAYOUT_HELICOPTER_PILOT;
+    cl.frame.playerstate.pmove.pm_type = PM_FREEZE;
+    cl.viewangles[PITCH] = 90;
+    CL_ClampPitch();
+    assert(cl.viewangles[PITCH] == PP_HELICOPTER_PITCH_LIMIT);
     key(IN_GameBirdModifierDown, 120);
     key(IN_AttackDown, 140);
     cmd = command_frame();
@@ -219,6 +223,15 @@ static void test_movement_and_aim(void)
 {
     usercmd_t cmd;
     float yaw, pitch;
+
+    reset();
+    run.value = 1;
+    key(IN_GameBirdUpDown, 100);
+    assert(frame().forwardmove == 400);
+    cl.frame.playerstate.pmove.pm_type = PM_VEHICLE;
+    assert(frame().forwardmove == 200);
+    cl.frame.playerstate.stats[STAT_LAYOUTS] = LAYOUT_JEEP_DRIVER;
+    assert(frame().forwardmove == 400);
 
     reset();
     key(IN_GameBirdUpDown, 100);

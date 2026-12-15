@@ -68,6 +68,12 @@ tracking, its hand disappears. Losing the selected controller's orientation
 temporarily switches aim to the headset. Ladders, mounted positions and
 underwater movement use headset aim.
 
+Each hand uses its own controller's grip position and pointing direction.
+With the Grappling Hook equipped, point and tap X to fire the hook. If the
+controller misses and you aren't firing, the hook tries the direction you're
+looking. The pull starts when the hook catches. Tap X again to cancel the
+shot or drop the rope early.
+
 With the in-game scope active, a small 2× or 5× view follows the selected
 aim direction. Your peripheral view stays at the headset's normal scale.
 By default the right stick changes magnification while scoped. This follows
@@ -75,8 +81,14 @@ the existing `cl_scope_wheel` setting.
 
 Use X to board or exit a vehicle when prompted. The jeep camera follows
 steering while allowing you to look around. The tank's controls keep
-steering separate from Touch aim. The helicopter uses headset steering
-and a level cabin view. Use A to rise and B to descend. Land before exiting.
+steering separate from Touch aim. The gold arrow shows where pushing the
+left stick forward will take you. Move the stick straight sideways to pivot.
+
+The helicopter uses headset steering. The cockpit turns with the aircraft
+and stays level through banks. The left dial shows ground speed and the
+right dial shows climb or descent. Look down between them through the lower
+window to see the ground. Use A to rise and B to descend. Land
+before exiting.
 
 In deathmatch, press the right trigger to respawn or the left controller's
 Menu button to shop while the match continues. In the Quartermaster, use
@@ -178,9 +190,10 @@ adds a shared Switchyard match over loopback. `--vehicles` exercises the
 jeep, tank and helicopter on their test maps. Captures show the individual
 eye images, HUD and zoom layers before compositor blending.
 
-The original glove meshes and two hand-sized props ship in `baseq2/models/vr`.
-To regenerate them with NumPy and Pillow, run
-`python3 tools/assets/build_vr_hands.py --write`. Use `--verify` to check them.
+The gloves, hand-held props and helicopter cockpit ship in `baseq2/models/vr`.
+With NumPy and Pillow installed, run `python3 tools/assets/build_vr_hands.py --write`
+and `python3 tools/assets/build_vr_cockpit.py --write` to regenerate them.
+Use `--verify` with either script to check the shipped files.
 
 ## Implementation and limitations
 
@@ -197,10 +210,9 @@ To regenerate them with NumPy and Pillow, run
   aim direction and the usual player origin. Each eye projects the same
   world point for the reticle. The zoom panel costs one additional 512×512
   world render while active. It does not change either eye projection.
-* The helicopter hides the pilot's exterior model and rotors locally. The
-  server still decides visibility from its original camera, so objects
-  visible only from the cabin may pop in near walls. If the helicopter is
-  absent from a snapshot the client falls back to the server camera.
+* The local pilot sees a stereo cockpit in place of the helicopter body and
+  rotors. The server uses the pilot seat for visibility and aiming. If the
+  aircraft drops out of a snapshot, the view stays at the server's seat position.
 * Physical Quest testing remains necessary for Android startup, audio,
   controller fit, tracking, suspend/resume, LAN discovery and frame timing.
   Check the 13.9 ms frame budget at 72 Hz on large maps and while zoomed.

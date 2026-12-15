@@ -370,9 +370,13 @@ IN_WalkUp(void)
 }
 
 qboolean
-CL_WalkHeld(void)
+CL_UseBaseMoveSpeed(void)
 {
-	return (in_walk.state & 1) != 0;
+	/* Tanks reach full steering at 200. Running would saturate the
+	 * input halfway through a Touch or gamepad stick's travel. */
+	const player_state_t *ps = &cl.frame.playerstate;
+	return (in_walk.state & 1) || (ps->pmove.pm_type == PM_VEHICLE &&
+		!(ps->stats[STAT_LAYOUTS] & LAYOUT_JEEP_DRIVER));
 }
 
 static void
@@ -948,7 +952,7 @@ CL_BaseMove(usercmd_t *cmd)
 #endif
 
 	/* adjust for speed key / running */
-	if (!CL_WalkHeld() && ((in_speed.state & 1) ^ (cl_run->value != 0)))
+	if (!CL_UseBaseMoveSpeed() && ((in_speed.state & 1) ^ (cl_run->value != 0)))
 	{
 		cmd->forwardmove *= 2;
 		cmd->sidemove *= 2;
@@ -986,14 +990,16 @@ CL_ClampPitch(void)
 		return;
 	}
 
-	if (cl.viewangles[PITCH] + pitch > 89)
+	/* Stop accumulating input at the same limit as the pilot camera. */
+	float limit = PP_HelicopterPilot(&cl.frame.playerstate) ? PP_HELICOPTER_PITCH_LIMIT : 89.0f;
+	if (cl.viewangles[PITCH] + pitch > limit)
 	{
-		cl.viewangles[PITCH] = 89 - pitch;
+		cl.viewangles[PITCH] = limit - pitch;
 	}
 
-	if (cl.viewangles[PITCH] + pitch < -89)
+	if (cl.viewangles[PITCH] + pitch < -limit)
 	{
-		cl.viewangles[PITCH] = -89 - pitch;
+		cl.viewangles[PITCH] = -limit - pitch;
 	}
 }
 
@@ -1274,7 +1280,7 @@ CL_RefreshCmd(void)
 	cmd->angles[1] = ANGLE2SHORT(cl.viewangles[1]);
 	cmd->angles[2] = ANGLE2SHORT(cl.viewangles[2]);
 #ifdef PP_VR
-	VR_ApplyAim(cmd, (in_use.state & 2) != 0);
+	VR_ApplyAim(cmd, (in_use.state & 2) != 0, (in_attack.state & 3) != 0);
 #endif
 
 	// Update time for prediction

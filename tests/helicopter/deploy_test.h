@@ -26,6 +26,16 @@ static edict_t *deployment_player(int ultimate)
     return player;
 }
 
+static void test_vehicle_charge(edict_t *player)
+{
+    deathmatch_round_t *round = &player->client->deathmatch_round;
+    DM_RewardFrag(player, NULL);
+    assert(round->stats[DM_FRAGS] == 1 && round->streak == 1);
+    assert(round->ultimate_charge == 0);
+    DM_LoadoutFrame(player);
+    assert(round->ultimate_charge == 1);
+}
+
 static void test_deployments(void)
 {
     deathmatch = &one;
@@ -50,6 +60,7 @@ static void test_deployments(void)
     assert(client->deathmatch_round.ultimate_charge == 0);
     assert(!DM_DeployUltimate(player, ULT_HELICOPTER));
     assert(PP_HelicopterTryBoard(player));
+    test_vehicle_charge(player);
     DM_DeployDisconnect(player);
     rotor_thinks();
     assert(!heli->inuse && !PP_HelicopterForPilot(player));
@@ -61,10 +72,13 @@ static void test_deployments(void)
     assert(tank && tank->chain && tank->groundentity);
     usercmd_t use = {.buttons = BUTTON_USE};
     assert(PP_Tank_ClientThink(player, &use));
+    test_vehicle_charge(player);
     level.time += 50;
     G_RunEntity(tank);
     assert(tank->inuse && client->tank == tank);
     PP_Tank_ReleaseDriver(player);
+    DM_RewardFrag(player, NULL);
+    assert(client->deathmatch_round.ultimate_charge == 121);
     level.time += 50;
     G_RunEntity(tank);
     assert(!tank->inuse && !client->tank);

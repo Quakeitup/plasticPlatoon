@@ -127,31 +127,11 @@ static int pp_viewmodel_pending_rounds = 0;
 static float pp_viewmodel_round_spacing = 0.0f;
 static float pp_viewmodel_next_round_time = 0.0f;
 static pp_weapon_type_t pp_current_weapon = PP_WEAPON_UNKNOWN;
-static vec3_t pp_viewmodel_smoothed_origin;
-static vec3_t pp_viewmodel_smoothed_angles;
-static qboolean pp_viewmodel_smoothed_valid = false;
+static float pp_viewmodel_smoothed_recoil;
 static pp_model_ads_state_t pp_model_ads;
 static pp_scope_t pp_scope;
 static float pp_scoped_fov; /* fov through the sights before the screen shape, 0 = none yet */
 static float pp_plain_fov;  /* the player's fov without zoom, 0 = none yet (PP_ScopePlainFov) */
-
-static float
-PP_ViewmodelAngleOffset(float angle, float base)
-{
-	float delta = angle - base;
-
-	while (delta > 180.0f)
-	{
-		delta -= 360.0f;
-	}
-
-	while (delta < -180.0f)
-	{
-		delta += 360.0f;
-	}
-
-	return delta;
-}
 
 static qboolean
 PP_IsBoss2Helicopter(const entity_state_t *state)
@@ -216,27 +196,35 @@ PP_AliasRollSign(void)
 	return Q_stricmp(vid_renderer->string, "soft") ? -1.0f : 1.0f;
 }
 
-static qboolean
-PP_IsPlasticHelicopterBody(const char *path)
+/* The aircraft, both rotors and the pilot's camera must all agree on the
+ * body pose, including while rendering from buffered network samples. */
+static void
+CL_HelicopterPose(const centity_t *body, float lerp, vec3_t origin, vec3_t angles)
 {
-	return !Q_stricmp(path, "models/monsters/plastic_helicopter/body.md2");
+	if ((body->current.renderfx & RF_PP_PLAYER_COLOR) &&
+		CL_RemoteAircraftPose(&cl.remote_motion, &body->current, origin, angles))
+		return;
+	for (int i = 0; i < 3; ++i)
+	{
+		origin[i] = body->prev.origin[i] + lerp * (body->current.origin[i] - body->prev.origin[i]);
+		angles[i] = LerpAngle(body->prev.angles[i], body->current.angles[i], lerp);
+	}
 }
 
-#ifdef PP_VR
 /* The server uses the helicopter's skin index for the pilot's client number.
- * Its playerstate origin is a chase camera, not the aircraft position. Never
- * use an earlier frame's aircraft if it drops out of server visibility. */
-int
-VR_HelicopterEntity(const frame_t *frame, const entity_state_t *entities)
+ * Never use a stale body if it drops out of server visibility. */
+static int
+CL_HelicopterEntity(const frame_t *frame, const entity_state_t *entities,
+	const centity_t *bodies, int count, int playernum)
 {
-	if (!VR_HelicopterPilot(&frame->playerstate))
+	if (!PP_HelicopterPilot(&frame->playerstate))
 		return 0;
 	for (int i = 0; i < frame->num_entities; ++i)
 	{
 		const entity_state_t *body = &entities[(frame->parse_entities + i) & (MAX_PARSE_ENTITIES - 1)];
-		if ((body->renderfx & RF_PP_PLAYER_COLOR) && body->skinnum == cl.playernum &&
-			body->number > 0 && body->number < cl_numentities &&
-			cl_entities[body->number].serverframe == frame->serverframe &&
+		if ((body->renderfx & RF_PP_PLAYER_COLOR) && body->skinnum == playernum &&
+			body->number > 0 && body->number < count &&
+			bodies[body->number].serverframe == frame->serverframe &&
 			body->modelindex > 0 && body->modelindex < MAX_MODELS &&
 			PP_IsPlasticHelicopterBody(cl.configstrings[CS_MODELS + body->modelindex]))
 			return body->number;
@@ -244,8 +232,14 @@ VR_HelicopterEntity(const frame_t *frame, const entity_state_t *entities)
 	return 0;
 }
 
-bool
-VR_HelicopterPart(const entity_state_t *state, int helicopter)
+int
+CL_LocalHelicopter(const frame_t *frame, const entity_state_t *entities)
+{
+	return CL_HelicopterEntity(frame, entities, cl_entities, cl_numentities, cl.playernum);
+}
+
+qboolean
+CL_HelicopterPart(const entity_state_t *state, int helicopter)
 {
 	if (!helicopter)
 		return false;
@@ -254,10 +248,48 @@ VR_HelicopterPart(const entity_state_t *state, int helicopter)
 	if (state->skinnum != helicopter || state->modelindex <= 0 || state->modelindex >= MAX_MODELS)
 		return false;
 	const char *path = cl.configstrings[CS_MODELS + state->modelindex];
-	return !Q_stricmp(path, "models/monsters/plastic_helicopter/main_rotor.md2") ||
-		!Q_stricmp(path, "models/monsters/plastic_helicopter/tail_rotor.md2");
+	return PP_HelicopterRotorIndex(path) >= 0;
 }
-#endif
+
+/* Build one cockpit per pilot viewport, before VR head lean and stereo offsets.
+ * The cabin follows the aircraft yaw while the pilot looks through its windows. */
+static void
+CL_AddHelicopterCockpit(const centity_t *body)
+{
+	if (!cl.helicopter_cockpit)
+		return;
+
+	vec3_t origin, angles;
+	CL_HelicopterPose(body, cl.lerpfrac, origin, angles);
+	entity_t cabin = {.model = cl.helicopter_cockpit, .flags = RF_FULLBRIGHT | RF_NOSHADOW};
+	cabin.angles[YAW] = angles[YAW];
+	VectorCopy(cl.refdef.vieworg, cabin.origin);
+	VectorCopy(cabin.origin, cabin.oldorigin);
+	V_AddEntity(&cabin);
+
+	/* Left and right instruments show ground speed and climb rate. */
+	if (!cl.helicopter_needle || cl.serverframetime <= 0)
+		return;
+	vec3_t velocity, forward, right;
+	VectorSubtract(body->current.origin, body->prev.origin, velocity);
+	VectorScale(velocity, 1000.0f / cl.serverframetime, velocity);
+	AngleVectors(cabin.angles, forward, right, NULL);
+	float sweep[] = {
+		-120 + 240 * Q_min(hypotf(velocity[0], velocity[1]) / 380.0f, 1.0f),
+		90 - 80 * Q_clamp(velocity[2] / 220.0f, -1.0f, 1.0f)
+	};
+	for (int i = 0; i < 2; i++)
+	{
+		entity_t needle = cabin;
+		needle.model = cl.helicopter_needle;
+		needle.angles[ROLL] = -sweep[i];
+		VectorMA(cabin.origin, 21.0f, forward, needle.origin);
+		VectorMA(needle.origin, i ? 13.0f : -13.0f, right, needle.origin);
+		needle.origin[2] -= 12.5f;
+		VectorCopy(needle.origin, needle.oldorigin);
+		V_AddEntity(&needle);
+	}
+}
 
 static void
 PP_ApplyHelicopterPilotSkin(const entity_state_t *body, entity_t *ent)
@@ -280,17 +312,13 @@ PP_ApplyPlasticHelicopterRotor(const entity_state_t *state, const centity_t *rot
 	centity_t *body;
 	vec3_t body_origin, body_angles;
 	float lerp, phase, previous_phase, roll_sign;
-	qboolean tail;
-	int i;
+	int tail;
 
 	if (state->modelindex <= 0 || state->modelindex >= MAX_MODELS)
 		return;
 	path = cl.configstrings[CS_MODELS + state->modelindex];
-	if (!Q_stricmp(path, "models/monsters/plastic_helicopter/main_rotor.md2"))
-		tail = false;
-	else if (!Q_stricmp(path, "models/monsters/plastic_helicopter/tail_rotor.md2"))
-		tail = true;
-	else
+	tail = PP_HelicopterRotorIndex(path);
+	if (tail < 0)
 		return;
 
 	ent->frame = ent->oldframe = 0;
@@ -306,15 +334,12 @@ PP_ApplyPlasticHelicopterRotor(const entity_state_t *state, const centity_t *rot
 
 	PP_ApplyHelicopterPilotSkin(&body->current, ent);
 	lerp = Q_clamp(cl.lerpfrac, 0.0f, 1.0f);
-	for (i = 0; i < 3; i++)
-	{
-		body_origin[i] = body->prev.origin[i] + lerp *
-			(body->current.origin[i] - body->prev.origin[i]);
-		body_angles[i] = LerpAngle(body->prev.angles[i], body->current.angles[i], lerp);
-	}
+	CL_HelicopterPose(body, lerp, body_origin, body_angles);
 	previous_phase = (rotor->prev.modelindex == state->modelindex &&
 		rotor->prev.skinnum == state->skinnum) ? rotor->prev.frame : state->frame;
 	phase = LerpAngle(previous_phase, state->frame, lerp);
+	if (body->current.renderfx & RF_PP_PLAYER_COLOR)
+		phase = CL_RemoteRotorPhase(&cl.remote_motion, &body->current, tail, phase);
 	roll_sign = PP_AliasRollSign();
 	if (!(body->current.renderfx & RF_PP_FRIENDLY_COLOR))
 	{
@@ -859,18 +884,23 @@ CL_GetThirdPersonMuzzle(int entnum, int weapon, vec3_t origin,
 	if (!points)
 		return false;
 	frame = state->frame;
-	oldframe = cent->prev.frame;
+	lerp = Q_clamp(cl.lerpfrac, 0.0f, 1.0f);
+	qboolean fast = cl.serverframetime > 0 && cl.serverframetime < 100;
+	pose_lerp = fast ? CL_AnimLerp(cent->anim_time) : lerp;
+	oldframe = fast ? cent->anim_from : cent->prev.frame;
+	CL_RemoteAnimation(&cl.remote_motion, entnum, &frame, &oldframe, &pose_lerp);
 	if (frame < 0 || frame >= points->num_frames) frame = 0;
 	if (oldframe < 0 || oldframe >= points->num_frames) oldframe = 0;
-	lerp = Q_clamp(cl.lerpfrac, 0.0f, 1.0f);
 	lerp_models = Cvar_VariableString("r_lerpmodels");
-	pose_lerp = (lerp_models[0] && atof(lerp_models) == 0.0) ? 1.0f : lerp;
+	if (lerp_models[0] && atof(lerp_models) == 0.0)
+		pose_lerp = 1.0f;
 	for (int i = 0; i < 3; ++i)
 	{
 		local[i] = points->points[oldframe][i] * (1.0f - pose_lerp) + points->points[frame][i] * pose_lerp;
 		origin[i] = cent->prev.origin[i] + lerp * (state->origin[i] - cent->prev.origin[i]);
 		angles[i] = LerpAngle(cent->prev.angles[i], state->angles[i], lerp);
 	}
+	CL_RemotePose(&cl.remote_motion, entnum, origin, angles);
 	/* Alias renderers apply Rz(yaw)*Ry(pitch)*Rx(-roll). AngleVectors
 	 * supplies forward/-right/up with that matrix when roll is negated. */
 	angles[ROLL] = -angles[ROLL];
@@ -1300,6 +1330,23 @@ CL_LocalTankAim(const player_state_t *ps, const vec3_t input, vec3_t angles)
 #endif
 }
 
+static void
+CL_FirecrackerLight(const entity_t *ent, int number)
+{
+	/* Follow the animated ember in perk_props.py, including frame blending.
+	 * A steady base keeps the warning visible between the warm pulses. */
+	float frame = ent->frame + ent->backlerp * (ent->oldframe - ent->frame);
+	float t = 1 - .9f * Q_clamp(frame / (PP_FIRECRACKER_FRAMES - 1), 0, 1);
+	vec3_t tip;
+	VectorCopy(ent->origin, tip);
+	tip[0] += 3.6f * t * t;
+	tip[1] += 4.8f * t * t;
+	tip[2] += 18 + 11 * t - 3 * t * t;
+	float phase = cl.time * .018f + number;
+	float pulse = 128 + 28 * sinf(phase) + 9 * sinf(phase * 2.6f);
+	V_AddLight(tip, pulse, 1.0f, .46f, .08f);
+}
+
 void
 CL_AddPacketEntities(frame_t *frame)
 {
@@ -1311,14 +1358,15 @@ CL_AddPacketEntities(frame_t *frame)
 	centity_t *cent;
 	int autoanim;
 	int camera_entity = CL_CameraClientNum(&frame->playerstate) + 1;
-#ifdef PP_VR
-	int helicopter = VR_HelicopterEntity(frame, cl_entity_parse_stream);
-#endif
+	int helicopter = CL_LocalHelicopter(frame, cl_entity_parse_stream);
 	clientinfo_t *ci;
 	unsigned int effects, renderfx;
 
 	/* To distinguish baseq2, xatrix and rogue. */
 	cvar_t *game = Cvar_Get("game",  "", CVAR_LATCH | CVAR_SERVERINFO);
+
+	if (helicopter)
+		CL_AddHelicopterCockpit(&cl_entities[helicopter]);
 
 	/* bonus items rotate at a fixed rate */
 	autorotate = anglemod(cl.time * 0.1f);
@@ -1337,11 +1385,9 @@ CL_AddPacketEntities(frame_t *frame)
 			continue;
 		}
 
-#ifdef PP_VR
 		/* The exterior model has no interior. Hide only the local aircraft. */
-		if (helicopter && VR_HelicopterPart(s1, helicopter))
+		if (helicopter && CL_HelicopterPart(s1, helicopter))
 			continue;
-#endif
 		cent = &cl_entities[s1->number];
 
 		if (CL_IsMount(s1))
@@ -1420,7 +1466,7 @@ CL_AddPacketEntities(frame_t *frame)
 
 		/* a faster server still steps model frames every 100 ms: blend each
 		   step over 100 ms, not over one short snapshot interval */
-		if (cl.serverframetime < 100)
+		if (cl.serverframetime > 0 && cl.serverframetime < 100)
 		{
 			ent.oldframe = cent->anim_from;
 			ent.backlerp = 1.0f - CL_AnimLerp(cent->anim_time);
@@ -1611,12 +1657,19 @@ CL_AddPacketEntities(frame_t *frame)
 		/* Use the same pose for body, linked models, canopy and effects. */
 		if (s1->modelindex == 255 && s1->number != camera_entity &&
 			CL_RemotePose(&cl.remote_motion, s1->number, ent.origin, ent.angles))
+		{
+			float blend;
 			VectorCopy(ent.origin, ent.oldorigin);
+			if (CL_RemoteAnimation(&cl.remote_motion, s1->number, &ent.frame, &ent.oldframe, &blend))
+				ent.backlerp = 1.0f - blend;
+		}
 
 		/* Match a flyable hull's bank to its flight basis and weapon mounts. */
 		if ((s1->renderfx & RF_PP_FRIENDLY_COLOR) && s1->modelindex < MAX_MODELS &&
 			PP_IsPlasticHelicopterBody(cl.configstrings[CS_MODELS + s1->modelindex]))
 		{
+			CL_HelicopterPose(cent, cl.lerpfrac, ent.origin, ent.angles);
+			VectorCopy(ent.origin, ent.oldorigin);
 			ent.angles[ROLL] *= PP_AliasRollSign();
 		}
 		PP_ApplyPlasticHelicopterRotor(s1, cent, frame, &ent);
@@ -1710,6 +1763,10 @@ CL_AddPacketEntities(frame_t *frame)
 				ent.alpha = 0.3f;
 			}
 		}
+
+		if (s1->modelindex > 0 && s1->modelindex < MAX_MODELS &&
+			!Q_stricmp(cl.configstrings[CS_MODELS + s1->modelindex], PP_FIRECRACKER_MODEL))
+			CL_FirecrackerLight(&ent, s1->number);
 
 		PP_ApplySoldierBodyTrial(s1, &ent);
 		/* add to refresh list */
@@ -2002,13 +2059,27 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops, entity_t *view_w
 			cl.configstrings[CS_MODELS + ps->gunindex]);
 	}
 
+	/* Local turns should start and settle with input. Spectators and
+	 * recorded views keep the original server-authored motion. */
+	vec3_t sway;
+	if (cl.view_offsets.valid && cl_predict->value && !cl.attractloop && !cl_paused->value)
+	{
+		CL_ViewSway(&cl.view_sway, cls.realtime, cl.predicted_angles,
+			cl.predicted_speed, cl.predicted_pm_flags, sway);
+	}
+	else
+	{
+		cl.view_sway.valid = false;
+		for (i = 0; i < 3; ++i)
+			sway[i] = LerpAngle(ops->gunangles[i], ps->gunangles[i], cl.lerpfrac);
+	}
+
 	/* set up gun position */
 	for (i = 0; i < 3; i++)
 	{
 		gun.origin[i] = cl.refdef.vieworg[i] + (1.0f - ads_blend) * (ops->gunoffset[i]
 			+ cl.lerpfrac * (ps->gunoffset[i] - ops->gunoffset[i]));
-		gun.angles[i] = cl.refdef.viewangles[i] + (1.0f - ads_blend) *
-			LerpAngle(ops->gunangles[i], ps->gunangles[i], cl.lerpfrac);
+		gun.angles[i] = cl.refdef.viewangles[i] + (1.0f - ads_blend) * sway[i];
 	}
 	VectorMA(gun.origin, ads_blend * ads_config.forward, cl.v_forward, gun.origin);
 	VectorMA(gun.origin, ads_blend * ads_config.right, cl.v_right, gun.origin);
@@ -2029,15 +2100,14 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops, entity_t *view_w
 	{
 		gun.frame = knife ? ps->gunframe : PP_ModelADSFrame(ads_config, ps->gunframe);
 		gun.oldframe = gun.frame;
-		if (cl.serverframetime < 100)
+		if (ps->gunindex == cl.gun_anim_index && ps->gunframe == cl.gun_anim_frame)
 		{
-			/* the weapon steps every 100 ms whatever the snapshot rate */
-			if (ps->gunindex == cl.gun_anim_index && ps->gunframe == cl.gun_anim_frame)
-			{
-				gun.oldframe = knife ? cl.gun_anim_from :
-					PP_ModelADSPreviousFrame(ads_config, cl.gun_anim_from, gun.frame);
-				gun_lerp = CL_AnimLerp(cl.gun_anim_time);
-			}
+			/* The animation runs for 100 ms even if the world clock is
+			 * clamped while waiting for another network snapshot. */
+			gun.oldframe = knife ? cl.gun_anim_from :
+				PP_ModelADSPreviousFrame(ads_config, cl.gun_anim_from, gun.frame);
+			gun_lerp = CL_ViewFraction(cl.attractloop ? (unsigned)cl.time : cls.realtime,
+				cl.gun_anim_time, 100);
 		}
 		else if (ps->gunindex == ops->gunindex)
 		{
@@ -2049,7 +2119,7 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops, entity_t *view_w
 	/* Procedural viewmodel animation for all weapons */
 	{
 		float dt = cls.rframetime;
-		float raise = 1.0f; /* target raise value */
+		float raise;
 		float recoil;
 		float t;
 		float bob_up;
@@ -2060,92 +2130,65 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops, entity_t *view_w
 		float time_since_fire;
 		int muzzle_seq;
 		const pp_recoil_config_t *recoil_cfg;
-		static float pp_viewmodel_last_time = 0.0f;
+		static float pp_viewmodel_last_time;
+		static int pp_viewmodel_servercount;
 
-		if (dt < 0.0f)
+		dt = Q_clamp(dt, 0.0f, 0.1f);
+		if (current_time < pp_viewmodel_last_time || pp_viewmodel_servercount != cl.servercount)
 		{
-			dt = 0.0f;
-		}
-
-		/* Map change/reconnect can reset the render clock we use here; our static state persists.
-		 * If time went backwards, reset recoil timing so it can trigger again. */
-		if (current_time < pp_viewmodel_last_time)
-		{
-			pp_viewmodel_recoil = 0.0f;
-			pp_viewmodel_last_fire_time = current_time;
 			pp_viewmodel_last_muzzle_seq = pp_viewmodel_muzzle_seq;
-			pp_viewmodel_raise_progress = 0.0f;
 			pp_viewmodel_last_gunindex = 0;
-			pp_current_weapon = PP_WEAPON_UNKNOWN;
-			pp_viewmodel_smoothed_valid = false;
+			pp_viewmodel_servercount = cl.servercount;
 		}
 
-		/* Detect weapon switch - reset raise progress and update weapon type */
 		if (pp_viewmodel_last_gunindex != ps->gunindex)
 		{
 			pp_viewmodel_raise_progress = 0.0f;
 			pp_viewmodel_pending_rounds = 0;
+			pp_viewmodel_smoothed_recoil = pp_viewmodel_recoil = 0.0f;
+			pp_viewmodel_last_fire_time = current_time - 2.0f;
 			pp_current_weapon = PP_DetectWeaponType(ps);
-			pp_viewmodel_smoothed_valid = false;
 		}
 
 		recoil_cfg = &pp_recoil_configs[pp_current_weapon];
 
-		/* Detect firing via local-player muzzleflash events */
+		/* Decay the previous impulse first. At 30 fps a single frame's
+		 * recovery could otherwise erase a new kick before it was drawn. */
+		pp_viewmodel_recoil = Q_max(0.0f, pp_viewmodel_recoil - dt * recoil_cfg->recovery);
 		muzzle_seq = pp_viewmodel_muzzle_seq;
-		if (knife)
-		{
-			pp_viewmodel_recoil = 0.0f;
-		}
-		else if ((muzzle_seq != pp_viewmodel_last_muzzle_seq) &&
-			(dual || (current_time - pp_viewmodel_last_fire_time) >= recoil_cfg->interval))
+		if (!knife && muzzle_seq != pp_viewmodel_last_muzzle_seq &&
+			(dual || current_time - pp_viewmodel_last_fire_time >= recoil_cfg->interval))
 		{
 			pp_viewmodel_recoil = recoil_cfg->strength;
 			pp_viewmodel_last_fire_time = current_time;
 			pp_viewmodel_pending_rounds = Q_clamp(pp_viewmodel_muzzle_rounds, 1, 3) - 1;
-			/* The server sends one message per 100 ms tick. */
 			pp_viewmodel_round_spacing = 0.1f / (pp_viewmodel_pending_rounds + 1);
 			pp_viewmodel_next_round_time = current_time + pp_viewmodel_round_spacing;
 		}
-		else if (pp_viewmodel_pending_rounds > 0 && current_time >= pp_viewmodel_next_round_time)
+		/* Extra rounds share a message. They must not restart the interval
+		 * gate or they suppress the next tick's entire burst. */
+		while (pp_viewmodel_pending_rounds > 0 && current_time >= pp_viewmodel_next_round_time)
 		{
-			pp_viewmodel_recoil = Q_max(pp_viewmodel_recoil, recoil_cfg->strength);
-			pp_viewmodel_last_fire_time = current_time;
+			pp_viewmodel_recoil = recoil_cfg->strength;
 			pp_viewmodel_pending_rounds--;
 			pp_viewmodel_next_round_time += pp_viewmodel_round_spacing;
 		}
-		if (!dual || muzzle_seq == pp_viewmodel_last_muzzle_seq)
-		{
-			pp_viewmodel_recoil -= dt * recoil_cfg->recovery;
-		}
 		pp_viewmodel_last_muzzle_seq = muzzle_seq;
-		if (pp_viewmodel_recoil < 0.0f)
-		{
-			pp_viewmodel_recoil = 0.0f;
-		}
 
-		/* Smoothly animate client-side raise progress towards target */
-		if (pp_viewmodel_raise_progress < raise)
-		{
-			pp_viewmodel_raise_progress += dt * 4.0f; /* raise speed */
-			if (pp_viewmodel_raise_progress > raise)
-			{
-				pp_viewmodel_raise_progress = raise;
-			}
-		}
-		else if (pp_viewmodel_raise_progress > raise)
-		{
-			pp_viewmodel_raise_progress -= dt * 6.0f; /* drop speed (faster) */
-			if (pp_viewmodel_raise_progress < raise)
-			{
-				pp_viewmodel_raise_progress = raise;
-			}
-		}
+		/* Smooth the amount in camera space. Filtering world coordinates
+		 * dragged a previous turn's offsets sideways across the screen. */
+		float smooth = 1.0f - expf(-dt * 30.0f);
+		float travel = fabsf(pp_viewmodel_recoil - pp_viewmodel_smoothed_recoil) * recoil_cfg->push_back;
+		if (travel > 4.0f)
+			smooth = 1.0f;
+		else if (travel > 1.5f)
+			smooth = Q_max(smooth, 0.6f);
+		pp_viewmodel_smoothed_recoil += (pp_viewmodel_recoil - pp_viewmodel_smoothed_recoil) * smooth;
 
+		pp_viewmodel_raise_progress = Q_min(1.0f, pp_viewmodel_raise_progress + dt * 4.0f);
 		raise = pp_viewmodel_raise_progress;
-
-		recoil = dual ? 0.0f : pp_viewmodel_recoil;
-		recoil *= raise;
+		raise = raise * raise * (3.0f - 2.0f * raise);
+		recoil = dual ? 0.0f : pp_viewmodel_smoothed_recoil * raise;
 
 		t = current_time;
 		time_since_fire = current_time - pp_viewmodel_last_fire_time;
@@ -2185,66 +2228,6 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops, entity_t *view_w
 
 		pp_viewmodel_last_gunindex = ps->gunindex;
 		pp_viewmodel_last_time = current_time;
-	}
-
-	{
-		vec3_t proc_origin;
-		vec3_t proc_angles;
-		float smooth = Q_clamp(cls.rframetime * 24.0f, 0.0f, 1.0f);
-
-		if (!pp_viewmodel_smoothed_valid)
-		{
-			for (i = 0; i < 3; ++i)
-			{
-				pp_viewmodel_smoothed_origin[i] = gun.origin[i] - base_origin[i];
-				pp_viewmodel_smoothed_angles[i] =
-					PP_ViewmodelAngleOffset(gun.angles[i], base_angles[i]);
-			}
-			pp_viewmodel_smoothed_valid = true;
-		}
-		else
-		{
-			float max_origin_error = 0.0f;
-
-			for (i = 0; i < 3; ++i)
-			{
-				proc_origin[i] = gun.origin[i] - base_origin[i];
-				proc_angles[i] = PP_ViewmodelAngleOffset(gun.angles[i], base_angles[i]);
-			}
-
-			for (i = 0; i < 3; ++i)
-			{
-				float origin_error = fabsf(proc_origin[i] - pp_viewmodel_smoothed_origin[i]);
-
-				if (origin_error > max_origin_error)
-				{
-					max_origin_error = origin_error;
-				}
-			}
-
-			if (max_origin_error > 4.0f)
-			{
-				smooth = 1.0f;
-			}
-			else if (max_origin_error > 1.5f)
-			{
-				smooth = Q_max(smooth, 0.6f);
-			}
-
-			for (i = 0; i < 3; ++i)
-			{
-				pp_viewmodel_smoothed_origin[i] +=
-					(proc_origin[i] - pp_viewmodel_smoothed_origin[i]) * smooth;
-				pp_viewmodel_smoothed_angles[i] =
-					LerpAngle(pp_viewmodel_smoothed_angles[i], proc_angles[i], smooth);
-			}
-		}
-
-		for (i = 0; i < 3; ++i)
-		{
-			gun.origin[i] = base_origin[i] + pp_viewmodel_smoothed_origin[i];
-			gun.angles[i] = base_angles[i] + pp_viewmodel_smoothed_angles[i];
-		}
 	}
 
 	PP_ModelADSConstrainMotion(ads_config, ads_blend,
@@ -2345,13 +2328,11 @@ CL_PreviousPlayerState(const frame_t *frame, const frame_t *frames)
 		return ps;
 	}
 
-#ifdef PP_VR
 	/* The seat and walking camera have different origins. Interpolating
 	 * between them sweeps the player through the vehicle on dismount. */
 	if ((ops->pmove.pm_type == PM_VEHICLE) != (ps->pmove.pm_type == PM_VEHICLE) ||
-		VR_HelicopterPilot(ops) != VR_HelicopterPilot(ps))
+		PP_HelicopterPilot(ops) != PP_HelicopterPilot(ps))
 		return ps;
-#endif
 	if (ops->stats[STAT_DM_MOUNT] != ps->stats[STAT_DM_MOUNT] ||
 		ops->stats[STAT_CHASE] != ps->stats[STAT_CHASE] ||
 		CL_CameraClientNum(ops) != CL_CameraClientNum(ps))
@@ -2406,11 +2387,10 @@ CL_ApplyMountView(refdef_t *view, const frame_t *frame, const entity_state_t *en
 	VectorCopy(trace.endpos, view->vieworg);
 }
 
-#ifdef PP_VR
 /* A vertical offset stays fixed during steering and banking. Clip the center
  * once here, before OpenXR applies the player's lean and eye separation. */
 static void
-VR_VehicleSeat(refdef_t *view, const frame_t *frame, const entity_state_t *entities,
+CL_VehicleSeat(refdef_t *view, const frame_t *frame, const entity_state_t *entities,
 	int vehicle, vec3_t origin, float height)
 {
 	vec3_t end;
@@ -2422,22 +2402,34 @@ VR_VehicleSeat(refdef_t *view, const frame_t *frame, const entity_state_t *entit
 	trace_t trace = CL_TraceSnapshot(frame, entities, vehicle, MASK_SOLID, origin, mins, maxs, end);
 	const float *center = trace.startsolid || trace.allsolid ? origin : trace.endpos;
 	VectorCopy(center, view->vieworg);
+#ifdef PP_VR
 	view->viewangles[PITCH] = view->viewangles[ROLL] = 0;
+#endif
 }
 
 void
-VR_ApplyHelicopterView(refdef_t *view, const frame_t *frame, const entity_state_t *entities, float lerp)
+CL_ApplyHelicopterView(refdef_t *view, const frame_t *frame, const entity_state_t *entities,
+	const centity_t *bodies, int count, int playernum, float lerp, const vec3_t input)
 {
-	int helicopter = VR_HelicopterEntity(frame, entities);
+	int helicopter = CL_HelicopterEntity(frame, entities, bodies, count, playernum);
 	if (!helicopter)
-		return; /* Retain the server's collision-checked view. */
-	const centity_t *body = &cl_entities[helicopter];
-	vec3_t origin;
-	for (int i = 0; i < 3; ++i)
-		origin[i] = body->prev.origin[i] + lerp * (body->current.origin[i] - body->prev.origin[i]);
-	VR_VehicleSeat(view, frame, entities, helicopter, origin, 16.0f);
-}
+		return; /* Keep the server's collision-checked seat. */
+
+	vec3_t origin, angles;
+	CL_HelicopterPose(&bodies[helicopter], lerp, origin, angles);
+	CL_VehicleSeat(view, frame, entities, helicopter, origin, PP_HELICOPTER_SEAT_HEIGHT);
+#ifndef PP_VR
+	/* PM_FREEZE disables walking prediction. Keep mouse and stick look immediate. */
+	if (input && !cl.attractloop)
+	{
+		for (int i = PITCH; i <= YAW; ++i)
+			view->viewangles[i] = SHORT2ANGLE((short)(ANGLE2SHORT(input[i]) + frame->playerstate.pmove.delta_angles[i]));
+		view->viewangles[PITCH] = Q_clamp(view->viewangles[PITCH],
+			-PP_HELICOPTER_PITCH_LIMIT, PP_HELICOPTER_PITCH_LIMIT);
+	}
+	view->viewangles[ROLL] = remainderf(angles[ROLL], 360.0f) * PP_HELICOPTER_CAMERA_BANK;
 #endif
+}
 
 void
 CL_ApplyGroundVehicleView(refdef_t *view, const frame_t *frame, const player_state_t *previous,
@@ -2449,7 +2441,7 @@ CL_ApplyGroundVehicleView(refdef_t *view, const frame_t *frame, const player_sta
 #ifdef PP_VR
 	/* Clear the windscreen or turret, including room to lean downward. */
 	float height = ps->stats[STAT_LAYOUTS] & LAYOUT_JEEP_DRIVER ? 44.0f : 68.0f;
-	VR_VehicleSeat(view, frame, entities, ps->stats[STAT_VEHICLE_ENTITY], origin, height);
+	CL_VehicleSeat(view, frame, entities, ps->stats[STAT_VEHICLE_ENTITY], origin, height);
 	view->viewangles[YAW] = angles[YAW];
 #else
 	vec3_t start, end, forward, direction;
@@ -2620,6 +2612,7 @@ CL_CalcViewValues(entity_t *view_weapon)
 	const player_state_t *ops = CL_PreviousPlayerState(&cl.frame, cl.frames);
 	vec3_t player_origin;
 	vec3_t base_viewangles;
+	vec3_t view_offset, view_kick;
 
 	if(cl_paused->value){
 		lerp = 1.0f;
@@ -2629,18 +2622,30 @@ CL_CalcViewValues(entity_t *view_weapon)
 		lerp = cl.lerpfrac;
 	}
 
+	if (cl.view_offsets.valid && cl_predict->value && !cl.attractloop && !cl_paused->value)
+	{
+		CL_ViewOffsets(&cl.view_offsets, cls.realtime, view_offset, view_kick);
+	}
+	else
+	{
+		VectorLerp(ops->viewoffset, ps->viewoffset, lerp, view_offset);
+		VectorLerp(ops->kick_angles, ps->kick_angles, lerp, view_kick);
+	}
+
 	/* calculate the origin */
 	if ((cl_predict->value) && !(cl.frame.playerstate.pmove.pm_flags & PMF_NO_PREDICTION))
 	{
 		/* use predicted values */
 		unsigned delta;
 
-		backlerp = 1.0f - lerp;
+		/* A packet can arrive while the snapshot clock is clamped. Still
+		 * give a correction its full interval to settle on screen. */
+		backlerp = cl_paused->value ? 0.0f :
+			1.0f - CL_ViewFraction(cls.realtime, cl.prediction_error_time, cl.serverframetime);
 
 		for (i = 0; i < 3; i++)
 		{
-			cl.refdef.vieworg[i] = cl.predicted_origin[i] + ops->viewoffset[i]
-				+ cl.lerpfrac * (ps->viewoffset[i] - ops->viewoffset[i])
+			cl.refdef.vieworg[i] = cl.predicted_origin[i] + view_offset[i]
 				- backlerp * cl.prediction_error[i];
 			player_origin[i] = cl.predicted_origin[i];
 		}
@@ -2693,23 +2698,18 @@ CL_CalcViewValues(entity_t *view_weapon)
 
 	if (cl_kickangles->value)
 	{
-		for (i = 0; i < 3; i++)
-		{
-			cl.refdef.viewangles[i] += LerpAngle(ops->kick_angles[i],
-					ps->kick_angles[i], lerp);
-		}
+		VectorAdd(cl.refdef.viewangles, view_kick, cl.refdef.viewangles);
 	}
 
 	if (ps->pmove.pm_type == PM_VEHICLE)
 	{
 		CL_ApplyGroundVehicleView(&cl.refdef, &cl.frame, ops, cl_parse_entities, lerp, cl.viewangles);
 	}
-#ifdef PP_VR
-	else if (VR_HelicopterPilot(ps))
+	else if (PP_HelicopterPilot(ps))
 	{
-		VR_ApplyHelicopterView(&cl.refdef, &cl.frame, cl_parse_entities, lerp);
+		CL_ApplyHelicopterView(&cl.refdef, &cl.frame, cl_parse_entities, cl_entities,
+			cl_numentities, cl.playernum, lerp, cl.viewangles);
 	}
-#endif
 	else if (ps->stats[STAT_DM_MOUNT])
 	{
 		CL_ApplyMountView(&cl.refdef, &cl.frame, cl_parse_entities);
@@ -2824,10 +2824,10 @@ CL_CalcRenderLerp(void)
 	}
 
 	CL_AdvanceRemoteMotion(&cl.remote_motion, cls.realtime);
-	if (cl_showclamp->value >= 2 && cls.netchan.remote_address.type != NA_LOOPBACK)
+	if (cl_showclamp->value >= 2)
 	{
 		double playback = cl.remote_motion.interval ?
-			cl.remote_motion.cursor : cl.time;
+			CL_RemotePlayerTime(&cl.remote_motion) : cl.time;
 		Com_Printf("motion now=%u snapshot=%d legacy=%d playback=%.2f\n",
 			(unsigned)cls.realtime, cl.frame.servertime, cl.time, playback);
 	}

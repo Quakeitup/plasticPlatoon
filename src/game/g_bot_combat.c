@@ -290,7 +290,7 @@ BotCombat_Eye(const edict_t *ent, vec3_t eye)
 	edict_t *helicopter = PP_HelicopterForPilot(ent);
 	if (helicopter)
 	{
-		PP_HelicopterCamera(helicopter, ent->client->v_angle, eye);
+		PP_HelicopterCamera(helicopter, eye);
 		return;
 	}
 	VectorCopy(ent->s.origin, eye);

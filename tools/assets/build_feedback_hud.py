@@ -205,6 +205,21 @@ def streak_icon():
     return canvas
 
 
+def hull_heading():
+    c = Canvas(64)
+    c.paint(circle(32, 32, 31), OUTLINE, .86)
+    c.paint(circle(32, 32, 29), (77, 86, 70))
+    c.paint(circle(32, 32, 27), (24, 33, 30))
+    for x in (16, 42):
+        c.paint(rect(x, 23, x + 6, 46), WHITE)
+        for y in range(27, 46, 5):
+            c.paint(rect(x, y, x + 6, y + 2), (130, 142, 121))
+    c.paint(rect(24, 25, 40, 44), (136, 154, 112))
+    c.paint(union(segment(32, 11, 32, 35, 6),
+                  segment(22, 19, 32, 10, 6), segment(42, 19, 32, 10, 6)), AMBER)
+    return c
+
+
 def low_ammo_icon():
     canvas = Canvas(16, 4)
     round_ = union(rect(6, 6, 10, 14), circle(8, 6, 2), rect(5.5, 13, 10.5, 14.5))
@@ -326,6 +341,7 @@ def build_assets():
     for name, color in PLAYER_COLORS.items():
         pics[f'kill_{name}'] = kill_icon(color)
     assets = {f'pics/fb/{name}.png': png(canvas) for name, canvas in pics.items()}
+    assets['pics/tank_heading.png'] = png(hull_heading())
     for kind in ('hit', 'hit_armor', 'kill', 'heartbeat', 'low_ammo'):
         assets[f'sound/fb/{kind}.wav'] = synthesize(kind)
     return assets

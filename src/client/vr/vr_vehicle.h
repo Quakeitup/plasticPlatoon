@@ -20,8 +20,7 @@ VR_TankDriver(const player_state_t *ps)
 static inline bool
 VR_HelicopterPilot(const player_state_t *ps)
 {
-	return ps->pmove.pm_type == PM_FREEZE && (ps->stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_PILOT) &&
-		!ps->stats[STAT_SPECTATOR];
+	return PP_HelicopterPilot(ps);
 }
 
 /* Jeep steering turns the seat. Head motion and snap turns remain relative
@@ -50,10 +49,6 @@ VR_VehicleYaw(vr_vehicle_state_t *state, const player_state_t *ps,
 		remainderf(head_yaw - state->entry_yaw, 360.0f);
 }
 
-int VR_HelicopterEntity(const frame_t *frame, const entity_state_t *entities);
-bool VR_HelicopterPart(const entity_state_t *state, int helicopter);
-void VR_ApplyHelicopterView(refdef_t *view, const frame_t *frame,
-	const entity_state_t *entities, float lerp);
 void CL_TankReticleTarget(const frame_t *frame, const player_state_t *previous,
 	const entity_state_t *entities, float lerp, const vec3_t input, vec3_t target);
 

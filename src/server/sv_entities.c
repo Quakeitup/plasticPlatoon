@@ -66,8 +66,26 @@ SV_EmitPacketEntities(client_frame_t *from, client_frame_t *to, sizebuf_t *msg)
 		int oldnum, newnum;
 		int bits;
 
-		if (msg->cursize > MAX_MSGLEN - 150)
+		/* Reserve space for one complete delta, the terminator and
+		 * ordinary sound or effect messages following the snapshot. */
+		if (msg->cursize > msg->maxsize - 150)
 		{
+			/* CL_ParsePacketEntities implicitly copies the unmentioned
+			 * old suffix. Keep exactly that history for the next delta,
+			 * including pending removals, or stale entities can persist. */
+			while (oldindex < from_num_entities)
+			{
+				entity_state_t *copy = &svs.client_entities[(to->first_entity +
+					newindex++) % svs.num_client_entities];
+				*copy = svs.client_entities[(from->first_entity +
+					oldindex++) % svs.num_client_entities];
+				copy->event = 0;
+				VectorCopy(copy->origin, copy->old_origin);
+			}
+			/* The retained suffix can be longer than the new list.
+			 * Never rewind past slots already overwritten while building. */
+			svs.next_client_entities = Q_max(svs.next_client_entities,
+				to->first_entity + newindex);
 			sv_snapshot_truncated = true;
 			break;
 		}
@@ -96,13 +114,12 @@ SV_EmitPacketEntities(client_frame_t *from, client_frame_t *to, sizebuf_t *msg)
 
 		if (newnum == oldnum)
 		{
-			/* delta update from old position. because the force 
-			   parm is false, this will not result in any bytes
-			   being emited if the entity has not changed at all
-			   note that players are always 'newentities', this
-			   updates their oldorigin always and prevents warping */
+			/* The decoder defaults old_origin to the baseline's origin.
+			 * Preserve the player's actual previous pose when it differs,
+			 * without sending it for every stationary player every tick. */
 			MSG_WriteDeltaEntity(oldent, newent, msg,
-					false, newent->number <= maxclients->value);
+					false, newnum <= maxclients->value &&
+					!VectorCompare(newent->old_origin, oldent->origin));
 			oldindex++;
 			newindex++;
 			continue;
@@ -410,15 +427,18 @@ SV_WriteFrameToClient(client_t *client, sizebuf_t *msg)
 	/* this is the frame we are creating */
 	frame = &client->frames[framenum & UPDATE_MASK];
 
-	if (client->lastframe <= 0)
+	if (client->lastframe <= 0 || client->lastframe >= framenum)
 	{
 		/* client is asking for a retransmit */
 		oldframe = NULL;
 		lastframe = -1;
 	}
-	else if (framenum - client->lastframe >= (UPDATE_BACKUP - 3))
+	else if (framenum - client->lastframe >= (UPDATE_BACKUP - 3) ||
+		svs.next_client_entities - client->frames[client->lastframe & UPDATE_MASK].first_entity
+			>= svs.num_client_entities)
 	{
-		/* client hasn't gotten a good message through in a long time */
+		/* The frame or its shared entity history has expired. Slower
+		 * clients can outlive the ring when other clients run at 40 Hz. */
 		oldframe = NULL;
 		lastframe = -1;
 	}
@@ -522,13 +542,14 @@ SV_FatPVS(vec3_t org, qboolean merge)
 static qboolean
 SV_EventSkipped(const client_t *client, int frame)
 {
-	return frame > sv.framenum - client->frame_div && frame < sv.framenum;
+	int span = client->frame_div * (1 + client->surpressCount);
+	return frame > 0 && frame > sv.framenum - span && frame < sv.framenum;
 }
 
 static int
 SV_PendingEvent(const client_t *client, int e, const edict_t *ent)
 {
-	if (ent->s.event || client->frame_div <= 1)
+	if (ent->s.event || (client->frame_div <= 1 && !client->surpressCount))
 	{
 		return ent->s.event;
 	}
@@ -543,7 +564,7 @@ SV_LostEvents(const client_t *client, int e, const edict_t *ent)
 {
 	int count;
 
-	if (client->frame_div <= 1)
+	if (client->frame_div <= 1 && !client->surpressCount)
 	{
 		return 0;
 	}
@@ -626,6 +647,11 @@ SV_BuildClientFrame(client_t *client)
 	if (vehicle_entity)
 	{
 		SV_FatPVS(vehicle_anchor, true);
+	}
+	else if ((clent->svflags & SVF_NOCLIENT) && PP_HelicopterPilot(ps))
+	{
+		/* Include the hull as well as the pilot's eye above it. */
+		SV_FatPVS(clent->s.origin, true);
 	}
 	clientphs = CM_ClusterPHS(clientcluster);
 

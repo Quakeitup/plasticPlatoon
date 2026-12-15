@@ -688,6 +688,7 @@ extern void Mortar_Drop(edict_t *ent);
 extern void fire_grenade2 ( edict_t * self , vec3_t start , vec3_t aimdir , int damage , int speed , float timer , float damage_radius , qboolean held ) ;
 extern void fire_grenade ( edict_t * self , vec3_t start , vec3_t aimdir , int damage , int speed , float timer , float damage_radius ) ;
 extern void Grenade_Touch ( edict_t * ent , edict_t * other , cplane_t * plane , csurface_t * surf ) ;
+extern void DM_FirecrackerFrame(edict_t *toy);
 extern void Grenade_Explode ( edict_t * ent ) ;
 extern void ProximityMine_Detonate(edict_t *mine);
 extern void ProximityMine_Die(edict_t *mine, edict_t *inflictor, edict_t *attacker, int damage, vec3_t point);

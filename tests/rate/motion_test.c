@@ -34,15 +34,18 @@ TestContinuity(void)
 	player.angles[YAW] = 10;
 	Sample(125, 35, 25);
 	CL_AdvanceRemoteMotion(&motion, 45);
-	assert(CL_RemotePose(&motion, 2, pos, angles));
+	assert(CL_RemoteTrackPose(&motion, &motion.players[1], motion.cursor, pos, angles));
 	assert(pos[0] == 10 && angles[YAW] == 358);
+	assert(CL_RemotePose(&motion, 2, pos, angles));
+	assert(pos[0] == 5 && angles[YAW] == 354);
 	/* A batch must not skip the first segment or jump to the latest pose. */
 	Sample(150, 45, 50);
-	assert(Position(45) == 10);
+	assert(Position(45) == 5);
 
 	/* Bridge a lost snapshot, but not a genuine visibility gap. */
 	Sample(200, 95, 100);
-	assert(Position(95) > 50 && Position(95) < 100);
+	float x = Position(95);
+	assert(x > 45 && x < 50);
 	CL_RemoteSnapshot(&motion, 225, 25, 120);
 	assert(!CL_RemotePose(&motion, 2, pos, NULL));
 	Sample(250, 145, 125);
@@ -60,6 +63,99 @@ TestContinuity(void)
 	assert(Position(725) == 500);
 	assert(!CL_RemotePose(&motion, MAX_CLIENTS + 1, pos, NULL));
 	assert(!CL_RemotePose(&motion, 1, pos, NULL));
+}
+
+static void
+TestCommandBatches(void)
+{
+	/* A listen server can receive zero, one or several movement commands
+	 * before a tick. Delivery to the host is otherwise perfectly regular. */
+	static const int command_time[] = {0, 16, 50, 50, 100, 116, 150, 183};
+	float last = 0, last_raw = 0, error = 0, raw_error = 0;
+	int samples = 0;
+	memset(&motion, 0, sizeof(motion));
+	for (int t = 0; t < 5000; t += 5)
+	{
+		if (!(t % 25))
+			Sample(t, t, (t / 200 * 200 + command_time[t / 25 % 8]) * 0.2f);
+		float x = Position(t);
+		vec3_t raw;
+		assert(CL_RemoteTrackPose(&motion, &motion.players[1], motion.cursor, raw, NULL));
+		if (t > 200)
+		{
+			assert(x > last && x <= raw[0]);
+			error += fabsf(x - last - 1);
+			raw_error += fabsf(raw[0] - last_raw - 1);
+			++samples;
+		}
+		last = x;
+		last_raw = raw[0];
+	}
+	assert(error < raw_error * 0.55f);
+	assert(Position(5200) == player.origin[0]);
+	printf("Bunched usercmds: mean speed error %.1f -> %.1f units/s\n",
+		raw_error / samples * 200, error / samples * 200);
+}
+
+static void
+TestAnimation(void)
+{
+	int frame, old;
+	float blend;
+	memset(&motion, 0, sizeof(motion));
+	player.frame = 7;
+	Sample(100, 0, 0);
+	player.frame = 8;
+	Sample(125, 25, 1);
+	/* Skip a snapshot and deliver the next animation step in a burst. */
+	Sample(175, 75, 3);
+	Sample(200, 100, 4);
+	player.frame = 9;
+	Sample(225, 100, 5);
+	CL_AdvanceRemoteMotion(&motion, 100);
+	assert(CL_RemoteAnimation(&motion, 2, &frame, &old, &blend));
+	assert(frame == 8 && old == 7 && blend > 0.5f && blend < 0.8f);
+	CL_AdvanceRemoteMotion(&motion, 145);
+	assert(CL_RemoteAnimation(&motion, 2, &frame, &old, &blend));
+	assert(frame == 9 && old == 8 && blend > 0 && blend < 0.25f);
+	player.event = EV_PLAYER_TELEPORT;
+	Sample(250, 175, 6);
+	assert(CL_RemoteAnimation(&motion, 2, &frame, &old, &blend));
+	assert(frame == 9 && old == 9);
+	player.event = 0;
+}
+
+static void
+TestAircraft(void)
+{
+	entity_state_t body = {.number = 501, .skinnum = 3};
+	vec3_t origin, angles;
+	memset(&motion, 0, sizeof(motion));
+	for (int i = 0; i < 3; ++i)
+	{
+		CL_RemoteSnapshot(&motion, 100 + i * 25, 25, i * 25);
+		body.origin[0] = i * 10;
+		body.angles[YAW] = i ? 2 : 358;
+		remote_pose_t *pose = CL_RecordRemoteAircraft(&motion, &body);
+		pose->rotor_phase[0] = (330 + i * 20) % 360;
+		pose->rotor_phase[1] = (180 + i * 28) % 360;
+	}
+	CL_AdvanceRemoteMotion(&motion, 60);
+	assert(CL_RemoteAircraftPose(&motion, &body, origin, angles) && origin[0] == 14);
+	assert(CL_RemoteRotorPhase(&motion, &body, 0, 0) == 358);
+	assert(fabsf(CL_RemoteRotorPhase(&motion, &body, 1, 0) - 219.2f) < .01f);
+	/* Switching to another aircraft must not bridge the boarding gap. */
+	body.number++;
+	assert(!CL_RemoteAircraftPose(&motion, &body, origin, angles));
+	CL_RemoteSnapshot(&motion, 175, 25, 75);
+	CL_RecordRemoteAircraft(&motion, &body);
+	assert(CL_RemoteAircraftPose(&motion, &body, origin, angles) && origin[0] == 20);
+	assert(CL_RemoteRotorPhase(&motion, &body, 0, 83) == 83);
+	CL_RemoteSnapshot(&motion, 200, 25, 100);
+	assert(!CL_RemoteAircraftPose(&motion, &body, origin, angles));
+	body.skinnum = MAX_CLIENTS;
+	CL_RecordRemoteAircraft(&motion, &body);
+	assert(!CL_RemoteAircraftPose(&motion, &body, origin, angles));
 }
 
 static void
@@ -108,6 +204,9 @@ int main(void)
 	assert(server.realtime == 937 && server.realtime_remainder == 0);
 
 	TestContinuity();
+	TestCommandBatches();
+	TestAnimation();
+	TestAircraft();
 	TestJitter(25);
 	TestJitter(50);
 	TestJitter(100);

@@ -6687,6 +6687,16 @@ static const char *s_addressbook_labels[NUM_ADDRESSBOOK_ENTRIES] = {
 };
 
 static void
+AddressBook_SaveField(const menufield_s *field)
+{
+	char name[20];
+	Com_sprintf(name, sizeof(name), "adr%d", field->generic.localdata[0]);
+	Cvar_Set(name, field->buffer);
+}
+
+#include "address_keyboard.inc"
+
+static void
 AddressBook_MenuInit(void)
 {
 	int i;
@@ -6695,6 +6705,7 @@ AddressBook_MenuInit(void)
 	s_addressbook_menu.x = viddef.width / 2 - (142 * scale);
 	s_addressbook_menu.y = viddef.height / (2 * scale) - 58;
 	s_addressbook_menu.nitems = 0;
+	Menu_SetStatusBar(&s_addressbook_menu, "Select to open keyboard");
 
 	for (i = 0; i < NUM_ADDRESSBOOK_ENTRIES; i++)
 	{
@@ -6710,7 +6721,7 @@ AddressBook_MenuInit(void)
 
 		f->generic.type = MTYPE_FIELD;
 		f->generic.name = Menu_IsCompact() ? s_addressbook_labels[i] : NULL;
-		f->generic.callback = 0;
+		f->generic.callback = AddressKeyboard_Open;
 		f->generic.x = 0;
 		f->generic.y = i * 18 + 0;
 		f->generic.localdata[0] = i;
@@ -6728,15 +6739,12 @@ AddressBook_MenuInit(void)
 static const char *
 AddressBook_MenuKey(int key)
 {
-	if (key == K_ESCAPE)
+	/* Direct typing in the list also saves on a controller's Back button. */
+	if (Key_GetMenuKey(key) == K_ESCAPE)
 	{
-		int index;
-		char buffer[20];
-
-		for (index = 0; index < NUM_ADDRESSBOOK_ENTRIES; index++)
+		for (int index = 0; index < NUM_ADDRESSBOOK_ENTRIES; index++)
 		{
-			Com_sprintf(buffer, sizeof(buffer), "adr%d", index);
-			Cvar_Set(buffer, s_addressbook_fields[index].buffer);
+			AddressBook_SaveField(&s_addressbook_fields[index]);
 		}
 	}
 

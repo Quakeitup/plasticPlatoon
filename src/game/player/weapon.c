@@ -536,6 +536,32 @@ NoAmmoWeaponChange(edict_t *ent)
 	}
 }
 
+/* Frame-driven guns advance three firing frames every two weapon ticks.
+ * Run the normal callbacks so a faster cycle never skips a shot. The
+ * automatics below already accumulate fractional rounds in AutomaticShotCount. */
+static qboolean
+UltraspeedExtraFrame(edict_t *ent, qboolean was_firing)
+{
+	gclient_t *client = ent->client;
+	int model = client->pers.weapon->weapmodel;
+	if (model == WEAP_MACHINEGUN || model == WEAP_SMG || model == WEAP_CHAINGUN ||
+		model == WEAP_THUNDERHEAD || model == WEAP_KNIFE || model == WEAP_GRENADES)
+		return false;
+
+	/* A held trigger can start the next cycle as soon as recovery ends.
+	 * Never advance idle, switch or equip animations. */
+	qboolean repeat = was_firing && client->weaponstate == WEAPON_READY &&
+		(client->buttons & BUTTON_ATTACK);
+	if (client->newweapon || (client->weaponstate != WEAPON_FIRING && !repeat) ||
+		!DM_UltimateActive(ent, ULT_ULTRASPEED))
+	{
+		client->ultraspeed_half_frame = false;
+		return false;
+	}
+	client->ultraspeed_half_frame = !client->ultraspeed_half_frame;
+	return client->ultraspeed_half_frame;
+}
+
 /*
  * Called by ClientBeginServerFrame and ClientThink
  */
@@ -592,8 +618,15 @@ Think_Weapon(edict_t *ent)
 			is_silenced = 0;
 		}
 
+		gitem_t *weapon = ent->client->pers.weapon;
+		qboolean was_firing = ent->client->weaponstate == WEAPON_FIRING;
 		assisted = PP_AimAssist_BeginShot(ent, saved_angles);
-		ent->client->pers.weapon->weaponthink(ent);
+		weapon->weaponthink(ent);
+		if (ent->health > 0 && ent->client->pers.weapon == weapon &&
+			UltraspeedExtraFrame(ent, was_firing))
+		{
+			weapon->weaponthink(ent);
+		}
 		if (assisted) PP_AimAssist_EndShot(ent, saved_angles);
 	}
 }
@@ -1686,6 +1719,8 @@ AutomaticShotCount(edict_t *ent, float rate_rps)
 	int shots;
 
 	/* Carry fractional rounds across the 10 Hz game ticks. */
+	if (DM_UltimateActive(ent, ULT_ULTRASPEED))
+		rate_rps *= 1.5f;
 	ent->client->machinegun_shots += (int)(rate_rps * (FRAMETIME * AUTOMATIC_SHOT_UNITS));
 	shots = ent->client->machinegun_shots / AUTOMATIC_SHOT_UNITS;
 	ent->client->machinegun_shots -= shots * AUTOMATIC_SHOT_UNITS;
@@ -2142,16 +2177,20 @@ ThunderheadFire(edict_t *ent)
 	{
 		client->machinegun_shots = AUTOMATIC_SHOT_UNITS - 1;
 	}
-	if (!AutomaticShotCount(ent, Q_min(params->rate_rps, 10.0f)))
+	int shots = AutomaticShotCount(ent, Q_min(params->rate_rps, 10.0f));
+	if (!shots)
 	{
 		client->ps.gunframe = 4;
 		return;
 	}
 
 	client->ps.gunframe = 5;
-	FireShotgunShell(ent, WEAP_PP_THUNDERHEAD, params->pellet_count, 5,
-		MOD_THUNDERHEAD, MZ_THUNDERHEAD);
-	PP_Weapon_AddBloom(ent, WEAP_PP_THUNDERHEAD);
+	for (int i = 0; i < shots; i++)
+	{
+		FireShotgunShell(ent, WEAP_PP_THUNDERHEAD, params->pellet_count, 5,
+			MOD_THUNDERHEAD, MZ_THUNDERHEAD);
+		PP_Weapon_AddBloom(ent, WEAP_PP_THUNDERHEAD);
+	}
 	Weapon_AttackAnimation(ent);
 }
 

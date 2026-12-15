@@ -35,20 +35,19 @@ static ss_local_player_t *predicting_slot;
 void
 CL_CheckPredictionError(void)
 {
-	int frame;
+	int ack = cl.frame.command_ack;
+	int frame = ack & (CMD_BACKUP - 1);
 	int delta[3];
 	int i;
 	int len;
 
-	if (!cl_predict->value ||
-		(cl.frame.playerstate.pmove.pm_flags & PMF_NO_PREDICTION))
+	if (!cl_predict->value || ack <= 0 || cl.predicted_sequences[frame] != ack ||
+		(cl.frame.playerstate.pmove.pm_flags & (PMF_NO_PREDICTION | PMF_TIME_TELEPORT)))
 	{
+		VectorClear(cl.prediction_error);
+		cl.predicted_step = 0;
 		return;
 	}
-
-	/* calculate the last usercmd_t we sent that the server has processed */
-	frame = cls.netchan.incoming_acknowledged;
-	frame &= (CMD_BACKUP - 1);
 
 	/* compare what the server returned with what we had predicted it to be */
 	VectorSubtract(cl.frame.playerstate.pmove.origin,
@@ -56,25 +55,26 @@ CL_CheckPredictionError(void)
 
 	/* save the prediction error for interpolation */
 	len = abs(delta[0]) + abs(delta[1]) + abs(delta[2]);
+	if (!len)
+		return; /* A second packet in the same draw must not cancel a correction. */
 
+	VectorCopy(cl.frame.playerstate.pmove.origin, cl.predicted_origins[frame]);
 	/* 80 world units */
 	if (len > 640)
 	{
 		/* a teleport or something */
 		VectorClear(cl.prediction_error);
+		cl.predicted_step = 0;
 	}
 	else
 	{
-		if (cl_showmiss->value && (delta[0] || delta[1] || delta[2]))
+		if (cl_showmiss->value)
 		{
 			Com_Printf("prediction miss on %i: %i\n", cl.frame.serverframe,
 					delta[0] + delta[1] + delta[2]);
 		}
 
-		VectorCopy(cl.frame.playerstate.pmove.origin,
-				cl.predicted_origins[frame]);
-
-		/* save for error itnerpolation */
+		cl.prediction_error_time = cls.realtime;
 		for (i = 0; i < 3; i++)
 		{
 			cl.prediction_error[i] = delta[i] * 0.125f;
@@ -240,11 +240,10 @@ CL_PMpointcontents(vec3_t point)
 }
 
 static void
-CL_ReplayMovement(pmove_t *pm, const netchan_t *channel, const usercmd_t *cmds,
+CL_ReplayMovement(pmove_t *pm, int ack, int current, const usercmd_t *cmds,
 	const usercmd_t *pending, short origins[CMD_BACKUP][3], int *sequences, const short *stats)
 {
-	int current = channel->outgoing_sequence;
-	for (int seq = channel->incoming_acknowledged + 1; seq <= current; ++seq)
+	for (int seq = ack + 1; seq <= current; ++seq)
 	{
 		int index = seq & (CMD_BACKUP - 1);
 		const usercmd_t *cmd = pending && seq == current ? pending : &cmds[index];
@@ -255,10 +254,7 @@ CL_ReplayMovement(pmove_t *pm, const netchan_t *channel, const usercmd_t *cmds,
 			PM_GrapplePull(pm, stats);
 			Pmove(pm);
 			VectorCopy(pm->s.origin, origins[index]);
-			if (sequences)
-			{
-				sequences[index] = seq;
-			}
+			sequences[index] = seq;
 		}
 	}
 }
@@ -275,7 +271,7 @@ CL_PredictMovement(void)
 	int step;
 	vec3_t tmp;
 
-	if (cls.state != ca_active)
+	if (cls.state != ca_active || !cl.frame.valid)
 	{
 		return;
 	}
@@ -300,7 +296,9 @@ CL_PredictMovement(void)
 		return;
 	}
 
-	ack = cls.netchan.incoming_acknowledged;
+	/* A reliable-only packet can acknowledge newer input without
+	 * providing a newer movement state. Replay from the snapshot. */
+	ack = cl.frame.command_ack;
 	current = cls.netchan.outgoing_sequence;
 
 	/* if we are too far out of date, just freeze */
@@ -321,8 +319,8 @@ CL_PredictMovement(void)
 	pm_airaccelerate = atof(cl.configstrings[CS_AIRACCEL]);
 	pm.s = cl.frame.playerstate.pmove;
 
-	CL_ReplayMovement(&pm, &cls.netchan, cl.cmds, NULL, cl.predicted_origins, NULL,
-		cl.frame.playerstate.stats);
+	CL_ReplayMovement(&pm, ack, current, cl.cmds, NULL, cl.predicted_origins,
+		cl.predicted_sequences, cl.frame.playerstate.stats);
 
 	// step is used for movement prediction on stairs
 	// (so moving up/down stairs is smooth)
@@ -341,6 +339,7 @@ CL_PredictMovement(void)
 	cl.predicted_origin[0] = pm.s.origin[0] * 0.125f;
 	cl.predicted_origin[1] = pm.s.origin[1] * 0.125f;
 	cl.predicted_origin[2] = pm.s.origin[2] * 0.125f;
+	cl.predicted_speed = hypotf(pm.s.velocity[0], pm.s.velocity[1]) * 0.125f;
 
 	VectorCopy(pm.viewangles, cl.predicted_angles);
 	cl.predicted_pm_flags = pm.s.pm_flags;
@@ -363,7 +362,7 @@ SS_PredictLocalViews(void)
 		if (!cl_predict->value || !slot->active || slot->state == SS_SLOT_DROPPED ||
 			slot->connection_state != ca_active || !slot->snapshot_valid ||
 			slot->servercount != cl.servercount || (state->pm_flags & PMF_NO_PREDICTION) ||
-			channel->outgoing_sequence - channel->incoming_acknowledged >= CMD_BACKUP)
+			channel->outgoing_sequence - slot->frame.command_ack >= CMD_BACKUP)
 		{
 			prediction->valid = false;
 			prediction->step = 0;
@@ -374,8 +373,8 @@ SS_PredictLocalViews(void)
 		pmove_t pm = {.s = *state, .trace = CL_PMTrace, .pointcontents = CL_PMpointcontents};
 		pm_airaccelerate = atof(cl.configstrings[CS_AIRACCEL]);
 		predicting_slot = slot;
-		CL_ReplayMovement(&pm, channel, slot->cmds, &slot->cmd, prediction->origins,
-			prediction->sequences, slot->frame.playerstate.stats);
+		CL_ReplayMovement(&pm, slot->frame.command_ack, channel->outgoing_sequence,
+			slot->cmds, &slot->cmd, prediction->origins, prediction->sequences, slot->frame.playerstate.stats);
 		predicting_slot = NULL;
 
 		int step = pm.s.origin[2] - (int)(prediction->origin[2] * 8);

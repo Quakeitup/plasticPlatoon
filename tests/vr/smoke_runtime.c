@@ -67,7 +67,13 @@ static void CheckHands(const refdef_t *eye)
 	{
 		const entity_t *ent = &eye->entities[i];
 		if (ent->model == right_hand) ++right;
-		else if (ent->model == left_hand) ++left;
+		else if (ent->model == left_hand)
+		{
+			++left;
+			assert(fabsf(ent->angles[PITCH]) < .01f);
+			assert(fabsf(remainderf(ent->angles[YAW] - eye->viewangles[YAW] +
+				HeadYaw() - 25, 360)) < .01f);
+		}
 		else continue;
 		float height = ent->origin[2] - eye->vieworg[2];
 		assert(fabsf(height + .22f * VR_UNITS_PER_METER) < .001f);
@@ -76,8 +82,30 @@ static void CheckHands(const refdef_t *eye)
 	else assert(right == 1 && left == !LostGrip());
 }
 
+static void CheckCockpit(const refdef_t *eye)
+{
+	int id = CL_LocalHelicopter(&cl.frame, cl_parse_entities);
+	int cabins = 0, needles = 0;
+	assert(cl.helicopter_cockpit && cl.helicopter_needle);
+	for (int i = 0; i < eye->num_entities; ++i)
+	{
+		const entity_t *ent = &eye->entities[i];
+		if (ent->model == cl.helicopter_needle) ++needles;
+		if (ent->model != cl.helicopter_cockpit) continue;
+		++cabins;
+		assert(id && !ent->angles[PITCH] && !ent->angles[ROLL]);
+		const centity_t *body = &cl_entities[id];
+		float yaw = LerpAngle(body->prev.angles[YAW], body->current.angles[YAW], cl.lerpfrac);
+		assert(fabsf(remainderf(ent->angles[YAW] - yaw, 360)) < .01f);
+		for (int i = 0; i < 3; ++i)
+			assert(fabsf(ent->origin[i] - cl.refdef.vieworg[i]) < .1f);
+	}
+	assert(cabins == !!id && needles == 2 * !!id);
+}
+
 void ObserveEye(refdef_t *eye)
 {
+	CheckCockpit(eye);
 	if (!vr.scope.acquired) assert(eye->width == expected_size && eye->height == expected_size);
 	if (*Vehicle()) assert(fabsf(eye->viewangles[ROLL]) < .1f);
 	else if (stereo > 8 && stereo < 40) CheckHands(eye);
@@ -326,6 +354,9 @@ XrResult xrLocateSpace(XrSpace space, XrSpace base, XrTime time, XrSpaceLocation
 		loc->pose.position = (XrVector3f){right ? .20f : -.20f, -.22f, right ? -.40f : -.38f};
 		loc->pose.orientation = Yaw(right ? HandYaw() : 25);
 		if (right && LostAim() && strstr(path, "/aim/")) loc->locationFlags = 0;
+		/* A vertical grip must not rotate the left palm or its attachment. */
+		if (!right && strstr(path, "/grip/"))
+			loc->pose.orientation = (XrQuaternionf){.70710678f, 0, 0, .70710678f};
 		if (!right && LostGrip() && strstr(path, "/grip/"))
 			loc->locationFlags &= ~XR_SPACE_LOCATION_POSITION_TRACKED_BIT;
 	}

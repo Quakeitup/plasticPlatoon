@@ -118,26 +118,26 @@ TestHelicopter(void)
 	cl_parse_entities[MAX_PARSE_ENTITIES - 1].number = 6;
 	cl_parse_entities[MAX_PARSE_ENTITIES - 1].skinnum = 2; /* Someone else's aircraft. */
 	bodies[6].serverframe = frame->serverframe;
-	assert(VR_HelicopterEntity(frame, cl_parse_entities) == 7);
-	assert(VR_HelicopterPart(&body->current, 7));
+	assert(CL_LocalHelicopter(frame, cl_parse_entities) == 7);
+	assert(CL_HelicopterPart(&body->current, 7));
 	entity_state_t rotor = {.number = 8, .modelindex = 2, .skinnum = 7};
-	assert(VR_HelicopterPart(&rotor, 7) && !VR_HelicopterPart(&rotor, 6));
+	assert(CL_HelicopterPart(&rotor, 7) && !CL_HelicopterPart(&rotor, 6));
 	rotor.modelindex = 3;
-	assert(VR_HelicopterPart(&rotor, 7));
+	assert(CL_HelicopterPart(&rotor, 7));
 	rotor.modelindex = 1;
-	assert(!VR_HelicopterPart(&rotor, 7));
+	assert(!CL_HelicopterPart(&rotor, 7));
 
 	refdef_t view = {.viewangles = {70, 20, 17}};
-	VR_ApplyHelicopterView(&view, frame, cl_parse_entities, .25f);
+	CL_ApplyHelicopterView(&view, frame, cl_parse_entities, bodies, ARRLEN(bodies), 0, .25f, NULL);
 	CheckPoint(view.vieworg, 50, 84, 6);
 	CheckPoint(view.viewangles, 0, 20, 0);
 	assert(ignored == 7 && traced_mask == MASK_SOLID);
-	/* Returning to the chase origin is safer than using a stale aircraft. */
+	/* Returning to the server seat is safer than using a stale aircraft. */
 	--body->serverframe;
 	int before = traces;
 	VectorSet(view.vieworg, 20, -20, 15);
-	VR_ApplyHelicopterView(&view, frame, cl_parse_entities, .75f);
-	assert(traces == before && !VR_HelicopterEntity(frame, cl_parse_entities));
+	CL_ApplyHelicopterView(&view, frame, cl_parse_entities, bodies, ARRLEN(bodies), 0, .75f, NULL);
+	assert(traces == before && !CL_LocalHelicopter(frame, cl_parse_entities));
 	CheckPoint(view.vieworg, 20, -20, 15);
 
 	frame_t *previous = &cl.frames[14];

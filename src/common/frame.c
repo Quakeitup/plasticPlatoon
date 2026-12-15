@@ -622,8 +622,8 @@ Qcommon_Frame(int usec)
 		}
 	}
 
-	/* A local server runs a frame only on packet frames: never fewer of
-	   them than its own frame rate (sv_fps 40 in deathmatch). */
+	/* Keep sending local input at least as often as the game ticks when
+	   the display can keep up. The simulation has its own deadline below. */
 	if (Com_ServerState() && (pfps > 0) && (pfps < SV_FPS()))
 	{
 		pfps = SV_FPS();
@@ -694,10 +694,16 @@ Qcommon_Frame(int usec)
 	}
 
 
-	// Run the serverframe.
-	if (packetframe) {
+	/* Poll on local packets as before, but don't round the listen server's
+	 * 25 ms tick up to the next render / input frame. A blocking swap can
+	 * span two deadlines. Allow one catch-up tick, never a backlog loop. */
+	if (packetframe || SV_FrameDue(servertimedelta)) {
 		long long perf_begin = CL_PerfEnabled() ? Sys_Microseconds() : 0;
 		SV_Frame(servertimedelta);
+		if (SV_FrameDue(0))
+		{
+			SV_Frame(0);
+		}
 		if (perf_begin) CL_PerfAddServer(Sys_Microseconds() - perf_begin);
 		servertimedelta = 0;
 	}

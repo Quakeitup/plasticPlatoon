@@ -30,6 +30,10 @@ When a vehicle explodes, its driver is killed.
 | Fire the tank cannon | Left mouse button | Right trigger |
 | Fire the tank machine gun | Right mouse button | Left trigger |
 
+The gold arrow points in the hull's forward direction relative to your view.
+Try releasing the throttle and turning in place while keeping the turret
+pointed at the supply bay. Push forward when the arrow points down your lane.
+
 Either side door leads to an arena with three tan tanks in the center, west
 rear lane, and northeast lane. They pursue and fire rockets on every difficulty.
 Use the barricades for cover and the wide lanes to turn and flank them. The

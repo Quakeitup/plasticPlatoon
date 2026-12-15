@@ -13,7 +13,9 @@ the range package into `release/baseq2` alongside the main model pack.
 
 From the southern supply bunker, go through the right exit to find the
 parked helicopter. Press **E** or **X** (the west face button on a gamepad)
-to board or exit. Steer with the movement controls and turn and aim with
+to board or exit. The pilot sees the cockpit with a clear lower window
+between the speed and climb gauges. Other players see the exterior and rotors.
+Steer with the movement controls and turn and aim with
 mouse or stick look. Jump climbs, crouch descends, Fire shoots the twin
 machine guns, and Aim fires rockets. The helicopter takes on the pilot's
 player color.

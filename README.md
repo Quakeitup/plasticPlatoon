@@ -91,12 +91,17 @@ If the jeep explodes, the driver dies.
 In the tank, aim with the mouse or right stick. **Fire** (Mouse 1 or right
 trigger) fires the cannon. Hold **Aim** (Mouse 2 or left trigger) to fire the
 machine gun. The sight follows the cannon even with the normal crosshair off.
-The two bars show cannon reload progress and machine-gun heat. Your controls
-appear for six seconds the first time you board each round.
+The gold arrow shows which way the hull will drive, even when the turret
+faces elsewhere. Release forward or reverse to brake, then steer to pivot
+in place. The two bars show cannon reload progress and machine-gun heat.
+A cold machine gun can fire 50 shots continuously before it overheats.
+Your controls appear for six seconds the first time you board each round.
 
 In the helicopter range, take the right exit from the supply bunker to reach
 the parked gunship. Press **E** or gamepad **X** to board. It takes on your
-player color. Use movement to fly, look to turn and aim, jump to climb, and
+player color. You fly from the cockpit on every platform. Look down between
+the speed and climb gauges to see the ground directly below. Use movement
+to fly, look to turn and aim, jump to climb, and
 crouch to descend. Fire shoots the twin machine guns and Aim launches rockets.
 Land in an open spot and press **E** or **X** to get out.
 
@@ -121,7 +126,7 @@ See [the Tile Tide guide](maps/README-tile-tide.md) for routes and source.
 
 For a local loadout test on Linux, run `./test_loadout.sh` from the repo root.
 It starts Tile Tide with eight bots and no time or frag limit. You spawn with
-all ten perks active, all five upgrades at Tier IV, and Resupply ready.
+all ten perks active, all five upgrades at Tier V, and Resupply ready.
 Press **F11** to list ultimates, **F1–F10** to select and fully charge one,
 and **Q** to activate it. Selecting again cancels a timed effect and refills
 the meter. Your selection recharges on respawn. The test bindings and unlocks
@@ -176,22 +181,24 @@ and unspent Sprues last until you disconnect or the server restarts.
 
 ### Deathmatch upgrades
 
-Each track costs 250 Sprues to finish. The table shows the total effect at each tier
-in deathmatch and team deathmatch. Campaign and co-op keep their own upgrade tracks and prices.
+In deathmatch and team deathmatch, each track costs 1,900 Sprues to finish.
+All five tracks together cost 9,500 Sprues. The table shows the total effect
+at each tier. Campaign and co-op keep their four tiers and separate prices.
 
-| Upgrade | I (25) | II (50) | III (75) | IV (100) |
-| --- | ---: | ---: | ---: | ---: |
-| Reinforced Body, spawn health | 110 | 120 | 130 | 140 |
-| Reinforced Vest, spawn armor | 10 | 20 | 30 | 40 |
-| Bandolier, ammo per arena pickup | +15% | +30% | +45% | +60% |
-| Field Training, ultimate charge rate | +5% | +10% | +15% | +20% |
-| Lucky Soldier, Sprues earned | +10% | +20% | +30% | +40% |
+| Upgrade | I (50) | II (100) | III (250) | IV (500) | V (1,000) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Reinforced Body, spawn and maximum HP | 105 | 115 | 130 | 150 | 175 |
+| Reinforced Vest, spawn armor and extra armor capacity | 5 | 15 | 30 | 50 | 75 |
+| Bandolier, ammo per arena pickup | +10% | +25% | +45% | +70% | +100% |
+| Bandolier, ammo capacity | +10% | +25% | +50% | +100% | +150% |
+| Bandolier, grenades and mines per type | 5 | 6 | 8 | 10 | 14 |
+| Field Training, ultimate charge rate | +5% | +15% | +30% | +50% | +75% |
+| Lucky Soldier, Sprues earned | +10% | +25% | +50% | +100% | +200% |
 
-**Bandolier** also raises carrying capacity for every ammo type. Each tier adds
-50 light and 50 heavy bullets, 10 shells, 5 sniper rounds, 5 GL rounds, 3 rockets,
-25 napalm and 1 mortar round. Grenades and proximity mines each gain two slots
-per tier, going from 4 to 12. The pickup bonus includes ammo bundled with arena
-weapons and excludes dropped items. Fractions carry over by ammo type within a round.
+**Bandolier** rounds ammo capacity to the nearest whole round, with halves
+rounded up. Grenades and proximity mines use the separate limits above.
+The pickup bonus includes ammo bundled with arena weapons and excludes
+dropped items. Fractions carry over by ammo type within a round.
 
 **Field Training** boosts both passive charge and charge from frags. **Lucky Soldier**
 boosts frag rewards, bounties, Sprue pickups and match awards. Most Sprues Found
@@ -199,21 +206,21 @@ counts the original pickup value. Fractional bonuses add up throughout the round
 
 ### Quartermaster prices
 
-The same prices apply during a match and after awards. For 105 Sprues, you
-can fill both perk slots with Parachute and Sprue Spree and equip Resupply.
+The same prices apply during a match and after awards. For 150 Sprues, you
+can fill both perk slots with Item Magnet and Parachute and equip Resupply.
 
 | Perk | Sprues | Ultimate | Sprues |
 | --- | ---: | --- | ---: |
-| Parachute | 25 | Resupply | 50 |
-| Sprue Spree | 30 | Medic | 75 |
-| Sticky Boots | 40 | Shockwave | 75 |
-| Item Magnet | 50 | Ultraspeed | 100 |
-| Strapped | 50 | Mounted | 100 |
-| Grenadier | 75 | Hard Shell | 125 |
-| Dual Pistols | 100 | Power Surge | 150 |
-| Grappling Hook | 100 | Air Support | 175 |
-| Salvage | 125 | Battle Tank | 250 |
-| Crackshot | 125 | Helicopter | 300 |
+| Item Magnet | 50 | Resupply | 25 |
+| Parachute | 75 | Shockwave | 50 |
+| Salvage | 125 | Mounted | 100 |
+| Dual Pistols | 150 | Medic | 150 |
+| Grenadier | 175 | Hard Shell | 200 |
+| Sticky Boots | 200 | Ultraspeed | 300 |
+| Strapped | 250 | Battle Tank | 400 |
+| Sprue Spree | 300 | Power Surge | 500 |
+| Grappling Hook | 400 | Air Support | 750 |
+| Crackshot | 500 | Helicopter | 1000 |
 
 Bots collect Sprues and spend their own balances at the Quartermaster.
 Regular bots vary their purchases by player slot. A bot with a
@@ -229,27 +236,38 @@ or look up to see the canopy.
 With **Sticky Boots**, hold Jump and move straight into a wall to run up it,
 or move alongside it with the wall on either side to run across a gap.
 You can turn from a climb into a sideways run. A straight climb gains about
-210 units from contact, and a sideways run lasts about 1.2 seconds. Release
-Jump or steer away to let go. Land before starting another run.
+210 units from contact, and a sideways run lasts about 1.2 seconds.
+Release Jump during either run to spring up and away, keeping your sideways
+speed. Hold Jump again and move into or along another wall for a fresh run.
+You can bounce between facing walls to climb higher. Steer away while
+holding Jump to leave a wall without springing off.
 
-For the Grappling Hook, aim at solid scenery and press Use. Press Use again
-to release early. A successful grapple has a five-second cooldown. On Game Bird,
-Use changes to Modifier + B while the hook is equipped so you can still switch
-weapons.
+Aim and tap Use to fire the **Grappling Hook**. You can move while the hook
+flies up to 1,344 game units. It passes through players and pulls you in
+when it catches on fixed scenery. Tap Use again to cancel the shot or let
+go early. Only a catch starts the five-second cooldown.
+On Game Bird, Use changes to Modifier + B while the hook is equipped so
+you can still switch weapons.
+
+**Strapped** leaves a lit firecracker when you die. Watch the ember move
+down the fuse during the 1.4-second countdown.
 
 **Salvage** restores 15 armor for each enemy frag you
 score while alive, up to your armor cap. It gives you a jacket if you have none.
 
 At the base rate, the ultimate meter fills in two minutes of play while alive.
-Each enemy frag adds 10%, including during an active effect. Charge survives death and resets
-each round. When the bar flashes and the chime plays, press **Q**, **Y/Triangle**
+Enemy frags add 10% unless you're driving a tank or piloting a helicopter
+when the frag registers. You still earn Sprues, build streaks and gain passive
+charge in either vehicle. Charge survives death and resets each round.
+When the bar flashes and the chime plays, press **Q**, **Y/Triangle**
 or **L + R together on Game Bird**. You can rebind the `ultimate` command.
 
 Medic heals 5 HP per second for you and nearby teammates in sight. Resupply
 restores ammo for your weapons and one grenade every ten seconds. Ultraspeed
-adds 50% running speed and steadies your aim. These effects last 30 seconds
-or until death. Mounted lasts 30 seconds even if the caller dies. Press Use
-to operate it or let go. The camera pivots with the gun on its tripod.
+steadies your aim and lets you run and fire handheld guns 50% faster.
+These effects last 30 seconds or until death. Mounted lasts 30 seconds even
+if the caller dies. Press Use to operate it or let go. The camera pivots
+with the gun on its tripod.
 Aim Air Support at the target area. Deploy vehicles
 on clear ground and press Use to board. A blocked deployment keeps your
 charge. Each caller can have one vehicle in play, and an empty vehicle
@@ -260,7 +278,7 @@ Three ultimates are designed for short fights.
 | Ultimate | Effect |
 | --- | --- |
 | Hard Shell | Take 40% less damage from enemies for 15 seconds. |
-| Shockwave | Instantly knock back enemies in sight within 224 map units. Deals 25–65 damage, strongest up close. |
+| Shockwave | Knock back enemies in sight. Damage falls from 200 within 32 map units to 85 at 112 units and 25 at the 224-unit edge, before armor and damage modifiers. |
 | Power Surge | Deal 50% more damage to enemies for 15 seconds. |
 
 ### Respawning

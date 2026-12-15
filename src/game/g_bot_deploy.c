@@ -102,7 +102,6 @@ Bot_FlyHelicopter(edict_t *ent, edict_t *heli, const bot_combat_t *combat, userc
 	cmd->upmove = height < 150 ? 165 : height > 290 ? -120 : 0;
 	if (fabsf(remainderf(angles[YAW] - heli->s.angles[YAW], 360)) > 65)
 		return;
-	/* The pilot's camera trails the helicopter by about 180 units. */
 	cmd->forwardmove = combat->distance > 940 ? 145 : combat->distance < 560 ? -100 : 0;
 	if (level.time >= heli->wait && BotCombat_ClearBlast(ent, combat->last_seen, 108))
 		cmd->buttons = BUTTON_ADS;

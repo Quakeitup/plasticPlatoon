@@ -316,8 +316,14 @@ DM_Shockwave(edict_t *player)
 		VectorSubtract(foe->s.origin, player->s.origin, dir);
 		float distance = VectorNormalize(dir);
 		float strength = 1.0f - distance / DM_SHOCKWAVE_RADIUS;
+		/* Touching players are one hull width apart. Give them the full
+		 * hit, then taper damage faster than the knockback. */
+		const float contact = 32.0f;
+		float proximity = (DM_SHOCKWAVE_RADIUS - Q_max(distance, contact)) /
+			(DM_SHOCKWAVE_RADIUS - contact);
+		int damage = 25 + (int)roundf((200 - 25) * proximity * proximity);
 		dir[2] = Q_max(dir[2], 0.45f);
-		T_Damage(foe, player, player, dir, foe->s.origin, up, 25 + (int)(40 * strength),
+		T_Damage(foe, player, player, dir, foe->s.origin, up, damage,
 			110 + (int)(120 * strength), DAMAGE_RADIUS, MOD_SHOCKWAVE);
 	}
 }
@@ -521,7 +527,11 @@ DM_RewardFrag(edict_t *player, edict_t *victim)
 			reward += (int)bonus;
 		}
 	}
-	DM_Charge(player, DM_CHARGE_FRAG);
+	/* Check occupancy at frag time, including borrowed vehicles. */
+	if (!player->client->tank && !PP_HelicopterForPilot(player))
+	{
+		DM_Charge(player, DM_CHARGE_FRAG);
+	}
 	if (victim && victim != player && DM_HasPerk(player, PERK_SPRUE_SPREE))
 	{
 		DM_DropSprues(victim);

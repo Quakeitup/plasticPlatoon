@@ -159,14 +159,15 @@ SS_ClampSlotPitch(ss_local_player_t *slot, const player_state_t *ps)
 		return;
 	}
 
-	if (slot->viewangles[PITCH] + pitch_delta > 89.0f)
+	float limit = ps && PP_HelicopterPilot(ps) ? PP_HELICOPTER_PITCH_LIMIT : 89.0f;
+	if (slot->viewangles[PITCH] + pitch_delta > limit)
 	{
-		slot->viewangles[PITCH] = 89.0f - pitch_delta;
+		slot->viewangles[PITCH] = limit - pitch_delta;
 	}
 
-	if (slot->viewangles[PITCH] + pitch_delta < -89.0f)
+	if (slot->viewangles[PITCH] + pitch_delta < -limit)
 	{
-		slot->viewangles[PITCH] = -89.0f - pitch_delta;
+		slot->viewangles[PITCH] = -limit - pitch_delta;
 	}
 }
 
@@ -1561,7 +1562,7 @@ SS_CheckPredictionError(ss_local_player_t *slot)
 {
 	ss_prediction_t *prediction = &slot->prediction;
 	const pmove_state_t *movement = &slot->frame.playerstate.pmove;
-	int ack = slot->netchan.incoming_acknowledged;
+	int ack = slot->frame.command_ack;
 	int index = ack & (CMD_BACKUP - 1);
 	int delta[3];
 
@@ -1612,6 +1613,7 @@ SS_ParseFrame(ss_local_player_t *slot, sizebuf_t *msg)
 	newframe.serverframe = MSG_ReadLong(msg);
 	newframe.deltaframe = MSG_ReadLong(msg);
 	newframe.servertime = newframe.serverframe * 100;
+	newframe.command_ack = slot->netchan.incoming_acknowledged;
 
 	if (cls.serverProtocol != 26)
 	{
@@ -3134,7 +3136,8 @@ SS_BuildSlotCmd(ss_local_player_t *slot, float input_time)
 			cl_forwardspeed->value;
 	}
 
-	if (!slot->walk_down && (slot->speed_down ^ (cl_run->value != 0)))
+	qboolean base_speed = slot->walk_down || (driving_ground_vehicle && !driving_jeep);
+	if (!base_speed && (slot->speed_down ^ (cl_run->value != 0)))
 	{
 		cmd->forwardmove *= 2;
 		cmd->sidemove *= 2;
@@ -3146,7 +3149,7 @@ SS_BuildSlotCmd(ss_local_player_t *slot, float input_time)
 		const int axes[] = {slot->axis_left_x, slot->axis_left_y,
 			slot->axis_right_x, slot->axis_right_y};
 		flick_yaw = IN_GamepadMove(&slot->gamepad_motion, axes, slot->viewangles,
-			cmd, input_time, look_scale, slot->walk_down, pitch_speed, turn_scale);
+			cmd, input_time, look_scale, base_speed, pitch_speed, turn_scale);
 	}
 	PP_ScaleADSLook(before_look, slot->viewangles, look_scale);
 	slot->viewangles[YAW] += flick_yaw;
@@ -3408,6 +3411,11 @@ SS_ApplyPlayerView(refdef_t *refdef, const ss_local_player_t *slot,
 	if (ps->pmove.pm_type == PM_VEHICLE)
 	{
 		CL_ApplyGroundVehicleView(refdef, &slot->frame, ops, slot->parse_entities, lerp, slot->viewangles);
+	}
+	else if (PP_HelicopterPilot(ps))
+	{
+		CL_ApplyHelicopterView(refdef, &slot->frame, slot->parse_entities, slot->entities,
+			slot->entity_count, slot->playernum, lerp, slot->viewangles);
 	}
 	else if (ps->stats[STAT_DM_MOUNT])
 	{

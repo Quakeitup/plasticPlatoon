@@ -363,8 +363,9 @@ static const char* vertexCommon3D = MULTILINE_STRING(
 		// for UBO shared between all 3D shaders
 		layout (std140) uniform uni3D
 		{
-			mat4 transProjView;
-			mat4 transModel;
+			// Keep close cockpit details distinct at large world coordinates.
+			highp mat4 transProjView;
+			highp mat4 transModel;
 
 			float scroll; // for SURF_FLOWING
 			float time;
@@ -395,8 +396,8 @@ static const char* fragmentCommon3D = MULTILINE_STRING(
 		// for UBO shared between all 3D shaders
 		layout (std140) uniform uni3D
 		{
-			mat4 transProjView;
-			mat4 transModel;
+			highp mat4 transProjView;
+			highp mat4 transModel;
 
 			float scroll; // for SURF_FLOWING
 			float time;

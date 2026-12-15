@@ -465,6 +465,8 @@ CL_PrepRefresh(void)
 	}
 
 	CL_LoadClientinfo(&cl.baseclientinfo, "unnamed\\soldier/green");
+	cl.helicopter_cockpit = R_RegisterModel("models/vr/cockpit.md2");
+	cl.helicopter_needle = R_RegisterModel("models/vr/needle.md2");
 #ifdef PP_VR
 	VR_RegisterHands();
 #endif
@@ -627,7 +629,10 @@ V_Render3dCrosshair(void)
 		PP_LadderAimAim(CL_LadderAim(), cl.refdef.viewangles, aim_angles);
 		AngleVectors(aim_angles, aim_forward, NULL, NULL);
 		VectorMA(cl.refdef.vieworg, 8192, aim_forward, end);
-		crosshair_trace = CL_PMTrace(cl.refdef.vieworg, vec3_origin, vec3_origin, end);
+		int helicopter = CL_LocalHelicopter(&cl.frame, cl_parse_entities);
+		crosshair_trace = helicopter ? CL_TraceSnapshot(&cl.frame, cl_parse_entities, helicopter,
+			MASK_SHOT, cl.refdef.vieworg, vec3_origin, vec3_origin, end) :
+			CL_PMTrace(cl.refdef.vieworg, vec3_origin, vec3_origin, end);
 
 		if(crosshair_3d_glow->value){
 			crosshair_3d_glow_r = Cvar_Get("crosshair_3d_glow_r", "5", CVAR_ARCHIVE);

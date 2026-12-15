@@ -225,9 +225,10 @@ plastic_helicopter_rotor_think(edict_t *rotor)
 	}
 	if (!(body->svflags & SVF_NOCLIENT))
 	{
-		rotor->speed = anglemod(rotor->speed + (rotor->style ? 114 : 66) * power);
+		rotor->speed = anglemod(rotor->speed + (rotor->style ? 114 : 66) * power *
+			(g_frametime / FRAMETIME));
 	}
-	rotor->nextthink = level.time + FRAMETIME;
+	rotor->nextthink = level.time + g_frametime;
 	plastic_helicopter_sync_rotor(rotor);
 }
 
@@ -950,11 +951,11 @@ helicopter_pilot_fire(edict_t *helicopter, const vec3_t viewangles, qboolean roc
 	}
 
 	AngleVectors(viewangles, forward, NULL, NULL);
-	PP_HelicopterCamera(helicopter, viewangles, camera);
+	PP_HelicopterCamera(helicopter, camera);
 	VectorMA(camera, 8192, forward, target);
 	tr = gi.trace(camera, NULL, NULL, target, helicopter, MASK_SHOT);
-	VectorSubtract(tr.endpos, camera, direction);
-	VectorMA(camera, fmaxf(224, VectorLength(direction)), forward, target);
+	/* The cockpit no longer has a chase camera boom to clear. */
+	VectorCopy(tr.endpos, target);
 
 	for (side = -1; side <= 1; side += 2)
 	{
@@ -1013,16 +1014,18 @@ PP_HelicopterPilotCommand(edict_t *helicopter, const usercmd_t *cmd, const vec3_
 static float
 helicopter_approach(float current, float target, float rate)
 {
-	return current + Q_clamp(target - current, -rate * FRAMETIME, rate * FRAMETIME);
+	return current + Q_clamp(target - current, -rate * g_frametime, rate * g_frametime);
 }
 
 static void
-helicopter_tilt(edict_t *helicopter, int axis, float desired)
+helicopter_tilt(edict_t *helicopter, int axis, float desired, float damping)
 {
-	/* A damped spring lets the airframe swing through level after a maneuver. */
-	helicopter->avelocity[axis] += (desired - helicopter->s.angles[axis]) * 20 * FRAMETIME;
-	helicopter->avelocity[axis] *= .72f;
-	helicopter->s.angles[axis] += helicopter->avelocity[axis] * FRAMETIME;
+	/* Match the 100 ms spring's damping and response to a sustained tilt
+	 * error when several shorter physics steps share that interval. */
+	float gain = (20 * FRAMETIME * .72f) * (1 - damping) / (1 - .72f);
+	helicopter->avelocity[axis] = damping * helicopter->avelocity[axis] +
+		(desired - helicopter->s.angles[axis]) * gain;
+	helicopter->s.angles[axis] += helicopter->avelocity[axis] * g_frametime;
 }
 
 void
@@ -1033,8 +1036,10 @@ PP_HelicopterThink(edict_t *self)
 	qboolean powered;
 	vec3_t input, yaw, forward, right, desired, horizontal;
 	float target_z, pitch = 0, roll = 0, yaw_step = 0;
+	const float step = g_frametime / FRAMETIME;
+	const float damping = powf(.72f, step);
 
-	self->nextthink = level.time + FRAMETIME;
+	self->nextthink = level.time + g_frametime;
 	if (pilot && PP_HelicopterForPilot(pilot) != self)
 	{
 		helicopter_clear_pilot(self);
@@ -1061,8 +1066,9 @@ PP_HelicopterThink(edict_t *self)
 	if (powered && level.time - self->last_move_time < .35f)
 	{
 		VectorCopy(self->movedir, input);
-		yaw_step = Q_clamp(helicopter_angle_delta(self->move_angles[YAW], self->s.angles[YAW]) * .35f,
-			-110 * FRAMETIME, 110 * FRAMETIME);
+		/* Close 35% of the remaining turn per 100 ms, capped at 110 deg/s. */
+		float turn = helicopter_angle_delta(self->move_angles[YAW], self->s.angles[YAW]);
+		yaw_step = Q_clamp(turn * (1 - powf(.65f, step)), -110 * g_frametime, 110 * g_frametime);
 		self->s.angles[YAW] = anglemod(self->s.angles[YAW] + yaw_step);
 	}
 
@@ -1082,13 +1088,14 @@ PP_HelicopterThink(edict_t *self)
 		}
 		target_z = input[2] * (input[2] < 0 ? 155 : 210) + sinf(phase) * 6;
 		pitch = 29 * input[0] - DotProduct(self->velocity, forward) * .022f + cosf(phase) * 1.5f;
-		roll = 27 * input[1] - DotProduct(self->velocity, right) * .024f - yaw_step * .9f + sinf(phase) * 2;
+		roll = 27 * input[1] - DotProduct(self->velocity, right) * .024f -
+			(yaw_step / step) * .9f + sinf(phase) * 2;
 	}
 
 	VectorSet(horizontal, desired[0] - self->velocity[0], desired[1] - self->velocity[1], 0);
-	if (VectorNormalize(horizontal) > 290 * FRAMETIME)
+	if (VectorNormalize(horizontal) > 290 * g_frametime)
 	{
-		VectorMA(self->velocity, 290 * FRAMETIME, horizontal, self->velocity);
+		VectorMA(self->velocity, 290 * g_frametime, horizontal, self->velocity);
 	}
 	else
 	{
@@ -1096,15 +1103,15 @@ PP_HelicopterThink(edict_t *self)
 		self->velocity[1] = desired[1];
 	}
 	self->velocity[2] = helicopter_approach(self->velocity[2], target_z, 320);
-	helicopter_tilt(self, PITCH, Q_clamp(pitch, -32, 32));
-	helicopter_tilt(self, ROLL, Q_clamp(roll, -34, 34));
+	helicopter_tilt(self, PITCH, Q_clamp(pitch, -32, 32), damping);
+	helicopter_tilt(self, ROLL, Q_clamp(roll, -34, 34), damping);
 	if (landed && input[2] <= 0)
 	{
 		VectorClear(self->velocity);
 		return;
 	}
 
-	SV_FlyMove(self, FRAMETIME, MASK_PLAYERSOLID);
+	SV_FlyMove(self, g_frametime, MASK_PLAYERSOLID);
 	if (self->inuse)
 	{
 		gi.linkentity(self);
@@ -1145,7 +1152,7 @@ SP_vehicle_plastic_helicopter(edict_t *self)
 	self->accel = self->wait = self->delay = 0;
 	self->die = PP_HelicopterDie;
 	self->think = PP_HelicopterThink;
-	self->nextthink = level.time + FRAMETIME;
+	self->nextthink = level.time + g_frametime;
 	gi.soundindex("bosshovr/bhvengn1.wav");
 	gi.soundindex("bosshovr/bhvdeth1.wav");
 	helicopter_precache_weapons();

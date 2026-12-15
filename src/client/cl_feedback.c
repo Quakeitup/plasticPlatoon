@@ -486,6 +486,28 @@ FB_DrawLowAmmo(const fb_view_t *view, int cx, int y, float scale)
 	FB_DrawText(cx - (int)(4 * scale), y + (icon - (int)(8 * scale)) / 2, "LOW", scale);
 }
 
+/* The turret, headset and hull can all point in different directions.
+ * Use the interpolated body in this viewport's snapshot for the drive cue. */
+static void
+FB_DrawHullHeading(const frame_t *frame, const refdef_t *camera,
+	const centity_t *entities, int count, float lerp, float scale)
+{
+	const player_state_t *ps = &frame->playerstate;
+	int id = ps->stats[STAT_VEHICLE_ENTITY];
+	if (ps->pmove.pm_type != PM_VEHICLE || (ps->stats[STAT_LAYOUTS] & LAYOUT_JEEP_DRIVER) ||
+		ps->stats[STAT_SPECTATOR] || id <= 0 || id >= count || !entities ||
+		entities[id].serverframe != frame->serverframe)
+		return;
+
+	const centity_t *hull = &entities[id];
+	float yaw = LerpAngle(hull->prev.angles[YAW], hull->current.angles[YAW], lerp);
+	float angle = (camera->viewangles[YAW] - yaw) * (M_PI / 180.0f);
+	float size = Q_min(44 * scale, Q_min(camera->width, camera->height) * 0.14f);
+	Draw_SetUIOpacity(1.0f);
+	Draw_RotatedPic(camera->x + camera->width * 0.85f, camera->y + camera->height * 0.63f,
+		size, angle, "tank_heading.png");
+}
+
 void
 CL_Feedback_Draw(int view_index, const frame_t *frame, const refdef_t *camera,
 	const centity_t *entities, int entity_count, float lerp, float scale)
@@ -514,6 +536,7 @@ CL_Feedback_Draw(int view_index, const frame_t *frame, const refdef_t *camera,
 
 	if (ps->stats[STAT_HEALTH] > 0)
 	{
+		FB_DrawHullHeading(frame, camera, entities, entity_count, lerp, scale);
 		if (FB_Enabled(cl_damagedir))
 		{
 			FB_DrawDamage(view, cx, cy, camera, entities, entity_count, frame->serverframe, lerp, scale);

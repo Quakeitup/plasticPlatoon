@@ -70,6 +70,7 @@ typedef struct
 
 #define MAX_EXPLOSIONS 256
 #define MAX_BEAMS 256
+#define BEAM_LIFETIME_MS 200
 #define MAX_LASERS 256
 
 static explosion_t cl_explosions[MAX_EXPLOSIONS];
@@ -82,6 +83,7 @@ typedef struct
 	int endtime;
 	vec3_t offset;
 	vec3_t start, end;
+	vec3_t previous_tip; /* interpolate the outgoing grapple between cable updates */
 } beam_t;
 
 static beam_t cl_beams[MAX_BEAMS];
@@ -135,7 +137,7 @@ static struct model_s *cl_mod_explode;
 static struct model_s *cl_mod_smoke;
 static struct model_s *cl_mod_flash;
 static struct model_s *cl_mod_parasite_segment;
-static struct model_s *cl_mod_grapple_cable;
+static struct model_s *cl_mod_grapple_cable, *cl_mod_grapple_hook;
 static struct model_s *cl_mod_parasite_tip;
 static struct model_s *cl_mod_explo4;
 static struct model_s *cl_mod_bfg_explo;
@@ -304,7 +306,8 @@ CL_RegisterTEntModels(void)
 	cl_mod_smoke = R_RegisterModel("models/objects/smoke/tris.md2");
 	cl_mod_flash = R_RegisterModel("models/objects/flash/tris.md2");
 	cl_mod_parasite_segment = R_RegisterModel("models/monsters/parasite/segment/tris.md2");
-	cl_mod_grapple_cable = R_RegisterModel("models/ctf/segment/tris.md2");
+	cl_mod_grapple_cable = R_RegisterModel("models/objects/grapple/rope.md2");
+	cl_mod_grapple_hook = R_RegisterModel("models/objects/grapple/hook.md2");
 	cl_mod_parasite_tip = R_RegisterModel("models/monsters/parasite/tip/tris.md2");
 	cl_mod_explo4 = R_RegisterModel("models/objects/r_explode/tris.md2");
 	cl_mod_bfg_explo = R_RegisterModel("sprites/s_bfg2.sp2");
@@ -369,7 +372,7 @@ CL_ClearTEntModelVars(void)
 	cl_mod_smoke = NULL;
 	cl_mod_flash = NULL;
 	cl_mod_parasite_segment = NULL;
-	cl_mod_grapple_cable = NULL;
+	cl_mod_grapple_cable = cl_mod_grapple_hook = NULL;
 	cl_mod_parasite_tip = NULL;
 	cl_mod_explo4 = NULL;
 	cl_mod_bfg_explo = NULL;
@@ -876,8 +879,15 @@ CL_ParseBeam(struct model_s *model, qboolean with_offset)
 		}
 	}
 
+	if (model == cl_mod_grapple_cable)
+	{
+		if (b->model == model && b->entity == ent && b->endtime >= cl.time)
+			VectorCopy(b->end, b->previous_tip);
+		else
+			VectorAdd(start, ofs, b->previous_tip);
+	}
 	CL_Beams_Set(b, ent, 0, model,
-		start, end, ofs, 200);
+		start, end, ofs, BEAM_LIFETIME_MS);
 }
 
 /*
@@ -1935,6 +1945,100 @@ CalculatePitchYaw(const vec3_t dir, float *pitch, float *yaw)
 	*yaw = y;
 }
 
+/* A VR view appends to its private scene. Other views use V_AddEntity. */
+static qboolean
+CL_AddGrapplePart(refdef_t *scene, struct model_s *model, int frame,
+		const vec3_t origin, const vec3_t dir)
+{
+	entity_t part = {.model = model, .flags = RF_MINLIGHT | RF_NOSHADOW};
+	part.oldframe = part.frame = frame;
+	VectorCopy(origin, part.origin);
+	VectorCopy(origin, part.oldorigin);
+	part.angles[PITCH] = -atan2f(dir[2], hypotf(dir[0], dir[1])) * 180 / M_PI;
+	part.angles[YAW] = atan2f(dir[1], dir[0]) * 180 / M_PI;
+	if (scene)
+	{
+		if (!scene->entities || scene->num_entities >= MAX_ENTITIES) return false;
+		scene->entities[scene->num_entities++] = part;
+	}
+	else
+		V_AddEntity(&part);
+	return true;
+}
+
+/* The rope model has one pose per unit of length, up to 48. A shallow
+ * hanging curve keeps the endpoints fixed as the player reels in. */
+static void
+CL_AddRope(refdef_t *scene, const vec3_t start, const vec3_t end)
+{
+	vec3_t span, prev;
+	VectorSubtract(end, start, span);
+	float distance = VectorLength(span);
+	if (!cl_mod_grapple_cable || distance < 1)
+		return;
+	int count = (int)ceilf(distance / 44);
+	float sag = Q_min(18.0f, hypotf(span[0], span[1]) * .035f);
+	VectorCopy(start, prev);
+	for (int i = 1; i <= count; i++)
+	{
+		float t = (float)i / count;
+		vec3_t next, dir;
+		VectorMA(start, t, span, next);
+		next[2] -= 4 * sag * t * (1 - t);
+		VectorSubtract(next, prev, dir);
+		int frame = Q_clamp((int)ceilf(VectorLength(dir)), 1, 48) - 1;
+		if (!CL_AddGrapplePart(scene, cl_mod_grapple_cable, frame, prev, dir))
+			return;
+		VectorCopy(next, prev);
+	}
+}
+
+/* The model's crown sits on the impact point. End the rope at the eye,
+ * 14 units behind it. Keep the head visible even on a nearly full scene. */
+static void
+CL_AddGrapple(refdef_t *scene, const vec3_t start, const vec3_t tip)
+{
+	vec3_t dir, eye;
+	VectorSubtract(tip, start, dir);
+	float length = VectorNormalize(dir);
+	/* Allow room for a sprint away from the shot during flight. */
+	if (length > PP_GRAPPLE_RANGE + 512)
+		return;
+	if (!cl_mod_grapple_hook || length < 18)
+	{
+		CL_AddRope(scene, start, tip);
+		return;
+	}
+	if (!CL_AddGrapplePart(scene, cl_mod_grapple_hook, 0, tip, dir))
+		return;
+	VectorMA(tip, -14, dir, eye);
+	CL_AddRope(scene, start, eye);
+}
+
+void
+CL_AddLocalGrapple(refdef_t *scene, const vec3_t start)
+{
+	const player_state_t *ps = &cl.frame.playerstate;
+	const frame_t *frames = cl_effect_render_slot > 0 && SS_IsSessionActive() ?
+		SS_GetSlot(cl_effect_render_slot)->frames : cl.frames;
+	const player_state_t *prev = CL_PreviousPlayerState(&cl.frame, frames);
+	vec3_t tip;
+
+	/* Start a new shot at the hand, including close hits that arrived
+	 * in one snapshot. Neither dropped frames nor other seats supply a tip. */
+	for (int i = 0; i < 3; i++)
+	{
+		float end = ps->stats[STAT_GRAPPLE_X + i] * .125f;
+		float from = end;
+		if (prev->stats[STAT_GRAPPLE_FLIGHT])
+			from = prev->stats[STAT_GRAPPLE_X + i] * .125f;
+		else if (prev != ps && !(prev->pmove.pm_flags & PMF_GRAPPLING))
+			from = start[i];
+		tip[i] = from + cl.lerpfrac * (end - from);
+	}
+	CL_AddGrapple(scene, start, tip);
+}
+
 static void
 CL_AddBeams(void)
 {
@@ -1950,6 +2054,22 @@ CL_AddBeams(void)
 	{
 		if (!b->model || (b->endtime < cl.time))
 		{
+			continue;
+		}
+
+		if (b->model == cl_mod_grapple_cable)
+		{
+			/* Local views use their own snapshot, even if a multicast was
+			 * lost or the previous one has not yet expired on release. */
+			if (b->entity != cl.playernum + 1)
+			{
+				vec3_t tip;
+				float elapsed = cl.time - (b->endtime - BEAM_LIFETIME_MS);
+				float t = Q_clamp(elapsed / Q_max(1, cl.serverframetime), 0, 1);
+				VectorLerp(b->previous_tip, b->end, t, tip);
+				VectorAdd(b->start, b->offset, org);
+				CL_AddGrapple(NULL, org, tip);
+			}
 			continue;
 		}
 
@@ -2711,6 +2831,15 @@ CL_PrepareTEnts(void)
 void
 CL_AddViewTEnts(const entity_t *view_weapon)
 {
+#ifndef PP_VR
+	if (cl.frame.playerstate.stats[STAT_GRAPPLE_FLIGHT] || (cl.frame.playerstate.pmove.pm_flags & PMF_GRAPPLING))
+	{
+		vec3_t start;
+		VectorMA(cl.refdef.vieworg, HandMul() * 8, cl.v_right, start);
+		start[2] -= 9;
+		CL_AddLocalGrapple(NULL, start);
+	}
+#endif
 	CL_AddBeams();
 	CL_AddHeatBeams();
 	CL_AddExplosions(view_weapon);

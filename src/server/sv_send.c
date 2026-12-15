@@ -613,12 +613,15 @@ SV_StartSound(vec3_t origin, edict_t *entity, int channel, int soundindex,
 static qboolean
 SV_SendClientDatagram(client_t *client)
 {
-	byte msg_buf[MAX_MSGLEN];
+	/* Netchan adds an eight-byte server header. Both UDP backends also
+	 * reject a datagram that fills their entire receive buffer. */
+	byte msg_buf[MAX_MSGLEN - 8];
 	sizebuf_t msg;
+	netchan_t *chan = &client->netchan;
 
 	SV_BuildClientFrame(client);
 
-	SZ_Init(&msg, msg_buf, sizeof(msg_buf));
+	SZ_Init(&msg, msg_buf, sizeof(msg_buf) - (chan->remote_address.type != NA_LOOPBACK));
 	msg.allowoverflow = true;
 	sv_snapshot_truncated = false;
 
@@ -630,9 +633,12 @@ SV_SendClientDatagram(client_t *client)
 	   for this client out to the message
 	   it is necessary for this to be after the WriteEntities
 	   so that entity references will be current */
-	if (client->datagram.overflowed)
+	if (client->datagram.overflowed ||
+		client->datagram.cursize > msg.maxsize - msg.cursize)
 	{
-		Com_Printf("WARNING: datagram overflowed for %s\n", client->name);
+		/* An event batch may contain multiple variable-length commands.
+		 * Never cut through one, or let SZ_Write erase the snapshot. */
+		client->net_datagram_dropped++;
 	}
 	else
 	{
@@ -651,11 +657,22 @@ SV_SendClientDatagram(client_t *client)
 		client->net_overflowed++;
 	}
 
-	/* send the datagram */
-	Netchan_Transmit(&client->netchan, msg.cursize, msg.data);
+	/* If a large reliable update or retransmission would crowd out the
+	 * snapshot, flush it first. Netchan only attaches it to one packet. */
+	if (Netchan_NeedReliable(chan))
+	{
+		int reliable = chan->reliable_length ? chan->reliable_length : chan->message.cursize;
+		if (reliable > msg.maxsize - msg.cursize)
+		{
+			Netchan_Transmit(chan, 0, NULL);
+		}
+	}
+	Netchan_Transmit(chan, msg.cursize, msg.data);
 
-	/* record the size for rate estimation */
-	client->message_size[SV_ClientFrame(client) % RATE_MESSAGES] = msg.cursize;
+	if (chan->remote_address.type != NA_LOOPBACK)
+	{
+		client->rate_debt += msg.cursize * SV_ClientSnapshotsPerSecond(client);
+	}
 
 	client->net_snapshots++;
 	client->net_bytes += msg.cursize;
@@ -677,34 +694,30 @@ SV_DemoCompleted(void)
 }
 
 /*
- * Returns true if the client is over its current
- * bandwidth estimation and should not be sent another packet
+ * Refill one snapshot's share of bandwidth per scheduled send. Bank one
+ * extra interval to absorb bursts, then spread any skips across time.
+ * A one-second sliding window could spend the entire allowance up front,
+ * leaving a client frozen for hundreds of milliseconds. Keep the balance
+ * in bytes times snapshots/sec so fractional shares are never rounded off.
  */
 static qboolean
 SV_RateDrop(client_t *c)
 {
-	int total;
-	int i;
-
 	/* never drop over the loopback */
 	if (c->netchan.remote_address.type == NA_LOOPBACK)
 	{
 		return false;
 	}
 
-	total = 0;
+	c->rate_debt = Q_max(c->rate_debt - c->rate, -2LL * c->rate);
 
-	/* the last second's snapshots */
-	for (i = 1; i <= SV_ClientSnapshotsPerSecond(c); i++)
+	if (c->rate_debt > 0)
 	{
-		total += c->message_size[(SV_ClientFrame(c) - i + RATE_MESSAGES) % RATE_MESSAGES];
-	}
-
-	if (total > c->rate)
-	{
-		c->surpressCount++;
+		if (c->surpressCount < 255)
+		{
+			c->surpressCount++;
+		}
 		c->net_rate_dropped++;
-		c->message_size[SV_ClientFrame(c) % RATE_MESSAGES] = 0;
 		return true;
 	}
 

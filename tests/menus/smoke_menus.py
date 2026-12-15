@@ -103,6 +103,32 @@ def main():
         if menu in SCROLL_MENUS:
             action('bottom', symbols[MENU_SYMBOLS[menu]])
             capture(menu+'_bottom', menu)
+        if menu == 'addressbook':
+            # Enter a1.a:2 on the last row, starting at the keypad's 1.
+            action('buttons', 'A RRRA LLLA UUA DDRRRA LUUA DDLA')
+            capture('address_keyboard', menu)
+            action('buttons', 'UA')  # Save.
+            # VR sends Enter, arrows and Escape. Clear the draft, then cancel.
+            for key in ('enter', 'up', 'enter', 'escape'):
+                action('key', key)
+            capture('address_cancel', menu)
+            action('buttons', 'B')
+            action('open', 'menu_addressbook')
+            capture('address_reopened', menu)
+            # Direct edits in the list must also persist on gamepad Back.
+            action('key', 'backspace')
+            action('key', 'backspace')
+            action('buttons', 'B')
+            action('open', 'menu_addressbook')
+            capture('address_direct', menu)
+            # Clear, enable Caps, type BA, insert C in the middle, delete A.
+            action('buttons', 'A UA RRA DA LA URA DA URA RA')
+            capture('address_caps', menu)
+            action('buttons', 'RRA')
+            capture('address_edited', menu)
+            # Wrap to the first slot and exceed its capacity by one.
+            action('buttons', 'DA' + 'A' * 60 + 'URA')
+            capture('address_limit', menu)
     action('open', 'menu_keys', delay=250)
     action('key', 'enter')
     capture('binding_prompt', 'keys')
@@ -193,6 +219,12 @@ def main():
         state = snapshots.get(label, {})
         check(state.get('selected') == 'max players' and state.get('value') == slots,
               f'{label}: expected max players to be {slots}')
+    for label in ('address_cancel', 'address_reopened'):
+        state = snapshots.get(label, {})
+        check(state.get('cursor') == 8 and state.get('value') == 'a1.a:2',
+              f'{label}: address book entry changed or was lost')
+    for label, value in [('address_direct', 'a1.a'), ('address_edited', 'BC'), ('address_limit', '1' * 59)]:
+        check(snapshots.get(label, {}).get('value') == value, f'{label}: incorrect address')
     report = {'returncode': result.returncode, 'size': args.size, 'renderer': args.renderer,
               'registered_menus': entries, 'states': snapshots, 'screenshots': images, 'errors': errors}
     (output/'report.json').write_text(json.dumps(report, indent=2)+'\n')

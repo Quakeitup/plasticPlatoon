@@ -333,12 +333,20 @@ ReadControllers(XrSpace local, XrTime time, XrQuaternionf head)
 {
 	int hand = VR_AimHand();
 	if (hand < 0) return;
+	/* The mesh points along the controller ray. The grip locates the palm
+	 * but its orientation follows the handle and can be nearly vertical. */
+	XrPosef rays[2];
+	bool tracked[2];
 	for (int i = 0; i < 2; i++)
+	{
+		tracked[i] = ReadPose(input.aim[i], local, time, false, &rays[i]);
 		input.grip_valid[i] = ReadPose(input.grip[i], local, time, true, &input.grip_pose[i]);
-	XrPosef pose;
-	if (!ReadPose(input.aim[hand], local, time, false, &pose)) return;
+		if (tracked[i] && input.grip_valid[i])
+			input.grip_pose[i].orientation = rays[i].orientation;
+	}
+	if (!tracked[hand]) return;
 
-	input.aim_orientation = pose.orientation;
+	input.aim_orientation = rays[hand].orientation;
 	input.head_orientation = head;
 	input.pose_valid = true;
 }
@@ -506,21 +514,25 @@ BraceWeapon(const player_state_t *ps, vec3_t aim)
 /* The camera keeps cl.viewangles. Only the ordinary player command and its
  * local prediction use the controller direction. No pose data goes on the wire. */
 void
-VR_ApplyAim(usercmd_t *cmd, bool using)
+VR_ApplyAim(usercmd_t *cmd, bool use_tap, bool firing)
 {
 	const player_state_t *ps = &cl.frame.playerstate;
 	input.aiming = input.braced = false;
 	bool tank = VR_TankDriver(ps);
 	if (!input.pose_valid || InputMode() != GAME) return;
-	/* Use searches in command space. Face a ladder with the headset even
-	 * if the weapon points elsewhere before the ladder flag is available. */
-	if (!tank && (using || ps->pmove.pm_type != PM_NORMAL ||
+	/* Board and grab ladders facing the headset. A grapple instead follows
+	 * the controller unless the player is interacting with nearby scenery. */
+	bool grapple = use_tap && !tank && (ps->stats[STAT_DM_PERKS] & (1 << PERK_GRAPPLING_HOOK)) &&
+		!(ps->stats[STAT_LAYOUTS] & (LAYOUT_LADDER_GRAB | LAYOUT_HELICOPTER_BOARD |
+			LAYOUT_TANK_BOARD | LAYOUT_JEEP_BOARD));
+	if (!tank && ((use_tap && !grapple) || ps->pmove.pm_type != PM_NORMAL ||
 		(ps->pmove.pm_flags & (PMF_ON_LADDER | PMF_COOP_DOWNED | PMF_TIME_TELEPORT |
 			PMF_NO_PREDICTION | PMF_CHUTE_OPEN | PMF_WALL_RUN | PMF_GRAPPLING)) ||
 		(cl.predicted_pm_flags & PMF_ON_LADDER) || (ps->rdflags & RDF_UNDERWATER) ||
 		ps->stats[STAT_DM_MOUNT] || VR_HelicopterPilot(ps)))
 		return;
 
+	usercmd_t head = *cmd;
 	vec3_t aim, look;
 	VR_Angles(input.aim_orientation, aim);
 	VR_Angles(input.head_orientation, look);
@@ -544,6 +556,11 @@ VR_ApplyAim(usercmd_t *cmd, bool using)
 		input.aim_angles[i] = SHORT2ANGLE(cmd->angles[i] + ps->pmove.delta_angles[i]);
 	input.aim_angles[ROLL] = aim[ROLL]; /* local model only */
 	input.aiming = true;
+
+	/* Keep both hands tracked. Only the Use command and its movement
+	 * basis fall back to the headset when the controller misses scenery. */
+	if (grapple && !firing && !VR_GrappleInReach(cmd) && VR_GrappleInReach(&head))
+		*cmd = head;
 }
 
 bool

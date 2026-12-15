@@ -1069,6 +1069,7 @@ SCR_TouchPics(void)
 		}
 	}
 
+	Draw_FindPic("tank_heading.png");
 	CL_TouchADSOverlayPics();
 
 	if (crosshair->value)
@@ -1973,7 +1974,6 @@ SCR_DrawLegacyQuartermaster(char *layout, int left, int top, int width, int heig
 
 enum
 {
-	QM_ART_TIERS = 4,
 	QM_RESUPPLY_ROWS = 12,
 	QM_PURCHASE_MS = 700, /* Audible portion of purchase_upgrade.wav. */
 	QM_TIER_POP_MS = 340
@@ -1982,7 +1982,7 @@ enum
 static const char qm_layout_prefix[] = "quartermaster ";
 /* Upgrade order in the server's qmup layout. */
 static const char *const qm_art_keys[] = {"body", "vest", "bandolier", "demolition", "ordnance"};
-static const char *const qm_art_tiers[] = {"I", "II", "III", "IV"};
+static const char *const qm_art_tiers[] = {"I", "II", "III", "IV", "V"};
 
 static float
 SCR_QMFade(float phase)
@@ -2030,7 +2030,8 @@ SCR_QuartermasterPurchase(const char *layout, cl_qm_purchase_t *purchase)
 		}
 		cursor = end + 1;
 	}
-	if (value[0] >= ARRLEN(qm_art_keys) || value[1] < 1 || value[1] > QM_ART_TIERS ||
+	int tier_count = strstr(layout, " qmdm ") ? QM_DM_TIERS : QM_CAMPAIGN_TIERS;
+	if (value[0] >= ARRLEN(qm_art_keys) || value[1] < 1 || value[1] > tier_count ||
 		value[2] <= value[3])
 	{
 		return;
@@ -2149,7 +2150,7 @@ SCR_QMRow(const quartermaster_canvas_t *canvas, int y, int stride, qboolean sele
 
 static void
 SCR_QMUpgrade(const quartermaster_canvas_t *canvas, int y, const char *line, int tier,
-	qboolean selected, int tier_age)
+	int tier_count, qboolean selected, int tier_age)
 {
 	const char *price = strlen(line) >= 30 ? line + 30 : "";
 
@@ -2159,9 +2160,9 @@ SCR_QMUpgrade(const quartermaster_canvas_t *canvas, int y, const char *line, int
 	}
 	SCR_QMRow(canvas, y, 13, selected);
 	SCR_QMText(canvas, 20, y + 2, line, 22, 1.0f, selected);
-	for (int i = 0; i < QM_ART_TIERS; i++)
+	for (int i = 0; i < tier_count; i++)
 	{
-		int x = 198 + i * 13;
+		int x = tier_count == QM_DM_TIERS ? 194 + i * 11 : 198 + i * 13;
 
 		if (i == tier - 1 && tier_age < QM_TIER_POP_MS)
 		{
@@ -2318,7 +2319,8 @@ SCR_QMArtName(qboolean deathmatch, int upgrade, int tier)
 	{
 		return perk_art[PERK_SPRUE_SPREE].portrait;
 	}
-	return va("pp_qm_%s_%d.jpg", qm_art_keys[upgrade], tier);
+	/* The four campaign portraits also illustrate multiplayer tiers IV and V. */
+	return va("pp_qm_%s_%d.jpg", qm_art_keys[upgrade], Q_min(tier, QM_CAMPAIGN_TIERS));
 }
 
 static void
@@ -2340,30 +2342,34 @@ SCR_QMInspect(const quartermaster_canvas_t *canvas, const quartermaster_panel_t 
 	SCR_QMFill(canvas, 135, 163, 13, 1, PP_UI_BRASS);
 	SCR_QMFill(canvas, 147, 151, 1, 12, PP_UI_BRASS);
 
-	for (i = 0; i < QM_ART_TIERS; i++)
+	int count = panel->deathmatch ? QM_DM_TIERS : QM_CAMPAIGN_TIERS;
+	int stride = 160 / count;
+	int width = stride - 4;
+	for (i = 0; i < count; i++)
 	{
 		const char *label = qm_art_tiers[i];
-		int x = 8 + i * 40;
+		int x = 8 + i * stride;
+		int center = x + width / 2;
 		int tier = i + 1;
+		qboolean highlight = tier <= equipped || tier == preview;
 
-		SCR_QMFill(canvas, x, 169, 36, 42, tier == preview ? PP_UI_FOCUS : PP_UI_ROW);
-		if (panel->deathmatch && (upgrade == QM_FIELD_TRAINING || upgrade == QM_LUCKY_SOLDIER))
+		SCR_QMFill(canvas, x, 169, width, 42, tier == preview ? PP_UI_FOCUS : PP_UI_ROW);
+		if (panel->deathmatch)
 		{
-			int step = upgrade == QM_FIELD_TRAINING ? QM_TRAINING_PERCENT : QM_LUCKY_PERCENT;
-			const char *bonus = va("+%d%%", step * tier);
-			SCR_QMText(canvas, x + 18 - (int)strlen(bonus) * 4, 182, bonus, 4,
-				1.0f, tier <= equipped || tier == preview);
+			int value = QM_DMUpgradeBonus(upgrade, tier);
+			const char *bonus = va(upgrade == QM_HEALTH || upgrade == QM_ARMOR ? "+%d" : "+%d%%", value);
+			float size = strlen(bonus) > 4 ? 0.625f : 0.8125f;
+			SCR_QMText(canvas, center - (int)(strlen(bonus) * 4 * size), 182, bonus, 5, size, highlight);
 		}
 		else
 		{
-			SCR_QMPicture(canvas, x + 3, 171, 30, 30, SCR_QMArtName(panel->deathmatch, upgrade, tier));
+			SCR_QMPicture(canvas, x + 3, 171, 30, 30, SCR_QMArtName(false, upgrade, tier));
 		}
-		if (tier <= equipped || tier == preview)
+		if (highlight)
 		{
-			SCR_QMFill(canvas, x, tier <= equipped ? 209 : 169, 36, 1, PP_UI_BRASS);
+			SCR_QMFill(canvas, x, tier <= equipped ? 209 : 169, width, 1, PP_UI_BRASS);
 		}
-		SCR_QMText(canvas, x + 18 - (int)strlen(label) * 3, 203, label, 3,
-			0.75f, tier <= equipped || tier == preview);
+		SCR_QMText(canvas, center - (int)strlen(label) * 3, 203, label, 3, 0.75f, highlight);
 	}
 }
 
@@ -2419,7 +2425,7 @@ SCR_QMHeader(const quartermaster_canvas_t *canvas, qboolean wide, const char *po
 static const loadout_art_t *
 SCR_QMUnlockArt(qm_page_t page, int row)
 {
-	return page == QM_PAGE_PERKS ? &perk_art[row] : &ultimate_art[row + 1];
+	return page == QM_PAGE_PERKS ? &perk_art[QM_PerkForRow(row)] : &ultimate_art[QM_UltimateForRow(row)];
 }
 
 /* Center the focus in a scrolling list. Reserve a full line for the
@@ -2447,10 +2453,11 @@ SCR_QMUnlocks(const quartermaster_canvas_t *canvas, const quartermaster_panel_t 
 	SCR_QMFill(canvas, 12, 184, 296, 17, PP_UI_ROW);
 	SCR_QMFill(canvas, 12, 184, 2, 17, PP_UI_BRASS);
 	const char *description = panel->preview[0];
-	if (panel->page == QM_PAGE_PERKS && panel->focus == PERK_GRAPPLING_HOOK &&
+	if (panel->page == QM_PAGE_PERKS && panel->focus >= 0 &&
+		QM_PerkForRow(panel->focus) == PERK_GRAPPLING_HOOK &&
 		SCR_UsingGameBirdControls(gamepad))
 	{
-		description = "Aim and press Mod + B to grapple.";
+		description = "Mod + B fires or releases the hook.";
 	}
 	SCR_QMText(canvas, 18, 188, description, 37, 0.9625f, false);
 }
@@ -2463,7 +2470,8 @@ SCR_DrawQuartermasterPanel(const quartermaster_panel_t *panel, const cl_qm_purch
 	int upgrade = panel->page == QM_PAGE_UPGRADES ? panel->focus : -1;
 	qboolean unlocks = panel->page == QM_PAGE_PERKS || panel->page == QM_PAGE_ULTIMATES;
 	int equipped = upgrade >= 0 ? tiers[upgrade] - '0' : 0;
-	int preview = Q_min(equipped + 1, QM_ART_TIERS);
+	int tier_count = panel->deathmatch ? QM_DM_TIERS : QM_CAMPAIGN_TIERS;
+	int preview = Q_min(equipped + 1, tier_count);
 	int age = Q_min((unsigned int)cls.realtime - purchase->start_time, QM_PURCHASE_MS);
 	qboolean counting = purchase->tier > 0 && age < QM_PURCHASE_MS && panel->balance[0] &&
 		strtol(panel->balance, NULL, 10) == purchase->to_balance;
@@ -2611,7 +2619,7 @@ SCR_DrawQuartermasterPanel(const quartermaster_panel_t *panel, const cl_qm_purch
 			int tier = tiers[i] - '0';
 			int tier_age = i == purchase->upgrade && tier == purchase->tier ? age : QM_TIER_POP_MS;
 
-			SCR_QMUpgrade(&canvas, 113 + i * 13, row->text, tier, row->selected, tier_age);
+			SCR_QMUpgrade(&canvas, 113 + i * 13, row->text, tier, tier_count, row->selected, tier_age);
 		}
 		if (upgrade >= 0)
 		{
@@ -2720,10 +2728,11 @@ SCR_QMDrawMenu(char *layout, const cl_qm_purchase_t *purchase, int left, int top
 	{
 		const char *values = COM_Parse(&data);
 
-		if (strlen(values) == sizeof(tiers) - 1 && strspn(values, "01234") == sizeof(tiers) - 1)
+		if (strlen(values) == sizeof(tiers) - 1 && strspn(values, "012345") == sizeof(tiers) - 1)
 		{
 			Q_strlcpy(tiers, values, sizeof(tiers));
-			if (SCR_QMReadPanel(data, &panel, QM_PAGE_UPGRADES))
+			if (SCR_QMReadPanel(data, &panel, QM_PAGE_UPGRADES) &&
+				(panel.deathmatch || !strchr(tiers, '5')))
 			{
 				SCR_DrawQuartermasterPanel(&panel, purchase, left, top, width, height, wide, gamepad, tiers, NULL);
 				return;
@@ -5008,7 +5017,8 @@ SCR_DrawCrosshair(void)
 	}
 
 #ifdef PP_VR
-	if (VR_ControllerAim(NULL) || VR_ScopeVisible() || VR_TankDriver(&cl.frame.playerstate)) return;
+	if (VR_ControllerAim(NULL) || VR_ScopeVisible() || VR_TankDriver(&cl.frame.playerstate) ||
+		CL_LocalHelicopter(&cl.frame, cl_parse_entities)) return;
 #endif
 	if (cl.frame.playerstate.pmove.pm_type == PM_VEHICLE)
 	{

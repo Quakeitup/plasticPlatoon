@@ -12,8 +12,16 @@
 #define QM_STAT_BASE 100
 #define QM_UPGRADE_SOUND "misc/purchase_upgrade.wav"
 
-static const int upgrade_prices[] = {100, 175, 250, 325};
-static const int dm_upgrade_prices[ARRLEN(upgrade_prices)] = {25, 50, 75, 100};
+static const int upgrade_prices[QM_CAMPAIGN_TIERS] = {100, 175, 250, 325};
+static const int dm_upgrade_prices[QM_DM_TIERS] = {50, 100, 250, 500, 1000};
+static const int dm_capacity_percent[QM_DM_TIERS + 1] = {0, 10, 25, 50, 100, 150};
+static const int dm_throwable_cap[QM_DM_TIERS + 1] = {4, 5, 6, 8, 10, 14};
+
+static int
+QM_MaxTier(void)
+{
+	return deathmatch->value ? QM_DM_TIERS : QM_CAMPAIGN_TIERS;
+}
 
 static int
 QM_UpgradePrice(int tier)
@@ -21,7 +29,7 @@ QM_UpgradePrice(int tier)
 	return deathmatch->value ? dm_upgrade_prices[tier] : upgrade_prices[tier];
 }
 
-static const char *const tier_names[] = {"0", "I", "II", "III", "IV"};
+static const char *const tier_names[] = {"0", "I", "II", "III", "IV", "V"};
 static const char *const upgrade_names[QM_UPGRADE_COUNT] = {
 	"Reinforced Body", "Reinforced Vest", "Bandolier",
 	"Demolition Pouch", "Heavy Ordnance Pack"
@@ -30,14 +38,13 @@ static const char *const upgrade_names[QM_UPGRADE_COUNT] = {
 static const struct
 {
 	const char *name, *label;
-	int step;
-	const char *detail; /* Percentage tracks only. */
+	const char *detail;
 } dm_upgrades[QM_UPGRADE_COUNT] = {
-	[QM_HEALTH] = {"Reinforced Body", "Spawn HP", 10, NULL},
-	[QM_ARMOR] = {"Reinforced Vest", "Spawn armor", 10, NULL},
-	[QM_BANDOLIER] = {"Bandolier", "Ammo pickups", 15, "Carry more ammo, grenades and mines"},
-	[QM_FIELD_TRAINING] = {"Field Training", "Ultimate charge", QM_TRAINING_PERCENT, "Faster over time and from frags"},
-	[QM_LUCKY_SOLDIER] = {"Lucky Soldier", "Sprue earnings", QM_LUCKY_PERCENT, "Frags, pickups and match awards"}
+	[QM_HEALTH] = {"Reinforced Body", "Spawn HP", NULL},
+	[QM_ARMOR] = {"Reinforced Vest", "Spawn armor", NULL},
+	[QM_BANDOLIER] = {"Bandolier", "Ammo pickups", NULL},
+	[QM_FIELD_TRAINING] = {"Field Training", "Ultimate charge", "Faster over time and from frags"},
+	[QM_LUCKY_SOLDIER] = {"Lucky Soldier", "Sprue earnings", "Frags, pickups and match awards"}
 };
 
 static const char *
@@ -55,28 +62,28 @@ typedef struct
 
 static const qm_unlock_t perks[PERK_COUNT] = {
 	[PERK_ITEM_MAGNET] = {"Item Magnet", 50, "Pull nearby pickups within sight."},
-	[PERK_SPRUE_SPREE] = {"Sprue Spree", 30, "Kills drop 3 loose Sprues."},
-	[PERK_STICKY_BOOTS] = {"Sticky Boots", 40, "Hold Jump to run up or along walls."},
+	[PERK_PARACHUTE] = {"Parachute", 75, "Jump while falling to open or close."},
 	[PERK_SALVAGE] = {"Salvage", 125, "Gain 15 armor per frag while alive."},
-	[PERK_PARACHUTE] = {"Parachute", 25, "Jump while falling to open or close."},
-	[PERK_STRAPPED] = {"Strapped", 50, "Drop a lit M60 firecracker on death."},
-	[PERK_GRENADIER] = {"Grenadier", 75, "Spawn with 4 grenades."},
-	[PERK_GRAPPLING_HOOK] = {"Grappling Hook", 100, "Aim and press Use to grapple."},
-	[PERK_DUAL_PISTOLS] = {"Dual Pistols", 100, "Two pistols. Twice the fire rate."},
-	[PERK_CRACKSHOT] = {"Crackshot", 125, "33% less spread, including vehicles."}
+	[PERK_DUAL_PISTOLS] = {"Dual Pistols", 150, "Two pistols. Twice the fire rate."},
+	[PERK_GRENADIER] = {"Grenadier", 175, "Spawn with 4 grenades."},
+	[PERK_STICKY_BOOTS] = {"Sticky Boots", 200, "Hold Jump to wall-run, let go to leap"},
+	[PERK_STRAPPED] = {"Strapped", 250, "Drop a lit M60 firecracker on death."},
+	[PERK_SPRUE_SPREE] = {"Sprue Spree", 300, "Kills drop 3 loose Sprues."},
+	[PERK_GRAPPLING_HOOK] = {"Grappling Hook", 400, "Tap Use to fire or release the hook."},
+	[PERK_CRACKSHOT] = {"Crackshot", 500, "33% less spread, including vehicles."}
 };
 
 static const qm_unlock_t ultimates[ULT_COUNT] = {
-	[ULT_RESUPPLY] = {"Resupply", 50, "Regenerate ammo for 30 seconds."},
-	[ULT_MEDIC] = {"Medic", 75, "Heal self and nearby allies for 30s."},
-	[ULT_ULTRASPEED] = {"Ultraspeed", 100, "+50% speed and steady aim for 30s."},
+	[ULT_RESUPPLY] = {"Resupply", 25, "Regenerate ammo for 30 seconds."},
+	[ULT_SHOCKWAVE] = {"Shockwave", 50, "Blast foes back. 200 damage up close."},
 	[ULT_MOUNTED] = {"Mounted", 100, "Deploy M60 for 30s. Use to operate."},
-	[ULT_HARD_SHELL] = {"Hard Shell", 125, "Take 40% less enemy damage for 15s."},
-	[ULT_SHOCKWAVE] = {"Shockwave", 75, "Blast nearby enemies back."},
-	[ULT_POWER_SURGE] = {"Power Surge", 150, "Deal 50% more damage to foes for 15s."},
-	[ULT_AIR_SUPPORT] = {"Air Support", 175, "Call a strike where you aim."},
-	[ULT_BATTLE_TANK] = {"Battle Tank", 250, "Deploy a drivable tank."},
-	[ULT_HELICOPTER] = {"Helicopter", 300, "Deploy a flyable helicopter."}
+	[ULT_MEDIC] = {"Medic", 150, "Heal self and nearby allies for 30s."},
+	[ULT_HARD_SHELL] = {"Hard Shell", 200, "Take 40% less enemy damage for 15s."},
+	[ULT_ULTRASPEED] = {"Ultraspeed", 300, "+50% run/fire rate, steady aim (30s)"},
+	[ULT_BATTLE_TANK] = {"Battle Tank", 400, "Deploy a drivable tank."},
+	[ULT_POWER_SURGE] = {"Power Surge", 500, "Deal 50% more damage to foes for 15s."},
+	[ULT_AIR_SUPPORT] = {"Air Support", 750, "Call a strike where you aim."},
+	[ULT_HELICOPTER] = {"Helicopter", 1000, "Deploy a flyable helicopter."}
 };
 
 const char *
@@ -234,7 +241,7 @@ QM_AwardSprues(int amount, qboolean discovery)
 static int
 QM_Tier(const gclient_t *client, int upgrade)
 {
-	return Q_min(client->quartermaster.progress.tier[upgrade], ARRLEN(upgrade_prices));
+	return Q_min(client->quartermaster.progress.tier[upgrade], QM_MaxTier());
 }
 
 int
@@ -246,7 +253,7 @@ QM_ApplyBonus(const gclient_t *client, int upgrade, int amount, byte *remainder)
 	}
 
 	/* A single grenade or charge tick must benefit even at tier I. */
-	int64_t bonus = (int64_t)amount * QM_Tier(client, upgrade) * dm_upgrades[upgrade].step + *remainder;
+	int64_t bonus = (int64_t)amount * QM_DMUpgradeBonus(upgrade, QM_Tier(client, upgrade)) + *remainder;
 	*remainder = bonus % 100;
 	return (int)Q_min(amount + bonus / 100, INT_MAX);
 }
@@ -270,8 +277,12 @@ QM_AmmoCap(const gclient_t *client, int ammo_tag)
 			if (deathmatch->value)
 			{
 				int tier = QM_Tier(client, QM_BANDOLIER);
-				/* Napalm has a fixed cap in campaign. */
-				return stock->tag == AMMO_CELLS ? stock->base + tier * 25 : QM_StockCap(stock, tier);
+				if (ammo_tag == AMMO_GRENADES || ammo_tag == AMMO_PROX_MINES)
+				{
+					return dm_throwable_cap[tier];
+				}
+				/* Round to the nearest whole round, including small ammo pools. */
+				return stock->base + (stock->base * dm_capacity_percent[tier] + 50) / 100;
 			}
 			return QM_StockCap(stock, QM_Tier(client, stock->upgrade));
 		}
@@ -294,7 +305,7 @@ QM_ArmorCap(const gclient_t *client)
 int
 QM_DeathmatchArmorBonus(const gclient_t *client)
 {
-	return deathmatch->value ? QM_Tier(client, QM_ARMOR) * dm_upgrades[QM_ARMOR].step : 0;
+	return deathmatch->value ? QM_DMUpgradeBonus(QM_ARMOR, QM_Tier(client, QM_ARMOR)) : 0;
 }
 
 static qboolean
@@ -341,7 +352,7 @@ QM_ApplyDeathmatchUpgrades(edict_t *ent)
 		kit->owned_ultimates = (1u << ULT_COUNT) - 2; /* Exclude ULT_NONE. */
 		for (int i = 0; i < QM_UPGRADE_COUNT; i++)
 		{
-			client->quartermaster.progress.tier[i] = ARRLEN(upgrade_prices);
+			client->quartermaster.progress.tier[i] = QM_DM_TIERS;
 		}
 		if (kit->ultimate == ULT_NONE)
 		{
@@ -352,7 +363,7 @@ QM_ApplyDeathmatchUpgrades(edict_t *ent)
 		client->deathmatch_round.ultimate_charge = DM_CHARGE_FULL;
 	}
 
-	int health_bonus = QM_Tier(client, QM_HEALTH) * dm_upgrades[QM_HEALTH].step;
+	int health_bonus = QM_DMUpgradeBonus(QM_HEALTH, QM_Tier(client, QM_HEALTH));
 	int armor_bonus = QM_DeathmatchArmorBonus(client);
 
 	ent->max_health = client->pers.max_health += health_bonus;
@@ -459,7 +470,7 @@ QM_Precache(void)
 		gi.soundindex(DM_SHOCKWAVE_SOUND);
 		PrecacheItem(FindItem("Grenades"));
 		PrecacheItem(FindItem("Grappling Hook"));
-		gi.modelindex(DM_FIRECRACKER_MODEL);
+		gi.modelindex(PP_FIRECRACKER_MODEL);
 		gi.modelindex(PP_PARACHUTE_MODEL);
 		DM_DeployPrecache();
 	}
@@ -547,9 +558,9 @@ QM_BuyUpgrade(edict_t *ent, int upgrade, int *spent)
 	quartermaster_progress_t *progress = &ent->client->quartermaster.progress;
 	int tier = QM_Tier(ent->client, upgrade);
 
-	if (tier == ARRLEN(upgrade_prices))
+	if (tier == QM_MaxTier())
 	{
-		return "Already at Tier IV";
+		return va("Already at Tier %s", tier_names[tier]);
 	}
 	if (deathmatch->value && (ent->client->deathmatch_round.upgrades_bought & (1u << upgrade)))
 	{
@@ -680,7 +691,7 @@ QM_BotUpgrade(edict_t *bot, const bot_personality_t *style)
 	{
 		int track = regular ? (slot + i) % QM_UPGRADE_COUNT : style->shop.upgrades[i];
 		int tier = QM_Tier(client, track);
-		if (tier == ARRLEN(upgrade_prices) || (client->deathmatch_round.upgrades_bought & (1u << track)))
+		if (tier == QM_MaxTier() || (client->deathmatch_round.upgrades_bought & (1u << track)))
 		{
 			continue;
 		}
@@ -999,7 +1010,7 @@ static void
 QM_UpgradePreview(edict_t *ent, char *layout, int upgrade)
 {
 	int tier = QM_Tier(ent->client, upgrade);
-	qboolean maxed = tier == ARRLEN(upgrade_prices);
+	qboolean maxed = tier == QM_MaxTier();
 	int i, shown = 0;
 	char line[40] = "";
 
@@ -1007,19 +1018,27 @@ QM_UpgradePreview(edict_t *ent, char *layout, int upgrade)
 	{
 		const char *label = dm_upgrades[upgrade].label;
 		const char *detail = dm_upgrades[upgrade].detail;
-		int step = dm_upgrades[upgrade].step;
-		int value = (upgrade == QM_HEALTH ? QM_STAT_BASE : 0) + tier * step;
+		int base = upgrade == QM_HEALTH ? QM_STAT_BASE : 0;
+		int next_tier = maxed ? tier : tier + 1;
+		int value = base + QM_DMUpgradeBonus(upgrade, tier);
+		int next = base + QM_DMUpgradeBonus(upgrade, next_tier);
 
+		if (upgrade == QM_BANDOLIER)
+		{
+			Com_sprintf(line, sizeof(line), "Ammo cap +%d%%  Grenades/mines %d", dm_capacity_percent[next_tier],
+				dm_throwable_cap[next_tier]);
+			detail = line;
+		}
 		if (detail)
 		{
 			QM_LayoutLine(layout, 155, maxed ? va("%s   +%d%%", label, value) :
-				va("%s   +%d%% -> +%d%%", label, value, value + step), false);
+				va("%s   +%d%% -> +%d%%", label, value, next), false);
 			QM_LayoutLine(layout, 167, detail, false);
 		}
 		else
 		{
 			QM_LayoutLine(layout, 155, maxed ? va("%s   %d", label, value) :
-				va("%s   %d -> %d", label, value, value + step), false);
+				va("%s   %d -> %d", label, value, next), false);
 		}
 		return;
 	}
@@ -1166,7 +1185,7 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 
 		if (unlocks)
 		{
-			int id = perk ? i : i + 1;
+			int id = perk ? QM_PerkForRow(i) : QM_UltimateForRow(i);
 			const qm_unlock_t *offer = perk ? &perks[id] : &ultimates[id];
 			unsigned int bit = 1u << id;
 			qboolean owned = ((perk ? loadout->owned_perks : loadout->owned_ultimates) & bit) != 0;
@@ -1203,10 +1222,10 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 		{
 			int tier = QM_Tier(ent->client, i);
 
-			if (tier == ARRLEN(upgrade_prices))
+			if (tier == QM_MaxTier())
 			{
-				Com_sprintf(line, sizeof(line), "%c %-20s    IV   MAX", marker,
-					QM_UpgradeName(i));
+				Com_sprintf(line, sizeof(line), "%c %-20s    %2s   MAX", marker,
+					QM_UpgradeName(i), tier_names[tier]);
 			}
 			else
 			{
@@ -1231,8 +1250,8 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 	{
 		if (focus < rows)
 		{
-			QM_LayoutLine(layout, 169, perk ? perks[focus].description :
-				ultimates[focus + 1].description, false);
+			QM_LayoutLine(layout, 169, perk ? perks[QM_PerkForRow(focus)].description :
+				ultimates[QM_UltimateForRow(focus)].description, false);
 		}
 		QM_LayoutLine(layout, 180, perk ? va("Perks %d/%d", QM_CountBits(loadout->perks),
 			DM_MAX_PERKS) : va("Ultimate %d/1", loadout->ultimate != ULT_NONE), false);
@@ -1418,10 +1437,10 @@ QM_Select(edict_t *ent, gitem_t *offers[], int refills[], int rows)
 		switch (shop->page)
 		{
 			case QM_PAGE_PERKS:
-				result = QM_SelectUnlock(ent, true, shop->row);
+				result = QM_SelectUnlock(ent, true, QM_PerkForRow(shop->row));
 				break;
 			case QM_PAGE_ULTIMATES:
-				result = QM_SelectUnlock(ent, false, shop->row + 1);
+				result = QM_SelectUnlock(ent, false, QM_UltimateForRow(shop->row));
 				break;
 			case QM_PAGE_WEAPONS:
 			{

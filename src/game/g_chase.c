@@ -172,7 +172,16 @@ UpdateChaseCam(edict_t *ent)
 	}
 	else if (helicopter)
 	{
-		PP_HelicopterCamera(helicopter, targ->client->v_angle, goal);
+		/* Spectators still follow the exterior of the aircraft. */
+		vec3_t start, end, look, lift;
+		vec3_t mins = {-5, -5, -5}, maxs = {5, 5, 5};
+		AngleVectors(targ->client->v_angle, look, NULL, lift);
+		VectorCopy(helicopter->s.origin, start);
+		start[2] += 24;
+		VectorMA(start, -184, look, end);
+		VectorMA(end, 40, lift, end);
+		trace_t trace = gi.trace(start, mins, maxs, end, helicopter, MASK_SOLID);
+		VectorCopy(trace.endpos, goal);
 	}
 	else
 	{

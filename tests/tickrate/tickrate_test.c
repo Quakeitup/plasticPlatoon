@@ -59,6 +59,8 @@ static void WriteVector(vec3_t value) {}
 static void Multicast(vec3_t origin, multicast_t type) {}
 static void Unicast(edict_t *ent, qboolean reliable) {}
 static void Sound(edict_t *ent, int channel, int index, float volume, float attenuation, float offset) {}
+static void PositionedSound(vec3_t origin, edict_t *ent, int channel, int index,
+		float volume, float attenuation, float offset) {}
 static char *Arg(int index) { return ""; }
 static void QueueCommand(char *text) {}
 static int BoxEdicts(vec3_t mins, vec3_t maxs, edict_t **list, int count, int type) { return 0; }
@@ -259,15 +261,38 @@ Ammo(const gitem_t *weapon)
 	return weapon->ammo ? player->client->pers.inventory[ITEM_INDEX(FindItem(weapon->ammo))] : 0;
 }
 
-/* Rounds a weapon fires with the trigger held for three seconds. */
+/* Compare equal amounts of firing progress at normal and boosted speed. */
 static int
-RoundsIn3s(const char *classname)
+RoundsFired(const char *classname, float seconds, qboolean boosted)
 {
 	gitem_t *weapon = Equip(classname);
 	int before = Ammo(weapon);
 
-	Frames(3.0f, 0, BUTTON_ATTACK);
+	if (boosted)
+	{
+		player->client->loadout.ultimate = ULT_ULTRASPEED;
+		player->client->deathmatch_round.ultimate_charge = DM_CHARGE_FULL;
+		DM_UseUltimate(player);
+		assert(DM_UltimateActive(player, ULT_ULTRASPEED));
+	}
+	Frames(seconds, 0, BUTTON_ATTACK);
 	return before - Ammo(weapon);
+}
+
+static void
+CheckSubframePress(void)
+{
+	frame_msec = 25;
+	Equip("weapon_shotgun");
+	while (!g_step_frame)
+		Frame(0, 0);
+	assert(player->client->ps.stats[STAT_WEAPON_READY]);
+	Frame(0, BUTTON_ATTACK);
+	assert(!g_step_frame && player->client->weaponstate == WEAPON_FIRING);
+	assert(!player->client->ps.stats[STAT_WEAPON_READY]);
+	Frames(2.0f, 0, 0);
+	assert(player->client->ps.stats[STAT_WEAPON_READY]);
+	frame_msec = 100;
 }
 
 static edict_t *
@@ -322,6 +347,7 @@ CheckWeaponCadence(void)
 		"weapon_blaster", "weapon_machinegun", "weapon_smg", "weapon_chaingun",
 		"weapon_shotgun", "weapon_supershotgun", "weapon_railgun",
 		"weapon_rocketlauncher", "weapon_grenadelauncher", "weapon_hyperblaster",
+		"weapon_thunderhead", "weapon_bfg",
 	};
 
 	for (size_t w = 0; w < ARRLEN(weapons); w++)
@@ -332,7 +358,9 @@ CheckWeaponCadence(void)
 		for (int r = 0; r < 3; r++)
 		{
 			frame_msec = rates[r];
-			rounds[r] = RoundsIn3s(weapons[w]);
+			rounds[r] = RoundsFired(weapons[w], 3, false);
+			int boosted = RoundsFired(weapons[w], 2, true);
+			assert(boosted == rounds[r]);
 		}
 		frame_msec = 100;
 		printf("  %-24s rounds in 3 s at 10/20/40 Hz: %d %d %d\n", weapons[w],
@@ -342,6 +370,23 @@ CheckWeaponCadence(void)
 		assert(abs(rounds[1] - rounds[0]) <= Q_max(1, rounds[0] / 30));
 		assert(abs(rounds[2] - rounds[0]) <= Q_max(1, rounds[0] / 30));
 	}
+}
+
+static void
+CheckUltraspeedExpiry(void)
+{
+	gitem_t *weapon = Equip("weapon_blaster");
+	gclient_t *client = player->client;
+	client->loadout.ultimate = ULT_ULTRASPEED;
+	client->loadout.perks = 1 << PERK_DUAL_PISTOLS;
+	client->deathmatch_round.ultimate_end = level.framenum + 12;
+	int before = Ammo(weapon);
+	Frames(1.2f, 0, BUTTON_ATTACK);
+	assert(before - Ammo(weapon) == 12);
+	assert(!DM_UltimateActive(player, ULT_ULTRASPEED));
+	before = Ammo(weapon);
+	Frames(1.2f, 0, BUTTON_ATTACK);
+	assert(before - Ammo(weapon) == 8);
 }
 
 static void
@@ -394,6 +439,61 @@ CheckFrameSteps(void)
 	assert(level.framenum == framenum + 10);
 	frame_msec = 100;
 	printf("  40 Hz: 40 frames are 10 game steps, 25 ms apart\n");
+}
+
+/* Each physics frame should carry new flight, rotor and pilot positions,
+ * even between the 100 ms game steps. */
+static void
+CheckHelicopterFlight(void)
+{
+	for (int hz = 10; hz <= 40; hz *= 2)
+	{
+		frame_msec = 1000 / hz;
+		Start();
+		Frame(0, 0);
+		edict_t *heli = G_Spawn();
+		heli->classname = "vehicle_plastic_helicopter";
+		VectorSet(heli->s.origin, player->s.origin[0] + 96, player->s.origin[1], 31);
+		SP_vehicle_plastic_helicopter(heli);
+		player->client->pers.connected = true;
+		assert(PP_HelicopterTryBoard(player));
+
+		player_state_t *ps = &player->client->ps;
+		usercmd_t cmd = {.forwardmove = 200, .upmove = 200, .msec = frame_msec};
+		cmd.angles[PITCH] = -ps->pmove.delta_angles[PITCH];
+		cmd.angles[YAW] = -ps->pmove.delta_angles[YAW];
+		for (int i = 0; i < hz * 2; ++i)
+		{
+			vec3_t camera;
+			float x = heli->s.origin[0], z = heli->s.origin[2];
+			int phase = heli->chain->s.frame;
+			ClientThink(player, &cmd);
+			ge->RunFrame();
+			assert(heli->s.origin[0] > x && heli->s.origin[2] > z);
+			if (i >= hz)
+			{
+				int spin = (heli->chain->s.frame - phase + 360) % 360;
+				assert(fabsf(spin - 660.0f / hz) <= 1.0f);
+			}
+			assert(ps->stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_PILOT);
+			assert(VectorCompare(heli->s.origin, player->s.origin));
+			VectorCopy(heli->s.origin, camera);
+			camera[2] += PP_HELICOPTER_SEAT_HEIGHT;
+			for (int axis = 0; axis < 3; ++axis)
+				assert(ps->pmove.origin[axis] == (short)(camera[axis] * 8));
+			if (i + 1 == hz)
+				assert(fabsf(heli->velocity[0] - 290) < .01f);
+		}
+		assert(fabsf(heli->velocity[0] - 380) < .01f);
+		cmd.angles[YAW] = ANGLE2SHORT(90) - ps->pmove.delta_angles[YAW];
+		for (int i = 0; i < hz / 2; ++i)
+		{
+			ClientThink(player, &cmd);
+			ge->RunFrame();
+		}
+		assert(fabsf(heli->s.angles[YAW] - 55) < .25f);
+	}
+	frame_msec = 100;
 }
 
 static int crush_calls;
@@ -454,6 +554,7 @@ main(void)
 {
 	game_import_t imports = {
 		.bprintf = Broadcast, .dprintf = Print, .sound = Sound, .argv = Arg,
+		.positioned_sound = PositionedSound,
 		.configstring = Config, .modelindex = Index, .soundindex = Index, .imageindex = Index,
 		.WriteByte = WriteInt, .WriteShort = WriteInt, .WriteString = WriteString,
 		.WritePosition = WriteVector, .WriteDir = WriteVector,
@@ -474,10 +575,16 @@ main(void)
 	CheckFrameSteps();
 	puts("Game steps stay 100 ms at 40 Hz");
 	CheckWeaponCadence();
-	puts("Every weapon fires as often at 10, 20 and 40 Hz");
+	puts("Two seconds of Ultraspeed match three seconds of normal fire at 10, 20 and 40 Hz");
+	CheckUltraspeedExpiry();
+	puts("Dual Pistols return to normal fire rate when Ultraspeed expires");
+	CheckSubframePress();
+	puts("A 40 Hz attack updates prediction readiness in the first snapshot");
 	CheckProjectilePaths();
 	puts("Rockets and grenades fly the 10 Hz path at 10, 20 and 40 Hz");
 	CheckCrushRate();
 	puts("A blocked mover crushes as often at 10, 20 and 40 Hz");
+	CheckHelicopterFlight();
+	puts("Helicopter movement, rotors and pilot view update every frame at 10/20/40 Hz");
 	return 0;
 }

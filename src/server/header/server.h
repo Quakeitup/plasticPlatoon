@@ -32,7 +32,6 @@
 
 #define MAX_MASTERS 8
 #define LATENCY_COUNTS 16
-#define RATE_MESSAGES 40 /* one second of snapshots at the highest rate */
 #define SV_MAX_FPS 40
 
 /* String commands each run game code: a refilling budget per client */
@@ -156,17 +155,18 @@ typedef struct client_s
 	char userinfo_new[MAX_INFO_STRING]; /* the newest such change; it replaces older ones */
 	int stringcmd_tokens;               /* string commands a spawned client may still send */
 
-	int message_size[RATE_MESSAGES];    /* used to rate drop packets */
+	int64_t rate_debt;                 /* snapshot bytes owed, scaled by snapshots per second */
 	int rate;
 	int surpressCount;                  /* number of messages rate supressed */
 
 	/* Counters since the client connected, shown by "netstats". */
 	int net_snapshots;                  /* snapshots sent */
-	int net_bytes;                      /* their total size, before the packet header */
+	int64_t net_bytes;                  /* their total size, before the packet header */
 	int net_max_bytes;                  /* the biggest one */
 	int net_rate_dropped;               /* snapshots skipped for being over rate */
 	int net_truncated;                  /* snapshots that ran out of room for entities */
 	int net_overflowed;                 /* snapshots thrown away because they overflowed */
+	int net_datagram_dropped;           /* unreliable event batches that didn't fit */
 	int net_cmds_dropped;               /* string commands refused for being over budget */
 	int net_userinfo_held;              /* userinfo changes held back by the cooldown */
 	int net_events;                     /* entity events (footsteps, landings, teleports) sent */
@@ -269,7 +269,7 @@ SV_ClientSnapshotsPerSecond(const client_t *cl)
 {
 	int n = (sv.fps > 0 ? sv.fps : 10) / (cl->frame_div > 0 ? cl->frame_div : 1);
 
-	return n < 1 ? 1 : (n > RATE_MESSAGES ? RATE_MESSAGES : n);
+	return n < 1 ? 1 : (n > SV_MAX_FPS ? SV_MAX_FPS : n);
 }
 
 static inline qboolean

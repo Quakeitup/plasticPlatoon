@@ -647,6 +647,9 @@ typedef enum
 	PM_VEHICLE /* Movement and aim are controlled by the occupied vehicle. */
 } pmtype_t;
 
+#define PP_GRAPPLE_RANGE 1344.0f
+#define PP_FIRECRACKER_MODEL "models/objects/firecracker/tris.md2"
+#define PP_FIRECRACKER_FRAMES 14
 #define PP_PARACHUTE_MODEL "models/objects/parachute/tris.md2"
 #define PP_MOUNT_MODEL "models/objects/field_stand/tris.md2"
 /* The linked pickup mesh is centered 18 units above its origin, facing -X. */
@@ -665,6 +668,10 @@ void PP_MountCameraPoint(const vec3_t pivot, const vec3_t angles, vec3_t eye);
 void PP_GroundVehicleCameraPoints(const vec3_t origin, float yaw, qboolean jeep,
 		vec3_t start, vec3_t end);
 
+#define PP_HELICOPTER_SEAT_HEIGHT 16.0f
+#define PP_HELICOPTER_PITCH_LIMIT 85.0f
+#define PP_HELICOPTER_CAMERA_BANK 0.28f
+
 /* pmove->pm_flags */
 #define PMF_DUCKED 1
 #define PMF_JUMP_HELD 2
@@ -672,6 +679,7 @@ void PP_GroundVehicleCameraPoints(const vec3_t origin, float yaw, qboolean jeep,
 #define PMF_TIME_WATERJUMP 8    /* pm_time is waterjump */
 #define PMF_TIME_LAND 16        /* pm_time is time before rejump */
 #define PMF_TIME_TELEPORT 32    /* pm_time is non-moving time */
+#define PMF_TIMED (PMF_TIME_WATERJUMP | PMF_TIME_LAND | PMF_TIME_TELEPORT)
 #define PMF_NO_PREDICTION 64    /* temporarily disables prediction */
 #define PMF_COOP_DOWNED 128
 #define PMF_ON_LADDER 256       /* holding a ladder; pm_time is the yaw that faces it */
@@ -679,13 +687,13 @@ void PP_GroundVehicleCameraPoints(const vec3_t origin, float yaw, qboolean jeep,
 #define PMF_CHUTE_OPEN 1024
 #define PMF_STICKY_BOOTS 2048
 #define PMF_WALL_RUN 4096
-#define PMF_BOOTS_SPENT 8192    /* one climb per jump */
+#define PMF_BOOTS_SPENT 8192    /* pm_time holds the last wall normal yaw */
 #define PMF_ULTRASPEED 16384
 #define PMF_GRAPPLING 32768
 
-/* Ladders. Use grabs one and Pmove climbs it. While PMF_ON_LADDER is set,
- * pm_time holds the yaw a climber faces in 256ths of a turn, so server and
- * client prediction share it without a new field. */
+/* Outside timed moves, pm_time can carry a yaw in 256ths of a turn.
+ * Ladders store the climber's facing. Sticky Boots use the same encoding
+ * for the outward normal so both sides can predict a kick after a turn. */
 #define PM_LADDER_CLIMB_SPEED 200.0f
 #define PM_LADDER_TURN_LIMIT 120.0f /* furthest a climber can turn from the ladder */
 #define PM_LADDER_GRAB_REACH 24.0f  /* Use grabs a solid ladder this close in front */
@@ -1320,10 +1328,24 @@ enum
 	QM_LUCKY_SOLDIER = QM_ORDNANCE
 };
 
-#define QM_TRAINING_PERCENT 5
-#define QM_LUCKY_PERCENT 10
+enum { QM_CAMPAIGN_TIERS = 4, QM_DM_TIERS = 5 };
 
-/* The order is shared by the shop rows, equipped bits and HUD artwork. */
+/* Cumulative bonuses for both gameplay and the multiplayer shop preview.
+ * Body and Vest add points. The remaining tracks add percentages. */
+static inline int
+QM_DMUpgradeBonus(int upgrade, int tier)
+{
+	static const int bonus[QM_UPGRADE_COUNT][QM_DM_TIERS + 1] = {
+		[QM_HEALTH]         = {0,  5, 15, 30,  50,  75},
+		[QM_ARMOR]          = {0,  5, 15, 30,  50,  75},
+		[QM_BANDOLIER]      = {0, 10, 25, 45,  70, 100},
+		[QM_FIELD_TRAINING] = {0,  5, 15, 30,  50,  75},
+		[QM_LUCKY_SOLDIER]  = {0, 10, 25, 50, 100, 200}
+	};
+	return bonus[upgrade][tier];
+}
+
+/* Keep equipped bits, HUD artwork and bot preferences stable across shop reorders. */
 enum
 {
 	PERK_ITEM_MAGNET,
@@ -1338,6 +1360,17 @@ enum
 	PERK_CRACKSHOT,
 	PERK_COUNT
 };
+
+static inline int
+QM_PerkForRow(int row)
+{
+	static const int order[PERK_COUNT] = {
+		PERK_ITEM_MAGNET, PERK_PARACHUTE, PERK_SALVAGE, PERK_DUAL_PISTOLS,
+		PERK_GRENADIER, PERK_STICKY_BOOTS, PERK_STRAPPED, PERK_SPRUE_SPREE,
+		PERK_GRAPPLING_HOOK, PERK_CRACKSHOT
+	};
+	return order[row];
+}
 
 enum
 {
@@ -1354,6 +1387,17 @@ enum
 	ULT_HELICOPTER,
 	ULT_COUNT
 };
+
+/* Keep the network IDs and test loadout shortcuts independent of shop order. */
+static inline int
+QM_UltimateForRow(int row)
+{
+	static const int order[ULT_COUNT - 1] = {
+		ULT_RESUPPLY, ULT_SHOCKWAVE, ULT_MOUNTED, ULT_MEDIC, ULT_HARD_SHELL,
+		ULT_ULTRASPEED, ULT_BATTLE_TANK, ULT_POWER_SURGE, ULT_AIR_SUPPORT, ULT_HELICOPTER
+	};
+	return order[row];
+}
 
 #define DM_MAX_PERKS 2
 #define DM_ULT_DURATION 30
@@ -1436,7 +1480,8 @@ enum
 #define STAT_DM_ULTIMATE 47    /* ULT_NONE hides the meter */
 #define STAT_DM_CHARGE 48      /* 0..100 percent, negative seconds while active */
 #define STAT_DM_MOUNT 49       /* occupied stand entity, zero on foot */
-#define STAT_GRAPPLE_X 61      /* hook anchor, in the same eighths as pmove.origin */
+#define STAT_GRAPPLE_FLIGHT 60 /* hook is outbound, normal movement still applies */
+#define STAT_GRAPPLE_X 61      /* hook tip or anchor, in the same eighths as pmove.origin */
 #define STAT_GRAPPLE_Y 62
 #define STAT_GRAPPLE_Z 63
 
@@ -1712,6 +1757,14 @@ typedef struct
 
 	short stats[MAX_STATS];     /* fast status bar updates */
 } player_state_t;
+
+/* A chase spectator can inherit the pilot's HUD flags. */
+static inline qboolean
+PP_HelicopterPilot(const player_state_t *ps)
+{
+	return ps->pmove.pm_type == PM_FREEZE && (ps->stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_PILOT) &&
+		!ps->stats[STAT_SPECTATOR] && !ps->stats[STAT_CHASE];
+}
 
 size_t verify_fread(void *, size_t, size_t, FILE *);
 size_t verify_fwrite(void *, size_t, size_t, FILE *);

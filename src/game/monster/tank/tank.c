@@ -1519,7 +1519,7 @@ SP_monster_plastic_tank(edict_t *self)
 #define PP_TANK_REVERSE_SPEED 96.0f
 #define PP_TANK_RELOAD_TIME 1.1f
 #define PP_TANK_MACHINE_GUN "weapons/machgf1b.wav"
-#define PP_TANK_MG_HEAT_PER_SHOT 8
+#define PP_TANK_MG_HEAT_PER_SHOT 2
 #define PP_TANK_MG_COOL_DELAY_FRAMES 4
 #define PP_TANK_MG_COOL_PER_FRAME 4
 #define PP_TANK_MG_RESTART_HEAT 25
@@ -1783,9 +1783,16 @@ PP_Tank_Drive(edict_t *tank, const usercmd_t *cmd)
 	float throttle = Q_clamp(cmd->forwardmove / 200.0f, -1, 1);
 	float steer = Q_clamp(cmd->sidemove / 200.0f, -1, 1);
 	float speed = tank->moveinfo.current_speed;
+	/* Keep small stick errors from turning a straight drive into an arc,
+	 * or creeping forward during a pivot. Bots send precise corrections. */
+	if (!(tank->activator->svflags & SVF_BOT))
+	{
+		steer = copysignf(Q_max(fabsf(steer) - 0.12f, 0) / 0.88f, steer);
+		throttle = copysignf(Q_max(fabsf(throttle) - 0.12f, 0) / 0.88f, throttle);
+	}
 	float target_speed = throttle * (throttle < 0 ? PP_TANK_REVERSE_SPEED : PP_TANK_FORWARD_SPEED);
-	float accel = (throttle == 0 || throttle * speed < 0) ? 420.0f : 280.0f;
-	float yaw_rate = 76 - 24 * fabsf(speed) / PP_TANK_FORWARD_SPEED;
+	float accel = (throttle == 0 || throttle * speed < 0) ? 750.0f : 360.0f;
+	float yaw_rate = 130 - 42 * fabsf(speed) / PP_TANK_FORWARD_SPEED;
 
 	tank->s.angles[YAW] = anglemod(tank->s.angles[YAW] - steer * yaw_rate * seconds);
 	speed += Q_clamp(target_speed - speed, -accel * seconds, accel * seconds);

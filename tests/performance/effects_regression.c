@@ -68,7 +68,8 @@ void Com_Printf(const char *fmt, ...) { (void)fmt; }
 void Com_DPrintf(const char *fmt, ...) { (void)fmt; }
 void V_AddParticle(vec3_t origin, unsigned int color, float alpha) { particle_t *p = &submissions[submitted_particles++]; assert(submitted_particles <= MAX_PARTICLES); VectorCopy(origin,p->origin); p->color=color; p->alpha=alpha; }
 void V_AddEntity(entity_t *ent) { assert(submitted_entities < MAX_ENTITIES); entity_submissions[submitted_entities++]=*ent; }
-void V_AddLight(vec3_t org, float intensity, float r, float g, float b) { (void)org;last_light_intensity=intensity;VectorSet(last_light_color,r,g,b);++submitted_lights; }
+static vec3_t last_light_origin;
+void V_AddLight(vec3_t org, float intensity, float r, float g, float b) { VectorCopy(org, last_light_origin);last_light_intensity=intensity;VectorSet(last_light_color,r,g,b);++submitted_lights; }
 struct model_s *R_RegisterModel(const char *name) { snprintf(last_model_name,sizeof(last_model_name),"%s",name); return (struct model_s *)(uintptr_t)1; }
 struct image_s *R_RegisterSkin(const char *name) { (void)name; return (struct image_s *)(uintptr_t)1; }
 struct image_s *Draw_FindPic(const char *name) { (void)name; return (struct image_s *)(uintptr_t)1; }
@@ -1185,6 +1186,48 @@ static void SetupProjectileTrail(int view, int number, float lerp, unsigned effe
 static void SetupTrail(int view, int number, float lerp)
 { SetupProjectileTrail(view,number,lerp,EF_ROCKET); }
 
+static void TestPilotCockpit(void)
+{
+    ResetEffects();
+    cl_entities=test_entities[0]; cl_numentities=16;
+    cl_entity_parse_stream=test_streams[0];
+    cl.frame.num_entities=3;
+    cl.serverframetime=100;
+    cl.helicopter_cockpit=(struct model_s *)(uintptr_t)4;
+    cl.helicopter_needle=(struct model_s *)(uintptr_t)5;
+    const char *models[]={"body","main_rotor","tail_rotor"};
+    for (int i=0; i<3; ++i) {
+        snprintf(cl.configstrings[CS_MODELS+1+i],MAX_QPATH,
+            "models/monsters/plastic_helicopter/%s.md2",models[i]);
+        cl.model_draw[1+i]=(struct model_s *)(uintptr_t)(1+i);
+        centity_t *part=&cl_entities[8+i];
+        part->serverframe=cl.frame.serverframe;
+        part->current=(entity_state_t){.number=8+i, .modelindex=1+i,
+            .skinnum=i ? 8 : 1, .renderfx=i ? 0 : RF_PP_PLAYER_COLOR};
+        part->prev=cl_entity_parse_stream[i]=part->current;
+    }
+    cl.frame.playerstate.pmove.pm_type=PM_FREEZE;
+    cl.frame.playerstate.stats[STAT_LAYOUTS]=LAYOUT_HELICOPTER_PILOT;
+    cl.playernum=1;
+    VectorSet(cl.refdef.vieworg,20,60,90);
+    CL_AddPacketEntities(&cl.frame);
+    assert(submitted_entities==3 && entity_submissions[0].model==cl.helicopter_cockpit);
+    assert(VectorCompare(entity_submissions[0].origin,cl.refdef.vieworg));
+    assert(entity_submissions[1].model==cl.helicopter_needle && entity_submissions[2].model==cl.helicopter_needle);
+    assert(entity_submissions[1].origin[1]>60 && entity_submissions[2].origin[1]<60);
+    /* Other local players and chase spectators see the complete aircraft. */
+    for (int viewer=0; viewer<2; ++viewer) {
+        ResetOutput();
+        cl.playernum=viewer;
+        cl.frame.playerstate.stats[STAT_CHASE]=viewer;
+        CL_AddPacketEntities(&cl.frame);
+        assert(submitted_entities==3);
+        for (int i=0; i<3; ++i)
+            assert(entity_submissions[i].model==cl.model_draw[1+i]);
+    }
+    puts("PASS helicopter cockpit and exterior visibility per viewport");
+}
+
 static void TestMultiplayerAttachments(void)
 {
     for (int view=0; view<4; view++) {
@@ -1232,9 +1275,10 @@ static void TestMultiplayerAttachments(void)
         ResetOutput();
         CL_QueueEntityEffects(&cl.frame,0);
         CL_AddPacketEntities(&cl.frame);
-        assert(submitted_entities==2 && chute->origin[0]==5);
-        assert(entity_submissions[1].origin[0]==5 && entity_submissions[1].oldorigin[0]==5);
-        assert(cent->lerp_origin[0]==5);
+        /* First 5 ms of motion, averaged with the initial pose. */
+        assert(submitted_entities==2 && chute->origin[0]==2.5f);
+        assert(entity_submissions[1].origin[0]==2.5f && entity_submissions[1].oldorigin[0]==2.5f);
+        assert(cent->lerp_origin[0]==2.5f);
         memset(&cl.remote_motion,0,sizeof(cl.remote_motion));
         cl.playernum=view;
         cent->current.modelindex3=test_streams[view][0].modelindex3=0;
@@ -1322,6 +1366,80 @@ static void TestFriendlyDropshipPresentation(void)
     }
     renderer.string="gl1";
     puts("PASS friendly dropship presentation: dedicated body/rotor retain legacy snapshot interpolation, bob, local spin and GL1/GL3/software attachment in four views");
+}
+
+static void TestPerkProps(void)
+{
+    ResetEffects();
+    ss_state.session_active=false;
+    strcpy(cl.configstrings[CS_MODELS+1],PP_FIRECRACKER_MODEL);
+    cl.model_draw[1]=(struct model_s *)(uintptr_t)1;
+    assert(CL_BeginSharedEffects());
+    SetupProjectileTrail(0,10,1,0);
+    CL_AddPacketEntities(&cl.frame);
+    assert(submitted_entities==1 && submitted_lights==1 && last_light_origin[2]==26);
+    float first=last_light_intensity;
+    ResetOutput();
+    cl.time+=60;
+    test_streams[0][0].frame=PP_FIRECRACKER_FRAMES-1;
+    CL_AddPacketEntities(&cl.frame);
+    assert(submitted_entities==1 && submitted_lights==1 && last_light_origin[2]<20);
+    assert(last_light_intensity!=first && last_light_intensity>80 && last_light_color[0]>last_light_color[1]);
+
+    ResetOutput();
+    cl_mod_grapple_cable=(struct model_s *)(uintptr_t)2;
+    vec3_t start={0,0,5}, end={800,0,5};
+    CL_AddRope(NULL,start,end);
+    assert(submitted_entities>1 && submitted_entities<32 && !submitted_lights);
+    assert(entity_submissions[submitted_entities/2].origin[2]<start[2]);
+    for (unsigned i=0; i<submitted_entities; ++i) {
+        entity_t *s=&entity_submissions[i];
+        assert(s->model==cl_mod_grapple_cable && !(s->flags & (RF_FULLBRIGHT|RF_BEAM)));
+        assert(s->frame>=0 && s->frame<48);
+        vec3_t f, tip;
+        AngleVectors(s->angles,f,NULL,NULL);
+        VectorMA(s->origin,s->frame+1,f,tip);
+        VectorSubtract(tip,(i+1<submitted_entities ? entity_submissions[i+1].origin : end),tip);
+        assert(VectorLength(tip)<1.01f);
+    }
+    cl_mod_grapple_hook=(struct model_s *)(uintptr_t)3;
+    refdef_t scene={.entities=entity_submissions,.num_entities=MAX_ENTITIES-1};
+    cl.frame.playerstate.stats[STAT_GRAPPLE_Z]=1024;
+    CL_AddLocalGrapple(&scene,start);
+    assert(scene.num_entities==MAX_ENTITIES && entity_submissions[MAX_ENTITIES-1].angles[PITCH]==-90);
+    assert(entity_submissions[MAX_ENTITIES-1].model==cl_mod_grapple_hook);
+
+    /* The two seats have different previous shots. The tip moves from
+     * each seat's own history to the impact point, then stays fixed. */
+    ResetEffects();
+    ResetRecipients();
+    cl_mod_grapple_cable=(struct model_s *)(uintptr_t)2;
+    cl_mod_grapple_hook=(struct model_s *)(uintptr_t)3;
+    cl.frame.playerstate.stats[STAT_GRAPPLE_FLIGHT]=1;
+    cl.frame.playerstate.stats[STAT_GRAPPLE_X]=200*8;
+    cl.frames[9]=cl.frame;
+    cl.frames[9].serverframe=9;
+    cl.frames[9].playerstate.stats[STAT_GRAPPLE_X]=100*8;
+    ss_state.slots[1].frames[9]=cl.frames[9];
+    ss_state.slots[1].frames[9].playerstate.stats[STAT_GRAPPLE_X]=60*8;
+    for (int slot=0;slot<2;++slot) {
+        ResetOutput();
+        cl_effect_render_slot=slot;
+        CL_AddViewTEnts(NULL);
+        assert(submitted_entities>1 && entity_submissions[0].model==cl_mod_grapple_hook);
+        assert(entity_submissions[0].origin[0]==(slot ? 130 : 150));
+    }
+    cl.frame.playerstate.stats[STAT_GRAPPLE_FLIGHT]=0;
+    cl.frame.playerstate.pmove.pm_flags=PMF_GRAPPLING;
+    cl.lerpfrac=1;
+    ResetOutput();
+    CL_AddViewTEnts(NULL);
+    assert(entity_submissions[0].origin[0]==200);
+    cl.frame.playerstate.pmove.pm_flags=0;
+    ResetOutput();
+    CL_AddViewTEnts(NULL);
+    assert(!submitted_entities);
+    puts("PASS animated fuse, sagging rope, hook flight per seat, release and stereo entity budget");
 }
 
 static void TestProjectilePresentation(void)
@@ -1630,7 +1748,7 @@ int main(void)
 {
     Swap_Init();
     TestOccurrences(); TestParticleFrame(); TestAuthoredWeaponADS(); TestPlayerMuzzleFlashes(); TestDualPistolViews();
-    TestCompactMuzzleLight(); TestScopedModelMuzzleFlashes(); TestMovingSplitViewMuzzle(); TestPrimaryViewHistory(); TestFlamethrowerAndMortarPresentation(); TestSniperSplitZoom(); TestGrenadeLauncherAndHandGrenadeFlashes(); TestSplitMuzzleScopes(); TestMuzzleModelMatrix(); TestAttachedPlayerMuzzleFlashes(); TestSoldierPlayerReports(); TestHeavyMuzzleFlash(); TestHelicopterMuzzleFlash(); TestFriendlyDropshipPresentation(); TestMultiplayerAttachments(); TestProjectilePresentation(); TestTrailInputs(); TestSpritePreparation(); TestBulletImpacts(); TestBeamViews(); TestMapTransition(); TestWidePlayerState();
+    TestCompactMuzzleLight(); TestScopedModelMuzzleFlashes(); TestMovingSplitViewMuzzle(); TestPrimaryViewHistory(); TestFlamethrowerAndMortarPresentation(); TestSniperSplitZoom(); TestGrenadeLauncherAndHandGrenadeFlashes(); TestSplitMuzzleScopes(); TestMuzzleModelMatrix(); TestAttachedPlayerMuzzleFlashes(); TestSoldierPlayerReports(); TestHeavyMuzzleFlash(); TestHelicopterMuzzleFlash(); TestFriendlyDropshipPresentation(); TestPilotCockpit(); TestMultiplayerAttachments(); TestPerkProps(); TestProjectilePresentation(); TestTrailInputs(); TestSpritePreparation(); TestBulletImpacts(); TestBeamViews(); TestMapTransition(); TestWidePlayerState();
     puts("All shared-effect production regressions passed.");
     return 0;
 }

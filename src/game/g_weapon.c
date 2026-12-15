@@ -912,7 +912,16 @@ fire_grenade2(edict_t *self, vec3_t start, vec3_t aimdir, int damage,
 	}
 }
 
-/* Strapped leaves a flashing toy behind. The owner keeps frag credit, but
+/* Derive the fuse pose from the existing deadline. This also works when
+ * a player comes into view late or the game runs extra physics steps. */
+void
+DM_FirecrackerFrame(edict_t *toy)
+{
+	int remaining = (int)roundf((toy->nextthink - level.time) / FRAMETIME);
+	toy->s.frame = Q_clamp(PP_FIRECRACKER_FRAMES - remaining, 0, PP_FIRECRACKER_FRAMES - 1);
+}
+
+/* Strapped leaves a lit toy behind. The owner keeps frag credit, but
  * contact cannot skip the warning window. */
 void
 DM_DropFirecracker(edict_t *player)
@@ -929,15 +938,15 @@ DM_DropFirecracker(edict_t *player)
 	toy->solid = SOLID_NOT;
 	VectorCopy(player->s.origin, toy->s.origin);
 	VectorSet(toy->velocity, 0, 0, 80);
-	toy->s.modelindex = gi.modelindex(DM_FIRECRACKER_MODEL);
-	toy->s.effects = EF_GRENADE | EF_COLOR_SHELL;
-	toy->s.renderfx = RF_SHELL_RED | RF_GLOW;
+	toy->s.modelindex = gi.modelindex(PP_FIRECRACKER_MODEL);
+	toy->s.renderfx = RF_MINLIGHT;
+	toy->prethink = DM_FirecrackerFrame;
 	toy->s.sound = gi.soundindex("weapons/hgrenc1b.wav");
 	toy->dmg = 110;
 	toy->dmg_radius = 120;
 	toy->spawnflags = 1;
 	toy->think = Grenade_Explode;
-	toy->nextthink = level.time + 1.4f;
+	toy->nextthink = level.time + PP_FIRECRACKER_FRAMES * FRAMETIME;
 	gi.linkentity(toy);
 }
 

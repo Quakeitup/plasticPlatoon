@@ -24,7 +24,8 @@ void VR_InputUpdate(bool focused, XrSpace local, XrTime time, XrQuaternionf head
 char *VR_TouchButtonName(int key);
 int M_TouchMenuKey(int game_key, int menu_key);
 void VR_ApplyInput(usercmd_t *cmd, float seconds);
-void VR_ApplyAim(usercmd_t *cmd, bool using);
+bool VR_GrappleInReach(const usercmd_t *cmd);
+void VR_ApplyAim(usercmd_t *cmd, bool use_tap, bool firing);
 bool VR_ControllerAim(vec3_t angles);
 bool VR_WeaponBraced(void);
 int VR_AimHand(void);

@@ -227,7 +227,7 @@ static void test_loadout(void)
     assert(badges == PERK_COUNT + 1 && strstr(meter_label, "5s"));
 
     char layout[] = "qmperks xv 16 yv 32 string2 \"100 Sprues\" "
-        "yv 159 string2 \"> Crackshot                 125 *\" "
+        "yv 159 string2 \"> Crackshot                 500 *\" "
         "yv 169 string \"33% less spread, including vehicles.\" "
         "yv 180 string \"Perks 1/2\" yv 192 string \"  Ready\" qmdm ";
     badges = 0;
@@ -235,26 +235,47 @@ static void test_loadout(void)
     assert(badges == 5 && strstr(rendered_text, "Crackshot"));
     assert(!strcmp(portrait, "pp_qm_perk_crackshot.jpg"));
     assert(strstr(rendered_text, "Perks 1/2") && strstr(rendered_text, "33% less spread"));
+    setup(240, 240);
+    char hook[] = "qmperks xv 16 yv 32 string2 \"400 Sprues\" "
+        "yv 150 string2 \"> Grappling Hook               400\" "
+        "yv 180 string \"Perks 0/2\" yv 192 string \"  Ready\" qmdm ";
+    SCR_QMDrawMenu(hook, &cl.qm_purchase, 0, 0, 240, 240, false, true);
+    assert(!strcmp(portrait, "pp_qm_perk_hook.jpg"));
+    assert(strstr(rendered_text, "Mod + B fires or releases the hook."));
     setup(1152, 648);
     char ultimates[] = "qmults xv 16 yv 32 string2 \"500 Sprues\" "
-        "yv 123 string2 \"> Shockwave                   75\" "
+        "yv 87 string2 \"> Shockwave                   50\" "
         "yv 180 string \"Ultimate 0/1\" yv 192 string \"  Ready\" qmdm ";
     badges = 0;
     SCR_QMDrawMenu(ultimates, &cl.qm_purchase, 0, 0, 1152, 648, true, false);
     assert(badges == 5 && !strcmp(portrait, "pp_qm_ult_shockwave.jpg"));
     setup(1152, 648);
-    char training[] = "qmup 00000 xv 16 yv 117 string2 \"> Field Training          0>I     25\" "
+    char training[] = "qmup 00000 xv 16 yv 117 string2 \"> Field Training          0>I     50\" "
         "yv 155 string \"Ultimate charge   +0% -> +5%\" yv 192 string \"  Ready\" qmdm ";
     SCR_QMDrawMenu(training, &cl.qm_purchase, 0, 0, 1152, 648, true, false);
     const char *perks = strstr(rendered_text, "PERKS"), *ults = strstr(rendered_text, "ULTIMATES");
     const char *upgrades = strstr(rendered_text, "UPGRADES");
     assert(perks && ults && upgrades && perks < ults && ults < upgrades);
-    assert(strstr(rendered_text, "+20%") && !strcmp(portrait, "pp_qm_ult_speed.jpg"));
+    assert(strstr(rendered_text, "+75%") && !strcmp(portrait, "pp_qm_ult_speed.jpg"));
     setup(1152, 648);
-    char lucky[] = "qmup 00004 xv 16 yv 130 string2 \"> Lucky Soldier             IV   MAX\" "
-        "yv 155 string \"Sprue earnings   +40%\" yv 192 string \"  Ready\" qmdm ";
+    char lucky[] = "qmup 00005 xv 16 yv 130 string2 \"> Lucky Soldier              V   MAX\" "
+        "yv 155 string \"Sprue earnings   +200%\" yv 192 string \"  Ready\" qmdm ";
     SCR_QMDrawMenu(lucky, &cl.qm_purchase, 0, 0, 1152, 648, true, false);
-    assert(strstr(rendered_text, "+30%") && !strcmp(portrait, "pp_qm_perk_spree.jpg"));
+    assert(strstr(rendered_text, "+100%") && strstr(rendered_text, "+200%") && !strcmp(portrait, "pp_qm_perk_spree.jpg"));
+    assert(strstr(rendered_text, "Tier V equipped"));
+    setup(240, 240);
+    char next[] = "qmup 40000 xv 16 yv 78 string2 \"> Reinforced Body       IV>V   1000 *\" "
+        "yv 155 string \"Spawn HP   150 -> 175\" yv 192 string \"  Ready\" qmdm ";
+    SCR_QMDrawMenu(next, &cl.qm_purchase, 0, 0, 240, 240, false, true);
+    assert(strstr(rendered_text, "1000 *") && strstr(rendered_text, "150 -> 175"));
+    setup(1152, 648);
+    SCR_QuartermasterPurchase("quartermaster qmup 50000 xv 16 qmdm qmbuy 0 5 1100 100 ", &cl.qm_purchase);
+    assert(cl.qm_purchase.tier == 5 && cl.qm_purchase.to_balance == 100);
+    char body[] = "qmup 50000 xv 16 yv 78 string2 \"> Reinforced Body             V   MAX\" "
+        "yv 155 string \"Spawn HP   175\" yv 192 string \"  Ready\" qmdm ";
+    SCR_QMDrawMenu(body, &cl.qm_purchase, 0, 0, 1152, 648, true, false);
+    assert(strstr(rendered_text, "Tier V acquired") && strstr(rendered_text, "+75"));
+    assert(!strcmp(portrait, "pp_qm_body_4.jpg"));
     puts("Handheld perk selection, charge progress, ready flash and per-view hints passed");
 }
 

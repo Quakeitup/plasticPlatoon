@@ -215,8 +215,8 @@ PM_StepSlideMove_(void)
 		}
 	}
 
-	/* pm_time is the ladder's facing while climbing, not a timer */
-	if (pm->s.pm_time && !(pm->s.pm_flags & PMF_ON_LADDER))
+	/* Ladders and Sticky Boots also use pm_time to store a direction. */
+	if (pm->s.pm_time && (pm->s.pm_flags & PMF_TIMED))
 	{
 		VectorCopy(primal_velocity, pml.velocity);
 	}
@@ -574,8 +574,16 @@ PM_WallContact(const vec3_t dir, vec3_t normal)
 	return false;
 }
 
-/* One launch per jump. Vertical speed counts down throughout the run, so
- * steering from a climb into a traverse never refreshes the boost. */
+/* Keep the last face in the predicted state, even after a kick. Turning
+ * along that wall or tapping Jump again cannot refill its vertical speed. */
+static void
+PM_ClearWallRun(void)
+{
+	if ((pm->s.pm_flags & PMF_BOOTS_SPENT) && !(pm->s.pm_flags & (PMF_TIMED | PMF_ON_LADDER)))
+		pm->s.pm_time = 0;
+	pm->s.pm_flags &= ~(PMF_BOOTS_SPENT | PMF_WALL_RUN);
+}
+
 static qboolean
 PM_WallRun(const vec3_t dir, float speed)
 {
@@ -583,12 +591,22 @@ PM_WallRun(const vec3_t dir, float speed)
 	vec3_t normal;
 
 	pm->s.pm_flags &= ~PMF_WALL_RUN;
-	if (!(pm->s.pm_flags & PMF_STICKY_BOOTS) || pm->cmd.upmove < 10 || speed < 100 ||
-		pml.velocity[2] < -160 || (pm->s.pm_flags & PMF_CHUTE_OPEN) ||
-		(!running && (pm->s.pm_flags & PMF_BOOTS_SPENT)))
-	{
+	if (!(pm->s.pm_flags & PMF_STICKY_BOOTS) || (pm->s.pm_flags & (PMF_CHUTE_OPEN | PMF_TIMED)))
 		return false;
+
+	/* Jump is held to run. On release spring off the previous contact,
+	 * even if the player has already turned to face the next wall. */
+	if (running && pm->cmd.upmove >= 0 && pm->cmd.upmove < 10)
+	{
+		float yaw = PM_LadderTimeToYaw(pm->s.pm_time) * (M_PI / 180.0f);
+		VectorSet(normal, cosf(yaw), sinf(yaw), 0);
+		float push = 280 - DotProduct(pml.velocity, normal);
+		VectorMA(pml.velocity, push, normal, pml.velocity);
+		pml.velocity[2] = Q_max(360, pml.velocity[2] + 120);
+		return true;
 	}
+	if (pm->cmd.upmove < 10 || speed < 100 || pml.velocity[2] < -160)
+		return false;
 
 	if (!PM_WallContact(dir, normal))
 	{
@@ -600,6 +618,11 @@ PM_WallRun(const vec3_t dir, float speed)
 		}
 		return false;
 	}
+
+	float yaw = atan2f(normal[1], normal[0]) * (180.0f / M_PI);
+	if (!running && (pm->s.pm_flags & PMF_BOOTS_SPENT) &&
+		fabsf(PM_LadderAngleDelta(yaw, PM_LadderTimeToYaw(pm->s.pm_time))) < 35)
+		return false;
 
 	float into = -DotProduct(dir, normal);
 	if (into >= 0.75f)
@@ -637,7 +660,8 @@ PM_WallRun(const vec3_t dir, float speed)
 		pml.velocity[2] -= 250 * pml.frametime;
 	}
 
-	pm->s.pm_flags |= PMF_BOOTS_SPENT | PMF_WALL_RUN;
+	pm->s.pm_time = PM_LadderYawToTime(yaw);
+	pm->s.pm_flags |= PMF_BOOTS_SPENT | PMF_WALL_RUN | PMF_JUMP_HELD;
 	return true;
 }
 
@@ -907,6 +931,12 @@ PM_CheckJump(void)
 			pm->s.pm_flags ^= PMF_CHUTE_OPEN;
 			pm->s.pm_flags |= PMF_JUMP_HELD;
 		}
+		else if (pm->s.pm_flags & PMF_BOOTS_SPENT)
+		{
+			/* Holding Jump for the next wall must not deploy a parachute
+			 * when the kick passes its apex. */
+			pm->s.pm_flags |= PMF_JUMP_HELD;
+		}
 		return;
 	}
 
@@ -928,7 +958,7 @@ PM_CheckSpecialMovement(void)
 	int cont;
 	vec3_t flatforward;
 
-	if (pm->s.pm_time)
+	if (pm->s.pm_time && (pm->s.pm_flags & PMF_TIMED))
 	{
 		return;
 	}
@@ -1654,7 +1684,8 @@ PM_Move(pmove_t *pmove, qboolean presentation)
 	if (pm->s.pm_type != PM_NORMAL || (pm->s.pm_flags &
 		(PMF_ON_LADDER | PMF_COOP_DOWNED | PMF_TIME_WATERJUMP | PMF_TIME_TELEPORT)))
 	{
-		pm->s.pm_flags &= ~(PMF_CHUTE_OPEN | PMF_WALL_RUN | PMF_GRAPPLING);
+		PM_ClearWallRun();
+		pm->s.pm_flags &= ~(PMF_CHUTE_OPEN | PMF_GRAPPLING);
 	}
 
 	/* death, a vehicle, being downed or a teleport let go of a ladder; a
@@ -1718,7 +1749,8 @@ PM_Move(pmove_t *pmove, qboolean presentation)
 
 	if (pm->groundentity || pm->waterlevel >= 2)
 	{
-		pm->s.pm_flags &= ~(PMF_CHUTE_OPEN | PMF_BOOTS_SPENT | PMF_WALL_RUN);
+		PM_ClearWallRun();
+		pm->s.pm_flags &= ~PMF_CHUTE_OPEN;
 	}
 
 	if (pm->s.pm_type == PM_DEAD)
@@ -1748,7 +1780,7 @@ PM_Move(pmove_t *pmove, qboolean presentation)
 	}
 
 	/* drop timing counter */
-	if (pm->s.pm_time)
+	if (pm->s.pm_time && (pm->s.pm_flags & PMF_TIMED))
 	{
 		int msec;
 

@@ -459,8 +459,11 @@ SV_RunGameFrame(void)
 	{
 		ge->RunFrame();
 
-		/* never get more than one tic behind */
-		if (sv.time < svs.realtime)
+		/* Preserve the fractional tick after a missed deadline so a
+		 * 30 Hz host can run 40 Hz simulation without losing game time.
+		 * Discard a longer backlog after a stall or loading screen. */
+		if (sv.time < svs.realtime &&
+			(sv.fps <= 10 || svs.realtime - sv.time >= sv.frametime))
 		{
 			if (sv_showclamp->value)
 			{
@@ -493,6 +496,17 @@ SV_Optimizations(void)
 		sv_optimize_sp_loadtime : sv_optimize_mp_loadtime;
 
 	return cv ? cv->value : 0;
+}
+
+/* A listen server can reach a simulation deadline between two local
+ * usercmds. Compare against the very same clock advanced in SV_Frame. */
+qboolean
+SV_FrameDue(int usec)
+{
+	return svs.initialized && sv.state == ss_game && sv.fps > 10 &&
+		!sv_timedemo->value &&
+		(int64_t)svs.realtime * 1000 + svs.realtime_remainder + usec >=
+			(int64_t)sv.time * 1000;
 }
 
 void

@@ -13,6 +13,7 @@ from PIL import Image
 from ammo_geometry import turned
 from build_proximity_mine import image_bytes, model_bytes, skin
 from m16_geometry import Mesh
+from perk_props import props
 
 
 BASE = Path(__file__).resolve().parents[2] / 'baseq2'
@@ -96,23 +97,13 @@ def build():
     green = {'plastic': (68, 119, 71), 'dark': (27, 54, 39), 'edge': (142, 176, 87),
              'band': (255, 187, 52)}
 
-    toy = Mesh()
-    turned(toy, 'striped candy shell', [(0, 4), (1, 5), (3, 5), (5, 5), (13, 5),
-           (15, 5), (17, 5), (18, 4)], 10, 'dark',
-           ['dark', 'plastic', 'band', 'plastic', 'band', 'plastic', 'dark'])
-    toy.limb('spark', (0, 0, 18), (3, 0, 23), 1, 1, 'band', 5)
-    turned(toy, 'glow', [(21, 1), (23, 3), (25, 1)], 6, 'brass', center=(3, 0))
-    folder = 'models/objects/firecracker'
-    colors = {'plastic': (226, 48, 37), 'band': (248, 224, 149), 'dark': (114, 29, 26),
-              'brass': (255, 173, 12)}
     assets = {
         f'{tripod}/tris.md2': model_bytes(stand.finish('field_stand'), [f'{tripod}/skin.png']),
         f'{tripod}/skin.png': image_bytes(skin(green), 'PNG'),
-        f'{folder}/tris.md2': model_bytes(toy.finish('firecracker'), [f'{folder}/skin.png']),
-        f'{folder}/skin.png': image_bytes(skin(colors), 'PNG'),
         'sound/misc/ultimate_ready.wav': ready_sound(),
         'sound/misc/shockwave.wav': shockwave_sound(),
     }
+    assets.update(props())
     assets.update(loadout_art())
     return assets
 

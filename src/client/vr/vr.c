@@ -440,7 +440,7 @@ VR_EyeOrigins(vec3_t start, float yaw, vec3_t origins[2], vec3_t center)
 	VectorNegate(maxs, mins);
 	const player_state_t *ps = &cl.frame.playerstate;
 	int vehicle = ps->pmove.pm_type == PM_VEHICLE ? ps->stats[STAT_VEHICLE_ENTITY] :
-		VR_HelicopterEntity(&cl.frame, cl_parse_entities);
+		CL_LocalHelicopter(&cl.frame, cl_parse_entities);
 	trace_t trace = vehicle > 0 ? CL_TraceSnapshot(&cl.frame, cl_parse_entities, vehicle,
 		MASK_SOLID, start, mins, maxs, end) : CL_PMTrace(start, mins, maxs, end);
 	VectorCopy((trace.startsolid || trace.allsolid ? start : trace.endpos), center);
@@ -544,6 +544,21 @@ VR_DrawScope(const refdef_t *view, float yaw)
 	vr.scope_drawn = VR_Release(&vr.scope);
 }
 
+bool
+VR_GrappleInReach(const usercmd_t *cmd)
+{
+	const player_state_t *ps = &cl.frame.playerstate;
+	vec3_t angles, forward, end;
+	for (int i = 0; i < 3; i++)
+		angles[i] = SHORT2ANGLE((short)(cmd->angles[i] + ps->pmove.delta_angles[i]));
+	AngleVectors(angles, forward, NULL, NULL);
+	VectorMA(cl.refdef.vieworg, PP_GRAPPLE_RANGE, forward, end);
+	trace_t hit = CL_TraceSnapshot(&cl.frame, cl_parse_entities, cl.playernum + 1,
+		MASK_SOLID, cl.refdef.vieworg, vec3_origin, vec3_origin, end);
+	return hit.fraction < 1 && !hit.startsolid && !hit.allsolid &&
+		(!hit.surface || !(hit.surface->flags & SURF_SKY));
+}
+
 void
 VR_RenderWorld(refdef_t *view)
 {
@@ -563,12 +578,30 @@ VR_RenderWorld(refdef_t *view)
 	VR_EyeOrigins(view->vieworg, yaw, origins, center);
 	refdef_t scene = *view;
 	VR_AddHands(&scene, vr.head.position, yaw, center);
+	if (ps->stats[STAT_GRAPPLE_FLIGHT] || (ps->pmove.pm_flags & PMF_GRAPPLING))
+	{
+		XrPosef pose;
+		bool squeezed;
+		vec3_t start;
+		if (VR_GripPose(VR_AimHand(), &pose, &squeezed))
+		{
+			VR_Offset(pose.position, vr.head.position, yaw, start);
+			VectorAdd(center, start, start);
+		}
+		else
+		{
+			VectorMA(center, 8, cl.v_right, start);
+			start[2] -= 9;
+		}
+		CL_AddLocalGrapple(&scene, start);
+	}
 
 	/* Trace once from the shared player origin. Projecting the same point per
 	 * eye preserves depth when leaning or pointing away from the headset. */
 	vec3_t aim, target;
 	bool tank = VR_TankDriver(ps);
-	bool reticle = tank || (crosshair->value && VR_ControllerAim(aim));
+	int helicopter = CL_LocalHelicopter(&cl.frame, cl_parse_entities);
+	bool reticle = tank || (crosshair->value && (helicopter || VR_ControllerAim(aim)));
 	if (tank)
 	{
 		CL_TankReticleTarget(&cl.frame, previous, cl_parse_entities, lerp, NULL, target);
@@ -576,10 +609,15 @@ VR_RenderWorld(refdef_t *view)
 	else if (reticle)
 	{
 		vec3_t forward, end;
+		if (helicopter)
+		{
+			VectorCopy(view->viewangles, aim);
+			aim[PITCH] = Q_clamp(aim[PITCH], -PP_HELICOPTER_PITCH_LIMIT, PP_HELICOPTER_PITCH_LIMIT);
+		}
 		AngleVectors(aim, forward, NULL, NULL);
 		VectorMA(view->vieworg, 8192, forward, end);
-		trace_t trace = CL_TraceSnapshot(&cl.frame, cl_parse_entities, cl.playernum + 1,
-			MASK_SHOT, view->vieworg, vec3_origin, vec3_origin, end);
+		trace_t trace = CL_TraceSnapshot(&cl.frame, cl_parse_entities,
+			helicopter ? helicopter : cl.playernum + 1, MASK_SHOT, view->vieworg, vec3_origin, vec3_origin, end);
 		VectorCopy(trace.endpos, target);
 	}
 	R_EndFrame(); /* Flush any queued UI before changing the framebuffer. */

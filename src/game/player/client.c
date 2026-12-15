@@ -2775,7 +2775,8 @@ ClientThinkHelicopter(edict_t *ent, usercmd_t *cmd)
 		{
 			client->v_angle[i] = SHORT2ANGLE((short)(cmd->angles[i] + client->ps.pmove.delta_angles[i]));
 		}
-		client->v_angle[PITCH] = Q_clamp(client->v_angle[PITCH], -85.0f, 85.0f);
+		client->v_angle[PITCH] = Q_clamp(client->v_angle[PITCH],
+			-PP_HELICOPTER_PITCH_LIMIT, PP_HELICOPTER_PITCH_LIMIT);
 		client->v_angle[ROLL] = 0;
 		if (!use_pressed || !PP_HelicopterExit(ent, false))
 		{
@@ -2822,6 +2823,7 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 
 	if (level.intermissiontime)
 	{
+		client->ps.stats[STAT_GRAPPLE_FLIGHT] = 0;
 		client->ps.pmove.pm_type = PM_FREEZE;
 
 		if (level.intermission_state == INTERMISSION_QUARTERMASTER)
@@ -2874,6 +2876,7 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 	if (!client->tank && !client->jeep && !PP_HelicopterForPilot(ent) &&
 		DM_MountedThink(ent, ucmd))
 	{
+		client->ps.stats[STAT_GRAPPLE_FLIGHT] = 0;
 		return;
 	}
 
@@ -2885,6 +2888,7 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 
 	if (ClientThinkHelicopter(ent, ucmd))
 	{
+		client->ps.stats[STAT_GRAPPLE_FLIGHT] = 0;
 		ent->s.modelindex3 = 0;
 		return;
 	}
@@ -2897,6 +2901,7 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 	if (((client->tank || boarding == LAYOUT_TANK_BOARD) && PP_Tank_ClientThink(ent, ucmd)) ||
 		((client->jeep || boarding == LAYOUT_JEEP_BOARD) && PP_Jeep_ClientThink(ent, ucmd)))
 	{
+		client->ps.stats[STAT_GRAPPLE_FLIGHT] = 0;
 		ent->s.modelindex3 = 0;
 		return;
 	}
@@ -3132,6 +3137,11 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 		{
 			client->weapon_thunk = true;
 			Think_Weapon(ent);
+			/* An attack can start between the 100 ms HUD updates. The
+			 * snapshot carrying its first pose and flash must also end
+			 * ready, so the client learns that pose and won't fire twice. */
+			if (client->weaponstate != WEAPON_READY)
+				client->ps.stats[STAT_WEAPON_READY] = 0;
 		}
 	}
 

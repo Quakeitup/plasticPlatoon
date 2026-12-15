@@ -30,6 +30,9 @@ static const box_t boxes[] = {
 	{{16, 168, 0}, {64, 216, 400}, LADDER_VOLUME},
 	/* A short wall with no ladder, too tall for a normal jump. */
 	{{64, 320, 0}, {512, 448, 96}, CONTENTS_SOLID},
+	/* Facing walls for chaining jumps. The gap between hull contacts is 128. */
+	{{-800, -640, 0}, {800, -600, 640}, CONTENTS_SOLID},
+	{{-800, -440, 0}, {800, -400, 640}, CONTENTS_SOLID},
 	/* A tall wall alongside two platforms separated by a 280-unit gap. */
 	{{-800, 600, 0}, {800, 640, 512}, CONTENTS_SOLID},
 	{{-400, 512, 0}, {-140, 600, 96}, CONTENTS_SOLID},
@@ -56,7 +59,8 @@ Cvar(const char *name, const char *value, int flags)
 }
 
 static void Print(const char *format, ...) {}
-static void Center(edict_t *player, const char *format, ...) {}
+static int center_messages;
+static void Center(edict_t *player, const char *format, ...) { ++center_messages; }
 static void Broadcast(int priority, const char *format, ...) {}
 static void Link(edict_t *ent)
 {
@@ -579,7 +583,7 @@ CheckWallRuns(void)
 	Think(0, 400, 400, 0, 50);
 	assert(!(client->ps.pmove.pm_flags & PMF_WALL_RUN) && player->velocity[2] < -180);
 
-	/* Turn a climb into a strafe, then let go and try to grab again. */
+	/* Turn a climb into a strafe, then spring away with sideways momentum. */
 	Place(0, 583, 24.125f);
 	for (int i = 0; i < 6; ++i)
 		Think(90, 400, 400, 0, 50);
@@ -590,8 +594,51 @@ CheckWallRuns(void)
 	assert(player->velocity[2] > 0 && player->velocity[2] < 150);
 	Think(0, 400, 0, 0, 50);
 	assert(!(client->ps.pmove.pm_flags & PMF_WALL_RUN));
+	assert(player->velocity[0] > 299 && player->velocity[1] < -270 && player->velocity[2] >= 350);
 	Think(90, 400, 400, 0, 50);
-	assert(!(client->ps.pmove.pm_flags & PMF_WALL_RUN) && player->velocity[2] < 100);
+	assert(!(client->ps.pmove.pm_flags & PMF_WALL_RUN) && player->velocity[2] > 300);
+
+	/* Release near the top, looking back. Hold again to run up the
+	 * opposite face. A second kick can return to the first wall. */
+	for (int rate = 0; rate < ARRLEN(intervals); ++rate)
+	{
+		int dt = intervals[rate];
+		Place(0, -457, 24.125f);
+		for (int ms = 0; ms < 850; ms += dt)
+			Think(90, 400, 400, 0, dt);
+		for (int sign = -1; sign <= 1; sign += 2)
+		{
+			float z = player->s.origin[2];
+			pmove_t replay = {.s = client->ps.pmove, .trace = PMTrace, .pointcontents = Contents};
+			usercmd_t cmd = {.msec = dt};
+			cmd.angles[YAW] = ANGLE2SHORT(sign * 90);
+			for (int ms = 0; ms < 700; ms += dt)
+			{
+				replay.cmd = cmd;
+				Pmove(&replay);
+				ClientThink(player, &cmd);
+				assert(!memcmp(&replay.s, &client->ps.pmove, sizeof(replay.s)));
+				if (!ms)
+					assert(sign * player->velocity[1] > 270 && player->velocity[2] >= 350);
+				if (replay.s.pm_flags & PMF_WALL_RUN)
+					break;
+				cmd.upmove = cmd.forwardmove = 400;
+			}
+			assert(replay.s.pm_flags & PMF_WALL_RUN);
+			assert(player->velocity[2] >= 375 && player->s.origin[2] > z + 60);
+			/* Approach the end of this run before kicking back. */
+			if (sign < 0)
+				for (int ms = dt; ms < 850; ms += dt)
+					Think(-90, 400, 400, 0, dt);
+		}
+	}
+
+	/* Re-pressing immediately while still in probe range cannot reset the run. */
+	Place(0, 583, 160);
+	Think(90, 400, 400, 0, 8);
+	Think(90, 400, 0, 0, 8);
+	Think(90, 400, 400, 0, 8);
+	assert(!(client->ps.pmove.pm_flags & PMF_WALL_RUN) && player->velocity[1] < -260);
 
 	/* Losing the wall leaves forward momentum intact. */
 	Place(800, 583, 160);
@@ -620,6 +667,19 @@ CheckMobility(void)
 	gclient_t *client = player->client;
 	deathmatch->value = 1;
 	client->loadout.perks = (1 << PERK_STICKY_BOOTS) | (1 << PERK_PARACHUTE);
+
+	/* A late sideways kick still gains height. Re-holding Jump before the
+	 * apex reserves it for the next wall when both perks are equipped. */
+	Place(-200, -457, 180);
+	for (int i = 0; i < 21; ++i)
+		Think(0, 400, 400, 0, 50);
+	assert((client->ps.pmove.pm_flags & PMF_WALL_RUN) && player->velocity[2] < -100);
+	Think(0, 400, 0, 0, 50);
+	assert(player->velocity[2] > 300 && player->velocity[0] == 300);
+	for (int i = 0; i < 12; ++i)
+		Think(0, 400, 400, 0, 50);
+	assert((client->ps.pmove.pm_flags & PMF_WALL_RUN) && player->velocity[2] > 80);
+	assert(!(client->ps.pmove.pm_flags & PMF_CHUTE_OPEN));
 
 	/* Holding jump against the tall wall can't chain a second run. */
 	Place(0, 583, 24.125f);
@@ -666,19 +726,50 @@ CheckMobility(void)
 	client->loadout.perks = 1 << PERK_GRAPPLING_HOOK;
 	DM_LoadoutSpawn(player);
 	assert(client->pers.inventory[ITEM_INDEX(FindItem("Grappling Hook"))] == 1);
+	/* The same wall is reachable at 1,064 units, but not at 1,564.
+	 * A miss must not spend the hook or latch to empty space. */
+	short preview[MAX_STATS] = {0};
+	Place(-1500, -145, 24.125f);
+	assert(!DM_PreviewGrapple(player, vec3_origin, preview));
+	Place(-1000, -145, 24.125f);
+	assert(DM_PreviewGrapple(player, vec3_origin, preview));
+	assert(preview[STAT_GRAPPLE_X] > 63 * 8 && !client->grapple_ready);
 	Place(20, -192, 24.125f);
 	Grab(0);
-	assert(!(client->ps.pmove.pm_flags & PMF_GRAPPLING));
+	assert(!(client->ps.pmove.pm_flags & PMF_GRAPPLING) && !client->ps.stats[STAT_GRAPPLE_FLIGHT]);
+
+	/* A miss flies all the way out, even after turning. Canceling another
+	 * shot mid-flight lets us immediately shoot again. */
+	Place(-500, 0, 24.125f);
+	int messages = center_messages;
+	Think(180, 0, 0, BUTTON_USE, 50);
+	assert(client->ps.stats[STAT_GRAPPLE_FLIGHT] && client->ps.stats[STAT_GRAPPLE_X] == -580 * 8);
+	for (int i = 0; i < 16; ++i)
+		Think(0, 0, 0, 0, 50);
+	assert(!client->ps.stats[STAT_GRAPPLE_FLIGHT] && !client->grapple_ready);
+	assert(client->ps.stats[STAT_GRAPPLE_X] == -1844 * 8 && center_messages == messages);
+	Place(-1000, -145, 24.125f);
+	Think(0, 0, 0, BUTTON_USE, 50);
+	Think(0, 400, 0, 0, 50);
+	assert(client->ps.stats[STAT_GRAPPLE_FLIGHT] && player->s.origin[0] > -1000);
+	Think(0, 0, 0, BUTTON_USE, 50);
+	assert(!client->ps.stats[STAT_GRAPPLE_FLIGHT] && !client->grapple_ready);
 	Place(-100, -145, 24.125f);
 	usercmd_t cmd = {.buttons = BUTTON_USE, .msec = 50};
 	cmd.angles[PITCH] = ANGLE2SHORT(-35);
 	ClientThink(player, &cmd);
+	assert(client->ps.stats[STAT_GRAPPLE_FLIGHT] && !(client->ps.pmove.pm_flags & PMF_GRAPPLING));
+	assert(!client->grapple_ready && player->s.origin[0] == -100);
+	cmd.buttons = 0;
+	ClientThink(player, &cmd);
+	assert(client->ps.stats[STAT_GRAPPLE_FLIGHT] && !client->grapple_ready);
+	ClientThink(player, &cmd);
+	assert(!client->ps.stats[STAT_GRAPPLE_FLIGHT] && client->grapple_ready > level.time);
 	assert(client->ps.pmove.pm_flags & PMF_GRAPPLING);
 	assert(client->ps.stats[STAT_GRAPPLE_X] > 63 * 8 && client->ps.stats[STAT_GRAPPLE_Z] > 140 * 8);
 
 	/* Replay the next command on the client and compare to ClientThink. */
 	pmove_t replay = {.s = client->ps.pmove, .trace = PMTrace, .pointcontents = Contents};
-	cmd.buttons = 0;
 	replay.cmd = cmd;
 	PM_GrapplePull(&replay, client->ps.stats);
 	Pmove(&replay);
@@ -689,7 +780,8 @@ CheckMobility(void)
 	assert(player->s.origin[2] > 130 && player->s.origin[0] > 44 && player->s.origin[0] < 48.1f);
 	assert(!(client->ps.pmove.pm_flags & PMF_GRAPPLING));
 	Think(0, 0, 0, BUTTON_USE, 50);
-	assert(!(client->ps.pmove.pm_flags & PMF_GRAPPLING)); /* cooldown */
+	assert(!(client->ps.pmove.pm_flags & PMF_GRAPPLING) && !client->ps.stats[STAT_GRAPPLE_FLIGHT]);
+	assert(center_messages == messages + 1); /* cooldown */
 
 	/* Aim at the upper lip via inventory Use and run onto the platform. */
 	level.framenum += 50;
@@ -698,7 +790,7 @@ CheckMobility(void)
 	VectorSet(client->v_angle, -41, 0, 0);
 	gitem_t *hook = FindItem("Grappling Hook");
 	hook->use(player, hook);
-	assert(client->ps.pmove.pm_flags & PMF_GRAPPLING);
+	assert(client->ps.stats[STAT_GRAPPLE_FLIGHT] && !(client->ps.pmove.pm_flags & PMF_GRAPPLING));
 	for (int i = 0; i < 22; ++i)
 		Think(0, 400, 0, 0, 50);
 	assert(player->groundentity && player->s.origin[2] > 215.5f && player->s.origin[0] > 64);
@@ -827,8 +919,9 @@ CheckBotClimbDecision(void)
 	VectorSet(perch->s.origin, 200, -145, 216.125f);
 	Bot_ServerCommand("bot_vantage");
 	Bot_RunFrame();
-	assert(player->client->ps.pmove.pm_flags & PMF_GRAPPLING);
-	for (int i = 0; i < 30 && !player->groundentity; i++)
+	assert(player->client->ps.stats[STAT_GRAPPLE_FLIGHT]);
+	for (int i = 0; i < 30 && (player->client->ps.stats[STAT_GRAPPLE_FLIGHT] ||
+		!player->groundentity || (player->client->ps.pmove.pm_flags & PMF_GRAPPLING)); i++)
 	{
 		level.time = ++level.framenum * FRAMETIME;
 		Bot_RunFrame();
