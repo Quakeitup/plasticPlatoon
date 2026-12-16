@@ -668,6 +668,14 @@ static void TestPrimaryViewHistory(void)
     entity_t gun;
     assert(SS_AddSlotViewWeapon(0,&camera,&cl.frame.playerstate,&gun));
     assert(gun.frame==6 && gun.oldframe==5 && gun.backlerp==0.75f);
+    cl.frame.playerstate.stats[STAT_MATCH_MODE]=MATCH_ZOMBIES;
+    cl.frame.playerstate.stats[STAT_OBJECTIVE_A+1]=1;
+    assert(SS_AddSlotViewWeapon(0,&camera,&cl.frame.playerstate,&gun));
+    assert(gun.flags & RF_PP_INFECTED);
+    cl.frame.playerstate.stats[STAT_OBJECTIVE_A+1]=0;
+    assert(SS_AddSlotViewWeapon(0,&camera,&cl.frame.playerstate,&gun));
+    assert(!(gun.flags & RF_PP_INFECTED));
+    cl.frame.playerstate.stats[STAT_MATCH_MODE]=MATCH_DEATHMATCH;
     cl.frame.playerstate.pmove.origin[0]=300*8;
     assert(SS_GetPreviousPlayerState(host)==&cl.frame.playerstate);
 

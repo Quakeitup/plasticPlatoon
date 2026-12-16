@@ -972,11 +972,7 @@ GL3_DrawAliasModel(entity_t *entity, const gl3model_t *model)
 	// Note: gl_overbrightbits are now applied in shader.
 
 	if (entity->flags & RF_PP_INFECTED)
-	{
-		shadelight[0] *= 0.22f;
-		shadelight[1] = Q_max(0.35f, shadelight[1] * 0.60f);
-		shadelight[2] *= 0.32f;
-	}
+		VectorClear(shadelight);
 
 	/* ir goggles color override */
 	if ((r_newrefdef.rdflags & RDF_IRGOGGLES) && (entity->flags & RF_IR_VISIBLE))

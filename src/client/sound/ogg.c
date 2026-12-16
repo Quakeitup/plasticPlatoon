@@ -328,6 +328,8 @@ OGG_PlayNamedTrack(const char *track, qboolean flush)
 		ogg_numsamples = 0;
 		ogg_status = PLAY;
 		ogg_mission_active = OGG_IsFanfare(ogg_current_filename);
+		if (ogg_mission_active)
+			S_StopResultSounds();
 		return true;
 	}
 

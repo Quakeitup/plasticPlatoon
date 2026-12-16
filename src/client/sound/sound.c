@@ -180,6 +180,20 @@ qboolean s_active;
 
 qboolean snd_is_underwater;
 
+/* Apply at playback, since the stream may already have seconds of music
+ * queued. Dip to 15% over 25 ms and restore the user's mix over 400 ms. */
+static float music_gain = 1.0f;
+
+float
+S_MusicGain(qboolean duck, float seconds)
+{
+	if (duck)
+		music_gain = Q_max(0.15f, music_gain - seconds * (0.85f / 0.025f));
+	else
+		music_gain = Q_min(1.0f, music_gain + seconds * (0.85f / 0.4f));
+	return music_gain;
+}
+
 float
 S_VoiceVolume(void)
 {
@@ -735,6 +749,8 @@ S_FindOrCreateSfx(const char *name)
 	strcpy(sfx->name, name);
 	sfx->registration_sequence = s_registration_sequence;
 	sfx->is_silenced_muzzle_flash = false;
+	sfx->is_result = !strcmp(name, PP_ZOMBIE_WIN_SOUND) || !strcmp(name, PP_ROUND_WIN_SOUND) ||
+		!strcmp(name, PP_ROUND_DRAW_SOUND) || !strcmp(name, PP_FLAG_CAPTURE_SOUND);
 
 	return sfx;
 }
@@ -763,6 +779,7 @@ S_AliasName(const char *aliasname, const char *truename)
 	}
 
 	sfx->cache = NULL;
+	sfx->is_result = false;
 	Q_strlcpy(sfx->name, aliasname, sizeof(sfx->name));
 	sfx->registration_sequence = s_registration_sequence;
 	sfx->truename = Z_Malloc(strlen(truename) + 1);
@@ -1106,6 +1123,32 @@ S_FreePlaysound(playsound_t *ps)
 	s_freeplays.next = ps;
 }
 
+/* Awards can start while a previous round's cue is still playing, or
+ * before a queued cue has even reached the mixer. Leave other SFX alone. */
+void
+S_StopResultSounds(void)
+{
+	music_gain = 1.0f;
+	for (playsound_t *ps = s_pendingplays.next, *next; ps != &s_pendingplays; ps = next)
+	{
+		next = ps->next;
+		if (ps->sfx->is_result)
+			S_FreePlaysound(ps);
+	}
+	for (int i = 0; i < s_numchannels; ++i)
+	{
+		channel_t *ch = &channels[i];
+		if (!ch->sfx || !ch->sfx->is_result)
+			continue;
+#if USE_OPENAL
+		if (sound_started == SS_OAL)
+			AL_StopChannel(ch);
+		else
+#endif
+			memset(ch, 0, sizeof(*ch));
+	}
+}
+
 static void
 S_InsertPlaysound(playsound_t *ps, playsound_t *before)
 {
@@ -1287,6 +1330,12 @@ S_StartSoundSpaced(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
 		/* couldn't load the sound's data */
 		return;
 	}
+
+	/* A secondary split-screen connection can deliver a late round cue. */
+	if (sfx->is_result &&
+		(!strcmp(cl.configstrings[CS_CDTRACK], PP_DM_MUSIC_PREFIX PP_MISSION_COMPLETE_MUSIC) ||
+		 !strcmp(cl.configstrings[CS_CDTRACK], PP_DM_MUSIC_PREFIX PP_ROUND_LOST_MUSIC)))
+		return;
 
 	/* make the playsound_t */
 	ps = S_AllocPlaysound();
@@ -1512,6 +1561,7 @@ S_StopAllSounds(void)
 	}
 
 	/* clear all the playsounds */
+	music_gain = 1.0f;
 	memset(s_playsounds, 0, sizeof(s_playsounds));
 	s_freeplays.next = s_freeplays.prev = &s_freeplays;
 	s_pendingplays.next = s_pendingplays.prev = &s_pendingplays;

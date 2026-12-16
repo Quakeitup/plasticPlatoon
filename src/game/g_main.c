@@ -384,10 +384,19 @@ CheckNeedPass(void)
 }
 
 qboolean
-DM_TeamScoreLimitHit(void)
+DM_ScoreLimitHit(void)
 {
-	return fraglimit->value && (DM_TeamScore(PP_TEAM_GREEN) >= fraglimit->value ||
-			DM_TeamScore(PP_TEAM_RED) >= fraglimit->value);
+	if (!fraglimit->value)
+		return false;
+	if (DM_IsTeamMatch())
+		return DM_TeamScore(PP_TEAM_GREEN) >= fraglimit->value ||
+			DM_TeamScore(PP_TEAM_RED) >= fraglimit->value;
+	for (int i = 0; i < maxclients->value; i++)
+	{
+		if (g_edicts[i + 1].inuse && game.clients[i].resp.score >= fraglimit->value)
+			return true;
+	}
+	return false;
 }
 
 qboolean
@@ -399,9 +408,6 @@ DM_TimeLimitHit(void)
 void
 CheckDMRules(void)
 {
-	int i;
-	gclient_t *cl;
-
 	if (level.intermissiontime)
 	{
 		return;
@@ -421,33 +427,10 @@ CheckDMRules(void)
 		return;
 	}
 
-	if (fraglimit->value)
+	if (DM_ScoreLimitHit())
 	{
-		if (DM_IsTeamMatch())
-		{
-			if (DM_TeamScoreLimitHit())
-			{
-				gi.bprintf(PRINT_HIGH, "Team score limit hit.\n");
-				EndDMLevel();
-			}
-			return;
-		}
-		for (i = 0; i < maxclients->value; i++)
-		{
-			cl = game.clients + i;
-
-			if (!g_edicts[i + 1].inuse)
-			{
-				continue;
-			}
-
-			if (cl->resp.score >= fraglimit->value)
-			{
-				gi.bprintf(PRINT_HIGH, "Score limit hit.\n");
-				EndDMLevel();
-				return;
-			}
-		}
+		gi.bprintf(PRINT_HIGH, DM_IsTeamMatch() ? "Team score limit hit.\n" : "Score limit hit.\n");
+		EndDMLevel();
 	}
 }
 

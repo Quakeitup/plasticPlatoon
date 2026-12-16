@@ -178,6 +178,13 @@ Hunt(const bot_order_t *previous)
 		}
 	}
 	if (!count) return;
+	/* The last survivor's waypoint is public to the pack, even through walls. */
+	if (count == 1)
+	{
+		int last = humans[0];
+		VectorCopy(g_edicts[last].s.origin, tracks[last].trail);
+		tracks[last].seen_until = level.framenum + 5;
+	}
 	Survivors(humans, count, previous);
 	for (int i = 1; i <= game.maxclients; i++)
 	{

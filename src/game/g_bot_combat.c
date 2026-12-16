@@ -160,7 +160,7 @@ typedef struct
 } bot_weapon_t;
 
 static const bot_weapon_t weapons[] = {
-	[WEAP_KNIFE]        = {   0,  42,   76, 0.95f,    0 },
+	[WEAP_KNIFE]        = {   0,  42, KNIFE_REACH + 20, 0.95f, 0 },
 	[WEAP_BLASTER]      = {   0, 250,  950, 1.15f,    0 },
 	[WEAP_SHOTGUN]      = {   0, 150,  480, 2.05f,    0 },
 	[WEAP_SUPERSHOTGUN] = {   0, 100,  440, 2.55f,    0 },

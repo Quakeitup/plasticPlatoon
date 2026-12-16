@@ -21,10 +21,10 @@ static struct
 	vec3_t sites[MAX_EDICTS];
 	int site_items[MAX_EDICTS];
 	int site_count, site, hill_color, control_ticks, controller;
-	int phase, deadline, remaining, starters;
+	int phase, deadline, remaining;
 	int win_sound, draw_sound, capture_sound;
-	int winner; /* team or one-based client number, zero for a draw */
-	edict_t *duel_winner;
+	int winner; /* side or one-based client number, zero for a draw */
+	edict_t *survivor, *last_infected;
 	edict_t *first_zombie;
 } match;
 
@@ -87,12 +87,12 @@ DM_ResetMode(void)
 	int mode = deathmatch->value ? gi.cvar("sv_matchmode", "0", CVAR_SERVERINFO | CVAR_LATCH)->value : 0;
 	dm_match_mode = mode >= 0 && mode < MATCH_COUNT ? mode : MATCH_DEATHMATCH;
 	if (dm_match_mode == MATCH_CTF)
-		match.capture_sound = gi.soundindex("misc/flag_captured.wav");
+		match.capture_sound = gi.soundindex(PP_FLAG_CAPTURE_SOUND);
 	else if (dm_match_mode == MATCH_SURVIVAL || dm_match_mode == MATCH_ZOMBIES)
 	{
 		match.win_sound = gi.soundindex(dm_match_mode == MATCH_ZOMBIES
-				? "misc/zombie_round_complete.wav" : "misc/round_win.wav");
-		match.draw_sound = gi.soundindex("misc/round_draw.wav");
+				? PP_ZOMBIE_WIN_SOUND : PP_ROUND_WIN_SOUND);
+		match.draw_sound = gi.soundindex(PP_ROUND_DRAW_SOUND);
 	}
 }
 
@@ -242,12 +242,11 @@ DropFlag(edict_t *ent)
 	}
 }
 
-/* A deciding team score goes straight to personalized awards music.
- * Avoid playing the shared celebration over the losing team's track. */
+/* CheckDMRules starts awards music on this same frame in solo and team games. */
 static void
 PlayResultSound(int sound)
 {
-	if (DM_IsTeamMatch() && (DM_TeamScoreLimitHit() || DM_TimeLimitHit()))
+	if (DM_TimeLimitHit() || DM_ScoreLimitHit())
 		return;
 	gi.sound(world, CHAN_VOICE | CHAN_RELIABLE, sound, 0.9f, ATTN_NONE, 0);
 }
@@ -310,7 +309,8 @@ DM_ModeLeave(edict_t *ent)
 	if (dm_match_mode == MATCH_CTF) DropFlag(ent);
 	ent->client->deathmatch_round.in_round = false;
 	ent->client->deathmatch_round.infected = false;
-	if (match.duel_winner == ent) match.duel_winner = NULL;
+	if (match.survivor == ent) match.survivor = NULL;
+	if (match.last_infected == ent) match.last_infected = NULL;
 	if (match.first_zombie == ent) match.first_zombie = NULL;
 }
 
@@ -321,10 +321,9 @@ DM_ModeDeath(edict_t *ent, edict_t *attacker)
 	if (dm_match_mode == MATCH_CTF) DropFlag(ent);
 	if (dm_match_mode != MATCH_ZOMBIES || match.phase != ROUND_LIVE) return;
 	deathmatch_round_t *r = &ent->client->deathmatch_round;
-	if (match.starters == 2 && !match.duel_winner && attacker && attacker != ent && Playing(attacker))
-		match.duel_winner = attacker;
-	if (!r->infected)
+	if (r->in_round && !r->infected)
 	{
+		match.last_infected = ent;
 		r->infected = true;
 		if (attacker && attacker != ent && Playing(attacker) && attacker->client->deathmatch_round.infected)
 		{
@@ -358,8 +357,8 @@ StartRound(int count)
 	int first = zombies ? (int)((unsigned)randk() % count) : -1;
 	match.phase = ROUND_LIVE;
 	match.first_zombie = NULL;
-	match.starters = count;
-	match.duel_winner = NULL;
+	match.survivor = match.last_infected = NULL;
+	match.winner = 0;
 	match.deadline = level.framenum + ROUND_TICKS;
 	match.remaining = count - zombies;
 	if (DM_IsTeamMatch())
@@ -386,6 +385,7 @@ StartRound(int count)
 		p->client->deathmatch_round.in_round = true;
 		p->client->deathmatch_round.infected = first == 0;
 		if (first == 0) match.first_zombie = p;
+		else if (zombies && match.remaining == 1) match.survivor = p;
 		--first;
 	}
 	for (int i = 1; i <= game.maxclients; ++i)
@@ -401,11 +401,36 @@ StartRound(int count)
 }
 
 static void
-FinishRound(edict_t *winner)
+EndRound(int result)
 {
 	match.phase = ROUND_OVER;
-	match.winner = !winner ? 0 : DM_IsTeamMatch() ? (int)DM_PlayerTeam(winner) : (int)(winner - g_edicts);
+	match.winner = result;
 	match.deadline = level.framenum + ROUND_BREAK;
+	match.survivor = NULL;
+	PlayResultSound(result ? match.win_sound : match.draw_sound);
+}
+
+static void
+FinishZombieRound(int side)
+{
+	for (int i = 1; i <= game.maxclients; ++i)
+	{
+		edict_t *p = &g_edicts[i];
+		if (!Playing(p) || !p->client->deathmatch_round.in_round) continue;
+		/* The last conversion ends the round before the victim can join
+		 * the winning side. Zombies waiting to respawn still get credit. */
+		if (side == ZOMBIE_WIN_INFECTED ? DM_IsZombie(p) && p != match.last_infected :
+			!DM_IsZombie(p) && Alive(p))
+			DM_AddPoints(p, 1);
+	}
+	gi.bprintf(PRINT_HIGH, "%s win the round!\n",
+		side == ZOMBIE_WIN_INFECTED ? "Zombies" : "Survivors");
+	EndRound(side);
+}
+
+static void
+FinishRound(edict_t *winner)
+{
 	if (!winner)
 		gi.bprintf(PRINT_HIGH, "Round drawn.\n");
 	else if (DM_IsTeamMatch())
@@ -425,7 +450,7 @@ FinishRound(edict_t *winner)
 		DM_AddPoints(winner, 1);
 		gi.bprintf(PRINT_HIGH, "%s wins the round!\n", winner->client->pers.netname);
 	}
-	PlayResultSound(winner ? match.win_sound : match.draw_sound);
+	EndRound(!winner ? 0 : DM_IsTeamMatch() ? (int)DM_PlayerTeam(winner) : (int)(winner - g_edicts));
 }
 
 static void
@@ -457,9 +482,15 @@ RoundFrame(void)
 		match.remaining = alive;
 		if (zombies)
 		{
-			if (match.duel_winner) FinishRound(match.duel_winner);
-			else if (!infected || !alive || count < 2) FinishRound(NULL);
-			else if (match.starters > 2 && alive == 1) FinishRound(last);
+			match.survivor = alive == 1 ? last : NULL;
+			if (count < 2 || !infected || (!alive && !match.last_infected))
+				FinishRound(NULL); /* a side left the game */
+			else if (!alive)
+				FinishZombieRound(ZOMBIE_WIN_INFECTED);
+			else if (level.framenum >= match.deadline)
+				FinishZombieRound(ZOMBIE_WIN_SURVIVORS);
+			match.last_infected = NULL;
+			return;
 		}
 		else if (DM_IsTeamMatch() ? (living_sides & both) != both : alive <= 1)
 			FinishRound(last);
@@ -546,8 +577,16 @@ DM_ModeStats(edict_t *ent)
 		stats[STAT_OBJECTIVE] = match.phase;
 		stats[STAT_OBJECTIVE_A] = match.remaining;
 		stats[STAT_OBJECTIVE_A+1] = ent->client->deathmatch_round.infected;
-		stats[STAT_OBJECTIVE_A+2] = match.winner;
-		stats[STAT_OBJECTIVE_B] = ent->client->deathmatch_round.infections;
+		stats[STAT_OBJECTIVE_A+2] = match.phase == ROUND_OVER ? match.winner : 0;
+		memset(stats + STAT_OBJECTIVE_B, 0, 3 * sizeof(*stats));
+		if (dm_match_mode == MATCH_ZOMBIES && match.phase == ROUND_LIVE)
+		{
+			stats[STAT_INFECTIONS] = ent->client->deathmatch_round.infections;
+			/* Publish independently of entity visibility, including across
+			 * closed doors and separate map areas. */
+			if (match.survivor && DM_IsZombie(ent))
+				WritePoint(stats + STAT_OBJECTIVE_B, match.survivor->s.origin);
+		}
 	}
 }
 

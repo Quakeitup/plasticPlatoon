@@ -22,9 +22,10 @@ updated client for markers, directions, round timers and infection colors.
 
 At the end of a team match, the losing side hears the defeat music during
 the awards screen. Winners, spectators and tied teams hear the usual theme.
-Split-screen uses Player 1’s result for the shared speakers. Mid-match flag
-captures and Survival rounds keep their short cues. The deciding score goes
-straight to the awards music.
+Split-screen uses Player 1’s result for the shared speakers. During a match,
+the music dips to 15% of its usual volume for flag captures, round wins and
+draws, then fades back up. When a score or time limit ends the match, the
+awards music takes over immediately, cutting short any remaining round cue.
 
 **King of the Hill** moves every 60 seconds among placed weapon pickups.
 Maps with fewer than two weapon sites also use deathmatch starts. Taking the
@@ -52,6 +53,7 @@ the zombies with 150 health.
 Look for a solid black silhouette with two bright red eyes. The eyes
 stay visible in darkness without lighting up nearby surfaces.
 All infected players wear this skin, even with `cl_noskins` enabled.
+In first person, zombies see black hands and a black knife.
 Your chosen color returns when you play as a human again.
 
 Zombies run 25% faster and have unlimited respawns. They carry only a knife.
@@ -61,12 +63,17 @@ One hit infects a human through armor and extra health. Spawn protection
 and invulnerability still work. Zombies cannot pick up weapons or ammo,
 throw grenades, use perks or ultimates, operate mounted guns or board vehicles.
 
-The last human wins. With two players, the
-first opponent elimination wins. The zombie HUD shows personal infections
-across rounds. Those count separately from round wins.
+Survivors win if anyone remains human when the three-minute timer runs out.
+Each surviving human earns a round win. Zombies win by infecting everyone.
+Each zombie except the last player converted earns a round win. The same
+rules apply with two players. Personal infections on the zombie HUD count
+separately from round wins.
+
+When one human remains, their HUD says **MARKED**. Zombies see a gold
+chevron above that survivor through walls and a direction on their HUD.
 
 Survival and Zombies require at least two players, including bots. Both teams
-must have players for team Survival. Unresolved rounds end in a draw after
+must have players for team Survival. Unresolved Survival rounds end in a draw after
 three minutes. A fanfare and a shared banner announce the winning player
 or team during the four-second break. Zombies has its own victory music.
 Draws have a separate sound.
@@ -361,7 +368,8 @@ with the release build and asset pack to check all six specialist plans over two
 * **Zombies** pick up a fresh trail from each living human every 3.5 seconds,
   even if the human stays quiet. The pack shares sightings and investigates
   sounds. The first zombie pursues directly. Others can approach from the
-  sides or search near the last known position. When a zombie spots a
+  sides or search near the last known position. The pack tracks the last
+  survivor's waypoint even without a sighting. When a zombie spots a
   survivor, it closes the gap at a run and swings its knife once the
   survivor is within reach. Walls block the strike.
 * **Survivor bots in Zombies** follow a nearby player or group around a bot

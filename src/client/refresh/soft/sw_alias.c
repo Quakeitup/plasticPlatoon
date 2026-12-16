@@ -608,6 +608,9 @@ R_AliasSetupLighting(entity_t *currententity)
 		}
 	}
 
+	if (currententity->flags & RF_PP_INFECTED)
+		VectorClear(light);
+
 	if(r_colorlight->value == 0)
 	{
 		float temp = (light[0] + light[1] + light[2]) / 3.0;

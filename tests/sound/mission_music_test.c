@@ -9,6 +9,8 @@ sound_t sound;
 sndstarted_t sound_started;
 int paintedtime, s_rawend, active_buffers;
 static int played;
+static int result_stops;
+void S_StopResultSounds(void) { ++result_stops; }
 static cvar_t one = {.value = 1}, zero;
 
 void Com_Printf(const char *fmt, ...) {}
@@ -40,7 +42,9 @@ static void DecodeFanfare(void)
 
 static void TestTeamAwards(const char *track)
 {
+	result_stops = 0;
 	OGG_PlayTrack(track, true, true);
+	assert(result_stops == 1);
 	assert(ogg_status == PLAY && ogg_deathmatch && ogg_mission_active);
 	assert(!strcmp(ogg_current_filename, track + strlen(PP_DM_MUSIC_PREFIX)));
 	for (int i = 0; i < 1000 && ogg_mission_active; ++i)
@@ -48,6 +52,7 @@ static void TestTeamAwards(const char *track)
 	assert(ogg_status == PLAY && !ogg_mission_active && !strcmp(ogg_current_filename, briefing_music));
 	assert(s_rawend >= sound.speed * 11);
 	OGG_PlayTrack(track, true, true); /* Refreshing map music must not replay the awards. */
+	assert(result_stops == 1);
 	assert(!strcmp(ogg_current_filename, briefing_music));
 	OGG_Stop();
 }

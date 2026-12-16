@@ -243,7 +243,7 @@ static void
 CL_ReplayMovement(pmove_t *pm, int ack, int current, const usercmd_t *cmds,
 	const usercmd_t *pending, short origins[CMD_BACKUP][3], int *sequences, const short *stats)
 {
-	pm->zombie = stats[STAT_MATCH_MODE] == MATCH_ZOMBIES && stats[STAT_OBJECTIVE_A + 1];
+	pm->zombie = PP_InfectedView(stats);
 	for (int seq = ack + 1; seq <= current; ++seq)
 	{
 		int index = seq & (CMD_BACKUP - 1);

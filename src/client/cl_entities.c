@@ -1855,7 +1855,7 @@ CL_AddPacketEntities(frame_t *frame)
 
 		PP_ApplySoldierBodyTrial(s1, &ent);
 		/* Use the server's infection bit, even with cl_noskins or a temporary
-		 * powerup shell. Keep the original green tint for older asset packs.
+		 * powerup shell. Older asset packs fall back to a black silhouette.
 		 * Only override this body submission, never the shared clientinfo. */
 		if (s1->modelindex == 255 && (renderfx & RF_PP_INFECTED) && cl.zombie_skin)
 		{
@@ -2329,6 +2329,7 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops, entity_t *view_w
 		base_origin, base_angles, gun.origin, gun.angles);
 
 	gun.flags = RF_MINLIGHT | RF_DEPTHHACK | RF_WEAPONMODEL;
+	if (PP_InfectedView(ps->stats)) gun.flags |= RF_PP_INFECTED;
 	gun.backlerp = 1.0f - gun_lerp;
 	if (dual)
 	{

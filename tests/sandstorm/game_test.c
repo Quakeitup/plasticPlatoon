@@ -2045,6 +2045,41 @@ static void test_team_awards_music(void)
     puts("Team awards music for match point, timeout, spectators and ties passed");
 }
 
+static void test_solo_awards_music(void)
+{
+    static cvar_t limit = {.value = 1};
+    for (int mode = MATCH_SURVIVAL; mode <= MATCH_ZOMBIES; ++mode)
+    {
+        for (int timeout = 0; timeout <= 1; ++timeout)
+        {
+            mode_setup(mode, false);
+            g_edicts[3].client->resp.spectator = true;
+            mode_step(31);
+            G_Spawn()->classname = "info_player_intermission";
+            edict_t *exit = G_Spawn();
+            exit->classname = "target_changelevel";
+            exit->map = "pp_sandbox2";
+            if (timeout)
+            {
+                timelimit = &limit;
+                level.time = 60;
+            }
+            else
+                fraglimit = &limit;
+            match_cues = 0;
+            edict_t *winner = DM_IsZombie(&g_edicts[2]) ? &g_edicts[2] : &g_edicts[1];
+            edict_t *victim = winner == &g_edicts[1] ? &g_edicts[2] : &g_edicts[1];
+            victim->health = 0;
+            DM_ModeDeath(victim, winner);
+            CheckDMRules();
+            assert(winner->client->resp.score == 1 && !victim->client->resp.score);
+            assert(level.intermission_state == INTERMISSION_DM_AWARDS && !match_cues);
+            assert(!strcmp(music_track, PP_DM_MUSIC_PREFIX PP_MISSION_COMPLETE_MUSIC));
+        }
+    }
+    puts("Deciding solo Survival and Zombies rounds play only awards music");
+}
+
 static void test_ultimate_ready_cue(void)
 {
     for (int mode = MATCH_DEATHMATCH; mode < MATCH_COUNT; ++mode)
@@ -2161,9 +2196,24 @@ static void test_round_modes(void)
     assert(strstr(player_skins[human - g_edicts - 1], "\\soldier/gray"));
     human->client->loadout.perks = 1 << PERK_GRENADIER;
     assert(!DM_HasPerk(human, PERK_GRENADIER));
+    VectorSet(other->s.origin, 730, -190, 250);
     mode_step(1);
-    assert(stats[STAT_OBJECTIVE] == ROUND_OVER && other->client->resp.score == 1);
-    assert(stats[STAT_OBJECTIVE_A+2] == other - g_edicts && match_cues == 3);
+    assert(stats[STAT_OBJECTIVE] == ROUND_LIVE && stats[STAT_OBJECTIVE_A] == 1 && match_cues == 2);
+    DM_ModeStats(z);
+    DM_ModeStats(other);
+    short *hunt = z->client->ps.stats;
+    assert(hunt[STAT_INFECTIONS] == 1 && hunt[STAT_OBJECTIVE_B] == 730);
+    assert(hunt[STAT_OBJECTIVE_B+1] == -190 && hunt[STAT_OBJECTIVE_B+2] == 250);
+    assert(!other->client->ps.stats[STAT_OBJECTIVE_B]);
+    other->s.origin[0] = 840;
+    mode_step(1798);
+    DM_ModeStats(z);
+    assert(hunt[STAT_OBJECTIVE_B] == 840 && !other->client->resp.score);
+    mode_step(1);
+    DM_ModeStats(z);
+    assert(!hunt[STAT_OBJECTIVE_B] && stats[STAT_OBJECTIVE] == ROUND_OVER);
+    assert(other->client->resp.score == 1 && !human->client->resp.score && !z->client->resp.score);
+    assert(stats[STAT_OBJECTIVE_A+2] == ZOMBIE_WIN_SURVIVORS && match_cues == 3);
     assert(!strcmp(model_names[match_cue_index], "misc/zombie_round_complete.wav"));
     mode_step(40);
     assert(stats[STAT_OBJECTIVE] == ROUND_LIVE && stats[STAT_OBJECTIVE_A] == 2);
@@ -2176,22 +2226,54 @@ static void test_round_modes(void)
         else assert(DM_CanPickup(p, FindItem("Shotgun")) && p->client->pers.weapon != knife);
     }
     assert(!strcmp(Info_ValueForKey(c->client->pers.userinfo, "skin"), "soldier/red"));
+    /* Both remaining humans win if the timer expires without an infection. */
+    int before[] = {0, a->client->resp.score, b->client->resp.score, c->client->resp.score};
+    mode_step(1800);
+    assert(stats[STAT_OBJECTIVE_A+2] == ZOMBIE_WIN_SURVIVORS);
+    for (int i = 1; i <= 3; ++i)
+        assert(g_edicts[i].client->resp.score == before[i] + !DM_IsZombie(&g_edicts[i]));
+
     mode_setup(MATCH_ZOMBIES, false);
     c->client->resp.spectator = true;
-    mode_step(32);
-    assert(stats[STAT_OBJECTIVE] == ROUND_LIVE);
-    DM_ModeDeath(b, a);
+    mode_step(31);
+    z = DM_IsZombie(a) ? a : b;
+    human = z == a ? b : a;
+    DM_ModeStats(z);
+    assert(z->client->ps.stats[STAT_OBJECTIVE_B] == (int)lroundf(human->s.origin[0]));
+    DM_ModeDeath(z, human);
     mode_step(1);
-    assert(stats[STAT_OBJECTIVE] == ROUND_OVER && a->client->resp.score == 1);
-    assert(match_cues == 4 && stats[STAT_OBJECTIVE_A+2] == 1);
+    assert(stats[STAT_OBJECTIVE] == ROUND_LIVE && !human->client->resp.score);
+    DM_ModeDeath(human, z);
+    mode_step(1);
+    assert(stats[STAT_OBJECTIVE] == ROUND_OVER && z->client->resp.score == 1);
+    assert(!human->client->resp.score && !c->client->resp.score);
+    assert(match_cues == 5 && stats[STAT_OBJECTIVE_A+2] == ZOMBIE_WIN_INFECTED);
     assert(!strcmp(model_names[match_cue_index], "misc/zombie_round_complete.wav"));
     mode_setup(MATCH_SURVIVAL, false);
     mode_step(31);
     mode_step(1800);
     assert(stats[STAT_OBJECTIVE] == ROUND_OVER && !stats[STAT_OBJECTIVE_A+2]);
-    assert(match_cues == 5 && !strcmp(model_names[match_cue_index], "misc/round_draw.wav"));
+    assert(match_cues == 6 && !strcmp(model_names[match_cue_index], "misc/round_draw.wav"));
+
+    /* An infection on the final tick beats the timer. The first convert
+     * shares the win, but the final victim does not. */
+    mode_setup(MATCH_ZOMBIES, false);
+    mode_step(31);
+    z = DM_IsZombie(a) ? a : DM_IsZombie(b) ? b : c;
+    human = z == a ? b : a;
+    other = z == c ? b : c;
+    DM_ModeDeath(human, z);
+    PutClientInServer(human);
+    mode_step(1799);
+    assert(stats[STAT_OBJECTIVE] == ROUND_LIVE);
+    DM_ModeDeath(other, human);
+    mode_step(1);
+    assert(stats[STAT_OBJECTIVE] == ROUND_OVER && match_cues == 7);
+    assert(stats[STAT_OBJECTIVE_A+2] == ZOMBIE_WIN_INFECTED);
+    assert(z->client->resp.score == 1 && human->client->resp.score == 1);
+    assert(!other->client->resp.score);
     puts("Round winners, countdown and one reliable cue per win or draw passed");
-    puts("Survival squads, late joins, rounds, Zombies, conversions and duels passed");
+    puts("Survival squads, Zombies timeouts, final survivor tracking and last infections passed");
 }
 
 static void mark_bots(void)
@@ -2330,14 +2412,13 @@ static void test_bot_orders(void)
     BotOrders_Frame();
     assert(first->focus == 3 && second->focus == 3 && second->role == BOT_FLANK);
     c->s.origin[0] = 1750;
-    BotOrders_Sighting(b, 3);
     level.framenum += 5;
     BotOrders_Frame();
-    assert(first->point[0] == 1750); /* a packmate saw the survivor */
+    assert(first->point[0] == 1750); /* the waypoint follows even an unseen survivor */
     a->s.origin[0] = 1680;
     level.framenum += 25;
     BotOrders_Frame();
-    assert(first->role == BOT_SWEEP);
+    assert(first->role == BOT_HUNT && first->point[0] == 1750);
     BotOrders_Reset();
     assert(first->role == BOT_FREE && !second->focus);
     puts("Bot flag roles, hill support, Survival regrouping and zombie pursuit passed");
@@ -2387,6 +2468,7 @@ int main(int argc, char **argv)
     test_deathmatch_items();
     test_team_match_scores();
     test_team_awards_music();
+    test_solo_awards_music();
     test_hills(); test_ultimate_ready_cue(); test_flags(); test_round_modes();
     test_bot_orders();
     puts("Sandstorm extraction, cinematic camera, Quartermaster purchases, co-op ready and save/load passed");

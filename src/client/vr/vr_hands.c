@@ -102,6 +102,7 @@ VR_AddHands(refdef_t *scene, XrVector3f head, float yaw, const vec3_t center)
 		if (scene->num_entities > MAX_ENTITIES - (carrying ? 2 : 1)) continue;
 
 		entity_t ent = {.model = hands[hand], .flags = RF_MINLIGHT | RF_NOSHADOW};
+		if (PP_InfectedView(ps->stats)) ent.flags |= RF_PP_INFECTED;
 		VR_Offset(pose.position, head, yaw, ent.origin);
 		if (VectorLength(ent.origin) > 1.5f * VR_UNITS_PER_METER) continue;
 		VectorAdd(ent.origin, center, ent.origin);

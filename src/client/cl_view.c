@@ -787,6 +787,7 @@ V_RenderView(float stereo_separation)
 #endif
 	CL_PerfEndView(0, &cl.refdef);
 
+	SCR_DrawSurvivorMarker(&cl.refdef, cl.frame.playerstate.stats, SCR_GetHUDScale());
 	int rescue_target = cl.frame.playerstate.stats[STAT_COOP_TEAMMATE];
 	if (rescue_target > 0 && rescue_target < cl_numentities)
 	{

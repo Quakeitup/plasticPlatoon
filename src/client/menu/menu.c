@@ -5282,7 +5282,7 @@ RulesChangeFunc(void *self)
 		static const char *hints[] = {
 			"Score a point for each frag", "Hold the hill. It moves every 60 seconds",
 			"One life per round. Last side standing wins",
-			"Eliminated humans turn green. Last human wins",
+			"Survive three minutes or infect everyone",
 			"Bring their flag home while yours is safe"
 		};
 		s_rules_box.generic.statusbar = coop ? NULL : hints[StartServer_Mode()];

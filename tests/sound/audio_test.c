@@ -199,6 +199,70 @@ static void TestSDLBeforeFirstCallback(void)
 	sound.buffer = NULL;
 }
 
+static void TestRoundMusic(void)
+{
+	Reset();
+	S_StopAllSounds();
+	s_volume = &one;
+	s_testsound = s_show = s_ps_sorting = &zero;
+	sfx_t *win = S_FindOrCreateSfx("misc/zombie_round_complete.wav");
+	sfx_t *other = S_FindOrCreateSfx("misc/pickup.wav");
+	assert(win->is_result && !other->is_result);
+	assert(S_FindOrCreateSfx("misc/round_win.wav")->is_result);
+	assert(S_FindOrCreateSfx("misc/round_draw.wav")->is_result);
+	assert(S_FindOrCreateSfx("misc/flag_captured.wav")->is_result);
+
+	/* A pre-buffered stereo track and a one-second cue at 1 kHz. */
+	short out[4096];
+	sound.buffer = (byte *)out;
+	sound.samples = ARRLEN(out);
+	sound.samplebits = 16;
+	sound.speed = 1000;
+	s_rawend = 1600;
+	for (int i = 0; i < s_rawend; ++i)
+		s_rawsamples[i] = (portable_samplepair_t){10000 * 256, 5000 * 256};
+	win->cache = calloc(1, sizeof(sfxcache_t) + 1000 * sizeof(short));
+	win->cache->width = 2;
+	win->cache->length = 1000;
+	win->cache->loopstart = -1;
+	for (int i = 0; i < 1000; ++i)
+		((short *)win->cache->data)[i] = 256;
+	playsound_t *ps = S_AllocPlaysound();
+	ps->sfx = win;
+	ps->volume = 255;
+	ps->entchannel = CHAN_VOICE;
+	ps->begin = 50;
+	S_InsertPlaysound(ps, &s_pendingplays);
+	SDL_PaintChannels(s_rawend);
+	assert(out[0] == 10000 && out[1] == 5000);
+	assert(out[2 * 55] > out[2 * 90]);
+	assert(out[2 * 90] == 1500 + 255 && out[2 * 90 + 1] == 750 + 255);
+	assert(out[2 * 1049] == out[2 * 90]);
+	assert(out[2 * 1250] > 1500 && out[2 * 1250] < 10000);
+	assert(out[2 * 1500] == 10000 && out[2 * 1500 + 1] == 5000);
+	assert(s_volume->value == 1);
+	free(win->cache);
+	win->cache = NULL;
+	sound.buffer = NULL;
+
+	/* The shared world voice channel replaces the previous round cue.
+	 * Awards clear both queued and playing cues, preserving other sounds. */
+	channels[0] = (channel_t){.sfx = win, .entchannel = CHAN_VOICE};
+	assert(S_PickChannel(0, CHAN_VOICE) == &channels[0]);
+	channels[0].sfx = win;
+	channels[1].sfx = other;
+	ps = S_AllocPlaysound();
+	ps->sfx = win;
+	S_InsertPlaysound(ps, &s_pendingplays);
+	ps = S_AllocPlaysound();
+	ps->sfx = other;
+	S_InsertPlaysound(ps, &s_pendingplays);
+	S_StopResultSounds();
+	assert(!channels[0].sfx && channels[1].sfx == other);
+	assert(s_pendingplays.next == ps && ps->next == &s_pendingplays);
+	S_StopAllSounds();
+}
+
 static void TestOneShots(void)
 {
 	channel_t ch = {.entnum=1,.master_vol=200,.dist_mult=0.001f};
@@ -273,6 +337,31 @@ static void TestBrushOrigin(void)
 }
 
 #ifdef USE_OPENAL
+static void TestOpenALRoundMusic(void)
+{
+	Reset();
+	sound_started = SS_OAL;
+	streamVolume = 0.6f;
+	cls.rframetime = 0.05f;
+	channels[0].sfx = S_FindOrCreateSfx("misc/round_win.wav");
+	AL_UpdateStreamGain();
+	assert(al_gain == streamVolume); /* Muted effects leave music alone. */
+	channels[0].oal_vol = 0.9f;
+	AL_UpdateStreamGain();
+	assert(fabsf(al_gain - 0.09f) < 0.0001f);
+	channels[0].sfx = NULL;
+	AL_UpdateStreamGain();
+	assert(al_gain > 0.09f && al_gain < streamVolume);
+	for (int i = 0; i < 10; ++i)
+		AL_UpdateStreamGain();
+	assert(al_gain == streamVolume);
+	channels[0].sfx = S_FindOrCreateSfx("misc/flag_captured.wav");
+	AL_UpdateStreamGain();
+	S_StopResultSounds();
+	AL_UpdateStreamGain();
+	assert(!channels[0].sfx && al_gain == streamVolume);
+}
+
 static void TestOpenAL(void)
 {
 	sfx_t effect = {0};
@@ -397,9 +486,11 @@ int main(void)
 	TestSDLBeforeFirstCallback();
 	TestSDLStereoCache();
 	TestSDLVoiceVolume();
+	TestRoundMusic();
 	TestOneShots(); TestEntitiesAndPriority(); TestLoops(); TestBrushOrigin();
 #ifdef USE_OPENAL
 	TestOpenAL();
+	TestOpenALRoundMusic();
 	TestOpenALVoiceVolume();
 	TestOpenALStereoUpload();
 	TestAutoReverb();

@@ -696,7 +696,7 @@ void BotGraph_Report(void);
 void BotCombat_ResetSounds(void);
 void Bot_ServerCommand(const char *command);
 
-#define KNIFE_REACH 56.0f
+#define KNIFE_REACH 80.0f
 void SP_info_bot_vantage(edict_t *ent);
 void ClientUpdateWeaponFov(gclient_t *client);
 void SP_pp_vehicle_tank(edict_t *tank);
@@ -1087,7 +1087,7 @@ enum
 
 void DM_RecordDeath(edict_t *player);
 qboolean DM_IsTeamMatch(void);
-qboolean DM_TeamScoreLimitHit(void);
+qboolean DM_ScoreLimitHit(void);
 qboolean DM_TimeLimitHit(void);
 int DM_TeamScore(pp_team_t team);
 void DM_ResetTeamScores(void);

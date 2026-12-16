@@ -66,6 +66,7 @@ int active_buffers;
 
 /* Locals */
 static qboolean streamPlaying;
+static float streamVolume;
 static double stream_played_seconds;
 static ALuint s_srcnums[MAX_CHANNELS - 1];
 static ALuint streamSource;
@@ -1087,7 +1088,7 @@ AL_RawSamples(int samples, int rate, int width, int channels,
 		volume = 1.0f;
 	}
 
-	qalSourcef(streamSource, AL_GAIN, volume);
+	streamVolume = volume;
 
 	/* Shove the data onto the streamSource */
 	qalSourceQueueBuffers(streamSource, 1, &buffer);
@@ -1220,6 +1221,23 @@ AL_UpdateUnderwater()
 	}
 }
 
+/* Update the source even when the decoder didn't need to queue new data. */
+static void
+AL_UpdateStreamGain(void)
+{
+	qboolean duck = false;
+	for (int i = 0; i < s_numchannels; ++i)
+	{
+		channel_t *ch = &channels[i];
+		if (ch->sfx && ch->sfx->is_result && ch->oal_vol > 0)
+		{
+			duck = true;
+			break;
+		}
+	}
+	qalSourcef(streamSource, AL_GAIN, streamVolume * S_MusicGain(duck, cls.rframetime));
+}
+
 /*
  * Main update function. Called every frame,
  * performes all necessary calculations.
@@ -1311,8 +1329,9 @@ AL_Update(void)
 	/* add music */
 	OGG_Stream();
 
-	AL_StreamUpdate();
 	AL_IssuePlaysounds();
+	AL_UpdateStreamGain();
+	AL_StreamUpdate();
 
 	AL_UpdateUnderwater();
 	AL_UpdateReverb();

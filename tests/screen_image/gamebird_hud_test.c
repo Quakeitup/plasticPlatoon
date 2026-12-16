@@ -373,6 +373,14 @@ static void test_round_results(void)
     Q_strlcpy(cl.clientinfo[1].name, "FifteenLetters!", sizeof(cl.clientinfo[1].name));
     SCR_DrawRoundResult();
     assert(!strcmp(rendered_text, "ROUND WINNER FifteenLetters! NEXT ROUND IN 4"));
+    text_rows = text_length = 0;
+    stats[STAT_OBJECTIVE_A+2] = ZOMBIE_WIN_SURVIVORS;
+    SCR_DrawRoundResult();
+    assert(!strcmp(rendered_text, "ROUND WINNER SURVIVORS NEXT ROUND IN 4"));
+    text_rows = text_length = 0;
+    stats[STAT_OBJECTIVE_A+2] = ZOMBIE_WIN_INFECTED;
+    SCR_DrawRoundResult();
+    assert(!strcmp(rendered_text, "ROUND WINNER ZOMBIES NEXT ROUND IN 4"));
     setup(1280, 720);
     stats[STAT_MATCH_MODE] = MATCH_SURVIVAL;
     stats[STAT_OBJECTIVE] = ROUND_OVER;
@@ -397,6 +405,30 @@ static void test_round_results(void)
     stats[STAT_OBJECTIVE] = ROUND_LIVE;
     SCR_DrawRoundResult();
     assert(!fills && !text_length);
+    /* The split viewport has no survivor entity. The server point alone
+     * must suffice, and only a lone survivor is marked for infected eyes. */
+    refdef_t view = {.x = 640, .width = 640, .height = 360, .fov_x = 90, .fov_y = 60};
+    stats[STAT_OBJECTIVE_A] = 1;
+    stats[STAT_OBJECTIVE_B] = 400;
+    SCR_DrawSurvivorMarker(&view, stats, 1);
+    assert(!fills);
+    stats[STAT_OBJECTIVE_A+1] = 1;
+    stats[STAT_OBJECTIVE_A] = 2;
+    SCR_DrawSurvivorMarker(&view, stats, 1);
+    assert(!fills);
+    stats[STAT_OBJECTIVE_A] = 1;
+    SCR_DrawSurvivorMarker(&view, stats, 1);
+    assert(fills);
+    fills = 0;
+    stats[STAT_OBJECTIVE_B] = -400;
+    SCR_DrawSurvivorMarker(&view, stats, 1);
+    assert(!fills);
+    stats[STAT_INFECTIONS] = 3;
+    SCR_DrawObjective(&cl.frame.playerstate, 640, 0, 640, 1);
+    assert(strstr(meter_label, "ZOMBIE +3") && strstr(meter_label, "BEHIND"));
+    stats[STAT_OBJECTIVE_A+1] = 0;
+    SCR_DrawObjective(&cl.frame.playerstate, 0, 0, 640, 1);
+    assert(strstr(meter_label, "MARKED"));
     check_bounds = false;
     puts("Round result banners, draws and match award priority passed");
 }

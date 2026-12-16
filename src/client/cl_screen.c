@@ -1793,8 +1793,13 @@ SCR_DrawObjective(const player_state_t *ps, int x, int y, int width, float scale
 	else if (mode == MATCH_ZOMBIES)
 	{
 		char role[32] = "SURVIVE";
-		if (stats[STAT_OBJECTIVE_A+1])
-			Com_sprintf(role, sizeof(role), "ZOMBIE +%d", stats[STAT_OBJECTIVE_B]);
+		if (PP_InfectedView(stats))
+		{
+			Com_sprintf(role, sizeof(role), "ZOMBIE +%d", stats[STAT_INFECTIONS]);
+			if (stats[STAT_OBJECTIVE_A] == 1) target = STAT_OBJECTIVE_B;
+		}
+		else if (stats[STAT_OBJECTIVE_A] == 1)
+			Q_strlcpy(role, "MARKED", sizeof(role));
 		Com_sprintf(label, sizeof(label), "%s  %d LEFT  %d:%02d", role,
 			stats[STAT_OBJECTIVE_A], seconds/60, seconds%60);
 	}
@@ -1954,38 +1959,66 @@ SCR_DrawRescueHUD(const player_state_t *ps, int local_player,
 	}
 }
 
+static qboolean
+SCR_ProjectMarker(const refdef_t *view, const vec3_t origin, int *x, int *y)
+{
+	vec3_t delta, forward, right, up;
+	float depth, horizontal, vertical;
+	VectorSubtract(origin, view->vieworg, delta);
+	AngleVectors(view->viewangles, forward, right, up);
+	depth = DotProduct(delta, forward);
+	if (depth <= 1 || view->fov_x <= 0 || view->fov_y <= 0) return false;
+	horizontal = DotProduct(delta, right) / (depth * tanf(view->fov_x * (M_PI / 360)));
+	vertical = DotProduct(delta, up) / (depth * tanf(view->fov_y * (M_PI / 360)));
+	if (fabsf(horizontal) >= 0.95f || fabsf(vertical) >= 0.95f)
+		return false;
+	*x = view->x + (1 + horizontal) * view->width / 2;
+	*y = view->y + (1 - vertical) * view->height / 2;
+	return true;
+}
+
+/* Draw after the world so the last survivor is marked even outside the
+ * viewer's visible map area. Off-screen targets use the HUD bearing. */
+void
+SCR_DrawSurvivorMarker(const refdef_t *view, const short *stats, float scale)
+{
+	if (!PP_InfectedView(stats) || stats[STAT_OBJECTIVE] != ROUND_LIVE ||
+		stats[STAT_OBJECTIVE_A] != 1 || scale <= 0 ||
+		(stats[STAT_LAYOUTS] & (LAYOUT_DM_AWARDS | LAYOUT_QUARTERMASTER))) return;
+
+	const short *point = stats + STAT_OBJECTIVE_B;
+	vec3_t origin = {point[0], point[1], point[2] + 40};
+	int x, y;
+	if (!SCR_ProjectMarker(view, origin, &x, &y)) return;
+	int unit = Q_max(1, (int)roundf(scale));
+	if (x - 6*unit < view->x || x + 6*unit > view->x + view->width ||
+		y - 7*unit < view->y || y + unit > view->y + view->height) return;
+	/* Outlined downward chevron. */
+	for (int border = 1; border >= 0; --border)
+	{
+		int size = (2 + 2 * border) * unit;
+		for (int i = -4; i <= 4; ++i)
+			Draw_Fill(x + i * unit - size / 2, y - (abs(i) + 2 + border) * unit,
+				size, size, border ? 0 : PP_UI_BRASS);
+	}
+}
+
 void
 SCR_DrawRescueMarker(const refdef_t *view, const centity_t *teammate,
 	int serverframe, float lerp, float scale)
 {
-	vec3_t origin, delta, forward, right, up;
-	float depth, horizontal, vertical;
-	int x, y, glyph;
-
+	vec3_t origin, delta;
+	int x, y;
 	if (scale <= 0 || teammate->serverframe != serverframe || !teammate->current.modelindex)
-	{
 		return;
-	}
 	VectorSubtract(teammate->current.origin, teammate->prev.origin, delta);
 	VectorMA(teammate->prev.origin, lerp, delta, origin);
 	CL_RemotePose(&cl.remote_motion, teammate->current.number, origin, NULL);
 	origin[2] += 18;
-	VectorSubtract(origin, view->vieworg, delta);
-	AngleVectors(view->viewangles, forward, right, up);
-	depth = DotProduct(delta, forward);
-	if (depth <= 1)
-	{
-		return;
-	}
-	horizontal = DotProduct(delta, right) / (depth * tanf(view->fov_x * (M_PI / 360)));
-	vertical = DotProduct(delta, up) / (depth * tanf(view->fov_y * (M_PI / 360)));
-	if (fabsf(horizontal) >= 0.95f || fabsf(vertical) >= 0.95f)
-	{
-		return;
-	}
-	glyph = Q_max(8, (int)(8 * scale));
-	x = view->x + (1 + horizontal) * view->width / 2 - glyph / 2;
-	y = view->y + (1 - vertical) * view->height / 2 - glyph / 2;
+	if (!SCR_ProjectMarker(view, origin, &x, &y)) return;
+	int glyph = Q_max(8, (int)(8 * scale));
+	x -= glyph / 2;
+	y -= glyph / 2;
 	if (x < view->x || x + glyph > view->x + view->width ||
 		y < view->y || y + glyph > view->y + view->height)
 	{
@@ -3000,7 +3033,17 @@ SCR_DrawRoundResult(void)
 	int seconds = stats[STAT_OBJECTIVE_TIME];
 	const char *name = NULL;
 	int color = PP_UI_BRASS;
-	if (stats[STAT_LAYOUTS] & LAYOUT_TEAM_DEATHMATCH)
+	if (mode == MATCH_ZOMBIES && winner == ZOMBIE_WIN_INFECTED)
+	{
+		name = "ZOMBIES";
+		color = 194;
+	}
+	else if (mode == MATCH_ZOMBIES && winner == ZOMBIE_WIN_SURVIVORS)
+	{
+		name = "SURVIVORS";
+		color = 61;
+	}
+	else if (stats[STAT_LAYOUTS] & LAYOUT_TEAM_DEATHMATCH)
 	{
 		if (winner == PP_TEAM_GREEN || winner == PP_TEAM_RED)
 		{

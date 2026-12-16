@@ -81,6 +81,15 @@ int main(void)
 		VectorSubtract(anchor, entities[0].origin, anchor);
 		assert(VectorLength(anchor) < .001f);
 	}
+	strcpy(cl.configstrings[CS_MODELS + 1], "models/weapons/v_knife/tris.md2");
+	ps->stats[STAT_MATCH_MODE] = MATCH_ZOMBIES;
+	ps->stats[STAT_OBJECTIVE_A+1] = 1;
+	assert(draw(0) == 3);
+	for (int i = 0; i < 3; ++i) assert(entities[i].flags & RF_PP_INFECTED);
+	ps->stats[STAT_OBJECTIVE_A+1] = 0;
+	assert(draw(0) == 3);
+	for (int i = 0; i < 3; ++i) assert(!(entities[i].flags & RF_PP_INFECTED));
+	ps->stats[STAT_MATCH_MODE] = MATCH_DEATHMATCH;
 	strcpy(cl.configstrings[CS_MODELS + 1], "models/weapons/v_blast/tris.md2");
 	braced = true;
 	assert(draw(0) == 3 && entities[2].model == hands[1] && entities[2].frame == 1);

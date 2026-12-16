@@ -98,6 +98,7 @@ typedef struct
 
 void SCR_DrawRescueMarker(const refdef_t *view, const centity_t *teammate,
 	int serverframe, float lerp, float scale);
+void SCR_DrawSurvivorMarker(const refdef_t *view, const short *stats, float scale);
 
 typedef struct
 {

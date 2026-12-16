@@ -429,6 +429,7 @@ SDL_PaintChannels(int endtime)
 	while (paintedtime < endtime)
 	{
 		int end;
+		int result_end = paintedtime;
 
 		/* if paintbuffer is smaller than SDL buffer */
 		end = endtime;
@@ -501,6 +502,8 @@ SDL_PaintChannels(int endtime)
 
 				if (count > 0)
 				{
+					if (ch->sfx->is_result && snd_vol > 0)
+						result_end = ltime + count;
 					if (sc->width == 1)
 					{
 						SDL_PaintChannelFrom8(ch, sc, count, ltime - paintedtime);
@@ -545,10 +548,11 @@ SDL_PaintChannels(int endtime)
 			lpf_context.is_history_initialized = false;
 		}
 
-		if (s_rawend >= paintedtime)
+		if (s_rawend > paintedtime)
 		{
 			/* add from the streaming sound source */
 			int stop;
+			float seconds = 1.0f / sound.speed;
 
 			stop = (end < s_rawend) ? end : s_rawend;
 
@@ -557,8 +561,9 @@ SDL_PaintChannels(int endtime)
 				int s;
 
 				s = i & (MAX_RAW_SAMPLES - 1);
-				paintbuffer[i - paintedtime].left += s_rawsamples[s].left;
-				paintbuffer[i - paintedtime].right += s_rawsamples[s].right;
+				float gain = S_MusicGain(i < result_end, seconds);
+				paintbuffer[i - paintedtime].left += (int)(s_rawsamples[s].left * gain);
+				paintbuffer[i - paintedtime].right += (int)(s_rawsamples[s].right * gain);
 			}
 		}
 

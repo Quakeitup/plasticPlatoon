@@ -1317,9 +1317,8 @@ Knife_Hit(edict_t *ent, enum knife_swing swing)
 {
 	vec3_t start, forward, right, up;
 	int damage = KNIFE_DAMAGE;
-	const float side = swing == KNIFE_SWING_RIGHT ? 0.32f : -0.32f;
-	const float offsets[] = {0, side, -side};
-	const float *axis = swing == KNIFE_SWING_DOWN ? up : right;
+	const float side = swing == KNIFE_SWING_RIGHT ? 0.4f : -0.4f;
+	const float offsets[] = {0, side, -side, -0.32f, 0.32f};
 
 	VectorCopy(ent->s.origin, start);
 	start[2] += ent->viewheight;
@@ -1331,12 +1330,12 @@ Knife_Hit(edict_t *ent, enum knife_swing swing)
 		gi.sound(ent, CHAN_ITEM, gi.soundindex("items/damage3.wav"), 1, ATTN_NORM, 0);
 	}
 
-	/* Check the center first, then the sides of this swing's arc. Each
-	 * ray stops at cover and each swing can damage at most one target. */
+	/* Give every animation horizontal and vertical tolerance. Check the
+	 * center first and keep each ray blocked by cover. */
 	for (int i = 0; i < ARRLEN(offsets); i++)
 	{
 		vec3_t direction, end;
-		VectorMA(forward, offsets[i], axis, direction);
+		VectorMA(forward, offsets[i], i < 3 ? right : up, direction);
 		VectorNormalize(direction);
 		VectorMA(start, KNIFE_REACH, direction, end);
 

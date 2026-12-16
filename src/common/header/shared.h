@@ -1493,12 +1493,21 @@ enum
 #define STAT_OBJECTIVE 52
 #define STAT_OBJECTIVE_TIME 53
 #define STAT_OBJECTIVE_A 54 /* xyz: hill or green flag */
-#define STAT_OBJECTIVE_B 57 /* xyz: red flag */
+#define STAT_OBJECTIVE_B 57 /* xyz: red flag or final survivor */
+#define STAT_INFECTIONS (STAT_OBJECTIVE_A + 2) /* live only, round result after that */
 #define HILL_RADIUS 144
 enum { HILL_OPEN, HILL_GREEN, HILL_RED, HILL_CONTESTED };
 enum { FLAG_HOME, FLAG_DROPPED, FLAG_TAKEN };
 enum { ROUND_WAITING, ROUND_COUNTDOWN, ROUND_LIVE, ROUND_OVER };
+/* Negative results cannot collide with a player number or team color. */
+enum { ZOMBIE_WIN_INFECTED = -1, ZOMBIE_WIN_SURVIVORS = -2 };
 typedef enum { MATCH_DEATHMATCH, MATCH_HILL, MATCH_SURVIVAL, MATCH_ZOMBIES, MATCH_CTF, MATCH_COUNT } pp_match_t;
+
+static inline qboolean
+PP_InfectedView(const short *stats)
+{
+	return stats[STAT_MATCH_MODE] == MATCH_ZOMBIES && stats[STAT_OBJECTIVE_A+1];
+}
 
 static inline const char *
 PP_MatchName(int mode)
@@ -1707,6 +1716,10 @@ PP_TeamFromColor(const char *color)
 #define PP_DM_MUSIC_PREFIX "dm:"
 #define PP_MISSION_COMPLETE_MUSIC "mission-complete.ogg"
 #define PP_ROUND_LOST_MUSIC "round-lost.ogg"
+#define PP_ZOMBIE_WIN_SOUND "misc/zombie_round_complete.wav"
+#define PP_ROUND_WIN_SOUND "misc/round_win.wav"
+#define PP_ROUND_DRAW_SOUND "misc/round_draw.wav"
+#define PP_FLAG_CAPTURE_SOUND "misc/flag_captured.wav"
 #define PP_DEMO_END_CARD "demo_complete.png"
 #define CS_SKY 2
 #define CS_SKYAXIS 3                /* %f %f %f format */

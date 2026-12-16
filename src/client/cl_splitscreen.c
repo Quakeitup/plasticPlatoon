@@ -2806,6 +2806,7 @@ SS_AddSlotViewWeapon(int slot_index, const refdef_t *refdef,
 		VectorCopy(gun.origin, gun.oldorigin);
 	}
 	gun.flags = RF_MINLIGHT | RF_DEPTHHACK | RF_WEAPONMODEL;
+	if (PP_InfectedView(ps->stats)) gun.flags |= RF_PP_INFECTED;
 	if (dual)
 	{
 		CL_AddDualPistols(&gun, refdef, CL_ViewLadderAim(slot_index), ads_blend,
@@ -3665,6 +3666,7 @@ SS_RenderSlotView(int slot_index, float stereo_separation)
 	CL_PerfBeginView(slot_index);
 	R_RenderFrame(&refdef);
 	CL_PerfEndView(slot_index, &refdef);
+	SCR_DrawSurvivorMarker(&refdef, ps->stats, SS_GetViewportScale(viewport, SCR_GetHUDScale()));
 	int rescue_target = ps->stats[STAT_COOP_TEAMMATE];
 	if (rescue_target > 0)
 	{

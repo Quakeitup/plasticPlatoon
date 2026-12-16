@@ -408,6 +408,51 @@ TestBotShopping(edict_t *bot)
 	puts("Bot personality purchases, saving, equipment limits and regular fallback passed");
 }
 
+/* A small target on a plane in front of a player looking along +X. */
+static vec3_t knife_target;
+static qboolean knife_blocked;
+static trace_t
+KnifeTrace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, edict_t *pass, int mask)
+{
+	trace_t tr = {.fraction = 1};
+	assert(mask == MASK_SHOT && pass == &g_edicts[1]);
+	if (knife_blocked)
+		return (trace_t){.fraction = .25f, .ent = world};
+	if (end[0] <= knife_target[0]) return tr;
+	float fraction = knife_target[0] / end[0];
+	VectorScale(end, fraction, tr.endpos);
+	if (fabsf(tr.endpos[1] - knife_target[1]) < 10 && fabsf(tr.endpos[2] - knife_target[2]) < 10)
+	{
+		tr.fraction = fraction;
+		tr.ent = &g_edicts[2];
+	}
+	return tr;
+}
+
+static void
+TestKnifeSwings(edict_t *player, edict_t *target)
+{
+	const vec3_t points[] = {{72,0,0}, {63,24,0}, {63,0,-20}, {82,0,0}, {60,0,0}};
+	gi.trace = KnifeTrace;
+	player->s.modelindex = 255;
+	gitem_t *knife = player->client->pers.weapon = FindItem("Knife");
+	for (int swing = 0; swing < 3; ++swing)
+	{
+		for (int i = 0; i < ARRLEN(points); ++i)
+		{
+			knife_blocked = i == 4;
+			VectorCopy(points[i], knife_target);
+			target->health = 100;
+			player->client->weaponstate = WEAPON_FIRING;
+			player->client->ps.gunframe = 2 + 6 * swing;
+			knife->weaponthink(player);
+			assert(target->health == (i < 3 ? 60 : 100));
+		}
+	}
+	gi.trace = NULL;
+	puts("All knife animations have extended reach, horizontal and vertical tolerance, and respect cover");
+}
+
 static void
 KnifeDeath(edict_t *self, edict_t *inflictor, edict_t *attacker, int damage, vec3_t point)
 {
@@ -897,6 +942,9 @@ main(void)
 	TestLocalPlaytest(&edicts[1]);
 	Player(&edicts[1], &clients[1]);
 	TestQuartermasterRules(&edicts[1]);
+	Player(&edicts[1], &clients[1]);
+	Player(&edicts[2], &clients[2]);
+	TestKnifeSwings(&edicts[1], &edicts[2]);
 	Player(&edicts[1], &clients[1]);
 	Player(&edicts[2], &clients[2]);
 	TestZombieKnife(&edicts[1], &edicts[2]);
