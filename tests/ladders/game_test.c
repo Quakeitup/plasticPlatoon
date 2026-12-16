@@ -43,6 +43,8 @@ static const box_t boxes[] = {
 	{{882, -8, 0}, {900, 8, 512}, CONTENTS_SOLID},
 	{{888, -240, 140}, {900, -120, 152}, CONTENTS_SOLID},
 	{{876, 120, 140}, {900, 240, 152}, CONTENTS_SOLID},
+	/* A narrow perch near the limit of a grappling hook's reach. */
+	{{-1000, 304, 0}, {-940, 496, 1280}, CONTENTS_SOLID},
 };
 
 static cvar_t vars[128];
@@ -923,6 +925,56 @@ ReplayMobility(bot_route_step_t *route, int length, const bot_nav_start_t *end, 
 }
 
 static void
+CheckZombieClimb(void)
+{
+	Start();
+	deathmatch->value = 1;
+	dm_match_mode = MATCH_ZOMBIES;
+	gclient_t *client = player->client;
+	client->deathmatch_round.infected = true;
+	const int intervals[] = {8, 25, 50, 100};
+	for (int i = 0; i < ARRLEN(intervals); ++i)
+	{
+		Place(-923, 400, 24.125f);
+		Think(180, 0, 0, 0, intervals[i]);
+		pmove_t replay = {.s = client->ps.pmove, .zombie = true, .trace = PMTrace, .pointcontents = Contents};
+		usercmd_t cmd = {.forwardmove = 400, .upmove = 400, .msec = intervals[i]};
+		cmd.angles[YAW] = ANGLE2SHORT(180);
+		for (int ms = 0; ms < 4500; ms += intervals[i])
+		{
+			replay.cmd = cmd;
+			Pmove(&replay);
+			ClientThink(player, &cmd);
+			assert(!memcmp(&replay.s, &client->ps.pmove, sizeof(replay.s)));
+			if (player->groundentity)
+				break;
+		}
+		assert(player->groundentity && player->s.origin[2] >= 1304);
+	}
+
+	/* Release still leaps, and sustained climbing cannot bypass a ceiling. */
+	Place(-923, 400, 24.125f);
+	for (int i = 0; i < 60; ++i)
+		Think(180, 400, 400, 0, 25);
+	Think(180, 400, 0, 0, 25);
+	assert(!(client->ps.pmove.pm_flags & PMF_WALL_RUN) && player->velocity[2] > 420);
+	Place(883.875f, 180, 24.125f);
+	for (int i = 0; i < 60; ++i)
+		Think(0, 400, 400, 0, 25);
+	assert(player->s.origin[2] < 108);
+
+	/* A human's purchased boots still run out of lift on this wall. */
+	client->deathmatch_round.infected = false;
+	client->loadout.perks = 1 << PERK_STICKY_BOOTS;
+	Place(-923, 400, 24.125f);
+	for (int i = 0; i < 80; ++i)
+		Think(180, 400, 400, 0, 25);
+	assert(player->groundentity && player->s.origin[2] < 25);
+	dm_match_mode = MATCH_DEATHMATCH;
+	deathmatch->value = 0;
+}
+
+static void
 CheckBotMobility(void)
 {
 	vec3_t low = {200, 380, 120.125f}, high = {200, -145, 216.125f};
@@ -999,6 +1051,24 @@ CheckBotMobility(void)
 	Place(-500, 0, 24.125f);
 	Think(0, 400, 0, 0, 100);
 	assert(player->velocity[0] == 375);
+
+	/* Infected bots can plan both a local climb and a multi-step pursuit. */
+	vec3_t wall = {980, -60, 536.125f};
+	Place(840, -60, 24.125f);
+	budget = 144;
+	length = BotNav_Climb(player, wall, &budget, route, &end);
+	assert(length > 0);
+	ReplayMobility(route, length, &end, PMF_WALL_RUN);
+	assert(player->s.origin[2] >= 536);
+	Place(-900, 400, 24.125f);
+	bot_nav_goal_t perch = {.origin = {-970, 400, 1304.125f}, .kind = BOT_NAV_PURSUIT, .radius = 28};
+	qboolean partial;
+	BotNav_Begin(player, &perch, false, NULL);
+	length = BotNav_Search(player, 256, BotNav_TimeUS() + 1000000, 0, 0, route, &partial, &end, NULL);
+	BotNav_Stop(player);
+	assert(length > 0 && !partial);
+	ReplayMobility(route, length, &end, PMF_WALL_RUN);
+	assert(player->s.origin[2] >= 1304);
 	client->deathmatch_round.infected = false;
 	dm_match_mode = MATCH_DEATHMATCH;
 
@@ -1008,7 +1078,6 @@ CheckBotMobility(void)
 	player->groundentity = NULL;
 	player->velocity[2] = -460;
 	bot_nav_goal_t drop = {.origin = {-500, 0, 24.125f}, .kind = BOT_NAV_PURSUIT};
-	qboolean partial;
 	BotNav_Begin(player, &drop, false, NULL);
 	length = BotNav_Search(player, 4096, BotNav_TimeUS() + 1000000, 0, 0, route, &partial, &end, NULL);
 	BotNav_Stop(player);
@@ -1094,12 +1163,14 @@ main(void)
 	CheckWallSteps();
 	CheckWallRuns();
 	CheckMobility();
+	CheckZombieClimb();
 	CheckBotMobility();
 	CheckBotClimbDecision();
 	puts("Ladder grab, climb, turn limit, top, bottom, jump, let go, step-off and release passed");
 	puts("Bot ladder route replay and interrupted climb passed");
 	puts("Sticky Boots fall damage thresholds and wall steps passed");
 	puts("Wall run, parachute, Ultraspeed and grappling hook prediction passed");
+	puts("Zombie wall climbing, prediction and bot pursuit passed");
 	puts("Bot wall climb, hook, Ultraspeed route replay and parachute landings passed");
 	free(game.clients);
 	free(g_edicts);

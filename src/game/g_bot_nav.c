@@ -497,10 +497,12 @@ Nav_Expand(int parent)
 		}
 	}
 
-	/* A sustained press, unlike a regular jump, keeps the boots on the
-	 * wall until a ledge clears or the single upward burst runs out. */
-	if (!swimming && ground && (node->state.pm_flags & PMF_STICKY_BOOTS) &&
-		search->goal.origin[2] - node->state.origin[2] * 0.125f > 32)
+	/* Keep holding Jump across search edges on tall zombie climbs. */
+	qboolean zombie = DM_IsZombie(search->owner);
+	qboolean climbing = zombie && (node->state.pm_flags & PMF_WALL_RUN);
+	qboolean can_start = ground && (zombie || (node->state.pm_flags & PMF_STICKY_BOOTS)) &&
+		search->goal.origin[2] - node->state.origin[2] * 0.125f > 32;
+	if (!swimming && (climbing || can_start))
 		Nav_QueueAction((nav_action_t){direct, 0, 300, 300, 32, 0, BOT_MOVE_CLIMB});
 
 	for (dir = -1; dir < NAV_HEADINGS; dir++)
@@ -925,7 +927,8 @@ BotNav_Climb(edict_t *ent, const vec3_t goal, int *budget, bot_route_step_t *rou
 	if (!ent->groundentity || ent->waterlevel >= 2 || goal[2] < ent->s.origin[2] + 32 ||
 		(ent->client->ps.pmove.pm_flags & (PMF_ON_LADDER | PMF_GRAPPLING | PMF_TIME_TELEPORT)))
 		return 0;
-	qboolean boots = DM_HasPerk(ent, PERK_STICKY_BOOTS);
+	qboolean zombie = DM_IsZombie(ent);
+	qboolean boots = zombie || DM_HasPerk(ent, PERK_STICKY_BOOTS);
 	qboolean hook = DM_HasPerk(ent, PERK_GRAPPLING_HOOK) && ent->client->grapple_ready <= level.time;
 	if ((!boots && !hook) || *budget < 12)
 		return 0;
@@ -951,7 +954,7 @@ BotNav_Climb(edict_t *ent, const vec3_t goal, int *budget, bot_route_step_t *rou
 	int length = 0;
 	Nav_BeginTraces(ent);
 	/* A well-timed jump adds about 40 units before the boots take hold. */
-	if (boots && rise <= 260 && run <= 180)
+	if (boots && (zombie || rise <= 260) && run <= 180)
 		length = Nav_TryClimb(ent, goal, wall.endpos, false, budget, route, end);
 	if (!length && hook && *budget >= 12)
 		length = Nav_TryClimb(ent, goal, wall.endpos, true, budget, route, end);

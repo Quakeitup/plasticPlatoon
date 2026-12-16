@@ -9,7 +9,7 @@ modes and resets an incompatible selection to Deathmatch. Co-op has its own setu
 | Mode | sv_matchmode | Teams | Match score |
 | --- | --- | --- | --- |
 | Deathmatch | 0 | No or Yes | Frags |
-| King of the Hill | 1 | No or Yes | Seconds in control |
+| King of the Hill | 1 | No or Yes | Enemy kills plus seconds in control |
 | Survival | 2 | No or Yes | Rounds won |
 | Zombies | 3 | No | Rounds won |
 | Capture the Flag | 4 | Yes | Captures |
@@ -31,7 +31,8 @@ Maps with fewer than two weapon sites also use deathmatch starts. Taking the
 pickup leaves the hill in place. Yellow is neutral, orange is contested,
 and green indicates solo control. Team control uses the team's color. Hold
 the ring uncontested for a full second to earn a point. Multiple teammates
-share credit and score one team point per second.
+share credit and score one team point per second. Each enemy kill anywhere
+on the map also earns one point for the killer and, in team games, their team.
 
 **Capture the Flag** uses the two farthest deathmatch starts as bases.
 Steal the enemy flag and touch your own at home to score. Touch your dropped
@@ -54,6 +55,8 @@ All infected players wear this skin, even with `cl_noskins` enabled.
 Your chosen color returns when you play as a human again.
 
 Zombies run 25% faster and have unlimited respawns. They carry only a knife.
+Hold Jump and move straight into a wall to climb as high as it goes.
+Keep holding Jump to step onto the ledge, or release it to leap.
 One hit infects a human through armor and extra health. Spawn protection
 and invulnerability still work. Zombies cannot pick up weapons or ammo,
 throw grenades, use perks or ultimates, operate mounted guns or board vehicles.

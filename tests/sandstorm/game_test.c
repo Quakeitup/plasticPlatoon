@@ -1965,16 +1965,19 @@ static void test_hills(void)
     mode_step(1);
     int x = stats[STAT_OBJECTIVE_A];
     assert((x == 1000 || x == 2000) && stats[STAT_OBJECTIVE] == HILL_OPEN);
+    test_round_kill(c, a, MOD_BLASTER);
+    assert(a->client->resp.score == 1 && DM_TeamScore(PP_TEAM_GREEN) == 1);
+    test_round_kill(b, a, MOD_BLASTER | MOD_FRIENDLY_FIRE);
+    assert(a->client->resp.score == 1 && DM_TeamScore(PP_TEAM_GREEN) == 1);
     VectorSet(a->s.origin, x, 0, 24);
     VectorCopy(a->s.origin, b->s.origin);
     VectorSet(c->s.origin, x, 0, 200);
-    DM_ChangeScore(a, 1);
     mode_step(10);
-    assert(stats[STAT_OBJECTIVE] == HILL_GREEN && DM_TeamScore(PP_TEAM_GREEN) == 1);
-    assert(a->client->resp.score == 1 && b->client->resp.score == 1);
+    assert(stats[STAT_OBJECTIVE] == HILL_GREEN && DM_TeamScore(PP_TEAM_GREEN) == 2);
+    assert(a->client->resp.score == 2 && b->client->resp.score == 1);
     VectorCopy(a->s.origin, c->s.origin);
     mode_step(10);
-    assert(stats[STAT_OBJECTIVE] == HILL_CONTESTED && DM_TeamScore(PP_TEAM_GREEN) == 1);
+    assert(stats[STAT_OBJECTIVE] == HILL_CONTESTED && DM_TeamScore(PP_TEAM_GREEN) == 2);
     b->client->resp.spectator = true;
     a->health = 0;
     mode_step(10);
@@ -1988,10 +1991,12 @@ static void test_hills(void)
     c->health = 0;
     mode_step(10);
     assert(stats[STAT_OBJECTIVE] == HILL_CONTESTED && !a->client->resp.score);
+    test_round_kill(b, a, MOD_BLASTER);
+    assert(a->client->resp.score == 1);
     b->health = 0;
     mode_step(10);
-    assert(stats[STAT_OBJECTIVE] == HILL_GREEN && a->client->resp.score == 1);
-    puts("Solo and team hills, height, contesting, pickups, fallback and rotation passed");
+    assert(stats[STAT_OBJECTIVE] == HILL_GREEN && a->client->resp.score == 2);
+    puts("Solo and team hills, kills, height, contesting, pickups, fallback and rotation passed");
 }
 
 static void test_team_awards_music(void)

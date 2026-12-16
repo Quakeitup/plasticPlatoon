@@ -735,10 +735,9 @@ Graph_Record(edict_t *ent, graph_recorder_t *r)
 			return;
 		Graph_Link(&graph, here, Walkable);
 	}
-	/* Hook, sticky boots and parachute reach places nobody else can: from a
-	   player who has one, only plain walks are learned. */
-	qboolean tricks = DM_HasPerk(ent, PERK_GRAPPLING_HOOK) || DM_HasPerk(ent, PERK_STICKY_BOOTS) ||
-		DM_HasPerk(ent, PERK_PARACHUTE);
+	/* Only learn plain walks from players with special movement abilities. */
+	qboolean tricks = DM_IsZombie(ent) || DM_HasPerk(ent, PERK_GRAPPLING_HOOK) ||
+		DM_HasPerk(ent, PERK_STICKY_BOOTS) || DM_HasPerk(ent, PERK_PARACHUTE);
 	if (r->last >= 0 && !r->disturbed && level.time - r->since <= 8 && !(tricks && r->kind != GRAPH_WALK))
 		Graph_Walked(&graph, r->last, here, r->kind, level.time - r->since, bot);
 	r->last = here;

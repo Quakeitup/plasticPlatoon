@@ -452,7 +452,7 @@ DM_ResetTeamScores(void)
 void
 DM_ChangeScore(edict_t *player, int delta)
 {
-	if (dm_match_mode == MATCH_DEATHMATCH)
+	if (dm_match_mode == MATCH_DEATHMATCH || (dm_match_mode == MATCH_HILL && delta > 0))
 		DM_AddPoints(player, delta);
 }
 

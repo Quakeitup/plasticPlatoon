@@ -651,7 +651,8 @@ PM_WallRun(const vec3_t dir, float speed, vec3_t normal)
 	qboolean running = (pm->s.pm_flags & PMF_WALL_RUN) != 0;
 
 	pm->s.pm_flags &= ~PMF_WALL_RUN;
-	if (!(pm->s.pm_flags & PMF_STICKY_BOOTS) || (pm->s.pm_flags & (PMF_CHUTE_OPEN | PMF_TIMED)))
+	if ((!pm->zombie && !(pm->s.pm_flags & PMF_STICKY_BOOTS)) ||
+		(pm->s.pm_flags & (PMF_CHUTE_OPEN | PMF_TIMED)))
 		return false;
 
 	/* Release into the wall to finish a climb straight up. Keep the
@@ -681,6 +682,10 @@ PM_WallRun(const vec3_t dir, float speed, vec3_t normal)
 
 	if (!PM_WallContact(dir, running, normal))
 	{
+		/* Settle onto narrow perches instead of launching past them at
+		 * full climbing speed. Releasing Jump still gives the normal leap. */
+		if (pm->zombie && running && pml.velocity[2] > 150)
+			pml.velocity[2] = 60;
 		/* Carry a blocked climber over the lip. Keep a side runner's speed. */
 		if (running && pml.velocity[2] > 0 && hypotf(pml.velocity[0], pml.velocity[1]) < 180)
 		{
@@ -698,8 +703,9 @@ PM_WallRun(const vec3_t dir, float speed, vec3_t normal)
 	float into = -DotProduct(dir, normal);
 	if (into >= WALL_CLIMB_DOT)
 	{
-		/* A head-on run gains about 210 units from first contact. */
-		if (!running)
+		/* Zombies keep climbing while pushing into the wall. Ordinary
+		 * boots lose lift after about 210 units from first contact. */
+		if (!running || pm->zombie)
 		{
 			pml.velocity[2] = 420;
 		}
@@ -709,7 +715,8 @@ PM_WallRun(const vec3_t dir, float speed, vec3_t normal)
 		}
 		pml.velocity[0] = dir[0] * speed;
 		pml.velocity[1] = dir[1] * speed;
-		pml.velocity[2] -= 400 * pml.frametime;
+		if (!pm->zombie)
+			pml.velocity[2] -= 400 * pml.frametime;
 	}
 	else
 	{
