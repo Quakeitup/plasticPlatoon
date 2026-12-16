@@ -917,6 +917,10 @@ SS_ParseConfigString(sizebuf_t *msg)
 	}
 
 	value = MSG_ReadString(msg);
+	/* Only the primary connection owns the shared music stream. A guest
+	 * on the other team can receive a different awards track. */
+	if (index == CS_CDTRACK)
+		return;
 	Q_strlcpy(cl.configstrings[index], value, sizeof(cl.configstrings[index]));
 	/* Every local connection receives the same reliable broadcast. A
 	 * secondary can receive it before the primary, whose parser compares the
@@ -2216,6 +2220,9 @@ SS_DrawViewportCrosshair(const ss_viewport_t *viewport, const ss_local_player_t 
 				Cvar_VariableValue("cl_aimassist") > 0,
 			&assist_x, &assist_y);
 	}
+	SCR_DrawBloom(viewport->x + viewport->w / 2 + (int)assist_x,
+		viewport->y + viewport->h / 2 + (int)assist_y, scale,
+		ps, SS_GetPreviousPlayerState(slot), SS_GetSlotViewLerp(slot));
 	Draw_PicScaled(viewport->x + (viewport->w - crosshair_width * scale) / 2 + (int)assist_x,
 		viewport->y + (viewport->h - crosshair_height * scale) / 2 + (int)assist_y,
 		crosshair_pic, scale);
@@ -3815,16 +3822,21 @@ SS_DrawViewportHUD(int slot_index)
 	if (ps->stats[STAT_FRAGS] || Cvar_VariableValue("deathmatch"))
 	{
 		SS_DrawViewportStringAtBottom(viewport,
-			va("FRAGS %d", ps->stats[STAT_FRAGS]), 1, false, scale);
+			va("%d %s", ps->stats[STAT_FRAGS], PP_ScoreUnit(ps->stats[STAT_MATCH_MODE], ps->stats[STAT_FRAGS])), 1, false, scale);
 	}
+	SCR_DrawObjective(ps, viewport->x, viewport->y + 4, viewport->w, scale);
 	SCR_DrawTeamScores(ps, viewport->x, viewport->y + viewport->h - Q_max(26, (int)(40 * scale)),
 		viewport->w, scale);
 
-	if (!ads_active && !inventory_open &&
+	if (!inventory_open &&
 		!(ps->pmove.pm_flags & PMF_COOP_DOWNED) &&
 		ps->stats[STAT_COOP_RESCUE] != COOP_RESCUE_WAITING)
 	{
-		SS_DrawViewportCrosshair(viewport, slot, ps, scale);
+		if (!ads_active)
+			SS_DrawViewportCrosshair(viewport, slot, ps, scale);
+		else if (crosshair->value)
+			SCR_DrawBloom(viewport->x + viewport->w / 2, viewport->y + viewport->h / 2,
+				scale, ps, SS_GetPreviousPlayerState(slot), SS_GetSlotViewLerp(slot));
 	}
 
 	{

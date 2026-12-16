@@ -2,6 +2,7 @@
 #include "header/local.h"
 #include "header/bot_nav.h"
 #include "header/bot_combat.h"
+#include "header/bot_modes.h"
 
 typedef struct
 {
@@ -493,6 +494,25 @@ BotCombat_Expected(edict_t *ent, const bot_combat_t *combat, const edict_t *othe
 	return DotProduct(to_other, to_hit) > 0.82f;
 }
 
+/* Protect a nearby survivor before a bite, even if that survivor is a
+ * person who cannot issue bot orders. Walls between them block the threat. */
+static qboolean
+BotCombat_ThreatensAlly(edict_t *bot, edict_t *zombie)
+{
+	for (int i = 1; i <= game.maxclients; ++i)
+	{
+		edict_t *ally = &g_edicts[i];
+		if (ally == bot || !ally->inuse || !ally->client || ally->health <= 0 || ally->deadflag ||
+			ally->client->resp.spectator || !Bot_IsSurvivor(ally)) continue;
+		vec3_t delta;
+		VectorSubtract(ally->s.origin, zombie->s.origin, delta);
+		if (fabsf(delta[2]) < 80 && VectorLength(delta) < 190 &&
+			gi.trace(zombie->s.origin, NULL, NULL, ally->s.origin, zombie, MASK_SOLID).fraction == 1)
+			return true;
+	}
+	return false;
+}
+
 void
 BotCombat_Observe(edict_t *ent, bot_combat_t *combat)
 {
@@ -503,6 +523,9 @@ BotCombat_Observe(edict_t *ent, bot_combat_t *combat)
 	const bot_personality_t *style = BotCombat_Personality(ent);
 
 	qboolean was_visible = combat->visible;
+	qboolean survivor = Bot_IsSurvivor(ent);
+	float nearest[2] = {460, 460};
+	combat->dangers = 0;
 	combat->visible = false;
 	if (combat->enemy &&
 		(level.time > combat->seen_until || !BotCombat_Hostile(ent, &g_edicts[combat->enemy])))
@@ -523,13 +546,43 @@ BotCombat_Observe(edict_t *ent, bot_combat_t *combat)
 		if (distance > 2500 || (i != combat->enemy && distance > 160 &&
 			DotProduct(forward, delta) < style->view))
 			continue;
-		score = distance * (i == combat->enemy ? 0.7f : 1) * Brain_TargetBias(ent, other);
-		/* Whoever is shooting it now comes first: staying alive beats a grudge. */
-		if (i == combat->attacker && level.time - combat->attacked_at < 1.5f)
-			score *= 0.6f;
-		if ((best && score >= best_score) || !gi.inPVS(eye, other->s.origin) ||
-			!BotCombat_Sight(ent, other, eye, center))
-			continue;
+		if (survivor)
+		{
+			if (!gi.inPVS(eye, other->s.origin) || !BotCombat_Sight(ent, other, eye, center))
+				continue;
+			/* A second attacker can cut off a straight retreat. Remember
+			 * both positions even when covering a more distant teammate. */
+			if (distance < nearest[1])
+			{
+				int at = distance < nearest[0] ? 0 : 1;
+				if (!at && combat->dangers)
+				{
+					nearest[1] = nearest[0];
+					VectorCopy(combat->danger[0], combat->danger[1]);
+				}
+				nearest[at] = distance;
+				VectorCopy(other->s.origin, combat->danger[at]);
+				combat->dangers = Q_min(2, combat->dangers + 1);
+			}
+			score = distance;
+			if (distance <= 210) score *= 0.25f;
+			else if (distance < 850 && BotCombat_ThreatensAlly(ent, other)) score *= 0.55f;
+			if (best && score >= best_score) continue;
+		}
+		else
+		{
+			score = distance * (i == combat->enemy ? 0.7f : 1) * Brain_TargetBias(ent, other);
+			const bot_order_t *order = BotOrders_Get(ent);
+			if (dm_match_mode != MATCH_DEATHMATCH && i == order->focus)
+				score *= 0.45f;
+			if (DM_IsTeamMatch() && i == order->threat && order->role != BOT_RETURN)
+				score *= 0.5f;
+			if (i == combat->attacker && level.time - combat->attacked_at < 1.5f)
+				score *= 0.6f;
+			if ((best && score >= best_score) || !gi.inPVS(eye, other->s.origin) ||
+				!BotCombat_Sight(ent, other, eye, center))
+				continue;
+		}
 		best = other;
 		best_score = score;
 		best_distance = distance;
@@ -601,6 +654,16 @@ BotCombat_Select(edict_t *ent, const bot_combat_t *combat)
 
 	if (!combat->visible || level.framenum < combat->react_frame)
 		return NULL;
+	/* Run down visible survivors over open ground. Keep the full route
+	 * planner for longer trips, ledges and climbs. The swing still needs
+	 * a clear knife trace both at windup and impact. */
+	if (DM_IsZombie(ent))
+	{
+		if (!ent->client->pers.weapon || ent->client->pers.weapon->weapmodel != WEAP_KNIFE ||
+			combat->distance > 220 || fabsf(combat->last_seen[2] - ent->s.origin[2]) > 44)
+			return NULL;
+		return ent->client->pers.weapon;
+	}
 	for (i = 1; i < game.num_items; i++)
 	{
 		gitem_t *item = GetItemByIndex(i);
@@ -660,7 +723,7 @@ Bot_NeedsResupply(const edict_t *ent, qboolean fighting)
 			continue;
 		int count = client->pers.inventory[ITEM_INDEX(ammo)];
 		int cap = Ammo_Cap(client, ammo);
-		if (count < weapon->quantity || (fighting && count * 2 < cap) || count * 6 < cap)
+		if (cap && (count < weapon->quantity || (fighting && count * 2 < cap) || count * 6 < cap))
 			return true;
 	}
 	return false;
@@ -810,7 +873,7 @@ BotCombat_PrepareThrow(edict_t *ent, bot_combat_t *combat)
 {
 	edict_t *enemy = &g_edicts[combat->enemy];
 	if (!combat->visible || level.framenum < combat->react_frame || !ent->groundentity ||
-		!BotCombat_Personality(ent)->throws)
+		DM_IsZombie(ent) || (Bot_IsSurvivor(ent) && combat->dangers) || !BotCombat_Personality(ent)->throws)
 	{
 		combat->throw_item = NULL;
 		combat->throw_pitch_idx = 0;
@@ -899,7 +962,10 @@ BotCombat_Aim(edict_t *ent, const bot_combat_t *combat, const bot_weapon_t *prof
 {
 	vec3_t aim;
 
-	VectorCopy(combat->tracked_aim, aim);
+	if (DM_IsZombie(ent))
+		VectorCopy(combat->aim, aim);
+	else
+		VectorCopy(combat->tracked_aim, aim);
 	if (profile == &weapons[WEAP_BFG])
 	{
 		/* The strike lands on the floor under the crosshair, MORTAR_IMPACT_TIME
@@ -1021,6 +1087,8 @@ BotCombat_Footing(edict_t *ent, vec3_t angles, const usercmd_t *cmd)
 	VectorMA(ent->s.origin, cmd->forwardmove * 0.22f, forward, end);
 	VectorMA(end, cmd->sidemove * 0.22f, right, end);
 	trace = gi.trace(ent->s.origin, ent->mins, ent->maxs, end, ent, MASK_PLAYERSOLID);
+	if (DM_IsZombie(ent) && trace.ent && trace.ent->client && !DM_IsZombie(trace.ent))
+		return true; /* closing to contact is intentional */
 	VectorCopy(end, down);
 	down[2] -= 38;
 	if (trace.fraction < 1 || trace.startsolid)
@@ -1136,6 +1204,73 @@ BotCombat_FaceHit(edict_t *ent, bot_combat_t *combat)
 	return true;
 }
 
+/* Keep moving toward the objective while facing a nearby opponent.
+ * Footing checks below still veto unsafe steps. */
+static void
+BotCombat_ObjectiveMove(edict_t *ent, float yaw, usercmd_t *cmd)
+{
+	const bot_order_t *order = BotOrders_Get(ent);
+	qboolean running = order->role == BOT_STEAL || order->role == BOT_RETURN ||
+		order->role == BOT_RECOVER;
+	if (!running && order->role != BOT_TAKE_HILL && order->role != BOT_DEFEND &&
+		order->role != BOT_GUARD_HILL && order->role != BOT_ESCORT)
+		return;
+	vec3_t delta;
+	VectorSubtract(order->point, ent->s.origin, delta);
+	float distance = hypotf(delta[0], delta[1]);
+	if (distance <= order->radius * 0.75f)
+	{
+		cmd->forwardmove = 0;
+		cmd->sidemove /= 2;
+		return;
+	}
+	float angle = atan2f(delta[1], delta[0]) - yaw * M_PI / 180;
+	float speed = running ? 300 : 195;
+	cmd->forwardmove = speed * cosf(angle);
+	cmd->sidemove = -speed * sinf(angle);
+}
+
+/* Move independently of aim. Rank escape headings by the smallest gap
+ * to either visible pursuer after a short run. Check the actual hull,
+ * supporting floor and hazards before committing to each direction. */
+static void
+BotCombat_Retreat(edict_t *ent, const bot_combat_t *combat, vec3_t angles, usercmd_t *cmd)
+{
+	vec3_t away;
+	VectorSubtract(ent->s.origin, combat->danger[0], away);
+	float heading = atan2f(away[1], away[0]);
+	int side = ((ent - g_edicts) & 1) ? 1 : -1;
+	const int turns[] = {0, 1, -1, 2, -2, 3, -3};
+	float scores[ARRLEN(turns)];
+	vec3_t steps[ARRLEN(turns)];
+	for (int i = 0; i < ARRLEN(turns); ++i)
+	{
+		float yaw = heading + side * turns[i] * M_PI / 4;
+		VectorSet(steps[i], cosf(yaw), sinf(yaw), 0);
+		float x = ent->s.origin[0] + steps[i][0] * 115;
+		float y = ent->s.origin[1] + steps[i][1] * 115;
+		scores[i] = hypotf(x - combat->danger[0][0], y - combat->danger[0][1]);
+		if (combat->dangers > 1)
+		{
+			float gap = hypotf(x - combat->danger[1][0], y - combat->danger[1][1]);
+			scores[i] = Q_min(scores[i], gap);
+		}
+	}
+	vec3_t flat = {0, angles[YAW], 0}, forward, right;
+	AngleVectors(flat, forward, right, NULL);
+	for (int attempt = 0; attempt < ARRLEN(turns); ++attempt)
+	{
+		int best = 0;
+		for (int i = 1; i < ARRLEN(turns); ++i)
+			if (scores[i] > scores[best]) best = i;
+		cmd->forwardmove = lroundf(300 * DotProduct(steps[best], forward));
+		cmd->sidemove = lroundf(300 * DotProduct(steps[best], right));
+		if (BotCombat_Footing(ent, angles, cmd)) return;
+		scores[best] = -1;
+	}
+	cmd->forwardmove = cmd->sidemove = 0;
+}
+
 void
 BotCombat_Run(edict_t *ent, bot_combat_t *combat, edict_t *perch)
 {
@@ -1177,7 +1312,9 @@ BotCombat_Run(edict_t *ent, bot_combat_t *combat, edict_t *perch)
 			VectorSet(desired, 12, perch->s.angles[YAW] + level.time * 85, 0);
 		BotCombat_Look(ent, settings, desired, &cmd, angles);
 
-		if (!throwing && opponent && weapon && weapon->weapmodel != WEAP_KNIFE && distance >= 140)
+		qboolean survivor = Bot_IsSurvivor(ent);
+		qboolean retreat = survivor && combat->dangers && !perch;
+		if (!retreat && !throwing && opponent && weapon && weapon->weapmodel != WEAP_KNIFE && distance >= 140)
 			cmd.buttons |= BUTTON_ADS;
 		if (g_step_frame && in_range && BotCombat_Loaded(ent, weapon) &&
 			!ent->client->newweapon &&
@@ -1212,16 +1349,30 @@ BotCombat_Run(edict_t *ent, bot_combat_t *combat, edict_t *perch)
 			}
 		}
 
-		if (opponent && !perch && ent->groundentity)
+		if (opponent && retreat && ent->groundentity)
+		{
+			BotCombat_Retreat(ent, combat, angles, &cmd);
+			if (!i && g_step_frame && BotCombat_DetailedLog())
+				gi.dprintf("bot_combat retreat slot=%d threats=%d forward=%d side=%d firing=%d\n",
+					(int)(ent - g_edicts - 1), combat->dangers, cmd.forwardmove, cmd.sidemove,
+					!!(cmd.buttons & BUTTON_ATTACK));
+		}
+		else if (opponent && !perch && ent->groundentity)
 		{
 			float weapon_range = profile ? Q_min(310, profile->preferred) : 220;
 			float preferred = weapon_range * style->range;
+			if (dm_match_mode == MATCH_SURVIVAL)
+				preferred *= BotOrders_Get(ent)->cautious ? 1.65f : 1.2f;
 			cmd.forwardmove = distance > preferred + 50 ? 175 :
 				distance < preferred - 55 ? -125 : 0;
 			if (weapon && weapon->weapmodel == WEAP_KNIFE)
-				cmd.forwardmove = distance > 36 ? 210 : 0;
+				cmd.forwardmove = DM_IsZombie(ent) ? 300 : (distance > 36 ? 210 : 0);
+			/* Hold the gap instead of walking toward a distant zombie. */
+			if (survivor) cmd.forwardmove = 0;
 			if (distance < 550 && weapon_range > 76)
 				cmd.sidemove = (short)(125 * style->strafe * BotCombat_Strafe(ent, combat));
+			if (dm_match_mode == MATCH_CTF || dm_match_mode == MATCH_HILL)
+				BotCombat_ObjectiveMove(ent, angles[YAW], &cmd);
 			if (cmd.forwardmove || cmd.sidemove)
 			{
 				short wanted = cmd.sidemove;

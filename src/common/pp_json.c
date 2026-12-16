@@ -254,7 +254,14 @@ json_parse_number(json_parser_t *p)
 	}
 
 	val->type = JSON_NUMBER;
-	val->number_val = atof(buf);
+	char *end;
+	val->number_val = strtod(buf, &end);
+	if (*end)
+	{
+		free(val);
+		json_error(p, "Invalid number");
+		return NULL;
+	}
 	return val;
 }
 
@@ -559,6 +566,9 @@ JSON_Parse(const char *text, char *error_out, int error_size)
 	parser.len = strlen(text);
 
 	result = json_parse_value(&parser);
+	json_skip_whitespace(&parser);
+	if (parser.pos != parser.len)
+		json_error(&parser, "Unexpected data after JSON value");
 
 	if (parser.has_error)
 	{

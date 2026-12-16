@@ -50,6 +50,14 @@ typedef struct
 	XrSpace space;
 } pose_action_t;
 
+typedef struct
+{
+	XrTime time;
+	int hand;
+	XrVector3f last, start;
+	bool moving, spent;
+} knife_motion_t;
+
 static struct
 {
 	XrSession session;
@@ -72,6 +80,7 @@ static struct
 	vec3_t filtered;
 	int filtered_hand;
 	bool filtered_braced;
+	knife_motion_t knife;
 } input;
 
 static bool
@@ -216,6 +225,7 @@ ReleaseInput(void)
 	input.pending_yaw = input.turn_axis = 0;
 	input.turning = false;
 	input.filtered_time = 0;
+	input.knife.time = 0;
 	input.pose_valid = input.aiming = false;
 	input.grip_valid[0] = input.grip_valid[1] = false;
 	memset(input.pressed, 0, sizeof(input.pressed));
@@ -546,6 +556,75 @@ StabilizeScope(vec3_t aim, XrTime previous)
 	input.filtered_braced = input.braced;
 }
 
+bool
+VR_MotionKnife(void)
+{
+	const player_state_t *ps = &cl.frame.playerstate;
+	return VR_AimHand() >= 0 && ps->pmove.pm_type == PM_NORMAL &&
+		!ps->stats[STAT_SPECTATOR] && !ps->stats[STAT_DM_MOUNT] &&
+		!VR_HelicopterPilot(ps) && CL_IsKnifeEquipped(ps);
+}
+
+static float
+Travel(XrVector3f a, XrVector3f b)
+{
+	float x = a.x - b.x, y = a.y - b.y, z = a.z - b.z;
+	return sqrtf(x*x + y*y + z*z);
+}
+
+/* Sample a point ahead of the grip so short wrist arcs work too. OpenXR
+ * local space excludes stick movement, camera motion and snap turns. */
+static bool
+KnifeSwing(const player_state_t *ps)
+{
+	knife_motion_t *motion = &input.knife;
+	int hand = VR_AimHand();
+	if (hand < 0 || !input.grip_valid[hand])
+	{
+		motion->time = 0;
+		return false;
+	}
+
+	XrVector3f point = VR_Rotate(input.aim_orientation, (XrVector3f){0, 0, -.16f});
+	XrVector3f grip = input.grip_pose[hand].position;
+	point.x += grip.x;
+	point.y += grip.y;
+	point.z += grip.z;
+
+	float dt = (input.pose_time - motion->time) * 1e-9f;
+	float distance = Travel(point, motion->last);
+	if (!motion->time || motion->hand != hand || dt <= 0 || dt > .08f ||
+		distance > 10.0f * dt)
+	{
+		*motion = (knife_motion_t){.time = input.pose_time, .hand = hand, .last = point};
+		return false;
+	}
+	motion->time = input.pose_time;
+	XrVector3f last = motion->last;
+	motion->last = point;
+
+	/* Require two samples of deliberate motion and 4 cm net travel.
+	 * One continuous stroke stays spent until the hand slows down. */
+	float speed = distance / dt;
+	if (speed < .45f) motion->spent = false;
+	if (speed < 1.0f || motion->spent)
+	{
+		motion->moving = false;
+		return false;
+	}
+	if (!motion->moving)
+	{
+		motion->moving = true;
+		motion->start = last;
+		return false;
+	}
+	if (Travel(point, motion->start) < .04f) return false;
+	motion->spent = true;
+	/* The knife stays on a nonzero frame through server-side recovery.
+	 * Consume strokes during that time instead of queuing a later hit. */
+	return ps->gunframe == 0;
+}
+
 /* The camera keeps cl.viewangles. Only the ordinary player command and its
  * local prediction use the controller direction. No pose data goes on the wire. */
 void
@@ -556,7 +635,11 @@ VR_ApplyAim(usercmd_t *cmd, bool use_tap, bool firing)
 	input.filtered_time = 0;
 	input.aiming = input.braced = false;
 	bool tank = VR_TankDriver(ps);
-	if (!input.pose_valid || InputMode() != GAME) return;
+	if (!input.pose_valid || InputMode() != GAME)
+	{
+		input.knife.time = 0;
+		return;
+	}
 	/* Board and grab ladders facing the headset. A grapple instead follows
 	 * the controller unless the player is interacting with nearby scenery. */
 	bool grapple = use_tap && !tank && (ps->stats[STAT_DM_PERKS] & (1 << PERK_GRAPPLING_HOOK)) &&
@@ -565,9 +648,23 @@ VR_ApplyAim(usercmd_t *cmd, bool use_tap, bool firing)
 	if (!tank && ((use_tap && !grapple) || ps->pmove.pm_type != PM_NORMAL ||
 		(ps->pmove.pm_flags & (PMF_ON_LADDER | PMF_COOP_DOWNED | PMF_TIME_TELEPORT |
 			PMF_NO_PREDICTION | PMF_CHUTE_OPEN | PMF_WALL_RUN | PMF_GRAPPLING)) ||
-		(cl.predicted_pm_flags & PMF_ON_LADDER) || (ps->rdflags & RDF_UNDERWATER) ||
+		(cl.predicted_pm_flags & PMF_ON_LADDER) ||
 		ps->stats[STAT_DM_MOUNT] || VR_HelicopterPilot(ps)))
+	{
+		input.knife.time = 0;
 		return;
+	}
+
+	if (VR_MotionKnife() && !use_tap)
+	{
+		firing = KnifeSwing(ps);
+		if (firing)
+		{
+			cmd->buttons |= BUTTON_ATTACK;
+			cls.forcePacket = true;
+		}
+	}
+	else input.knife.time = 0;
 
 	usercmd_t head = *cmd;
 	vec3_t aim, look;
@@ -594,6 +691,12 @@ VR_ApplyAim(usercmd_t *cmd, bool use_tap, bool firing)
 		input.aim_angles[i] = SHORT2ANGLE(cmd->angles[i] + ps->pmove.delta_angles[i]);
 	input.aim_angles[ROLL] = aim[ROLL]; /* local model only */
 	input.aiming = true;
+
+	/* Swimming uses the command pitch for vertical movement. Keep the
+	 * headset's swim direction between shots without dropping the tracked
+	 * pose, which also drives the hands, sights and stereo reticle. */
+	if ((ps->rdflags & RDF_UNDERWATER) && !tank && !firing && !grapple)
+		*cmd = head;
 
 	/* Keep both hands tracked. Only the Use command and its movement
 	 * basis fall back to the headset when the controller misses scenery. */

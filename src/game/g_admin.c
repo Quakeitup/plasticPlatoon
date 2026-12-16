@@ -444,7 +444,9 @@ Admin_Mode(const char *mode, char *message, size_t size)
 		return false;
 	}
 	gi.cvar_set("sv_team_deathmatch", team ? "1" : "0");
-	Com_sprintf(message, size, "%s: restarting the map.", team ? "Team deathmatch" : "Free for all");
+	if ((team && dm_match_mode == MATCH_ZOMBIES) || (!team && dm_match_mode == MATCH_CTF))
+		gi.cvar_set("sv_matchmode", "0");
+	Com_sprintf(message, size, "Teams %s. Restarting the map.", team ? "on" : "off");
 	Admin_ChangeMap(level.mapname);
 	return true;
 }
@@ -491,7 +493,7 @@ Admin_SendState(edict_t *ent, qboolean full)
 	Out(ent, "ppm_kv mapname \"%s\"", Clean(level.mapname, a, sizeof(a)));
 	Out(ent, "ppm_kv maplist \"%s\"", Clean(sv_maplist->string, a, sizeof(a)));
 	Out(ent, "ppm_kv mode \"%s\"", DM_IsTeamMatch() ? "team" : "ffa");
-	Out(ent, "ppm_kv mode_next \"%s\"", gi.cvar("sv_team_deathmatch", "0", 0)->value ? "team" : "ffa");
+	Out(ent, "ppm_kv matchmode \"%d\"", dm_match_mode);
 	Out(ent, "ppm_kv password_set \"%d\"", *gi.cvar("password", "", 0)->string != 0);
 	Out(ent, "ppm_kv zones \"%d\"", Brain_ZoneCount());
 	for (int i = 0; i < ARRLEN(flags); i++)
@@ -654,7 +656,7 @@ Vote_Describe(edict_t *ent, const char *kind, const char *arg, char *text, size_
 		qboolean frags = !Q_stricmp(kind, "fraglimit");
 		if (!Admin_Number(arg, frags ? 500 : 180))
 			return false;
-		Com_sprintf(text, size, "set the %s limit to %d%s", frags ? "frag" : "time", atoi(arg),
+		Com_sprintf(text, size, "set the %s limit to %d%s", frags ? "score" : "time", atoi(arg),
 			frags ? "" : " minutes");
 	}
 	else if (!Q_stricmp(kind, "bots"))
@@ -673,7 +675,7 @@ Vote_Describe(edict_t *ent, const char *kind, const char *arg, char *text, size_
 	{
 		if (Q_stricmp(arg, "ffa") && Q_stricmp(arg, "team"))
 			return false;
-		Com_sprintf(text, size, "switch to %s", !Q_stricmp(arg, "team") ? "team deathmatch" : "free for all");
+		Com_sprintf(text, size, "turn teams %s", !Q_stricmp(arg, "team") ? "on" : "off");
 	}
 	else if (!Q_stricmp(kind, "kick"))
 	{
@@ -860,7 +862,7 @@ Admin_SaveConfig(char *message, size_t size)
 	cvar_t *dir = gi.cvar("fs_writedir", "", CVAR_NOSET);
 	static const char *keys[] = {"fraglimit", "timelimit", "dmflags", "bot_difficulty", "bot_count", "bot_fill",
 		"bot_free_slots", "bot_chat", "bot_learning", "bot_grudges", "bot_zones", "vote_allow", "vote_time",
-		"sv_team_deathmatch", "sv_maplist"};
+		"sv_team_deathmatch", "sv_matchmode", "sv_maplist"};
 	FILE *f;
 	Com_sprintf(path, sizeof(path), "%s%sadmin.cfg", dir->string, *dir->string ? "/" : "");
 	f = fopen(path, "w");
@@ -940,6 +942,18 @@ Admin_Do(edict_t *ent)
 		Admin_Flag(a1, atoi(a2) != 0, message, sizeof(message));
 	else if (!Q_stricmp(action, "mode"))
 		Admin_Mode(a1, message, sizeof(message));
+	else if (!Q_stricmp(action, "matchmode") && Admin_Number(a1, MATCH_COUNT - 1))
+	{
+		int mode = atoi(a1);
+		if ((mode == MATCH_CTF && !DM_IsTeamMatch()) || (mode == MATCH_ZOMBIES && DM_IsTeamMatch()))
+			Com_sprintf(message, sizeof(message), "Change Teams first.");
+		else
+		{
+			gi.cvar_set("sv_matchmode", a1);
+			Com_sprintf(message, sizeof(message), "%s. Restarting the map.", PP_MatchName(mode));
+			Admin_ChangeMap(level.mapname);
+		}
+	}
 	else if (!Q_stricmp(action, "kick") || !Q_stricmp(action, "ban"))
 	{
 		edict_t *target = Admin_SlotArg(a1);

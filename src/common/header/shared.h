@@ -810,6 +810,10 @@ typedef struct
 	/* callbacks to test the world */
 	trace_t (*trace)(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end);
 	int (*pointcontents)(vec3_t point);
+
+	/* Local movement input, derived from the existing infection stat on
+	 * the client. Never accept the speed bonus from a user command. */
+	qboolean zombie;
 } pmove_t;
 
 /* entity_state_t->effects
@@ -871,6 +875,7 @@ typedef struct
 #define RF_ORIENTED_SPRITE 0x00080000   /* sprite uses entity angles instead of facing camera */
 #define RF_PP_FRIENDLY_COLOR 0x00100000 /* Preserve allied plastic colors. */
 #define RF_PP_ENEMY_COLOR 0x00200000    /* Enemy ownership, including generic debris. */
+#define RF_PP_INFECTED 0x00800000
 #define RF_PP_PLAYER_COLOR 0x00400000   /* skinnum carries the owning client number. */
 
 /* player_state_t->refdef flags */
@@ -1481,6 +1486,46 @@ enum
 #define STAT_DM_ULTIMATE 47    /* ULT_NONE hides the meter */
 #define STAT_DM_CHARGE 48      /* 0..100 percent, negative seconds while active */
 #define STAT_DM_MOUNT 49       /* occupied stand entity, zero on foot */
+#define STAT_WEAPON_BLOOM 50   /* additional spread multiplier in thousandths */
+/* The existing 64-stat snapshot has nine spare slots. Objective coordinates
+ * use whole map units, independent of visibility and item respawns. */
+#define STAT_MATCH_MODE 51
+#define STAT_OBJECTIVE 52
+#define STAT_OBJECTIVE_TIME 53
+#define STAT_OBJECTIVE_A 54 /* xyz: hill or green flag */
+#define STAT_OBJECTIVE_B 57 /* xyz: red flag */
+#define HILL_RADIUS 144
+enum { HILL_OPEN, HILL_GREEN, HILL_RED, HILL_CONTESTED };
+enum { FLAG_HOME, FLAG_DROPPED, FLAG_TAKEN };
+enum { ROUND_WAITING, ROUND_COUNTDOWN, ROUND_LIVE, ROUND_OVER };
+typedef enum { MATCH_DEATHMATCH, MATCH_HILL, MATCH_SURVIVAL, MATCH_ZOMBIES, MATCH_CTF, MATCH_COUNT } pp_match_t;
+
+static inline const char *
+PP_MatchName(int mode)
+{
+	switch (mode)
+	{
+		case MATCH_HILL: return "King of the Hill";
+		case MATCH_SURVIVAL: return "Survival";
+		case MATCH_ZOMBIES: return "Zombies";
+		case MATCH_CTF: return "Capture the Flag";
+		default: return "Deathmatch";
+	}
+}
+
+static inline const char *
+PP_ScoreUnit(int mode, int score)
+{
+	switch (mode)
+	{
+		case MATCH_HILL: return score == 1 ? "POINT" : "POINTS";
+		case MATCH_CTF: return score == 1 ? "CAPTURE" : "CAPTURES";
+		case MATCH_SURVIVAL:
+		case MATCH_ZOMBIES: return score == 1 ? "WIN" : "WINS";
+		default: return score == 1 ? "FRAG" : "FRAGS";
+	}
+}
+
 #define STAT_GRAPPLE_FLIGHT 60 /* hook is outbound, normal movement still applies */
 #define STAT_GRAPPLE_X 61      /* hook tip or anchor, in the same eighths as pmove.origin */
 #define STAT_GRAPPLE_Y 62
@@ -1661,6 +1706,7 @@ PP_TeamFromColor(const char *color)
 #define CS_CDTRACK 1
 #define PP_DM_MUSIC_PREFIX "dm:"
 #define PP_MISSION_COMPLETE_MUSIC "mission-complete.ogg"
+#define PP_ROUND_LOST_MUSIC "round-lost.ogg"
 #define PP_DEMO_END_CARD "demo_complete.png"
 #define CS_SKY 2
 #define CS_SKYAXIS 3                /* %f %f %f format */

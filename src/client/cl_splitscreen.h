@@ -234,6 +234,7 @@ typedef struct
 	int bot_count;
 	int bot_difficulty;
 	qboolean team_deathmatch;
+	pp_match_t match_mode;
 	qboolean friendly_fire;
 	pp_team_t host_team;
 	qboolean use_spot;

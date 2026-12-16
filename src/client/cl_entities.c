@@ -802,6 +802,26 @@ CL_AddMount(const centity_t *cent)
 	V_AddEntity(&part);
 }
 
+static const pp_player_muzzle_model_t *
+CL_MuzzlePoints(const char *filename)
+{
+	for (size_t i = 0; i < PP_PLAYER_MUZZLE_MODEL_COUNT; ++i)
+		if (!Q_stricmp(filename, pp_player_muzzle_models[i].filename))
+			return &pp_player_muzzle_models[i];
+	return NULL;
+}
+
+#ifdef PP_VR
+/* The tracked models are the same soldier attachments, frozen at frame 0. */
+const float *
+CL_HeldMuzzlePoint(const char *path)
+{
+	const char *slash = strrchr(path, '/');
+	const pp_player_muzzle_model_t *model = CL_MuzzlePoints(slash ? slash + 1 : path);
+	return model ? model->points[0] : NULL;
+}
+#endif
+
 /* Resolve the same linked weapon and MD2 pose used by CL_AddPacketEntities.
  * These authored barrel points move with every frame, including crouch/fire.
  * No eye height, view pitch or velocity extrapolation belongs in this transform. */
@@ -882,12 +902,7 @@ CL_GetThirdPersonMuzzle(int entnum, int weapon, vec3_t origin,
 	if (R_RegisterModel(path) != model)
 		return false; /* Optional custom player assets retain their tuning fallback. */
 
-	for (int i = 0; i < PP_PLAYER_MUZZLE_MODEL_COUNT; ++i)
-		if (!Q_stricmp(filename, pp_player_muzzle_models[i].filename))
-		{
-			points = &pp_player_muzzle_models[i];
-			break;
-		}
+	points = CL_MuzzlePoints(filename);
 	if (!points)
 		return false;
 	frame = state->frame;
@@ -1354,6 +1369,67 @@ CL_FirecrackerLight(const entity_t *ent, int number)
 	V_AddLight(tip, pulse, 1.0f, .46f, .08f);
 }
 
+/* Build objective markers locally from the same snapshot as the HUD.
+ * Beams also work on renderers with dynamic lights disabled. */
+static void
+CL_MarkerLine(vec3_t start, vec3_t end, int color, int width)
+{
+	entity_t beam = {0};
+	beam.flags = RF_BEAM | RF_TRANSLUCENT;
+	beam.frame = width;
+	beam.skinnum = color;
+	beam.alpha = 0.85f;
+	VectorCopy(start, beam.origin);
+	VectorCopy(end, beam.oldorigin);
+	V_AddEntity(&beam);
+}
+
+static void
+CL_AddObjectives(const short *stats)
+{
+	static const vec3_t colors[] = {{1, .78f, .02f}, {.05f, 1, .15f}, {1, .04f, .03f}, {1, .35f, .03f}};
+	static const int palette[] = {204, 31, 180, 192};
+	int mode = stats[STAT_MATCH_MODE], state = stats[STAT_OBJECTIVE];
+	if ((mode != MATCH_HILL && mode != MATCH_CTF) ||
+		(stats[STAT_LAYOUTS] & (LAYOUT_DM_AWARDS | LAYOUT_QUARTERMASTER))) return;
+
+	for (int i = 0; i < (mode == MATCH_HILL ? 1 : 2); ++i)
+	{
+		qboolean hill = mode == MATCH_HILL;
+		int tint = hill ? state & 3 : i + 1;
+		int color = palette[tint];
+		const short *xyz = stats + STAT_OBJECTIVE_A + 3*i;
+		vec3_t base = {xyz[0], xyz[1], xyz[2]}, tip, edge;
+		qboolean carried = !hill && ((state >> (2*i)) & 3) == FLAG_TAKEN;
+		if (carried) base[2] += 36;
+		VectorCopy(base, tip);
+		tip[2] += carried ? 38 : 82;
+		CL_MarkerLine(base, tip, color, 3);
+		/* A tapering pennant with a gently waving tip. */
+		for (int j = 0; j < 6; ++j)
+		{
+			VectorMA(tip, 34 - 5*j, cl.v_right, edge);
+			VectorMA(edge, 5 * sinf(cl.time * .005f + j * .22f), cl.v_forward, edge);
+			edge[2] -= 3;
+			CL_MarkerLine(tip, edge, color, 5);
+			tip[2] -= 4;
+		}
+		if (hill)
+		{
+			vec3_t prev = {base[0] + HILL_RADIUS, base[1], base[2]};
+			for (int j = 1; j <= 24; ++j)
+			{
+				float angle = j * (2 * M_PI / 24);
+				VectorSet(edge, base[0] + HILL_RADIUS*cosf(angle), base[1] + HILL_RADIUS*sinf(angle), base[2]);
+				CL_MarkerLine(prev, edge, color, 3);
+				VectorCopy(edge, prev);
+			}
+		}
+		float pulse = 1 + .08f * sinf(cl.time * .004f);
+		V_AddLight(tip, (hill ? 360 : 190) * pulse, colors[tint][0], colors[tint][1], colors[tint][2]);
+	}
+}
+
 void
 CL_AddPacketEntities(frame_t *frame)
 {
@@ -1374,6 +1450,8 @@ CL_AddPacketEntities(frame_t *frame)
 
 	if (helicopter)
 		CL_AddHelicopterCockpit(&cl_entities[helicopter]);
+
+	CL_AddObjectives(frame->playerstate.stats);
 
 	/* bonus items rotate at a fixed rate */
 	autorotate = anglemod(cl.time * 0.1f);
@@ -1776,6 +1854,15 @@ CL_AddPacketEntities(frame_t *frame)
 			CL_FirecrackerLight(&ent, s1->number);
 
 		PP_ApplySoldierBodyTrial(s1, &ent);
+		/* Use the server's infection bit, even with cl_noskins or a temporary
+		 * powerup shell. Keep the original green tint for older asset packs.
+		 * Only override this body submission, never the shared clientinfo. */
+		if (s1->modelindex == 255 && (renderfx & RF_PP_INFECTED) && cl.zombie_skin)
+		{
+			ent.skin = cl.zombie_skin;
+			renderfx &= ~RF_PP_INFECTED;
+			ent.flags = (ent.flags & ~RF_PP_INFECTED) | RF_FULLBRIGHT;
+		}
 		/* add to refresh list */
 		V_AddEntity(&ent);
 

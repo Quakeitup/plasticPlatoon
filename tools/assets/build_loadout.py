@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pack deathmatch artwork and build the toy props and sound cues."""
+"""Pack deathmatch artwork and build the toy props and shockwave sound."""
 
 import argparse
 from io import BytesIO
@@ -49,24 +49,6 @@ def loadout_art():
                 yield f'pics/pp_{name}.png', image_bytes(icon, 'PNG')
 
 
-def ready_sound():
-    """A short rising major arpeggio with a soft bell-like decay."""
-    data = BytesIO()
-    with wave.open(data, 'wb') as output:
-        output.setparams((1, 2, 22050, 0, 'NONE', ''))
-        samples = []
-        for frame in range(16538):
-            sample = 0
-            for n, frequency in enumerate((659.25, 830.61, 987.77, 1318.51)):
-                t = frame / 22050 - n * .082
-                if t >= 0:
-                    phase = math.tau * t * frequency
-                    sample += (math.sin(phase) + .18 * math.sin(phase * 2)) * min(1, t * 250) * math.exp(-10*t)
-            samples.append(round(sample * 11600 * min(1, (16537-frame) / 1100)))
-        output.writeframes(struct.pack(f'<{len(samples)}h', *samples))
-    return data.getvalue()
-
-
 def shockwave_sound():
     """An elastic downward pitch bend with a short hollow thump."""
     data = BytesIO()
@@ -100,7 +82,6 @@ def build():
     assets = {
         f'{tripod}/tris.md2': model_bytes(stand.finish('field_stand'), [f'{tripod}/skin.png']),
         f'{tripod}/skin.png': image_bytes(skin(green), 'PNG'),
-        'sound/misc/ultimate_ready.wav': ready_sound(),
         'sound/misc/shockwave.wav': shockwave_sound(),
     }
     assets.update(props())

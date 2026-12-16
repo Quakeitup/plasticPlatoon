@@ -4,6 +4,7 @@
 static menuframework_s address_keyboard;
 static menufield_s address_draft;
 static bool address_caps;
+static char *address_target;
 
 /* Keep digits and the IP separators together as a keypad on the right. */
 enum { ADDRESS_COLS = 12, ADDRESS_KEYPAD = 9 };
@@ -43,7 +44,7 @@ AddressKeyboard_Draw(void)
 
 	Draw_Fill(x - 10 * scale, y - 6 * scale, 236 * scale, 208 * scale, PP_UI_SURFACE);
 	Draw_Fill(x, y, 3 * scale, 16 * scale, PP_UI_BRASS);
-	DrawStringScaled(x + 8 * scale, y, s_addressbook_labels[address_draft.generic.localdata[0]], 2 * scale);
+	DrawStringScaled(x + 8 * scale, y, address_keyboard.title, address_target ? scale : 2 * scale);
 	/* The game's font uses the same glyphs for both cases. */
 	if (address_caps)
 	{
@@ -65,7 +66,8 @@ AddressKeyboard_Draw(void)
 	}
 	else
 	{
-		DrawAltStringScaled(x + 7 * scale, y + 31 * scale, "Hostname or IP:port", scale);
+		DrawAltStringScaled(x + 7 * scale, y + 31 * scale,
+			address_target ? "Letters, digits, _ or -" : "Hostname or IP:port", scale);
 	}
 	Draw_Fill(x + (7 + 8 * (address_draft.cursor - offset)) * scale, y + 40 * scale,
 		7 * scale, 2 * scale, PP_UI_BRASS);
@@ -79,6 +81,7 @@ AddressKeyboard_Draw(void)
 		{
 			int left = x + col * 18 * scale;
 			int index = row * ADDRESS_COLS + col;
+			M_PointerRow(&address_keyboard, index, left, top, width * scale, 22 * scale);
 			bool selected = address_keyboard.cursor >= index && address_keyboard.cursor < index + span;
 			const char *label;
 			if (row == ADDRESS_ACTION_ROW)
@@ -136,7 +139,9 @@ AddressKeyboard_Key(int key)
 	case K_ENTER:
 		if (row != ADDRESS_ACTION_ROW)
 		{
-			if ((int)strlen(address_draft.buffer) >= address_draft.length - 1)
+			if ((int)strlen(address_draft.buffer) >= address_draft.length - 1 ||
+				(address_target && !isalnum(AddressKeyboard_Character(row, col)) &&
+				 !strchr("_-", AddressKeyboard_Character(row, col))))
 			{
 				return menu_out_sound;
 			}
@@ -155,8 +160,19 @@ AddressKeyboard_Key(int key)
 			address_draft.cursor = 0;
 			break;
 		case ADDRESS_SAVE:
-			s_addressbook_fields[address_draft.generic.localdata[0]] = address_draft;
-			AddressBook_SaveField(&address_draft);
+			if (address_target)
+			{
+				if (!PP_RulesName(address_draft.buffer))
+				{
+					return menu_out_sound;
+				}
+				Q_strlcpy(address_target, address_draft.buffer, address_draft.length);
+			}
+			else
+			{
+				s_addressbook_fields[address_draft.generic.localdata[0]] = address_draft;
+				AddressBook_SaveField(&address_draft);
+			}
 			M_PopMenu();
 			return NULL;
 		}
@@ -165,6 +181,10 @@ AddressKeyboard_Key(int key)
 		Field_Key(&address_draft, K_BACKSPACE);
 		break;
 	default:
+		if (address_target && key >= ' ' && key <= '~' && !isalnum(key) && key != '_' && key != '-')
+		{
+			return menu_out_sound;
+		}
 		Field_Key(&address_draft, key);
 		return NULL;
 	}
@@ -176,9 +196,22 @@ static void
 AddressKeyboard_Open(void *item)
 {
 	address_draft = *(menufield_s *)item;
+	address_target = NULL;
+	address_keyboard.title = s_addressbook_labels[address_draft.generic.localdata[0]];
 	address_caps = false;
 	address_keyboard.cursor = ADDRESS_KEYPAD;
 	address_keyboard.draw = AddressKeyboard_Draw;
 	address_keyboard.key = AddressKeyboard_Key;
 	M_PushMenu(&address_keyboard);
+}
+
+/* Reuse the same editing, case and cursor controls for profile identifiers. */
+static void
+AddressKeyboard_Name(const char *label, char *target)
+{
+	menufield_s field = {.length = 32, .cursor = (int)strlen(target)};
+	Q_strlcpy(field.buffer, target, field.length);
+	AddressKeyboard_Open(&field);
+	address_keyboard.title = label;
+	address_target = target;
 }

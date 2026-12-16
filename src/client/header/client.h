@@ -278,6 +278,7 @@ typedef struct
 
 	clientinfo_t	clientinfo[MAX_CLIENTS];
 	clientinfo_t	baseclientinfo;
+	struct image_s	*zombie_skin;
 
 	/* One briefing overlay per display, including local split-screen. */
 	struct
@@ -447,6 +448,9 @@ typedef struct
 	float	die; /* stop lighting after this time */
 	float	decay; /* drop this each second */
 	float	minlight; /* don't add when contributing less */
+#ifdef PP_VR
+	int		vr_hand, vr_gun;
+#endif
 	int		effect_only_slot;
 	int		effect_exclude_slot;
 } cdlight_t;

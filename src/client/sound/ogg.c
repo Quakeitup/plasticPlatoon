@@ -282,6 +282,12 @@ OGG_InitTrackList(void)
 
 // --------
 
+static qboolean
+OGG_IsFanfare(const char *track)
+{
+	return !strcmp(track, PP_MISSION_COMPLETE_MUSIC) || !strcmp(track, PP_ROUND_LOST_MUSIC);
+}
+
 /* Returns true if a named file was found, even if decoding failed. */
 static qboolean
 OGG_PlayNamedTrack(const char *track, qboolean flush)
@@ -321,7 +327,7 @@ OGG_PlayNamedTrack(const char *track, qboolean flush)
 		}
 		ogg_numsamples = 0;
 		ogg_status = PLAY;
-		ogg_mission_active = !strcmp(ogg_current_filename, PP_MISSION_COMPLETE_MUSIC);
+		ogg_mission_active = OGG_IsFanfare(ogg_current_filename);
 		return true;
 	}
 
@@ -349,8 +355,7 @@ static OGG_Read(void)
 
 	if (read_samples > 0)
 	{
-		if (!ogg_numsamples && sound_started == SS_SDL &&
-			!strcmp(ogg_current_filename, PP_MISSION_COMPLETE_MUSIC))
+		if (!ogg_numsamples && sound_started == SS_SDL && ogg_mission_active)
 		{
 			ogg_mission_start_frame = Q_max(s_rawend, paintedtime);
 		}
@@ -390,8 +395,7 @@ static OGG_Read(void)
 		{
 			OGG_PlayTrack(va("%d", ogg_curfile), false, false);
 		}
-		else if (ogg_shuffle->value != 1 &&
-			strcmp(ogg_current_filename, PP_MISSION_COMPLETE_MUSIC))
+		else if (ogg_shuffle->value != 1 && !ogg_mission_active)
 		{
 			OGG_PlayTrack(ogg_current_filename, false, false);
 		}
@@ -537,7 +541,7 @@ OGG_PlayTrack(const char *track, qboolean cdtrack, qboolean immediate)
 	{
 		/* Refreshing this map's music should keep its current phase. */
 		if (!strcmp(track, ogg_current_filename) ||
-			(deathmatch && !strcmp(track, PP_MISSION_COMPLETE_MUSIC) &&
+			(deathmatch && OGG_IsFanfare(track) &&
 			 !strcmp(ogg_current_filename, briefing_music)))
 		{
 			return;

@@ -3,6 +3,8 @@
 #include "header/bot_nav.h"
 #include "header/bot_combat.h"
 #include "header/bot_graph.h"
+#include "header/bot_modes.h"
+#include <float.h>
 
 #define BOT_RETRY_SECONDS 8
 #define BOT_VANTAGE_DWELL 2
@@ -35,6 +37,12 @@ typedef struct
 	qboolean loop_tried;
 	bot_nav_start_t lead_end, route_end;
 	bot_combat_t combat;
+	bot_role_t role;
+	int life_id, focus;
+	int ascent_turn;
+	float ascent_best, ascent_progress, ascent_retry;
+	float order_radius, next_cover, cover_until;
+	vec3_t cover;
 	float retry[MAX_EDICTS], next_jump_clear;
 	byte deferred[MAX_EDICTS];
 	int cursor, length, lead_steps, target, hold_target;
@@ -336,7 +344,7 @@ Bot_AmmoValue(edict_t *ent, const gitem_t *ammo, const bot_loadout_t *loadout)
 {
 	int index = ITEM_INDEX(ammo);
 	int have = ent->client->pers.inventory[index];
-	int cap = QM_AmmoCap(ent->client, ammo->tag);
+	int cap = Ammo_Cap(ent->client, ammo);
 	if (have >= cap || (((int)dmflags->value & DF_INFINITE_AMMO) && have > 0))
 		return 0;
 	float missing = (float)(cap - have) / cap;
@@ -351,6 +359,8 @@ static float
 Bot_BaseItemValue(edict_t *ent, const edict_t *item, const bot_loadout_t *loadout)
 {
 	const gitem_t *type = item->item;
+	if (!DM_CanPickup(ent, type))
+		return 0;
 	if (!strcmp(item->classname, "item_sprue_pack"))
 		return 5;
 	if (!strcmp(item->classname, "item_sprue"))
@@ -363,6 +373,8 @@ Bot_BaseItemValue(edict_t *ent, const edict_t *item, const bot_loadout_t *loadou
 		return Bot_AmmoValue(ent, type, loadout);
 	if (type->flags & IT_WEAPON)
 	{
+		if (type->ammo_item && !DM_ItemAllowed(type->ammo_item))
+			return 0;
 		if (ent->client->pers.inventory[ITEM_INDEX(type)])
 		{
 			if ((int)dmflags->value & DF_WEAPONS_STAY)
@@ -401,6 +413,8 @@ Bot_BaseItemValue(edict_t *ent, const edict_t *item, const bot_loadout_t *loadou
 	{
 		const gitem_armor_t *info = type->info;
 		int current = ArmorIndex(ent);
+		if (type->tag == ARMOR_SHARD && !current && !pp_rules.items[RI_JACKET].allowed)
+			return 0;
 		if (type->tag == ARMOR_SHARD || !info)
 			return 0.8f;
 		const gitem_armor_t *worn = current ? GetItemByIndex(current)->info : NULL;
@@ -496,6 +510,7 @@ Bot_Destination(edict_t *ent, bot_actor_t *actor, const bot_loadout_t *loadout, 
 	float best_score = 0;
 	qboolean sniper = BotCombat_Sniper(ent) != NULL && BotCombat_Personality(ent)->perches;
 	qboolean hurt = Bot_Hurt(ent);
+	qboolean survivor = Bot_IsSurvivor(ent);
 	for (int i = game.maxclients + 1; i < globals.num_edicts; i++)
 	{
 		edict_t *item = &g_edicts[i];
@@ -504,15 +519,20 @@ Bot_Destination(edict_t *ent, bot_actor_t *actor, const bot_loadout_t *loadout, 
 		float value;
 		if (Bot_IsPickup(item))
 			value = Bot_ItemValue(ent, item, loadout);
-		else if (sniper && Bot_IsVantage(item))
+		else if ((sniper || survivor) && Bot_IsVantage(item))
 			value = hurt ? 8 : 110;
 		else if (Bot_IsHighGround(item))
+		{
 			value = Brain_ZoneValue(ent, item, loadout->best_gun, hurt);
+			if (survivor) value *= 2.5f;
+		}
 		else
 			continue;
 		if (value <= 0)
 			continue;
 		float distance = Bot_TravelDistance(ent->s.origin, item->s.origin);
+		if (survivor && BotOrders_Get(ent)->ally && distance > 245)
+			continue;
 		/* Urgent errands favor the nearest effective aid. A longer trip
 		 * is worthwhile for a first mortar or a reserve of overhealth. */
 		float score = value / ((hurt ? 80 : 320) + distance) * Brain_AreaFactor(ent, item->s.origin);
@@ -722,10 +742,12 @@ Bot_UseGraph(edict_t *ent, bot_actor_t *actor, const vec3_t from)
 		actor->path_count = 0;
 	if (!actor->path_count)
 	{
-		if (hypotf(goal[0] - from[0], goal[1] - from[1]) < 384 ||
+		/* A nearby objective on another floor may require a long detour. */
+		if ((hypotf(goal[0] - from[0], goal[1] - from[1]) < 384 &&
+			(!actor->role || fabsf(goal[2] - from[2]) < 96)) ||
 			(actor->graph_miss_target == identity && level.time < actor->graph_miss_until))
 			return;
-		int count = BotGraph_Route(from, goal, actor->path, GRAPH_MAX_PATH);
+		int count = BotGraph_Route(from, goal, actor->path, GRAPH_MAX_PATH, actor->role != BOT_FREE);
 		if (count < 2)
 		{
 			actor->graph_miss_target = identity;
@@ -800,6 +822,7 @@ Bot_SetGoal(edict_t *ent, bot_actor_t *actor)
 	else if (actor->pursuing)
 	{
 		goal.kind = BOT_NAV_PURSUIT;
+		goal.radius = actor->role ? actor->order_radius : 0;
 		VectorCopy(actor->pursuit_origin, goal.origin);
 	}
 	else
@@ -825,6 +848,7 @@ static void
 Bot_ClearRoute(edict_t *ent, bot_actor_t *actor)
 {
 	BotNav_Stop(ent);
+	actor->ascent_turn = 0;
 	actor->target = actor->cursor = actor->length = actor->lead_steps = 0;
 	actor->loop_length = 0;
 	actor->loop_tried = false;
@@ -844,7 +868,11 @@ Bot_EndGoal(edict_t *ent, bot_actor_t *actor, qboolean arrived)
 
 	actor->next_decision = 0;
 	if (actor->pursuing)
-		actor->pursue_after = level.time + (arrived ? 1 : 3);
+	{
+		float delay = arrived ? 1 : 3;
+		if (actor->role) delay = arrived ? 0 : 1;
+		actor->pursue_after = level.time + delay;
+	}
 	if (number)
 		actor->retry[number] = level.time + (Bot_IsHighGround(target) ? 25 + (number % 7) * 3 : BOT_RETRY_SECONDS);
 	if (arrived)
@@ -1373,7 +1401,8 @@ Bot_FightOrChoosePerch(edict_t *ent, bot_actor_t *actor, qboolean was_fighting)
 
 	qboolean healing = Bot_IsPickup(&g_edicts[actor->target]) && Bot_Hurt(ent) &&
 		!strncmp(g_edicts[actor->target].classname, "item_health", 11);
-	if (healing && (!actor->combat.visible || actor->combat.distance > BOT_PERCH_DEFENSE_RANGE))
+	qboolean escaping = Bot_IsSurvivor(ent) && actor->combat.visible && actor->combat.dangers;
+	if (!escaping && healing && (!actor->combat.visible || actor->combat.distance > BOT_PERCH_DEFENSE_RANGE))
 		return false;
 	if (!going_to_perch && actor->ordered_vantage)
 	{
@@ -1391,9 +1420,20 @@ Bot_FightOrChoosePerch(edict_t *ent, bot_actor_t *actor, qboolean was_fighting)
 		going_to_perch = false;
 	}
 
-	if (level.time < actor->disengage_until)
+	/* A runner cannot stop for every distant fight. Close threats and
+	 * the opposing carrier can still interrupt the trip. */
+	if (actor->combat.visible && actor->combat.enemy != actor->focus &&
+		((actor->role == BOT_RETURN && actor->combat.distance > 240) ||
+		 ((actor->role == BOT_STEAL || actor->role == BOT_RECOVER ||
+		   actor->role == BOT_ESCORT || actor->role == BOT_INTERCEPT || actor->role == BOT_ASSIST ||
+		   (actor->role == BOT_REGROUP && !Bot_IsSurvivor(ent))) &&
+		  actor->combat.distance > 370 && actor->combat.enemy != BotOrders_Get(ent)->threat)))
 		return false;
-	if (BotCombat_FaceHit(ent, &actor->combat))
+	if (actor->role == BOT_COVER && actor->pursuing && actor->combat.distance > 160)
+		return false;
+	if (!escaping && level.time < actor->disengage_until)
+		return false;
+	if (actor->role != BOT_RETURN && !DM_IsZombie(ent) && BotCombat_FaceHit(ent, &actor->combat))
 	{
 		int resume = actor->target;
 		Bot_ClearRoute(ent, actor);
@@ -1404,11 +1444,13 @@ Bot_FightOrChoosePerch(edict_t *ent, bot_actor_t *actor, qboolean was_fighting)
 	/* On the way to a perch it ignores far fights; on the way to other high
 	   ground it answers anyone near enough to matter. */
 	float defense = going_to_perch && Brain_IsZone(&g_edicts[actor->target]) ? 400 : BOT_PERCH_DEFENSE_RANGE;
-	if ((!going_to_perch || actor->combat.distance < defense) &&
-		(BotCombat_PrepareThrow(ent, &actor->combat) || weapon))
+	/* Even with no usable gun, keep a way out while facing the threat. */
+	if ((escaping || !going_to_perch || actor->combat.distance < defense) &&
+		(BotCombat_PrepareThrow(ent, &actor->combat) || weapon ||
+			(escaping && level.framenum >= actor->combat.react_frame)))
 	{
 		int resume = actor->target;
-		if (!going_to_perch && was_fighting && actor->still_frames >= 12 &&
+		if (!escaping && !going_to_perch && was_fighting && actor->still_frames >= 12 &&
 			actor->combat.distance > KNIFE_REACH)
 		{
 			actor->disengage_until = level.time + 1.5f;
@@ -1429,6 +1471,8 @@ Bot_FightOrChoosePerch(edict_t *ent, bot_actor_t *actor, qboolean was_fighting)
 static void
 Bot_StartPursuit(edict_t *ent, bot_actor_t *actor)
 {
+	if (Bot_IsSurvivor(ent) || (dm_match_mode == MATCH_SURVIVAL && BotOrders_Get(ent)->cautious))
+		return;
 	const bot_combat_t *combat = &actor->combat;
 	const float *where = NULL;
 	vec3_t delta;
@@ -2041,6 +2085,231 @@ Bot_Surface(edict_t *ent, bot_actor_t *actor)
 	}
 }
 
+/* When outnumbered or hurt, break contact at a nearby known stand that
+ * hides us from the last sighting. Limit traces and don't camp indefinitely. */
+static void
+Bot_FindCover(edict_t *ent, bot_actor_t *actor)
+{
+	actor->next_cover = level.time + 6;
+	vec3_t threat;
+	VectorCopy(actor->combat.last_seen, threat);
+	threat[2] += 20;
+	int probes = 0;
+	for (int i = 0; i < GRAPH_MAX_NODES && probes < 8; ++i)
+	{
+		const float *point = BotGraph_Node(i);
+		if (!point) break;
+		float distance = Bot_TravelDistance(ent->s.origin, point);
+		if (distance < 64 || distance > 260 || fabsf(point[2] - ent->s.origin[2]) > 30) continue;
+		vec3_t eye;
+		VectorCopy(point, eye);
+		eye[2] += 20;
+		probes++;
+		if (gi.trace(threat, NULL, NULL, eye, ent, MASK_SOLID).fraction == 1) continue;
+		if (gi.trace(ent->s.origin, NULL, NULL, eye, ent, MASK_SOLID).fraction != 1) continue;
+		VectorCopy(point, actor->cover);
+		actor->cover_until = level.time + 2.5f;
+		return;
+	}
+}
+
+/* Tile Tide's return route from the tub rim to the high shelf. The narrow
+ * ramps overlap in XY and double back several times. Keep their turns in
+ * order even when a later one is closer to the flag. Coordinates are
+ * standing player origins. Use normal navigation outside this corridor. */
+static const vec3_t tide_ascent[] = {
+	{-400, -780, 344}, {-400, 470, 344},
+	{88, 470, 540}, {88, 526, 540}, {-192, 526, 664}, {-192, 470, 664},
+	{-576, 470, 860}, {-576, 526, 860}, {-100, 526, 860}, {-100, 470, 860},
+	{-400, 470, 1000}, {-400, 632, 1000}, {-340, 700, 1016},
+	{-210, 740, 1032}, {-195, 810, 1064}, {42, 807, 1064},
+	{96, 802, 1100}, {166, 801, 1112}, {330, 802, 1112}, {330, 730, 1112},
+	{454, 730, 1112}, {454, 804, 1112}, {1104, 804, 1112}
+};
+
+/* Join the nearest unobstructed segment, including after a fight or a fall. */
+static int
+Bot_AscentEntry(edict_t *ent)
+{
+	int turn = 0;
+	float best = 54;
+	for (int i = 1; i < ARRLEN(tide_ascent); i++)
+	{
+		vec3_t leg, offset, point;
+		const float *start = tide_ascent[i - 1];
+		VectorSubtract(tide_ascent[i], start, leg);
+		VectorSubtract(ent->s.origin, start, offset);
+		float t = Q_clamp(DotProduct(offset, leg) / DotProduct(leg, leg), 0, 1);
+		VectorMA(start, t, leg, point);
+		VectorSubtract(point, ent->s.origin, offset);
+		float distance = VectorLength(offset);
+		if (distance <= best && gi.trace(ent->s.origin, NULL, NULL, point, ent, MASK_SOLID).fraction == 1)
+		{
+			best = distance;
+			turn = i;
+		}
+	}
+	return turn;
+}
+
+static qboolean
+Bot_TileTideAscent(edict_t *ent, bot_actor_t *actor, const bot_order_t *order, qboolean was_fighting)
+{
+	const float *exit = tide_ascent[ARRLEN(tide_ascent) - 1];
+	if (Q_stricmp(level.mapname, "pp_tile_tide") || ent->waterlevel >= 2 ||
+		Bot_TravelDistance(exit, order->point) > 64)
+	{
+		actor->ascent_turn = 0;
+		return false;
+	}
+	if (!actor->ascent_turn)
+	{
+		if (!ent->groundentity || level.time < actor->ascent_retry ||
+			ent->s.origin[0] > exit[0] - 24)
+			return false;
+		int turn = Bot_AscentEntry(ent);
+		if (!turn)
+			return false;
+		Bot_ClearRoute(ent, actor);
+		actor->ascent_turn = turn;
+		actor->hold_target = actor->plan.count = 0;
+		actor->ascent_best = FLT_MAX;
+	}
+	if (Bot_FightOrChoosePerch(ent, actor, was_fighting))
+	{
+		actor->fighting = true;
+		return true;
+	}
+	for (int i = 0; i < BOT_MOVES_PER_FRAME && !ent->deadflag; i++)
+	{
+		vec3_t delta;
+		VectorSubtract(tide_ascent[actor->ascent_turn], ent->s.origin, delta);
+		float distance = VectorLength(delta);
+		if (distance < 11)
+		{
+			if (++actor->ascent_turn == ARRLEN(tide_ascent))
+			{
+				actor->ascent_turn = 0;
+				return i > 0;
+			}
+			VectorSubtract(tide_ascent[actor->ascent_turn], ent->s.origin, delta);
+			distance = VectorLength(delta);
+			actor->ascent_best = FLT_MAX;
+		}
+		/* Release a blocked turn to normal navigation instead of pushing
+		 * into an obstacle. Give jumps time to land. */
+		if (distance < actor->ascent_best - 8)
+		{
+			actor->ascent_best = distance;
+			actor->ascent_progress = level.time;
+		}
+		else if (level.time - actor->ascent_progress > 1.5f)
+		{
+			actor->ascent_turn = 0;
+			actor->ascent_retry = level.time + 2;
+			return i > 0;
+		}
+
+		/* Brake before each turn and correct sideways drift on long runs.
+		 * Recompute from the actual player state after every 25 ms input. */
+		float x = Q_clamp(delta[0], -128, 128) * 12 - ent->velocity[0] * 0.55f;
+		float y = Q_clamp(delta[1], -128, 128) * 12 - ent->velocity[1] * 0.55f;
+		float yaw = atan2f(y, x) * 180 / M_PI;
+		usercmd_t cmd = {0};
+		cmd.msec = BOT_MOVE_MSEC;
+		cmd.angles[YAW] = (short)(ANGLE2SHORT(yaw) - ent->client->ps.pmove.delta_angles[YAW]);
+		cmd.angles[PITCH] = -ent->client->ps.pmove.delta_angles[PITCH];
+		cmd.angles[ROLL] = -ent->client->ps.pmove.delta_angles[ROLL];
+		cmd.forwardmove = Q_min(300, hypotf(x, y));
+		if (ent->groundentity && delta[2] > 18 && hypotf(delta[0], delta[1]) < 58)
+			cmd.upmove = 300;
+		ClientThink(ent, &cmd);
+	}
+	return true;
+}
+
+/* Update a moving assignment only on a safe walking step, keeping ongoing
+ * jumps, climbs, and searches for an unchanged destination intact. */
+static qboolean
+Bot_FollowOrder(edict_t *ent, bot_actor_t *actor, qboolean was_fighting, qboolean *handled)
+{
+	bot_order_t order = *BotOrders_Get(ent);
+	if (dm_match_mode == MATCH_SURVIVAL && order.cautious)
+	{
+		if (actor->combat.visible && level.time >= actor->next_cover)
+			Bot_FindCover(ent, actor);
+		if (level.time < actor->cover_until)
+		{
+			order.role = BOT_COVER;
+			order.radius = 36;
+			VectorCopy(actor->cover, order.point);
+		}
+	}
+	if (order.role == BOT_HUNT || order.role == BOT_SWEEP || order.role == BOT_FLANK)
+	{
+		/* Chase visible survivors first, then fresh sounds, then the pack trail. */
+		if (actor->combat.visible)
+		{
+			VectorCopy(actor->combat.last_seen, order.point);
+			order.radius = 28;
+			order.role = BOT_HUNT;
+		}
+		else if (actor->combat.heard_until > level.time &&
+			actor->combat.heard_kind != BOT_HEARD_NONE)
+		{
+			VectorCopy(actor->combat.heard, order.point);
+			order.role = BOT_HUNT;
+		}
+	}
+	if ((!ent->groundentity && ent->waterlevel < 2 && !actor->ascent_turn) ||
+		(ent->client->ps.pmove.pm_flags & PMF_ON_LADDER) ||
+		(actor->cursor < actor->length && actor->route[actor->cursor].kind != BOT_MOVE_WALK))
+		return actor->role != BOT_FREE;
+
+	if (order.role != actor->role || actor->focus != order.focus)
+	{
+		Bot_ClearRoute(ent, actor);
+		actor->graph_miss_until = 0;
+		actor->role = order.role;
+		actor->focus = order.focus;
+		actor->plan.count = actor->hold_target = 0;
+		actor->pursue_after = actor->next_decision = 0;
+	}
+	if (!order.role || level.time < actor->pursue_after) return false;
+	if (dm_match_mode == MATCH_CTF && Bot_TileTideAscent(ent, actor, &order, was_fighting))
+	{
+		*handled = true;
+		return true;
+	}
+	float distance = Bot_TravelDistance(ent->s.origin, order.point);
+	if ((ent->groundentity || ent->waterlevel >= 2) && distance <= order.radius &&
+		gi.trace(ent->s.origin, NULL, NULL, order.point, ent, MASK_SOLID).fraction == 1)
+	{
+		Bot_ClearRoute(ent, actor);
+		actor->hold_target = 0;
+		actor->fighting = Bot_FightOrChoosePerch(ent, actor, was_fighting);
+		if (!actor->fighting)
+		{
+			/* Check the whole hiding spot or perimeter, including behind us. */
+			float yaw = anglemod(ent->client->v_angle[YAW] + g_frametime * 120);
+			for (int i = 0; i < BOT_MOVES_PER_FRAME && !ent->deadflag; ++i)
+				Bot_Idle(ent, yaw, 0);
+		}
+		*handled = true;
+		return true;
+	}
+	if (!actor->pursuing || actor->order_radius != order.radius ||
+		Bot_TravelDistance(actor->pursuit_origin, order.point) > Q_min(112, Q_max(order.radius, distance * 0.3f)))
+	{
+		Bot_ClearRoute(ent, actor);
+		actor->hold_target = actor->plan.count = 0;
+		VectorCopy(order.point, actor->pursuit_origin);
+		actor->order_radius = order.radius;
+		actor->pursuing = true;
+	}
+	return true;
+}
+
 static void
 Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile)
 {
@@ -2083,6 +2352,16 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 	}
 	if (verification.bot == ent && verification.finished)
 		return;
+	/* A surviving bot also respawns at a round boundary. Discard old
+	 * paths, contacts and searches even if it never saw a dead frame. */
+	if (!verify && dm_match_mode != MATCH_DEATHMATCH && actor->life_id != ent->client->life_id)
+	{
+		BotNav_Stop(ent);
+		memset(actor, 0, sizeof(*actor));
+		actor->life_id = ent->client->life_id;
+		VectorCopy(ent->s.origin, actor->frame_origin);
+		was_fighting = false;
+	}
 	if (actor->was_dead || !actor->hold_health)
 	{
 		actor->was_dead = false;
@@ -2096,6 +2375,7 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 		if (g_step_frame)
 		{
 			BotCombat_Observe(ent, &actor->combat);
+			if (actor->combat.visible) BotOrders_Sighting(ent, actor->combat.enemy);
 			BotCombat_UseUltimate(ent, &actor->combat);
 		}
 		if (Bot_DeployThink(ent, &actor->combat))
@@ -2130,6 +2410,14 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 		return;
 	}
 
+	qboolean handled = false;
+	qboolean play_objective = !verify && !actor->ordered_vantage &&
+		(dm_match_mode != MATCH_DEATHMATCH || DM_IsTeamMatch()) &&
+		Bot_FollowOrder(ent, actor, was_fighting, &handled);
+	if (handled) return;
+
+	if (!verify && Bot_IsSurvivor(ent) && actor->combat.visible && actor->combat.dangers)
+		actor->hold_target = 0;
 	if (!verify && actor->hold_target && Bot_Hurt(ent))
 		Bot_ReviewGoal(ent, actor);
 	if (actor->hold_target)
@@ -2143,7 +2431,7 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 		Bot_Fall(ent);
 		return;
 	}
-	if (!verify && ent->groundentity && (actor->cursor == actor->length ||
+	if (!verify && !play_objective && ent->groundentity && (actor->cursor == actor->length ||
 		actor->route[actor->cursor].kind == BOT_MOVE_WALK))
 		Bot_ReviewGoal(ent, actor);
 	if (!verify && Bot_FightOrChoosePerch(ent, actor, was_fighting))
@@ -2302,6 +2590,7 @@ Bot_RunFrame(void)
 	BotGraph_Frame();
 	if (!deathmatch->value || level.intermissiontime)
 		return;
+	if (g_step_frame) BotOrders_Frame();
 	if (!profile_cvar)
 		profile_cvar = gi.cvar("bot_profile", "0", 0);
 	started = profile_cvar->value ? BotNav_TimeUS() : 0;
@@ -2416,6 +2705,9 @@ Bot_ServerCommand(const char *command)
 	memset(actor->retry, 0, sizeof(actor->retry));
 	actor->hold_target = 0;
 	actor->plan.count = 0;
+	actor->life_id = ent->client->life_id;
+	actor->role = BOT_FREE;
+	actor->focus = 0;
 	actor->ordered_vantage = !verify;
 	if (!verify)
 	{

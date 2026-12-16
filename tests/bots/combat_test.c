@@ -2,6 +2,7 @@
  * game code with a flat world, two players and a wall that comes and goes. */
 #include "../../src/game/header/local.h"
 #include "../../src/game/header/bot_combat.h"
+#include "../../src/game/header/bot_modes.h"
 #include <assert.h>
 
 extern void Pmove(pmove_t *pm);
@@ -106,6 +107,7 @@ Trace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, edict_t *pass, int mas
 
 	if ((f = Enter(ground.mins, ground.maxs, start, end)) < trace.fraction && f > 0)
 	{
+		trace.plane.normal[2] = 1;
 		trace.fraction = f;
 		trace.ent = world;
 	}
@@ -117,7 +119,7 @@ Trace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, edict_t *pass, int mas
 	for (int i = 1; i <= game.maxclients; i++)
 	{
 		edict_t *other = &g_edicts[i];
-		if (!other->inuse || other == pass || other->solid == SOLID_NOT)
+		if (mask == MASK_SOLID || !other->inuse || other == pass || other->solid == SOLID_NOT)
 			continue;
 		if ((f = Enter(other->absmin, other->absmax, start, end)) < trace.fraction)
 		{
@@ -544,6 +546,110 @@ CheckServerMenu(void)
 	Admin_ClientDisconnect(target);
 }
 
+/* Capture the movement and attack submitted together to ClientThink. */
+static usercmd_t movement;
+static void
+RecordMove(pmove_t *pm)
+{
+	movement = pm->cmd;
+	pm->groundentity = world;
+	pm->viewheight = 22;
+	VectorCopy(bot->mins, pm->mins);
+	VectorCopy(bot->maxs, pm->maxs);
+}
+
+static void
+CheckSurvivors(void)
+{
+	Start();
+	dm_match_mode = MATCH_ZOMBIES;
+	bot->client->deathmatch_round.in_round = target->client->deathmatch_round.in_round = true;
+	target->client->deathmatch_round.infected = true;
+	edict_t *other = Spawn(3, 300);
+	other->client->deathmatch_round.in_round = other->client->deathmatch_round.infected = true;
+	other->s.origin[1] = 95;
+	gi.linkentity(other);
+	Look();
+	assert(combat.dangers == 2 && combat.enemy == 3 && combat.danger[0][0] == 300);
+	edict_t *friend = Spawn(4, 450);
+	friend->client->deathmatch_round.in_round = true;
+	friend->s.origin[1] = -80;
+	gi.linkentity(friend);
+	Look();
+	assert(combat.enemy == 2); /* cover a survivor at risk */
+	other->s.origin[0] = 110;
+	gi.linkentity(other);
+	Look();
+	assert(combat.enemy == 3); /* immediate danger to self wins */
+	other->inuse = friend->inuse = false;
+	Looks(1.0f);
+	assert(combat.enemy == 2 && combat.dangers == 1);
+	bot->groundentity = world;
+	gi.Pmove = RecordMove;
+	g_step_frame = true;
+	combat.aim_bias[0] = combat.aim_bias[1] = 0;
+	combat.aim_sample[0] = combat.aim_sample[1] = 0;
+	VectorCopy(combat.aim, combat.tracked_aim);
+	BotCombat_Run(bot, &combat, NULL);
+	assert(movement.forwardmove <= -295 && (movement.buttons & BUTTON_ATTACK));
+	assert(!(movement.buttons & BUTTON_ADS));
+	/* Attackers at opposite ends of a clear lane force a lateral escape. */
+	target->s.origin[0] = 120;
+	gi.linkentity(target);
+	other->inuse = true;
+	VectorSet(other->s.origin, -135, 0, 24);
+	gi.linkentity(other);
+	Look();
+	assert(combat.dangers == 2 && combat.enemy == 2);
+	BotCombat_Run(bot, &combat, NULL);
+	assert(abs(movement.sidemove) > 290);
+	other->inuse = false;
+	target->s.origin[0] = 400;
+	gi.linkentity(target);
+	/* A wall at x=166 blocks the direct retreat at x=190. */
+	wall_up = true;
+	bot->s.origin[0] = 190;
+	gi.linkentity(bot);
+	Look();
+	memset(bot->client->pers.inventory, 0, sizeof(bot->client->pers.inventory));
+	assert(!BotCombat_Select(bot, &combat));
+	BotCombat_Run(bot, &combat, NULL);
+	assert(abs(movement.sidemove) > 290 && !(movement.buttons & BUTTON_ATTACK));
+	gi.Pmove = Pmove;
+	dm_match_mode = MATCH_DEATHMATCH;
+	wall_up = false;
+}
+
+static void
+CheckTeamSupport(void)
+{
+	Start();
+	BotOrders_Reset();
+	sv_team_deathmatch->value = 1;
+	bot->svflags |= SVF_BOT;
+	edict_t *rival = Spawn(3, 345);
+	edict_t *ally = Spawn(4, 295);
+	rival->s.origin[1] = 110;
+	ally->s.origin[1] = -125;
+	gi.linkentity(rival);
+	gi.linkentity(ally);
+	for (int i = 1; i <= 4; ++i)
+		Info_SetValueForKey(g_edicts[i].client->pers.userinfo, "skin",
+			i == 1 || i == 4 ? "soldier/green" : "soldier/red");
+	Look();
+	assert(combat.enemy == 3);
+	BotOrders_Hit(ally, target);
+	BotOrders_Frame();
+	assert(BotOrders_Get(bot)->role == BOT_ASSIST);
+	Look();
+	assert(combat.visible && combat.enemy == 2);
+	wall_up = true;
+	Look();
+	assert(!combat.visible && !BotCombat_Select(bot, &combat));
+	sv_team_deathmatch->value = 0;
+	BotOrders_Reset();
+}
+
 int
 main(void)
 {
@@ -578,6 +684,10 @@ main(void)
 	puts("Bots hear gunfire once, roughly placed, never silenced shots, notarget or impacts");
 	CheckHitOutranksNoise();
 	puts("A hit outranks other gunfire for a second; a new map forgets all sounds");
+	CheckSurvivors();
+	puts("Survivors cover allies, shoot while retreating and escape sideways without ammo");
+	CheckTeamSupport();
+	puts("Team bots prioritize visible attackers and respect cover");
 	CheckMemoryReport();
 	puts("Bot memory preserves weapon results and reports omitted threats");
 	CheckServerMenu();

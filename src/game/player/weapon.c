@@ -302,7 +302,7 @@ Pickup_Weapon(edict_t *ent, edict_t *other)
 	int index;
 	gitem_t *ammo;
 
-	if (!ent || !other)
+	if (!ent || !other || !DM_CanPickup(other, ent->item))
 	{
 		return false;
 	}
@@ -377,6 +377,9 @@ ChangeWeapon(edict_t *ent)
 	{
 		return;
 	}
+
+	if (DM_IsZombie(ent) && ent->health > 0)
+		ent->client->newweapon = FindItem("Knife");
 
 	if (ent->client->grenade_time)
 	{
@@ -523,7 +526,7 @@ NoAmmoWeaponChange(edict_t *ent)
 		return;
 	}
 
-	if (has_light_bullets)
+	if (has_light_bullets && ent->client->pers.inventory[ITEM_INDEX(FindItem("Pistol"))])
 	{
 		ent->client->newweapon = FindItem("Pistol");
 		return;
@@ -594,7 +597,14 @@ Think_Weapon(edict_t *ent)
 			if (!previous || !(previous->flags & IT_WEAPON) ||
 				previous->weapmodel == WEAP_GRENADES ||
 				client->pers.inventory[ITEM_INDEX(previous)] <= 0)
+			{
 				previous = FindItem("blaster");
+				if (deathmatch->value && !client->pers.inventory[ITEM_INDEX(previous)])
+				{
+					NoAmmoWeaponChange(ent);
+					previous = client->newweapon;
+				}
+			}
 			client->newweapon = previous;
 			ChangeWeapon(ent);
 		}
@@ -640,7 +650,7 @@ Use_Weapon(edict_t *ent, gitem_t *item)
 	int ammo_index;
 	gitem_t *ammo_item;
 
-	if (!ent || !item)
+	if (!ent || DM_IsZombie(ent) || !DM_ItemAllowed(item))
 	{
 		return;
 	}

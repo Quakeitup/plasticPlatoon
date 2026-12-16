@@ -105,6 +105,7 @@ static void
 ShutdownGame(void)
 {
 	gi.dprintf("==== ShutdownGame ====\n");
+	Progress_Shutdown();
 	BotGraph_Shutdown();
 
 	gi.FreeTags(TAG_LEVEL);
@@ -382,6 +383,19 @@ CheckNeedPass(void)
 	}
 }
 
+qboolean
+DM_TeamScoreLimitHit(void)
+{
+	return fraglimit->value && (DM_TeamScore(PP_TEAM_GREEN) >= fraglimit->value ||
+			DM_TeamScore(PP_TEAM_RED) >= fraglimit->value);
+}
+
+qboolean
+DM_TimeLimitHit(void)
+{
+	return timelimit->value && level.time >= timelimit->value * 60;
+}
+
 void
 CheckDMRules(void)
 {
@@ -398,23 +412,22 @@ CheckDMRules(void)
 		return;
 	}
 
-	if (timelimit->value)
+	DM_ModeFrame();
+
+	if (DM_TimeLimitHit())
 	{
-		if (level.time >= timelimit->value * 60)
-		{
-			gi.bprintf(PRINT_HIGH, "Timelimit hit.\n");
-			EndDMLevel();
-			return;
-		}
+		gi.bprintf(PRINT_HIGH, "Timelimit hit.\n");
+		EndDMLevel();
+		return;
 	}
 
 	if (fraglimit->value)
 	{
 		if (DM_IsTeamMatch())
 		{
-			if (DM_TeamScore(PP_TEAM_GREEN) >= fraglimit->value || DM_TeamScore(PP_TEAM_RED) >= fraglimit->value)
+			if (DM_TeamScoreLimitHit())
 			{
-				gi.bprintf(PRINT_HIGH, "Team fraglimit hit.\n");
+				gi.bprintf(PRINT_HIGH, "Team score limit hit.\n");
 				EndDMLevel();
 			}
 			return;
@@ -430,7 +443,7 @@ CheckDMRules(void)
 
 			if (cl->resp.score >= fraglimit->value)
 			{
-				gi.bprintf(PRINT_HIGH, "Fraglimit hit.\n");
+				gi.bprintf(PRINT_HIGH, "Score limit hit.\n");
 				EndDMLevel();
 				return;
 			}
@@ -589,6 +602,7 @@ G_RunFrame(void)
 	}
 
 	level.framenum++;
+	Progress_Frame();
 	level.time = level.framenum * FRAMETIME;
 
 	gibsthisframe = 0;

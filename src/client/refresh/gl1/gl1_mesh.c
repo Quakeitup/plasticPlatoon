@@ -731,6 +731,13 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
     }
 
 
+	if (currententity->flags & RF_PP_INFECTED)
+	{
+		shadelight[0] *= 0.22f;
+		shadelight[1] = Q_max(0.35f, shadelight[1] * 0.60f);
+		shadelight[2] *= 0.32f;
+	}
+
 	/* ir goggles color override */
 	if (r_newrefdef.rdflags & RDF_IRGOGGLES && currententity->flags &
 		RF_IR_VISIBLE)

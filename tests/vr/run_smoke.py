@@ -128,7 +128,7 @@ def check_frames(path, output, scoped=False, shop=False):
     images = {}
     views = ["left", "right"]
     if scoped:
-        views.extend(["scope2x", "scope3x", "scope5x"])
+        views.extend(["scope2x", "scope3x", "scope5x", "burst"])
     for label in [*views, "hud"] + (["shop"] if shop else []):
         with (path / (label + ".rgba")).open("rb") as image:
             size = tuple(map(int, image.readline().split()))

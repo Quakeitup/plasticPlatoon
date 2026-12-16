@@ -1,0 +1,14 @@
+{
+  "preset": "standard",
+  "map_vehicles": false,
+  "perks": {
+    "parachute": {"state": "unlocked"},
+    "grappling_hook": {"state": "disabled"},
+    "salvage": {"cost": 150}
+  },
+  "ultimates": {"enabled": false},
+  "upgrades": {
+    "reinforced_body": {"max_tier": 3, "costs": [50, 125, 275, 500, 1000]}
+  },
+  "progression": {"enabled": true, "group": "main", "retention_days": 0}
+}

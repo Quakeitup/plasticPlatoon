@@ -141,7 +141,8 @@ SVC_GetChallenge(void)
 	/* send it back */
 	Netchan_OutOfBandPrint(NS_SERVER, net_from, "challenge %i p=34%s",
 			svs.challenges[i].challenge,
-			svs.gamemode == GAMEMODE_COOP ? " coop-profile" : "");
+			svs.gamemode == GAMEMODE_COOP ? " coop-profile" :
+			svs.gamemode == GAMEMODE_DM && Cvar_VariableValue("sv_dm_profiles") ? " dm-profile" : "");
 }
 
 static int
@@ -353,6 +354,21 @@ gotnewcl:
 	sv_client = newcl;
 	ent = CL_EDICT(newcl);
 
+	/* Pass a connection-only ID to the game. Never accept a userinfo
+	 * override for a local split-screen profile or advertise it to peers. */
+	Info_RemoveKey(userinfo, "ppid");
+	if (svs.gamemode == GAMEMODE_DM && Cvar_VariableValue("sv_dm_profiles"))
+	{
+		const char *id = Cmd_Argv(5);
+		if (adr.type == NA_LOOPBACK)
+		{
+			Com_sprintf(local_id, sizeof(local_id), "local%d", BigShort(adr.port));
+			Info_SetValueForKey(userinfo, "ppid", local_id);
+		}
+		else if (strlen(id) == 32 && strspn(id, "0123456789abcdef") == 32)
+			Info_SetValueForKey(userinfo, "ppid", id);
+	}
+
 	/* get the game a chance to reject this connection or modify the userinfo */
 	if (!(ge->ClientConnect(ent, userinfo)))
 	{
@@ -372,6 +388,7 @@ gotnewcl:
 		return;
 	}
 
+	Info_RemoveKey(userinfo, "ppid");
 	if (coop_id)
 	{
 		Q_strlcpy(svs.coop_players[newcl - svs.clients], coop_id, sizeof(svs.coop_players[0]));

@@ -130,6 +130,7 @@ DM_MobilityInput(edict_t *player, pmove_t *pm)
 	pmove_state_t *s = &pm->s;
 
 	s->pm_flags &= ~(PMF_PARACHUTE | PMF_STICKY_BOOTS | PMF_ULTRASPEED);
+	pm->zombie = DM_IsZombie(player);
 	if (client->ps.stats[STAT_GRAPPLE_FLIGHT] && !GrappleAvailable(player, s))
 		client->ps.stats[STAT_GRAPPLE_FLIGHT] = 0;
 	if (s->pm_type != PM_NORMAL)

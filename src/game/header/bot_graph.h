@@ -68,7 +68,8 @@ int Graph_Link(bot_graph_t *g, int node, graph_walkable_t walkable);
 graph_edge_t *Graph_Walked(bot_graph_t *g, int from, int to, int kind, float seconds, qboolean bot);
 void Graph_Failed(bot_graph_t *g, graph_edge_t *e, float now, qboolean clean);
 int Graph_Path(const bot_graph_t *g, const int *starts, const float *start_costs, int start_count,
-	const int *exits, const float *exit_costs, int exit_count, float now, int *path, int max);
+	const int *exits, const float *exit_costs, int exit_count, float now, int *path, int max,
+	const vec3_t climb);
 int Graph_Live(const bot_graph_t *g, int *proven);
 qboolean Graph_Save(const bot_graph_t *g, const char *file, const char *checksum);
 qboolean Graph_Load(bot_graph_t *g, const char *file, const char *checksum);
@@ -78,7 +79,7 @@ void BotGraph_LevelStart(const char *map);
 void BotGraph_Shutdown(void);
 void BotGraph_Frame(void);
 void BotGraph_Disturbed(edict_t *ent);
-int BotGraph_Route(const vec3_t from, const vec3_t goal, int *path, int max);
+int BotGraph_Route(const vec3_t from, const vec3_t goal, int *path, int max, qboolean objective);
 const float *BotGraph_Node(int node);
 void BotGraph_HopFailed(int from, int to, qboolean clean);
 void BotGraph_Report(void);

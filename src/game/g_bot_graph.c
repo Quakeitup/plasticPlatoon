@@ -245,7 +245,8 @@ Graph_Failed(bot_graph_t *g, graph_edge_t *e, float now, qboolean clean)
  * Returns the node count (start first) or 0. */
 int
 Graph_Path(const bot_graph_t *g, const int *starts, const float *start_costs, int start_count,
-	const int *exits, const float *exit_costs, int exit_count, float now, int *path, int max)
+	const int *exits, const float *exit_costs, int exit_count, float now, int *path, int max,
+	const vec3_t climb)
 {
 	static float cost[GRAPH_MAX_NODES];
 	static short previous[GRAPH_MAX_NODES];
@@ -325,6 +326,27 @@ Graph_Path(const bot_graph_t *g, const int *starts, const float *start_costs, in
 		{
 			best = exits[i];
 			best_cost = cost[exits[i]] + exit_costs[i];
+		}
+	}
+	/* A map can have a known way down and only part of the way back up.
+	 * Follow real, directed links to a higher floor, then let local movement
+	 * search for the missing part. Never reverse a drop or invent a link. */
+	if (best < 0 && climb && start_count && starts[0] >= 0)
+	{
+		float start_z = g->nodes[starts[0]].origin[2];
+		for (int i = 0; i < g->node_count; ++i)
+		{
+			const float *p = g->nodes[i].origin;
+			if (!done[i] || p[2] < start_z + 80 || p[2] > climb[2] + 40)
+				continue;
+			float remaining = hypotf(climb[0] - p[0], climb[1] - p[1]) +
+				4 * fabsf(climb[2] - p[2]);
+			float score = remaining + 20 * cost[i];
+			if (score < best_cost)
+			{
+				best = i;
+				best_cost = score;
+			}
 		}
 	}
 	if (best < 0)
@@ -794,7 +816,7 @@ Graph_Reach(const vec3_t p, qboolean to_p, int *nodes, float *costs, int max)
 
 /* A route of node indices from a player at `from` to a stand near `goal`, or 0. */
 int
-BotGraph_Route(const vec3_t from, const vec3_t goal, int *path, int max)
+BotGraph_Route(const vec3_t from, const vec3_t goal, int *path, int max, qboolean objective)
 {
 	int starts[6], exits[6];
 	float start_costs[6], exit_costs[6];
@@ -808,12 +830,13 @@ BotGraph_Route(const vec3_t from, const vec3_t goal, int *path, int max)
 		return 0;
 	}
 	int exit_count = Graph_Reach(goal, true, exits, exit_costs, 6);
-	if (!exit_count)
+	const float *climb = objective && goal[2] - from[2] >= 120 ? goal : NULL;
+	if (!exit_count && !climb)
 	{
 		no_exit++;
 		return 0;
 	}
-	int length = Graph_Path(&graph, starts, start_costs, start_count, exits, exit_costs, exit_count, level.time, path, max);
+	int length = Graph_Path(&graph, starts, start_costs, start_count, exits, exit_costs, exit_count, level.time, path, max, climb);
 	if (length)
 		found++;
 	else

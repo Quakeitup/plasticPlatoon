@@ -793,8 +793,21 @@ static void test_notify_centerprint_and_dropout(void)
 	SS_ResetState();
 }
 
+int MSG_ReadShort(sizebuf_t *msg) { return CS_CDTRACK; }
+char *MSG_ReadString(sizebuf_t *msg) { return PP_DM_MUSIC_PREFIX PP_MISSION_COMPLETE_MUSIC; }
+void CL_ParseClientinfo(int player) { assert(0); }
+
+static void test_guest_awards_music(void)
+{
+	sizebuf_t packet = {0};
+	Q_strlcpy(cl.configstrings[CS_CDTRACK], PP_DM_MUSIC_PREFIX PP_ROUND_LOST_MUSIC, MAX_QPATH);
+	SS_ParseConfigString(&packet);
+	assert(!strcmp(cl.configstrings[CS_CDTRACK], PP_DM_MUSIC_PREFIX PP_ROUND_LOST_MUSIC));
+}
+
 int main(void)
 {
+	test_guest_awards_music();
 	test_two_gamepads();
 	test_secondary_ads_toggle();
 	test_assignment_and_join();

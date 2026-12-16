@@ -1,4 +1,5 @@
 #include "../../src/game/header/local.h"
+#include "../../src/game/header/bot_modes.h"
 #include <assert.h>
 #include <stdarg.h>
 #include <unistd.h>
@@ -15,6 +16,8 @@ extern void SP_target_platoon_intermission(edict_t *self);
 extern void Killed(edict_t *target, edict_t *inflictor, edict_t *attacker,
                    int damage, vec3_t point);
 extern void CheckDMRules(void);
+extern void NoAmmoWeaponChange(edict_t *ent);
+extern void TossClientWeapon(edict_t *ent);
 
 static cvar_t clients, entities, zero, cooperative;
 enum { TEST_CLIENT_CAPACITY = 3 };
@@ -75,9 +78,16 @@ static int no_triggers(vec3_t mins, vec3_t maxs, edict_t **list, int maxcount, i
 {
     return 0;
 }
+static int match_cues, match_cue_index;
 static void play_sound(edict_t *ent, int channel, int soundindex, float volume,
                        float attenuation, float time_offset)
 {
+    if (ent == world && channel == (CHAN_VOICE | CHAN_RELIABLE))
+    {
+        assert(attenuation == ATTN_NONE);
+        ++match_cues;
+        match_cue_index = soundindex;
+    }
     if (channel == CHAN_ITEM)
         pickup_sound = soundindex;
 }
@@ -94,8 +104,12 @@ static int model_index(char *name)
 }
 static void unlink_entity(edict_t *self) { (void)self; }
 static char music_track[MAX_QPATH];
+static char awards_music[TEST_CLIENT_CAPACITY + 1][MAX_QPATH];
+static char player_skins[MAX_CLIENTS][MAX_QPATH];
 static void config_string(int index, char *value)
 {
+    if (index >= CS_PLAYERSKINS && index < CS_PLAYERSKINS + MAX_CLIENTS)
+        Q_strlcpy(player_skins[index - CS_PLAYERSKINS], value, MAX_QPATH);
     if (index == CS_CDTRACK)
         Q_strlcpy(music_track, value, sizeof(music_track));
 }
@@ -111,7 +125,13 @@ static void unicast(edict_t *ent, qboolean reliable)
 {
     int index = ent - g_edicts;
     assert(index > 0 && index <= TEST_CLIENT_CAPACITY);
-    if (message_count && message_bytes[0] == svc_sound)
+    if (message_count && message_bytes[0] == svc_configstring)
+    {
+        assert(reliable && message_count == 2 && message_bytes[1] == CS_CDTRACK);
+        assert(!awards_music[index][0]);
+        Q_strlcpy(awards_music[index], layout_message, sizeof(awards_music[index]));
+    }
+    else if (message_count && message_bytes[0] == svc_sound)
     {
         assert(reliable && message_count == ARRLEN(message_bytes));
         assert(message_bytes[1] == SND_ATTENUATION && message_bytes[3] == ATTN_NONE);
@@ -167,6 +187,7 @@ static void reset(void)
     memset(center_calls, 0, sizeof(center_calls));
     memset(center_text, 0, sizeof(center_text));
     memset(layouts, 0, sizeof(layouts));
+    memset(awards_music, 0, sizeof(awards_music));
     message_count = 0;
     memset(purchase_sounds, 0, sizeof(purchase_sounds));
     memset(purchase_sound_index, 0, sizeof(purchase_sound_index));
@@ -1714,6 +1735,120 @@ static void test_round_kill(edict_t *victim, edict_t *attacker, int mod)
     victim->health = 100;
 }
 
+static void test_deathmatch_items(void)
+{
+    static cvar_t enabled = {.value = 1};
+    edict_t *player = &g_edicts[1], *bot = &g_edicts[2];
+    gitem_t *rifle = FindItem("Sniper Rifle"), *rounds = FindItem("Sniper Rounds");
+    gitem_t *pistol = FindItem("Pistol"), *knife = FindItem("Knife");
+    gitem_t *light = FindItem("Light Bullets"), *grenades = FindItem("Grenades");
+    pp_rules_t saved = pp_rules;
+
+    reset();
+    deathmatch = &enabled;
+    coop = dmflags = sv_team_deathmatch = &zero;
+    InitBodyQue();
+    gi.trace = clear_spawn_trace;
+    G_Spawn()->classname = "info_player_deathmatch";
+    bot->svflags |= SVF_BOT;
+    InitClientPersistant(player->client);
+    DM_StartingItems(player);
+    int *inventory = player->client->pers.inventory;
+    assert(player->client->pers.weapon == pistol && inventory[ITEM_INDEX(pistol)] == 1);
+    assert(inventory[ITEM_INDEX(knife)] == 1 && inventory[ITEM_INDEX(light)] == light->quantity);
+    assert(!DM_DeathDropAllowed(pistol) && !DM_DeathDropAllowed(knife));
+
+    assert(PP_RulesPreset(&pp_rules, "snipers"));
+    assert(!pp_rules.map_vehicles && saved.map_vehicles);
+    char *vehicles[] = {"pp_vehicle_jeep", "pp_vehicle_tank", "vehicle_plastic_helicopter"};
+    for (int i = 0; i < ARRLEN(vehicles); ++i)
+    {
+        edict_t *vehicle = G_Spawn();
+        vehicle->classname = vehicles[i];
+        ED_CallSpawn(vehicle);
+        assert(!vehicle->inuse);
+    }
+    pp_rules.items[RI_SNIPER_ROUNDS].start = 20;
+    pp_rules.items[RI_SNIPER_ROUNDS].map = 0;
+    pp_rules.items[RI_RIFLE].replace = -1;
+    pp_rules.items[RI_HEALTH].replace = RI_SNIPER_ROUNDS;
+    char error[PP_RULE_ERROR];
+    assert(PP_RulesValidate(&pp_rules, error));
+    PrecacheAddedWeapons();
+
+    for (int i = 0; i < 3; ++i)
+    {
+        edict_t *ent = i == 1 ? bot : player;
+        PutClientInServer(ent);
+        assert(ent->client->pers.weapon == rifle);
+        int *stock = ent->client->pers.inventory;
+        assert(stock[ITEM_INDEX(rifle)] && stock[ITEM_INDEX(rounds)] == 20);
+        assert(!stock[ITEM_INDEX(pistol)] && !stock[ITEM_INDEX(knife)] && !stock[ITEM_INDEX(light)]);
+        assert(!Add_Ammo(ent, grenades, 5));
+        assert(!Add_Ammo(ent, rounds, 5) && stock[ITEM_INDEX(rounds)] == 20);
+        stock[ITEM_INDEX(rounds)] = 0;
+        stock[ITEM_INDEX(light)] = 10;
+        NoAmmoWeaponChange(ent);
+        assert(!ent->client->newweapon);
+    }
+    /* Original map ammo, disabled weapons, and respawns of a replacement. */
+    edict_t *pickup = G_Spawn();
+    pickup->classname = rounds->classname;
+    ED_CallSpawn(pickup);
+    assert(!pickup->inuse);
+    pickup = G_Spawn();
+    pickup->classname = "weapon_machinegun";
+    ED_CallSpawn(pickup);
+    assert(!pickup->inuse);
+    pickup = G_Spawn();
+    pickup->classname = "weapon_shotgun";
+    pickup->count = 99;
+    ED_CallSpawn(pickup);
+    assert(pickup->item == rounds && !pickup->count && !strcmp(pickup->classname, rounds->classname));
+    Touch_Item(pickup, player, NULL, NULL);
+    assert(inventory[ITEM_INDEX(rounds)] == rounds->quantity && pickup->think && pickup->nextthink == level.time + 30);
+    pickup->think(pickup);
+    assert(pickup->item == rounds && pickup->solid == SOLID_TRIGGER);
+    pickup = G_Spawn();
+    pickup->classname = "item_health_mega";
+    ED_CallSpawn(pickup);
+    assert(pickup->item == rounds && !pickup->model && !pickup->count && !pickup->style);
+
+    int before = globals.num_edicts;
+    TossClientWeapon(player);
+    assert(globals.num_edicts == before);
+    pp_rules.items[RI_SNIPER_RIFLE].drop = 1;
+    TossClientWeapon(player);
+    edict_t *drop = G_Find(NULL, FOFS(classname), rifle->classname);
+    assert(drop && drop->item == rifle && (drop->spawnflags & DROPPED_PLAYER_ITEM));
+
+    /* A pistol can be a pickup without being a mandatory starting item. */
+    pp_rules.items[RI_PISTOL].allowed = 1;
+    pp_rules.items[RI_SHOTGUN].replace = RI_PISTOL;
+    pp_rules.items[RI_PISTOL].replace = -1;
+    inventory[ITEM_INDEX(light)] = 0;
+    pickup = G_Spawn();
+    pickup->classname = "weapon_shotgun";
+    ED_CallSpawn(pickup);
+    assert(pickup->item == pistol);
+    Touch_Item(pickup, player, NULL, NULL);
+    assert(inventory[ITEM_INDEX(pistol)] == 1 && !inventory[ITEM_INDEX(light)]);
+    pp_rules.items[RI_PISTOL].allowed = 0;
+
+    /* Disallowed multiplayer inventory never changes campaign grants. */
+    deathmatch = &zero;
+    InitClientPersistant(player->client);
+    assert(player->client->pers.weapon == pistol && inventory[ITEM_INDEX(knife)]);
+    assert(DM_ItemAllowed(pistol) && DM_ItemAllowed(grenades));
+    edict_t *jeep = G_Spawn();
+    jeep->classname = vehicles[0];
+    ED_CallSpawn(jeep);
+    assert(jeep->inuse && jeep->think && jeep->solid == SOLID_BBOX);
+    pp_rules = saved;
+    gi.trace = pickup_trace;
+    puts("Custom spawns, bot loadouts, ammo caps, replacements, drops and campaign isolation passed");
+}
+
 static void test_team_match_scores(void)
 {
     static cvar_t enabled = {.value = 1}, limit = {.value = 2};
@@ -1774,7 +1909,433 @@ static void test_team_match_scores(void)
     assert(strstr(layouts[1], DM_WINNER_LAYOUT "1 2 \"Green Team\" \"\" -1 -1\n"));
     DM_ResetTeamScores();
     assert(!DM_TeamScore(PP_TEAM_GREEN) && !DM_TeamScore(PP_TEAM_RED));
+    assert(!strcmp(awards_music[3], PP_DM_MUSIC_PREFIX PP_ROUND_LOST_MUSIC));
+    assert(!awards_music[2][0]); /* Bot */
     puts("Team frags, penalties, HUD stats, ties and team frag limit passed");
+}
+
+static void mode_step(int frames)
+{
+    for (int i = 0; i < frames; ++i)
+    {
+        level.framenum++;
+        level.time = level.framenum * FRAMETIME;
+        DM_ModeFrame();
+    }
+    DM_ModeStats(&g_edicts[1]);
+}
+
+static void mode_setup(pp_match_t mode, qboolean teams)
+{
+    static cvar_t enabled = {.value = 1};
+    reset();
+    deathmatch = &enabled;
+    sv_team_deathmatch = teams ? &enabled : &zero;
+    coop = dmflags = fraglimit = timelimit = sv_gravity = &zero;
+    gi.trace = clear_spawn_trace;
+    gi.bprintf = broadcast;
+    gi.cvar("sv_matchmode", "0", 0)->value = mode;
+    DM_ResetMode();
+    DM_ResetTeamScores();
+    for (int i = 1; i <= game.maxclients; ++i)
+    {
+        gclient_t *cl = g_edicts[i].client;
+        InitClientPersistant(cl);
+        Info_SetValueForKey(cl->pers.userinfo, "skin", i < 3 ? "soldier/green" : "soldier/red");
+        edict_t *spot = G_Spawn();
+        spot->classname = "info_player_deathmatch";
+        VectorSet(spot->s.origin, 500 * (i - 2), 0, 24);
+    }
+    level.framenum = 2;
+}
+
+static void test_hills(void)
+{
+    edict_t *a = &g_edicts[1], *b = &g_edicts[2], *c = &g_edicts[3];
+    short *stats = a->client->ps.stats;
+    mode_setup(MATCH_HILL, true);
+    for (int i = 1; i <= 3; ++i)
+    {
+        edict_t *item = G_Spawn();
+        item->classname = "weapon_railgun";
+        item->item = FindItem("Sniper Rifle");
+        if (i == 3) item->spawnflags |= DROPPED_ITEM;
+        VectorSet(item->s.origin, 1000*i, 0, 24);
+    }
+    mode_step(1);
+    int x = stats[STAT_OBJECTIVE_A];
+    assert((x == 1000 || x == 2000) && stats[STAT_OBJECTIVE] == HILL_OPEN);
+    VectorSet(a->s.origin, x, 0, 24);
+    VectorCopy(a->s.origin, b->s.origin);
+    VectorSet(c->s.origin, x, 0, 200);
+    DM_ChangeScore(a, 1);
+    mode_step(10);
+    assert(stats[STAT_OBJECTIVE] == HILL_GREEN && DM_TeamScore(PP_TEAM_GREEN) == 1);
+    assert(a->client->resp.score == 1 && b->client->resp.score == 1);
+    VectorCopy(a->s.origin, c->s.origin);
+    mode_step(10);
+    assert(stats[STAT_OBJECTIVE] == HILL_CONTESTED && DM_TeamScore(PP_TEAM_GREEN) == 1);
+    b->client->resp.spectator = true;
+    a->health = 0;
+    mode_step(10);
+    assert(stats[STAT_OBJECTIVE] == HILL_RED && DM_TeamScore(PP_TEAM_RED) == 1);
+    mode_step(570);
+    assert(stats[STAT_OBJECTIVE_A] != x && stats[STAT_OBJECTIVE_TIME] == 60);
+    mode_setup(MATCH_HILL, false);
+    mode_step(1);
+    VectorSet(a->s.origin, stats[STAT_OBJECTIVE_A], 0, 24);
+    VectorCopy(a->s.origin, b->s.origin);
+    c->health = 0;
+    mode_step(10);
+    assert(stats[STAT_OBJECTIVE] == HILL_CONTESTED && !a->client->resp.score);
+    b->health = 0;
+    mode_step(10);
+    assert(stats[STAT_OBJECTIVE] == HILL_GREEN && a->client->resp.score == 1);
+    puts("Solo and team hills, height, contesting, pickups, fallback and rotation passed");
+}
+
+static void test_team_awards_music(void)
+{
+    static cvar_t limit = {.value = 1};
+    const char *win = PP_DM_MUSIC_PREFIX PP_MISSION_COMPLETE_MUSIC;
+    const char *loss = PP_DM_MUSIC_PREFIX PP_ROUND_LOST_MUSIC;
+    for (int mode = MATCH_DEATHMATCH; mode < MATCH_COUNT; ++mode)
+    {
+        if (mode == MATCH_ZOMBIES) continue;
+        mode_setup(mode, true);
+        g_edicts[2].client->resp.spectator = true;
+        g_edicts[1].health = 0; /* Eliminated players still hear their result. */
+        if (mode == MATCH_CTF)
+        {
+            fraglimit = &limit;
+            match_cues = 0;
+            VectorSet(g_edicts[3].s.origin, -500, 0, 24);
+            mode_step(1);
+            VectorSet(g_edicts[3].s.origin, 500, 0, 24);
+            mode_step(1);
+            assert(!match_cues && DM_TeamScore(PP_TEAM_RED) == 1);
+        }
+        else
+            DM_AddTeamPoint(PP_TEAM_RED);
+        G_Spawn()->classname = "info_player_intermission";
+        edict_t *exit = G_Spawn();
+        exit->classname = "target_changelevel";
+        exit->map = "pp_sandbox2";
+        if (mode != MATCH_CTF) timelimit = &limit;
+        level.time = mode == MATCH_CTF ? 10 : 60;
+        CheckDMRules();
+        CheckDMRules();
+        assert(level.intermission_state == INTERMISSION_DM_AWARDS && !music_track[0]);
+        assert(!strcmp(awards_music[1], loss) && !strcmp(awards_music[2], win));
+        assert(!strcmp(awards_music[3], win));
+    }
+    mode_setup(MATCH_DEATHMATCH, true);
+    G_Spawn()->classname = "info_player_intermission";
+    edict_t *exit = G_Spawn();
+    exit->map = "pp_sandbox2";
+    DM_AddTeamPoint(PP_TEAM_GREEN);
+    DM_AddTeamPoint(PP_TEAM_RED);
+    BeginIntermission(exit);
+    assert(!strcmp(awards_music[1], win) && !strcmp(awards_music[3], win));
+    puts("Team awards music for match point, timeout, spectators and ties passed");
+}
+
+static void test_ultimate_ready_cue(void)
+{
+    for (int mode = MATCH_DEATHMATCH; mode < MATCH_COUNT; ++mode)
+    {
+        mode_setup(mode, mode == MATCH_CTF);
+        edict_t *player = &g_edicts[1];
+        player->client->loadout.ultimate = ULT_MEDIC;
+        player->client->deathmatch_round.ultimate_charge = DM_CHARGE_FULL - 1;
+        for (int i = 0; i < 10; ++i)
+        {
+            level.framenum++;
+            DM_LoadoutFrame(player);
+        }
+        assert(DM_UltimateReady(player) && purchase_sounds[1] == 1);
+        assert(!strcmp(model_names[purchase_sound_index[1]], "misc/ultimate_ready.wav"));
+        assert(!purchase_sounds[2] && !purchase_sounds[3]);
+    }
+    puts("One private Ultimate Ready cue in each multiplayer mode passed");
+}
+
+static void test_flags(void)
+{
+    edict_t *a = &g_edicts[1], *red = &g_edicts[3];
+    short *stats = a->client->ps.stats;
+    mode_setup(MATCH_CTF, true);
+    match_cues = 0;
+    mode_step(1);
+    assert(stats[STAT_OBJECTIVE_A] == -500 && stats[STAT_OBJECTIVE_B] == 500);
+    VectorSet(a->s.origin, 500, 0, 24);
+    VectorSet(red->s.origin, -500, 0, 24);
+    mode_step(1);
+    assert(stats[STAT_OBJECTIVE] & 64);
+    VectorSet(a->s.origin, -500, 0, 24);
+    VectorSet(red->s.origin, 200, 0, 24);
+    mode_step(1);
+    assert(!a->client->resp.score); /* Our flag is missing. */
+    DM_ModeDeath(red, a);
+    red->health = 0;
+    mode_step(1);
+    assert((stats[STAT_OBJECTIVE] & 3) == FLAG_DROPPED);
+    VectorSet(g_edicts[2].s.origin, 200, 0, 24);
+    mode_step(1);
+    assert(!match_cues); /* Returning our flag alone does not score. */
+    mode_step(1);
+    assert(a->client->resp.score == 1 && DM_TeamScore(PP_TEAM_GREEN) == 1);
+    assert(match_cues == 1 && !strcmp(model_names[match_cue_index], "misc/flag_captured.wav"));
+    VectorSet(a->s.origin, 500, 0, 24);
+    mode_step(1);
+    VectorSet(a->s.origin, -200, 0, 24);
+    DM_ModeLeave(a);
+    a->inuse = false;
+    mode_step(200);
+    assert(stats[STAT_OBJECTIVE_B] == 500 && !(stats[STAT_OBJECTIVE] & 12));
+    assert(match_cues == 1);
+    puts("Flag steals, blocked capture, return, scoring cue, disconnect and auto-return passed");
+}
+
+static void test_round_modes(void)
+{
+    edict_t *a = &g_edicts[1], *b = &g_edicts[2], *c = &g_edicts[3];
+    short *stats = a->client->ps.stats;
+    mode_setup(MATCH_SURVIVAL, true);
+    match_cues = 0;
+    mode_step(31);
+    assert(stats[STAT_OBJECTIVE] == ROUND_LIVE);
+    assert(a->s.origin[0] == b->s.origin[0] && a->s.origin[0] != c->s.origin[0]);
+    b->health = 0;
+    b->deadflag = DEAD_DEAD;
+    mode_step(1);
+    assert(!DM_TeamScore(PP_TEAM_GREEN));
+    c->health = 0;
+    mode_step(1);
+    assert(DM_TeamScore(PP_TEAM_GREEN) == 1 && b->client->resp.score == 1);
+    assert(stats[STAT_OBJECTIVE_A+2] == PP_TEAM_GREEN && stats[STAT_OBJECTIVE_TIME] == 4);
+    assert(match_cues == 1 && !strcmp(model_names[match_cue_index], "misc/round_win.wav"));
+    mode_step(39);
+    assert(stats[STAT_OBJECTIVE] == ROUND_OVER && stats[STAT_OBJECTIVE_TIME] == 1 && match_cues == 1);
+    mode_step(1);
+    assert(stats[STAT_OBJECTIVE] == ROUND_LIVE);
+    assert(!b->deadflag && b->health > 0 && DM_TeamScore(PP_TEAM_GREEN) == 1);
+    mode_setup(MATCH_SURVIVAL, false);
+    mode_step(31);
+    DM_ModeLeave(b);
+    assert(DM_WaitForRound(b));
+    c->health = 0;
+    mode_step(1);
+    assert(stats[STAT_OBJECTIVE] == ROUND_OVER && a->client->resp.score == 1);
+    mode_setup(MATCH_ZOMBIES, false);
+    mode_step(31);
+    edict_t *z = NULL, *human = NULL, *other = NULL;
+    for (int i = 1; i <= 3; ++i)
+    {
+        if (g_edicts[i].client->deathmatch_round.infected) z = &g_edicts[i];
+        else if (!human) human = &g_edicts[i];
+        else other = &g_edicts[i];
+    }
+    assert(z && human && other && OnSameTeam(human, other) && !OnSameTeam(human, z));
+    gitem_t *knife = FindItem("Knife");
+    assert(z->health == 250 && z->max_health == 250 && z->client->pers.weapon == knife);
+    for (int i = 1; i < game.num_items; ++i)
+        assert(z->client->pers.inventory[i] == (i == ITEM_INDEX(knife)));
+    assert(!DM_CanPickup(z, FindItem("Shotgun")) && !DM_CanPickup(z, FindItem("Grenades")));
+    assert(DM_CanPickup(human, FindItem("Shotgun")));
+    assert(strstr(player_skins[z - g_edicts - 1], "\\soldier/gray"));
+    assert(!strstr(player_skins[human - g_edicts - 1], "\\soldier/gray"));
+    z->health = 1;
+    PutClientInServer(z);
+    assert(z->health == 250 && z->client->pers.weapon == knife);
+    DM_ModeDeath(human, z);
+    assert(z->client->deathmatch_round.infections == 1);
+    assert(OnSameTeam(human, z));
+    PutClientInServer(human);
+    assert(human->health == 150 && human->max_health == 150 && human->client->pers.weapon == knife);
+    assert(strstr(player_skins[human - g_edicts - 1], "\\soldier/gray"));
+    human->client->loadout.perks = 1 << PERK_GRENADIER;
+    assert(!DM_HasPerk(human, PERK_GRENADIER));
+    mode_step(1);
+    assert(stats[STAT_OBJECTIVE] == ROUND_OVER && other->client->resp.score == 1);
+    assert(stats[STAT_OBJECTIVE_A+2] == other - g_edicts && match_cues == 3);
+    assert(!strcmp(model_names[match_cue_index], "misc/zombie_round_complete.wav"));
+    mode_step(40);
+    assert(stats[STAT_OBJECTIVE] == ROUND_LIVE && stats[STAT_OBJECTIVE_A] == 2);
+    for (int i = 1; i <= 3; ++i)
+    {
+        edict_t *p = &g_edicts[i];
+        const char *skin = DM_IsZombie(p) ? "soldier/gray" : Info_ValueForKey(p->client->pers.userinfo, "skin");
+        assert(strstr(player_skins[i - 1], skin));
+        if (DM_IsZombie(p)) assert(p->health == 250 && p->client->pers.weapon == knife);
+        else assert(DM_CanPickup(p, FindItem("Shotgun")) && p->client->pers.weapon != knife);
+    }
+    assert(!strcmp(Info_ValueForKey(c->client->pers.userinfo, "skin"), "soldier/red"));
+    mode_setup(MATCH_ZOMBIES, false);
+    c->client->resp.spectator = true;
+    mode_step(32);
+    assert(stats[STAT_OBJECTIVE] == ROUND_LIVE);
+    DM_ModeDeath(b, a);
+    mode_step(1);
+    assert(stats[STAT_OBJECTIVE] == ROUND_OVER && a->client->resp.score == 1);
+    assert(match_cues == 4 && stats[STAT_OBJECTIVE_A+2] == 1);
+    assert(!strcmp(model_names[match_cue_index], "misc/zombie_round_complete.wav"));
+    mode_setup(MATCH_SURVIVAL, false);
+    mode_step(31);
+    mode_step(1800);
+    assert(stats[STAT_OBJECTIVE] == ROUND_OVER && !stats[STAT_OBJECTIVE_A+2]);
+    assert(match_cues == 5 && !strcmp(model_names[match_cue_index], "misc/round_draw.wav"));
+    puts("Round winners, countdown and one reliable cue per win or draw passed");
+    puts("Survival squads, late joins, rounds, Zombies, conversions and duels passed");
+}
+
+static void mark_bots(void)
+{
+    for (int i = 1; i <= 3; ++i)
+        g_edicts[i].svflags |= SVF_BOT;
+    BotOrders_Frame();
+}
+
+static void test_bot_orders(void)
+{
+    edict_t *a = &g_edicts[1], *b = &g_edicts[2], *c = &g_edicts[3];
+    const bot_order_t *first = BotOrders_Get(a), *second = BotOrders_Get(b), *third = BotOrders_Get(c);
+    mode_setup(MATCH_DEATHMATCH, true);
+    VectorSet(a->s.origin, 0, 0, 24);
+    VectorSet(b->s.origin, 500, 0, 24);
+    b->svflags |= SVF_BOT;
+    BotOrders_Hit(a, c);
+    BotOrders_Frame();
+    assert(second->role == BOT_ASSIST && second->point[0] == 0 && second->threat == 3);
+    level.framenum += 25;
+    BotOrders_Frame();
+    assert(second->role == BOT_FREE && !second->threat);
+    a->svflags |= SVF_BOT;
+    BotOrders_Hit(a, c);
+    level.framenum += 5;
+    BotOrders_Frame();
+    assert(second->role == BOT_ASSIST);
+    BotOrders_Forget(c);
+    BotOrders_Frame();
+    assert(!second->threat && second->role == BOT_FREE);
+
+    mode_setup(MATCH_CTF, true);
+    VectorSet(a->s.origin, 100, 0, 24);
+    VectorSet(b->s.origin, -100, 0, 24);
+    mode_step(1);
+    mark_bots();
+    assert(first->role == BOT_STEAL && first->point[0] == 500 && first->radius < 48);
+    assert(second->role == BOT_DEFEND && third->role == BOT_STEAL);
+    BotOrders_Hit(a, c);
+    level.framenum += 5;
+    BotOrders_Frame();
+    assert(second->threat == 3 && second->role == BOT_DEFEND && first->role == BOT_STEAL);
+    a->s.origin[0] = 500;
+    mode_step(5);
+    BotOrders_Frame();
+    assert(first->role == BOT_RETURN && first->point[0] == -500);
+    assert(second->role == BOT_ESCORT && third->role == BOT_INTERCEPT && third->focus == 1);
+    a->s.origin[0] = 200;
+    DM_ModeDeath(a, c);
+    a->health = 0;
+    mode_step(1);
+    BotOrders_Frame();
+    assert(first->role == BOT_FREE && third->role == BOT_RECOVER && third->point[0] == 200);
+
+    mode_setup(MATCH_HILL, true);
+    mode_step(1);
+    int x = a->client->ps.stats[STAT_OBJECTIVE_A];
+    VectorSet(a->s.origin, x, 0, 24);
+    VectorSet(b->s.origin, x + 500, 0, 24);
+    VectorSet(c->s.origin, x - 500, 0, 24);
+    mode_step(1);
+    mark_bots();
+    assert(first->role == BOT_TAKE_HILL && second->role == BOT_GUARD_HILL);
+    BotOrders_Hit(a, c);
+    level.framenum += 5;
+    BotOrders_Frame();
+    assert(first->role == BOT_TAKE_HILL && second->threat == 3 && second->role == BOT_GUARD_HILL);
+    VectorCopy(a->s.origin, c->s.origin);
+    mode_step(5);
+    BotOrders_Frame();
+    assert(second->role == BOT_TAKE_HILL && third->role == BOT_TAKE_HILL);
+    mode_step(600);
+    BotOrders_Frame();
+    assert(third->point[0] != x && third->point[0] == a->client->ps.stats[STAT_OBJECTIVE_A]);
+
+    mode_setup(MATCH_SURVIVAL, true);
+    mode_step(31);
+    VectorSet(a->s.origin, 0, 0, 24);
+    VectorSet(b->s.origin, 600, 0, 24);
+    b->health = 30;
+    mark_bots();
+    assert(second->role == BOT_REGROUP && second->point[0] == 0);
+    assert(!first->cautious && second->cautious && third->cautious);
+    mode_setup(MATCH_SURVIVAL, false);
+    mode_step(31);
+    c->health = 0;
+    mark_bots();
+    assert(first->cautious && second->cautious && !third->cautious);
+
+    mode_setup(MATCH_ZOMBIES, false);
+    mode_step(31);
+    a->client->deathmatch_round.infected = true;
+    b->client->deathmatch_round.infected = c->client->deathmatch_round.infected = false;
+    VectorSet(a->s.origin, 0, 0, 24);
+    VectorSet(b->s.origin, 600, 0, 24);
+    VectorSet(c->s.origin, 1600, 0, 24);
+    mark_bots();
+    assert(first->role == BOT_HUNT && first->focus == 2 && second->role == BOT_FREE);
+    assert(third->role == BOT_REGROUP && third->ally == 2 && third->point[0] == 600);
+    /* A player takes the lead even if their client slot comes last. */
+    c->svflags &= ~SVF_BOT;
+    level.framenum += 5;
+    BotOrders_Frame();
+    assert(second->role == BOT_REGROUP && second->ally == 3 && second->point[0] == 1600);
+    c->svflags |= SVF_BOT;
+    b->s.origin[0] = 800;
+    mode_step(5);
+    BotOrders_Frame();
+    assert(first->point[0] == 600); /* unsighted movement does not update the trail */
+    BotOrders_Sighting(a, 2);
+    mode_step(5);
+    BotOrders_Frame();
+    assert(first->point[0] == 800);
+    b->s.origin[0] = 900;
+    mode_step(25);
+    BotOrders_Frame();
+    assert(first->point[0] == 900); /* a hidden human leaves a new trail */
+    c->s.origin[0] = 820;
+    mode_step(35);
+    BotOrders_Frame();
+    assert(third->role == BOT_FREE && third->ally == 2); /* close enough to forage */
+    assert(first->focus == 2); /* keep the chase despite a slightly closer trail */
+    BotOrders_Sighting(a, 3);
+    mode_step(5);
+    BotOrders_Frame();
+    assert(first->focus == 3); /* a new sighting outweighs the old trail */
+    c->s.origin[0] = 1600;
+    BotOrders_Sighting(a, 3);
+    b->client->resp.spectator = true;
+    level.framenum += 5;
+    BotOrders_Frame();
+    assert(first->focus == 3);
+    b->client->resp.spectator = false;
+    DM_ModeDeath(b, a);
+    BotOrders_Frame();
+    assert(first->focus == 3 && second->focus == 3 && second->role == BOT_FLANK);
+    c->s.origin[0] = 1750;
+    BotOrders_Sighting(b, 3);
+    level.framenum += 5;
+    BotOrders_Frame();
+    assert(first->point[0] == 1750); /* a packmate saw the survivor */
+    a->s.origin[0] = 1680;
+    level.framenum += 25;
+    BotOrders_Frame();
+    assert(first->role == BOT_SWEEP);
+    BotOrders_Reset();
+    assert(first->role == BOT_FREE && !second->focus);
+    puts("Bot flag roles, hill support, Survival regrouping and zombie pursuit passed");
 }
 
 int main(int argc, char **argv)
@@ -1818,7 +2379,11 @@ int main(int argc, char **argv)
     test_deathmatch_loadout();
     test_respawn_shop();
     test_deathmatch_bot_shop();
+    test_deathmatch_items();
     test_team_match_scores();
+    test_team_awards_music();
+    test_hills(); test_ultimate_ready_cue(); test_flags(); test_round_modes();
+    test_bot_orders();
     puts("Sandstorm extraction, cinematic camera, Quartermaster purchases, co-op ready and save/load passed");
     puts("Deathmatch frags, pickups, tied awards and Quartermaster purchases passed");
     free_tags(TAG_LEVEL);

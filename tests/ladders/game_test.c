@@ -987,6 +987,21 @@ CheckBotMobility(void)
 		assert(player->velocity[0] == (active ? 360 : 240));
 	}
 
+	/* Infected route predictions must agree with the faster server movement. */
+	dm_match_mode = MATCH_ZOMBIES;
+	client->deathmatch_round.infected = true;
+	Place(-500, 0, 24.125f);
+	budget = 144;
+	length = BotNav_Approach(player, across, &budget, route, &end);
+	assert(length == BOT_APPROACH_STEPS);
+	ReplayMobility(route, length, &end, PMF_ON_GROUND);
+	assert(player->velocity[0] == 300);
+	Place(-500, 0, 24.125f);
+	Think(0, 400, 0, 0, 100);
+	assert(player->velocity[0] == 375);
+	client->deathmatch_round.infected = false;
+	dm_match_mode = MATCH_DEATHMATCH;
+
 	/* A planned long drop and an unexpected fall both open the chute. */
 	client->loadout.perks = 1 << PERK_PARACHUTE;
 	Place(-500, 0, 128);

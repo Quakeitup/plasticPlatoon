@@ -25,6 +25,7 @@
  */
 
 #include "header/local.h"
+#include "header/bot_modes.h"
 
 /*
  * Returns true if the inflictor can
@@ -609,14 +610,14 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 				friendly = true;
 			}
 			else if (deathmatch->value &&
-				(DM_IsTeamMatch() || ((int)(dmflags->value) & (DF_MODELTEAMS | DF_SKINTEAMS))))
+				(dm_match_mode == MATCH_ZOMBIES || DM_IsTeamMatch() || ((int)(dmflags->value) & (DF_MODELTEAMS | DF_SKINTEAMS))))
 			{
 				friendly = OnSameTeam(target_owner, attacker);
 			}
 
 			if (friendly)
 			{
-				if ((int)(dmflags->value) & DF_NO_FRIENDLY_FIRE)
+				if (dm_match_mode == MATCH_ZOMBIES || ((int)(dmflags->value) & DF_NO_FRIENDLY_FIRE))
 				{
 					damage = 0;
 				}
@@ -742,11 +743,21 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 		save = damage;
 	}
 
-	psave = CheckPowerArmor(targ, point, normal, take, dflags);
-	take -= psave;
-
-	asave = CheckArmor(targ, point, normal, take, te_sparks, dflags);
-	take -= asave;
+	/* A confirmed zombie knife hit converts through armor and overhealth.
+	 * Keep spawn protection, invulnerability and the ordinary death path. */
+	if (take > 0 && mod == MOD_KNIFE && DM_IsZombie(attacker) && client &&
+		!DM_IsZombie(targ) && client->deathmatch_round.in_round && targ->health > 0)
+	{
+		take = targ->health;
+		asave = psave = 0;
+	}
+	else
+	{
+		psave = CheckPowerArmor(targ, point, normal, take, dflags);
+		take -= psave;
+		asave = CheckArmor(targ, point, normal, take, te_sparks, dflags);
+		take -= asave;
+	}
 
 	/* treat cheat/powerup savings the same as armor */
 	asave += save;
@@ -796,6 +807,7 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 			if (client && deathmatch->value && take > 0 && targ->health > 0)
 			{
 				MatchLog_Damage(targ, attacker, take);
+				BotOrders_Hit(targ, attacker);
 			}
 			if ((targ->svflags & SVF_BOT) && targ->health > 0 && take > 0 &&
 				attacker && attacker != targ)

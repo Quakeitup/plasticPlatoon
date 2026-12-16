@@ -1372,7 +1372,13 @@ CL_FinalizeCmd(void)
 		cmd->buttons |= BUTTON_GAMEPAD;
 	}
 #endif
-	if ((in_attack.state & 3) && !gamebird_rockets)
+	bool attack = (in_attack.state & 3) && !gamebird_rockets;
+#ifdef PP_VR
+	/* VR_ApplyAim already put a single attack on the swing command.
+	 * Keep the normal binding for headset aim, respawn and vehicles. */
+	if (VR_MotionKnife()) attack = false;
+#endif
+	if (attack)
 	{
 		cmd->buttons |= BUTTON_ATTACK;
 

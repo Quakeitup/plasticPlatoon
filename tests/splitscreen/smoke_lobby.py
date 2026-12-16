@@ -135,9 +135,10 @@ def main():
         key('F9')
     key('Down'); key('Return')
     if args.deathmatch:
+        button(0, 12)  # Mode -> Teams.
         if args.team_deathmatch:
-            button(0, 14)  # Select Team Deathmatch from Mode.
-        button(0, 12)  # Mode -> Level.
+            button(0, 14)  # Teams -> Yes.
+        button(0, 12)  # Teams -> Level.
         button(0, 14)  # Sandbox -> Tile Tide in the deathmatch level list.
         button(0, 12)  # Time limit.
         button(0, 14); button(0, 14); button(0, 13)  # 0 -> 5 -> 10 -> 5.
@@ -154,7 +155,8 @@ def main():
         button(0, 14); button(0, 14)  # Normal -> Hard -> Brutal.
         button(0, 12); button(0, 12)  # Deathmatch Flags -> Next.
     else:
-        key('Right'); key('Right')  # Mode -> Co-op.
+        for _ in range(4):
+            key('Right')  # Mode -> Co-op.
         key('Down')  # Difficulty.
         if args.save_resume:
             key('Right'); key('Right')  # Start on Hard+ and verify it is restored on load.
@@ -616,7 +618,9 @@ def main():
                   'co-op save did not record both local seats')
         script.clear()
         now = 1400
-        key('Right'); key('Right'); key('Up'); key('Return')  # Co-op -> Continue Game.
+        for _ in range(4):
+            key('Right')
+        key('Up'); key('Return')  # Co-op -> Continue Game.
         key('Down'); button(0, 0)  # Continue with the selected quick save.
         action('state', 'resume_lobby')
         button(1, 0); button(0, 0); button(1, 0); button(0, 6)

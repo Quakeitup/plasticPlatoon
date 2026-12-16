@@ -18,6 +18,13 @@ console output, selected-row snapshots and `report.json`. Assertions cover menu
 opening, valid focus, scrolling, binding prompts, screenshot count/dimensions and
 clean exit. Inspect the screenshots to assess readability and visual hierarchy.
 
+The host editor checks click **Load ruleset** through SDL, use the D-pad to
+choose **Snipers**, change its starting ammunition with a keyboard arrow, save
+the profile and reload it. They also exercise the missing-ammo warning and
+save a second ruleset with a custom progression group entered through the
+on-screen keyboard. Inspect `rules*.png` and the resulting JSON files under
+`runtime/baseq2/rulesets/` in the output directory.
+
 Use `--renderer gles1` for the alternate renderer and `--client /path/to/quake2`
 for another current unstripped build. Its matching renderer, game module and
 asset archives must be in the same release directory. Development headers for

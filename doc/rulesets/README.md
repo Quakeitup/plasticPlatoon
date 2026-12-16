@@ -1,0 +1,186 @@
+# Hosting custom matches
+
+Open **Multiplayer → Configure session** (or **Set up split-screen**) and
+select deathmatch or team deathmatch. **Custom rules → Load ruleset** lists
+the five presets and up to 59 local JSON files. Select a profile, then
+**Use ruleset**. To change a preset, edit it and choose **Save and use**.
+The editor proposes a filename and asks before replacing an existing file.
+**Save a copy** exports the full settings of an unchanged preset. The host
+remembers the selection in `sv_ruleset`. Campaign and co-op use their own saves.
+
+| Preset | What players get | Saving |
+| --- | --- | --- |
+| `standard` | Pistol equipped, knife, 50 light bullets, normal shop | Main group, indefinitely |
+| `snipers` | Sniper rifle and 15 rounds. Weapon and ammo locations supply sniper rounds. No map vehicles or shop | Off |
+| `hooked` | Grappling Hook and Sprue Spree required, two extra perk slots and double earnings | Off |
+| `air` | Helicopter equipped and fully charged every life, 15-second recharge, no shop | Off |
+| `classic` | Starting pistol and knife, normal map gear, no Sprue income or shop | Off |
+
+With **air**, activate the ultimate as usual on open ground. Existing vehicle
+limits apply. With **snipers**, keep an eye on ammo. Health and armor pickups
+still work.
+
+## Editing with a mouse, keyboard or controller
+
+| Action | Mouse | Keyboard | Controller |
+| --- | --- | --- | --- |
+| Move and open | Point and click | Up / down, Enter | D-pad, confirm |
+| Change a value | Click the left or right side of the value | Left / right | D-pad left / right |
+| Larger steps | Shift-click | Shift + left / right | Shoulders |
+| Fine adjustment for stepped counts and prices | Use the arrow controls | Type digits, Backspace to trim | West button −1, confirm +1 |
+| Return | Right-click | Esc | Back |
+
+Select a file or group name to open the keyboard. Choose **Save** to accept it.
+Use 1–31 ASCII letters, digits, hyphens or underscores. Preset names are reserved.
+
+In **Weapons**, select an item, then **Only this weapon** to set the starter,
+remove the other weapons and throwables, convert their map locations to ammo
+where applicable and disable map vehicles. Set **Ultimates** and **Perks**
+separately to control special abilities. **Equip at spawn** changes the item
+in hand. **Give at spawn** adds gear to the inventory. **Map pickups** and
+**Death drops** control other sources. Bots follow the same rules.
+
+## Files and server startup
+
+The console prints the writable game directory on startup. It is also available
+as `fs_writedir`. In portable mode it is normally `baseq2` next to the executable.
+Put profiles in its `rulesets/` subdirectory. Hosts using different install
+directories can copy the same JSON to each server. No client download is needed.
+
+For example, copy [infantry.json](infantry.json) to `baseq2/rulesets/` and
+[infantry.cfg](infantry.cfg) to `baseq2/` in a portable installation, then run
+
+```sh
+./q2ded -portable +exec infantry.cfg
+```
+
+To use a built-in preset directly, run
+
+```sh
+./q2ded -portable +set deathmatch 1 +set sv_ruleset snipers +map pp_switchyard
+```
+
+The game reads the profile when the server starts. Restart the session to
+apply file edits. A missing or invalid file produces an error. The editor
+checks the same rules before saving and starting a match.
+
+### Writing a profile by hand
+
+A short file can override a built-in preset. Without a `preset` field the
+base is `standard`, including persistent progress. For example, save this
+as `rulesets/rooftops.json` and set `sv_ruleset rooftops`.
+
+```json
+{
+  "preset": "snipers",
+  "items": {
+    "sniper_rounds": {"start": 20},
+    "quad": {"allowed": false}
+  },
+  "perks": {
+    "enabled": true,
+    "slots": 1,
+    "grappling_hook": {"state": "forced"}
+  }
+}
+```
+
+The editor writes a complete profile. Choose **Save a copy** on Standard to
+get a file with every accepted key and default value. Additional examples
+include [Skyhook](skyhook.json) and [Sharpshooters](sharpshooters.json).
+Use JSON booleans for switches and whole numbers for prices and quantities.
+
+| Key | Meaning |
+| --- | --- |
+| `starting_weapon` | An allowed weapon key with `start` set to 1 and enough starting ammo for one shot |
+| `map_vehicles` | Allow map-placed jeeps, tanks and helicopters. Vehicle ultimates have independent settings |
+| `items.<key>` | `allowed`, `start` (weapons 0 or 1, ammo and throwables 0–999), `map`, `drop`, `replace` |
+| `perks` | `enabled`, `slots` (0–10), `forced_consumes_slot`, individual offers |
+| `ultimates` | `enabled`, `spawn_charge` (minimum 0–100% every life), `recharge_seconds` (1–600), individual offers |
+| `upgrades` | `enabled`, individual tracks with `max_tier` (0 disables, 5 maximum) and `costs` (five prices in tier order) |
+| `economy` | `starting_sprues` (new wallets only) and `earning_percent` (0–1000, default 100) |
+| `progression` | `enabled`, `group`, `retention_days` (0–36500, zero keeps records indefinitely) |
+
+An explicit `replace` changes the original map location even when that source
+is disabled. The target must be allowed. Substitutions happen once. Set
+`replace` to `"none"` to clear it. Pickups use their normal refill caps even
+when the starting amount exceeds them. Death drops apply to eligible weapons,
+Sprue Spree and Quad. Quad also needs the corresponding Deathmatch flag.
+Other flags such as disabling health or armor continue to apply.
+
+Each perk and ultimate takes a `cost` and a `state`. All prices and starting
+balances range from 0 to 99999 Sprues.
+
+| State | In play |
+| --- | --- |
+| `disabled` | Hidden and inactive |
+| `purchasable` | Buy once and keep ownership in the current progression group |
+| `unlocked` | Free to select on this server |
+| `equipped` | Initially equipped, can be changed |
+| `forced` | Always equipped, cannot be changed |
+
+Choose at most one equipped or forced ultimate. Equipped perks and any forced
+perks that consume slots must fit the slot limit. The game hides incompatible
+offers such as Dual Pistols with the pistol banned, Grenadier with grenades
+banned or Field Training without ultimates. Empty tabs disappear. The shop
+skips when there are no choices. Keys 1–3 select visible tabs in order.
+
+## Sharing progress on one machine
+
+Give each server a distinct port. Point them at the same local directory
+with `sv_progression_path` and give their profiles the same `progression.group`.
+Both processes need read and write access. For example, run these from two
+portable installations with the same local data path, after installing
+[infantry.json](infantry.json) in the second installation.
+
+```sh
+./q2ded -portable +set port 27910 +set sv_progression_path /srv/platoon/players +set sv_ruleset standard +map pp_switchyard
+./q2ded -portable +set port 27911 +set sv_progression_path /srv/platoon/players +set sv_ruleset infantry +map pp_switchyard
+```
+
+The parent directory must exist. By default the storage root is
+`<fs_writedir>/progression`. Servers using the same root and group share
+wallets, owned perks and ultimates, preferred
+selections, upgrade tiers and statistics. Each server enforces its current
+restrictions and prices. Forced grants never become purchases. Give high-income
+or free-shop servers their own group to keep economies separate. Use the same
+retention policy on all servers in a group. A shorter policy can expire
+the group's records for everyone.
+
+Use `mystats` in the client console to see the wallet, frags, deaths, longest
+streak, ammo, health and Sprues found. Live streaks, active effects, charge
+and scoreboard positions stay in the match. Rejoining the same round retains
+the one-tier-per-track purchase limit. Bots use temporary wallets. The
+`sv_test_loadout` development setting disables persistence.
+
+### Identity, storage and backups
+
+The client saves a random ID for each destination IP in `dm_profiles/`.
+Different ports at that address use the same ID. Changing a player's name
+or home network has no effect. Connecting through a different server address,
+including switching between LAN and public addresses, can select another ID.
+Back up the client's `dm_profiles/` to move progress to another installation.
+Local hosts and split-screen players use seats `local1` through `local4`.
+A different player using the same seat inherits its record.
+
+These IDs support guest continuity. Anyone with a copy of an ID can claim
+that profile. Keep client ID files and server records private and outside
+public download directories. A client without an ID can play as a guest.
+Only one session can write each profile. A busy or damaged record triggers
+a guest warning. Rejoin after the first session disconnects or times out.
+
+Each player has one JSON record under `<storage root>/<group>/`. The server
+checkpoints every ten seconds of game time and saves on disconnect, map
+transition and orderly shutdown. A crash can lose changes since the last
+checkpoint. Back up the group directory with the servers stopped. Empty
+`.lock` files can remain after normal shutdown. The operating system releases
+the lock when the process exits. Expiration is checked on join and at startup,
+and during map changes when the last cleanup was at least a day ago.
+
+## Verification
+
+Run `sh tests/rulesets/run_tests.sh` for configuration and storage tests.
+After building the SDL2 release and assets, run
+`python3 tests/rulesets/loopback.py` on Linux for a real client and two
+dedicated servers. The [menu checks](../../tests/menus/README.md) exercise
+the editor on handheld and desktop layouts.

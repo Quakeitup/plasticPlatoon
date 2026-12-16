@@ -66,7 +66,7 @@ def main():
     symbols = {name: value for value, _, name in re.findall(
         r'^([0-9a-fA-F]+) ([a-zA-Z]) (\S+)$',
         subprocess.check_output(['nm', str(runtime/'quake2')], text=True), re.M)}
-    required = ['Cbuf_AddText', 'M_ForceMenuOff', 'M_Keydown', 'Key_SetEventGamepadIndex',
+    required = ['Cbuf_AddText', 'M_ForceMenuOff', 'M_Keydown', 'Key_SetEventGamepadIndex', 's_rules_editor',
                 'm_menudepth', 'm_popup_string', *MENU_SYMBOLS.values()]
     missing = [name for name in required if name not in symbols]
     if missing:
@@ -79,6 +79,7 @@ def main():
     entries = re.findall(r'Cmd_AddCommand\("menu_([^\"]+)"', (ROOT/'src/client/menu/menu.c').read_text())
     if set(entries) != set(MENU_SYMBOLS):
         raise SystemExit('Menu registration changed; update MENU_SYMBOLS to cover '+str(set(entries) ^ set(MENU_SYMBOLS)))
+    MENU_SYMBOLS['rules'] = 's_rules_editor'  # Nested, no standalone console command.
     script, captures, expectations = [], [], {}
 
     def action(op, text='', delay=120):
@@ -143,6 +144,14 @@ def main():
     action('key', 'right')  # Switch from split-screen to Local.
     action('key', 'down')
     action('key', 'enter')
+    # Test both mode lists, retaining shared choices and resetting exclusive ones.
+    for label, keys in [('solo_hill', 'R'), ('solo_survival', 'R'), ('solo_zombies', 'R'),
+                        ('teams_on', 'DR'), ('team_dm', 'U'), ('team_hill', 'R'),
+                        ('team_survival', 'R'), ('team_ctf', 'R'), ('teams_off', 'DL'),
+                        ('solo_dm', 'U'), ('coop_mode', 'RRRR')]:
+        action('buttons', keys)
+        capture(label, 'startserver')
+    action('buttons', 'LLLL')
     action('bottom', symbols[MENU_SYMBOLS['startserver']])
     for _ in range(3):
         action('key', 'up')
@@ -151,6 +160,44 @@ def main():
     action('state', f"slots_raised {symbols[MENU_SYMBOLS['startserver']]}")
     action('pad', 'left')
     action('state', f"slots_restored {symbols[MENU_SYMBOLS['startserver']]}")
+    # Navigate the same menu path used for local and split-screen hosts.
+    action('buttons', 'DDA')
+    capture('rules', 'rules')
+    # A real SDL mouse click on Load ruleset, including drawable scaling.
+    scale = max(1, min(width // 400, height // 300))
+    row = (26 if width < 352 * scale else 19) * scale
+    visible = min(11, max(1, (height - 80 * scale) // row))
+    top = (height - 76 * scale - visible * row) // 2 + 35 * scale
+    action('click', f'{width // 2} {top + row // 2}')
+    capture('rules_load', 'rules')
+    action('buttons', 'DA DDA UUUUU')  # Snipers preset, Weapons, Sniper Rifle.
+    capture('rules_weapons', 'rules')
+    action('buttons', 'A DDD')  # Starting ammunition.
+    action('key', 'right')
+    action('buttons', 'AX')  # Fine adjustment +1, then -1.
+    capture('rules_sniper', 'rules')
+    action('buttons', 'BB UA')  # Back to Save and use.
+    capture('rules_save', 'rules')
+    action('buttons', 'DA')  # Save to first free filename.
+    action('buttons', 'AA')  # Reopen editor and browse the saved files.
+    capture('rules_reload', 'rules')
+    action('buttons', 'A DDA UUUUU A DDD')
+    capture('rules_restored', 'rules')
+    action('buttons', 'LLLL')  # Invalid spawn, no ammo.
+    action('buttons', 'BB UA')
+    capture('rules_invalid', 'rules')
+    action('buttons', 'A')  # Dismiss validation.
+    action('buttons', 'BUA AA UUUA')  # Discard changes, open Hooked.
+    action('buttons', 'DDDD A L')  # Map pickups, disable vehicles.
+    capture('rules_vehicles', 'rules')
+    action('buttons', 'B D A')  # Perks.
+    capture('rules_perks', 'rules')
+    action('buttons', 'B DDD A R DA')  # Save progress, edit group.
+    action('buttons', 'A URA')  # Append 1 and save using the on-screen keyboard.
+    action('buttons', 'DR D')
+    action('type', '275')
+    capture('rules_group', 'rules')
+    action('buttons', 'B DDD A DA')  # Save the second profile.
     resize = width > 400 and height > 300
     if resize:
         # Compact mode drops section headings. Reopen with the desktop
@@ -227,11 +274,44 @@ def main():
           'New Game did not start in the Sandstorm briefing room')
     check(snapshots.get('binding_prompt', {}).get('value') == 'Press a button...', 'binding prompt did not become active')
     check('reserved' in snapshots.get('reserved_save_popup', {}).get('popup', ''), 'reserved-slot popup did not open')
+    for label, selected, value in [
+        ('rules', 'Load ruleset', 'standard'), ('rules_load', 'standard', 'Preset'),
+        ('rules_weapons', 'Sniper Rifle', 'Equipped'), ('rules_sniper', 'Sniper Rounds', '20'),
+        ('rules_save', 'File name', 'custom1'), ('rules_reload', 'custom1', 'JSON'),
+        ('rules_restored', 'Sniper Rounds', '20'), ('rules_invalid', 'Save and use', ''),
+        ('rules_vehicles', 'Map vehicles', 'Off'), ('rules_perks', 'Enable perks', 'On'),
+        ('rules_group', 'Starting Sprues', '275'),
+    ]:
+        state = snapshots.get(label, {})
+        check(state.get('selected') == selected and state.get('value') == value,
+              f'{label}: expected {selected} / {value}')
+    profile = base/'rulesets'/'custom1.json'
+    check(profile.exists(), 'rules editor did not write custom1.json')
+    if profile.exists():
+        rules = json.loads(profile.read_text())
+        check(rules['items']['sniper_rounds']['start'] == 20 and
+              rules['items']['sniper_rifle']['start'] == 1 and
+              not rules['items']['pistol']['allowed'] and not rules['items']['knife']['allowed'],
+              'sniper preset or edited ammunition missing in saved file')
+    profile = base/'rulesets'/'custom2.json'
+    check(profile.exists(), 'rules editor did not write custom2.json')
+    if profile.exists():
+        rules = json.loads(profile.read_text())
+        check(rules['progression'] == {'enabled': True, 'group': 'main1', 'retention_days': 1}
+              and not rules['map_vehicles'] and rules['economy']['starting_sprues'] == 275
+              and rules['perks']['grappling_hook']['state'] == 'forced',
+              'edited group, progression, items or perks missing from second profile')
     if resize:
         compact = snapshots.get('player_compact', {})
         check(compact.get('depth', 0) > 0 and
               0 <= compact['cursor'] < compact['items'] <= snapshots['playerconfig_bottom']['cursor'],
               'Player Setup did not restore a valid selection after switching to compact mode')
+    for label, choice in [('solo_hill', 'King of the Hill'), ('solo_survival', 'Survival'),
+                          ('solo_zombies', 'Zombies'), ('teams_on', 'Yes'), ('team_dm', 'Deathmatch'),
+                          ('team_hill', 'King of the Hill'), ('team_survival', 'Survival'),
+                          ('team_ctf', 'Capture the Flag'), ('teams_off', 'No'),
+                          ('solo_dm', 'Deathmatch'), ('coop_mode', 'Co-op')]:
+        check(snapshots.get(label, {}).get('value') == choice, f'{label}: expected {choice}')
     for label, slots in [('slots_initial', '4'), ('slots_raised', '5'), ('slots_restored', '4')]:
         state = snapshots.get(label, {})
         check(state.get('selected') == 'max players' and state.get('value') == slots,

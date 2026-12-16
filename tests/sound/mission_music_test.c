@@ -38,9 +38,25 @@ static void DecodeFanfare(void)
 	assert(OGG_MissionCompleteTime() == 500);
 }
 
+static void TestTeamAwards(const char *track)
+{
+	OGG_PlayTrack(track, true, true);
+	assert(ogg_status == PLAY && ogg_deathmatch && ogg_mission_active);
+	assert(!strcmp(ogg_current_filename, track + strlen(PP_DM_MUSIC_PREFIX)));
+	for (int i = 0; i < 1000 && ogg_mission_active; ++i)
+		OGG_Read();
+	assert(ogg_status == PLAY && !ogg_mission_active && !strcmp(ogg_current_filename, briefing_music));
+	assert(s_rawend >= sound.speed * 11);
+	OGG_PlayTrack(track, true, true); /* Refreshing map music must not replay the awards. */
+	assert(!strcmp(ogg_current_filename, briefing_music));
+	OGG_Stop();
+}
+
 static void TestClock(sndstarted_t backend)
 {
 	sound_started = backend;
+	TestTeamAwards(PP_DM_MUSIC_PREFIX PP_ROUND_LOST_MUSIC);
+	TestTeamAwards(PP_DM_MUSIC_PREFIX PP_MISSION_COMPLETE_MUSIC);
 	DecodeFanfare();
 	played = s_rawend;
 	OGG_Stream();

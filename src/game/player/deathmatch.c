@@ -58,7 +58,8 @@ qboolean
 DM_HasPerk(const edict_t *player, int perk)
 {
 	return player && player->client && deathmatch && deathmatch->value &&
-		!player->client->resp.spectator && !player->client->deathmatch_round.verifying_navigation &&
+		!player->client->resp.spectator && !DM_IsZombie(player) &&
+		!player->client->deathmatch_round.verifying_navigation &&
 		(player->client->loadout.perks & (1u << perk));
 }
 
@@ -72,7 +73,8 @@ qboolean
 DM_UltimateActive(const edict_t *player, int ultimate)
 {
 	return player && player->client && deathmatch && deathmatch->value &&
-		!player->client->deathmatch_round.verifying_navigation && player->client->loadout.ultimate == ultimate &&
+		!DM_IsZombie(player) && !player->client->deathmatch_round.verifying_navigation &&
+		player->client->loadout.ultimate == ultimate &&
 		player->client->deathmatch_round.ultimate_end > level.framenum;
 }
 
@@ -80,7 +82,7 @@ static void
 DM_Charge(edict_t *player, int amount)
 {
 	int *charge = &player->client->deathmatch_round.ultimate_charge;
-	if (!player->client->loadout.ultimate || *charge >= DM_CHARGE_FULL)
+	if (DM_IsZombie(player) || !player->client->loadout.ultimate || *charge >= DM_CHARGE_FULL)
 	{
 		return;
 	}
@@ -103,7 +105,7 @@ DM_LoadoutStats(edict_t *player)
 	gclient_t *client = player->client;
 	const deathmatch_round_t *round = &client->deathmatch_round;
 	short *stats = client->ps.stats;
-	qboolean show = deathmatch->value && !client->resp.spectator && !level.intermissiontime;
+	qboolean show = deathmatch->value && !client->resp.spectator && !level.intermissiontime && !DM_IsZombie(player);
 	int remaining = round->ultimate_end - level.framenum;
 
 	stats[STAT_DM_PERKS] = show ? client->loadout.perks : 0;
@@ -116,12 +118,19 @@ void
 DM_LoadoutSpawn(edict_t *player)
 {
 	gclient_t *client = player->client;
-	if (DM_HasPerk(player, PERK_GRENADIER))
+	if (client->loadout.ultimate)
 	{
-		client->pers.inventory[ITEM_INDEX(FindItem("Grenades"))] = 4;
+		int minimum = DM_CHARGE_FULL * pp_rules.spawn_charge / 100;
+		int *charge = &client->deathmatch_round.ultimate_charge;
+		*charge = Q_max(*charge, minimum);
+	}
+	if (DM_HasPerk(player, PERK_GRENADIER) && pp_rules.items[RI_GRENADES].allowed)
+	{
+		int *count = &client->pers.inventory[ITEM_INDEX(FindItem("Grenades"))];
+		*count = Q_max(*count, 4);
 		client->weapon_state.selected_throwable = AMMO_THROWABLE_GRENADE;
 	}
-	if (DM_HasPerk(player, PERK_DUAL_PISTOLS))
+	if (DM_HasPerk(player, PERK_DUAL_PISTOLS) && pp_rules.items[RI_PISTOL].allowed)
 	{
 		client->pers.inventory[ITEM_INDEX(FindItem("Pistol"))] = 2;
 	}
@@ -252,7 +261,7 @@ DM_LoadoutFrame(edict_t *player)
 	gclient_t *client = player->client;
 	int remaining = client->deathmatch_round.ultimate_end - level.framenum;
 	if (!deathmatch->value || !DM_IsPlayer(player) || player->deadflag ||
-		player->health <= 0 || level.intermissiontime || client->deathmatch_round.verifying_navigation)
+		player->health <= 0 || level.intermissiontime || DM_IsZombie(player) || client->deathmatch_round.verifying_navigation)
 	{
 		return;
 	}
@@ -264,7 +273,15 @@ DM_LoadoutFrame(edict_t *player)
 	}
 	if (remaining <= 0)
 	{
-		DM_Charge(player, 1);
+		/* Keep fractional frames on slow and non-integral recharge rates.
+		 * Frag rewards remain a fixed percentage of the meter. */
+		if (client->loadout.ultimate && client->deathmatch_round.ultimate_charge < DM_CHARGE_FULL)
+		{
+			int duration = pp_rules.recharge_seconds * 10;
+			int units = client->deathmatch_round.passive_remainder + DM_CHARGE_FULL;
+			client->deathmatch_round.passive_remainder = units % duration;
+			DM_Charge(player, units / duration);
+		}
 	}
 	else if (remaining % 10 == 9)
 	{
@@ -337,7 +354,7 @@ DM_UltimateReady(const edict_t *player)
 		return false;
 	}
 	const gclient_t *client = player->client;
-	return client->loadout.ultimate && !client->deathmatch_round.verifying_navigation &&
+	return !DM_IsZombie(player) && client->loadout.ultimate && !client->deathmatch_round.verifying_navigation &&
 		client->deathmatch_round.ultimate_charge >= DM_CHARGE_FULL &&
 		client->deathmatch_round.ultimate_end <= level.framenum &&
 		!client->tank && !client->jeep && !client->dm_mount && !PP_HelicopterForPilot(player);
@@ -376,6 +393,7 @@ DM_UseUltimate(edict_t *player)
 	}
 	round->ultimate_charge = 0;
 	round->charge_remainder = 0;
+	round->passive_remainder = 0;
 	int duration = DM_UltimateDuration(ultimate);
 	round->ultimate_end = duration ? level.framenum + duration * 10 : 0;
 	client->spawn_protect_framenum = 0;
@@ -434,15 +452,35 @@ DM_ResetTeamScores(void)
 void
 DM_ChangeScore(edict_t *player, int delta)
 {
+	if (dm_match_mode == MATCH_DEATHMATCH)
+		DM_AddPoints(player, delta);
+}
+
+pp_team_t
+DM_PlayerTeam(const edict_t *player)
+{
+	const char *skin = Info_ValueForKey(player->client->pers.userinfo, "skin");
+	const char *color = strchr(skin, '/');
+	return color ? PP_TeamFromColor(color + 1) : PP_TEAM_AUTO;
+}
+
+void
+DM_AddTeamPoint(pp_team_t team)
+{
+	if (team == PP_TEAM_GREEN || team == PP_TEAM_RED)
+		team_scores[team]++;
+}
+
+void
+DM_AddPoints(edict_t *player, int delta)
+{
 	player->client->resp.score += delta;
 	if (!DM_IsTeamMatch() || level.intermissiontime || !DM_IsPlayer(player))
 	{
 		return;
 	}
 
-	const char *skin = Info_ValueForKey(player->client->pers.userinfo, "skin");
-	const char *color = strchr(skin, '/');
-	pp_team_t team = color ? PP_TeamFromColor(color + 1) : PP_TEAM_AUTO;
+	pp_team_t team = DM_PlayerTeam(player);
 	if (team != PP_TEAM_AUTO)
 	{
 		team_scores[team] += delta;
@@ -494,7 +532,7 @@ DM_RewardFrag(edict_t *player, edict_t *victim)
 		reward += Q_min(round->streak, INT_MAX - reward);
 		DM_AddStat(&round->streak, 1);
 		round->stats[DM_STREAK] = Q_max(round->stats[DM_STREAK], round->streak);
-		if (DM_HasPerk(player, PERK_SALVAGE))
+		if (DM_HasPerk(player, PERK_SALVAGE) && pp_rules.items[RI_JACKET].allowed)
 		{
 			/* Repair the player's current vest. Preserve excess shard armor. */
 			int index = ArmorIndex(player);
@@ -633,8 +671,7 @@ DM_AwardMatchSprues(void)
 			client->deathmatch_round.awards |= 1u << award;
 			int *balance = &client->quartermaster.progress.sprues;
 			int before = *balance;
-			int reward = QM_ApplyBonus(client, QM_LUCKY_SOLDIER, awards[award].sprues,
-				&client->deathmatch_round.sprue_remainder);
+			int reward = QM_SprueReward(client, awards[award].sprues);
 			DM_AddStat(balance, reward);
 			client->deathmatch_round.award_sprues[award] = *balance - before;
 		}
@@ -680,14 +717,15 @@ DM_SendAwards(const edict_t *player)
 		}
 		Q_strlcat(layout, va("yv %d %s \"%s  +%d\" yv %d string \"%s\" ",
 			42 + i * 25, won ? "string2" : "string", awards[i].name,
-			won ? client->deathmatch_round.award_sprues[i] : awards[i].sprues,
+			won ? client->deathmatch_round.award_sprues[i] : awards[i].sprues * pp_rules.earning_percent / 100,
 			52 + i * 25, winner), sizeof(layout));
 	}
 	if (!client->resp.spectator)
 	{
 		Q_strlcat(layout, va("yv 207 string2 \"+%d awards   %d Sprues total\" ",
 			balance - start, balance), sizeof(layout));
-		Q_strlcat(layout, "yv 220 string \"Quartermaster opens next\" ", sizeof(layout));
+		Q_strlcat(layout, QM_ShopEnabled() ? "yv 220 string \"Quartermaster opens next\" " :
+			"yv 220 string \"Next round starting soon\" ", sizeof(layout));
 	}
 	/* A comment keeps the existing positioned strings usable by older clients. */
 	if (match_winner.count)

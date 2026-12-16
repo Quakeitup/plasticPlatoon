@@ -146,6 +146,12 @@ typedef struct
 
 void M_PushMenu(menuframework_s* menu);
 
+/* Register physical hit boxes as rows are drawn, including compact scrolling. */
+qboolean M_UsesPointer(void);
+qboolean M_ShowPointer(void);
+void M_PointerMove(float x, float y, int width, int height);
+void M_PointerRow(menuframework_s *menu, int index, int x, int y, int width, int height);
+
 void Field_ResetCursor(menuframework_s *m);
 qboolean Field_Key(menufield_s *field, int key);
 

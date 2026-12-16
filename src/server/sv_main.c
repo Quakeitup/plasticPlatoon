@@ -895,6 +895,7 @@ SV_Init(void)
 	Cvar_Get("singleplayer", "0", CVAR_SERVERINFO | CVAR_LATCH);
 	Cvar_Get("deathmatch", "0", CVAR_SERVERINFO | CVAR_LATCH);
 	Cvar_Get("sv_team_deathmatch", "0", CVAR_SERVERINFO | CVAR_LATCH);
+	Cvar_Get("sv_matchmode", "0", CVAR_SERVERINFO | CVAR_LATCH);
 	Cvar_Get("coop", "0", CVAR_SERVERINFO | CVAR_LATCH);
 	Cvar_Get("dmflags", va("%i", DF_INSTANT_ITEMS), CVAR_SERVERINFO);
 	Cvar_Get("fraglimit", "0", CVAR_SERVERINFO);

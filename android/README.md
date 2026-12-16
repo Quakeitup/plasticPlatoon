@@ -20,6 +20,32 @@ Allow space for both copies. Updates signed with the same key refresh changed
 game files and retain saves and settings. A locally rebuilt APK usually has
 a different debug key. Back up your saves before uninstalling an earlier build.
 
+### Deploy over Wi-Fi from Linux
+
+Use a trusted private LAN. Meta's USB-assisted ADB mode uses unencrypted TCP
+port 5555. Never forward it through your router. Enable Developer Mode, connect
+the awake headset to Wi-Fi and attach it to this PC with a USB data cable.
+For the USB debugging prompt, select **Always allow from this computer**.
+From the project root, run `python3 android/quest.py setup`. It checks the
+USB headset, enables wireless ADB, verifies the wireless connection and saves
+the serial and address in `~/.android/plastic-platoon-quest.json`.
+
+Unplug USB, then use these commands as needed.
+
+```sh
+python3 android/quest.py check           # Reconnect and verify without installing
+python3 android/quest.py install         # Update from build/android, retaining saves
+python3 android/quest.py install --launch
+```
+
+The helper uses the existing APK. Rebuild it first to pick up source changes.
+If the headset is unreachable, wake it and check Wi-Fi. A reboot can turn
+off wireless ADB. Repeat USB setup after that or after an IP change. A DHCP
+reservation on the main router can keep the address stable. To turn off TCP
+debugging, run `adb -s HEADSET_IP:5555 usb` using the address printed by setup.
+
+### Play in VR
+
 Start with **New game / saves**. Face forward when entering play. Look around
 with the headset and point the right Touch controller to aim. The left stick
 moves relative to your headset, even while you point to one side. Physical
@@ -46,13 +72,18 @@ game stutters. The menus and zoom panel keep their own resolution.
 | Right stick straight up or down | Previous or next item, or change zoom while scoped |
 | A / B | Jump / crouch |
 | X / Y | Use or grab a ladder / scores |
-| Left / right trigger | Cycle grenades / fire |
+| Left / right trigger | Cycle grenades / fire (swing the tracked knife instead) |
 | Left / right grip | Hold to aim / quick grenade |
 | Left / right stick click | Walk / activate a charged multiplayer ultimate |
 
 To change items or zoom, start at center and push the right stick at least
 85% of the way up or down. After moving the stick sideways to turn, let it
 return to center before switching. This applies to both smooth and snap turns.
+
+With the knife equipped, make a short swing with your selected aiming hand.
+The model follows your hand. Let it slow down between swings. The game uses
+the usual knife attack speed and ignores swings during recovery. In headset
+aim mode (`vr_aim_hand 0`), use the attack button.
 
 Hold the left grip and move your free hand in front of the firing hand to
 brace the weapon. Your aim follows the line between your hands. ADS uses
@@ -69,8 +100,13 @@ The archived settings are `vr_aim_hand` (0 headset, 1 right, 2 left),
 `vr_snapturn_angle` (default 30) and `vr_render_scale` (default 100).
 Gamepad remaps also affect Touch buttons. If a controller loses position
 tracking, its hand disappears. Losing the selected controller's orientation
-temporarily switches aim to the headset. Ladders, mounted positions and
-underwater movement use headset aim.
+temporarily switches aim to the headset. Ladders and mounted positions use
+headset aim. Underwater, look where you want to swim between shots. The
+held model stays visible and firing follows the controller. Flashes follow
+the tracked hand, including the second hand with dual pistols.
+
+Two arcs beside the reticle spread apart as bloom builds and close as
+accuracy recovers. Multiplayer requires a server that sends bloom updates.
 
 Each hand uses its own controller's grip position and pointing direction.
 With the Grappling Hook equipped, point and tap X to fire the hook. If the

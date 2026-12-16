@@ -540,6 +540,21 @@ PP_ThunderheadBraced(const edict_t *ent)
 		ent->client->weapon_state.ads_active;
 }
 
+/* Mirror the two spread overrides below. Stored bloom may still be
+ * decaying while the player has temporarily eliminated its effect. */
+float
+PP_Weapon_ActiveBloom(const edict_t *ent)
+{
+	const gclient_t *client = ent->client;
+	if (!client->pers.weapon || !client->ps.gunindex || ent->health <= 0 ||
+		client->dm_mount || level.intermissiontime || DM_UltimateActive(ent, ULT_ULTRASPEED))
+		return 0;
+	if (PP_ThunderheadBraced(ent) &&
+		PP_Weapon_FromQ2Weapon(client->pers.weapon->weapmodel) == WEAP_PP_THUNDERHEAD)
+		return 0;
+	return client->weapon_state.current_bloom;
+}
+
 float
 PP_Weapon_GetSpreadMultiplier(edict_t *ent, pp_weapon_id_t weapon_id)
 {

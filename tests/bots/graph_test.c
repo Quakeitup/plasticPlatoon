@@ -90,12 +90,25 @@ CheckDirected(void)
 	int path[8];
 	int start[] = {bottom}, exit[] = {top};
 	float zero[] = {0};
-	assert(Graph_Path(&g, start, zero, 1, exit, zero, 1, 0, path, 8) == 0);
-	assert(Graph_Path(&g, exit, zero, 1, start, zero, 1, 0, path, 8) == 2);
+	assert(Graph_Path(&g, start, zero, 1, exit, zero, 1, 0, path, 8, NULL) == 0);
+	assert(Graph_Path(&g, exit, zero, 1, start, zero, 1, 0, path, 8, NULL) == 2);
 	assert(path[0] == top && path[1] == bottom);
 	/* the faster walk is kept */
 	Graph_Walked(&g, top, bottom, GRAPH_FALL, 0.5f, true);
 	assert(Graph_FindEdge(&g, top, bottom)->cost == 0.5f);
+
+	/* A higher objective with only a partial way up. Once a complete
+	 * route exists it must take precedence over the intermediate floor. */
+	int middle = Node(200, 0, 144), high = Node(200, 0, 360);
+	int goal[] = {high};
+	const float *climb = g.nodes[high].origin;
+	Graph_Walked(&g, bottom, middle, GRAPH_LADDER, 1, true);
+	assert(!Graph_Path(&g, start, zero, 1, goal, zero, 1, 0, path, 8, NULL));
+	assert(Graph_Path(&g, start, zero, 1, goal, zero, 1, 0, path, 8, climb) == 2);
+	assert(path[1] == middle);
+	Graph_Walked(&g, middle, high, GRAPH_LADDER, 2, true);
+	assert(Graph_Path(&g, start, zero, 1, goal, zero, 1, 0, path, 8, climb) == 3);
+	assert(path[2] == high);
 }
 
 static void
@@ -120,8 +133,8 @@ CheckFailures(void)
 	/* a route around it while it rests */
 	int path[8], start[] = {b}, exit[] = {c};
 	float zero[] = {0};
-	assert(Graph_Path(&g, start, zero, 1, exit, zero, 1, 120, path, 8) == 0);
-	assert(Graph_Path(&g, start, zero, 1, exit, zero, 1, 140, path, 8) == 2);
+	assert(Graph_Path(&g, start, zero, 1, exit, zero, 1, 120, path, 8, NULL) == 0);
+	assert(Graph_Path(&g, start, zero, 1, exit, zero, 1, 140, path, 8, NULL) == 2);
 	/* failing in three separate windows removes it */
 	Graph_Failed(&g, e, 200, true);
 	assert(Graph_FindEdge(&g, b, c));
@@ -149,13 +162,13 @@ CheckRoutes(void)
 	Graph_Walked(&g, u1, t, GRAPH_WALK, 0.9f, false);
 	int path[8], start[] = {s}, exit[] = {t};
 	float zero[] = {0};
-	assert(Graph_Path(&g, start, zero, 1, exit, zero, 1, 0, path, 8) == 3 && path[1] == p1);
+	assert(Graph_Path(&g, start, zero, 1, exit, zero, 1, 0, path, 8, NULL) == 3 && path[1] == p1);
 	/* the cheaper exit wins once its walk-off is counted */
 	int exits[] = {p1, t};
 	float exit_costs[] = {0.2f, 5};
-	assert(Graph_Path(&g, start, zero, 1, exits, exit_costs, 2, 0, path, 8) == 2 && path[1] == p1);
+	assert(Graph_Path(&g, start, zero, 1, exits, exit_costs, 2, 0, path, 8, NULL) == 2 && path[1] == p1);
 	/* too long for the caller's buffer: no route rather than a cut one */
-	assert(Graph_Path(&g, start, zero, 1, exit, zero, 1, 0, path, 2) == 0);
+	assert(Graph_Path(&g, start, zero, 1, exit, zero, 1, 0, path, 2, NULL) == 0);
 }
 
 static void

@@ -361,6 +361,7 @@ set(Game-Source
 	${GAME_SRC_DIR}/g_bot_brain.c
 	${GAME_SRC_DIR}/g_bot_deploy.c
 	${GAME_SRC_DIR}/g_bot_graph.c
+	${GAME_SRC_DIR}/g_bot_modes.c
 	${GAME_SRC_DIR}/g_bot_nav.c
 	${GAME_SRC_DIR}/g_bot_roster.c
 	${GAME_SRC_DIR}/g_chase.c
@@ -370,6 +371,7 @@ set(Game-Source
 	${GAME_SRC_DIR}/g_items.c
 	${GAME_SRC_DIR}/lagcomp.c
 	${GAME_SRC_DIR}/g_main.c
+	${GAME_SRC_DIR}/g_progression.c
 	${GAME_SRC_DIR}/g_misc.c
 	${GAME_SRC_DIR}/g_monster.c
 	${GAME_SRC_DIR}/g_phys.c
@@ -411,6 +413,7 @@ set(Game-Source
 	${GAME_SRC_DIR}/player/coop_rescue.c
 	${GAME_SRC_DIR}/player/ladder.c
 	${GAME_SRC_DIR}/player/aim_assist.c
+	${GAME_SRC_DIR}/player/modes.c
 	${GAME_SRC_DIR}/player/deathmatch.c
 	${GAME_SRC_DIR}/player/deploy.c
 	${GAME_SRC_DIR}/player/mobility.c
@@ -423,6 +426,7 @@ set(Game-Source
 	${GAME_SRC_DIR}/player/weapon.c
 	${GAME_SRC_DIR}/player/pp_weapon_tuning.c
 	${COMMON_SRC_DIR}/pp_json.c
+	${COMMON_SRC_DIR}/pp_rules.c
 	${GAME_SRC_DIR}/savegame/savegame.c
 	)
 
@@ -513,6 +517,7 @@ set(Client-Source
 	${COMMON_SRC_DIR}/netchan.c
 	${COMMON_SRC_DIR}/pmove.c
 	${COMMON_SRC_DIR}/pp_json.c
+	${COMMON_SRC_DIR}/pp_rules.c
 	${COMMON_SRC_DIR}/szone.c
 	${COMMON_SRC_DIR}/zone.c
 	${COMMON_SRC_DIR}/shared/flash.c

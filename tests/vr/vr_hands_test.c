@@ -1,10 +1,16 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include <assert.h>
 #include "../../src/client/vr/vr_hands.c"
+#include "../../src/client/cl_tempentities.c"
 
 client_state_t cl;
 static cvar_t enabled = {.value = 1};
 cvar_t *cl_gun = &enabled, *cl_add_entities = &enabled;
+cvar_t *cl_add_lights = &enabled;
+cdlight_t cl_dlights[MAX_DLIGHTS];
+static dlight_t lights[MAX_DLIGHTS];
+static bool predicting;
+qboolean CL_FirePredict_Pending(void) { return predicting; }
 qboolean cl_skip_view_weapon;
 static entity_t entities[MAX_ENTITIES];
 static int primary;
@@ -41,7 +47,7 @@ bool VR_GripPose(int i, XrPosef *out, bool *squeezed)
 
 static int draw(int existing)
 {
-	refdef_t scene = {.num_entities = existing, .entities = entities};
+	refdef_t scene = {.num_entities = existing, .entities = entities, .dlights = lights};
 	VR_AddHands(&scene, (XrVector3f){0}, 90, (vec3_t){10, 20, 30});
 	return scene.num_entities;
 }
@@ -58,6 +64,8 @@ int main(void)
 		assert(entities[0].model == hands[0] && entities[0].frame == 1);
 		assert(entities[2].model == hands[1] && entities[2].frame == 0);
 		assert(entities[1].model == attachments[i].model);
+		assert((attachments[i].muzzle != NULL) ==
+			(!strstr(attachments[i].view_path, "v_knife") && !strstr(attachments[i].view_path, "v_handgr")));
 		assert(!(entities[1].flags & (RF_DEPTHHACK | RF_WEAPONMODEL)));
 		assert(fabsf(entities[0].origin[0] - 18) < .001f);
 		assert(fabsf(entities[0].origin[1] - 36) < .001f);
@@ -86,6 +94,39 @@ int main(void)
 	assert(fabsf(entities[2].angles[YAW] - 90 - .5f * VR_DEGREES) < .01f);
 	primary = 1;
 	assert(draw(0) == 4 && entities[0].model == hands[1] && entities[1].model == entities[3].model);
+	ps->gunframe = 5;
+	assert(VR_FlashHand() == 1);
+	predicting = true;
+	assert(VR_FlashHand() == 2);
+	predicting = false;
+	for (int i = 0; i < 3; i++)
+	{
+		cl_explosions[i].type = ex_mflash_cone_h + i;
+		cl_explosions[i].vr_hand = VR_FlashHand();
+		cl_explosions[i].muzzle_view_gun = ps->gunindex;
+	}
+	cl_dlights[0] = (cdlight_t){.vr_hand = 1, .vr_gun = 1, .radius = 100};
+	ps->gunframe = 11; /* Active flash stays on the original hand. */
+	ps->rdflags = RDF_UNDERWATER;
+	assert(draw(0) == 7);
+	vec3_t f, r, u, point;
+	const float *tip = CL_HeldMuzzlePoint("w_blaster.md2");
+	AngleVectors(entities[3].angles, f, r, u);
+	VectorMA(entities[3].origin, tip[0], f, point);
+	VectorMA(point, -tip[1], r, point);
+	VectorMA(point, tip[2], u, point);
+	for (int i = 4; i < 7; ++i)
+	{
+		assert(VectorCompare(point, entities[i].origin) && VectorCompare(point, entities[i].oldorigin));
+		assert(!(entities[i].flags & (RF_WEAPONMODEL | RF_DEPTHHACK)));
+	}
+	assert(VectorCompare(point, lights[0].origin) && lights[0].intensity == 100);
+	assert(entities[5].angles[ROLL] == entities[4].angles[ROLL] + 90);
+	grips[0].position.x += .1f;
+	assert(draw(0) == 7 && !VectorCompare(point, entities[4].origin));
+	assert(draw(MAX_ENTITIES - 5) == MAX_ENTITIES);
+	cl_explosions[0].muzzle_view_gun = 2;
+	assert(draw(0) == 6);
 	assert(draw(MAX_ENTITIES - 1) == MAX_ENTITIES - 1);
 	grips[0].position.z = 10;
 	assert(draw(0) == 2 && entities[0].model == hands[1]);

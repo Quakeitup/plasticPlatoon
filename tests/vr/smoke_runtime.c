@@ -31,6 +31,8 @@ void SCR_DrawTankReticle(const refdef_t *view, float dx, float dy);
 #define EYE_SIZE 352
 static unsigned frames, stereo, eye_count, scope_count;
 static unsigned tank_sights;
+static unsigned flash_eyes;
+static float knife_offset;
 static const char *pressed_path;
 static bool ultimate_command;
 static int expected_size = EYE_SIZE;
@@ -106,6 +108,12 @@ static void CheckCockpit(const refdef_t *eye)
 void ObserveEye(refdef_t *eye)
 {
 	CheckCockpit(eye);
+	for (int i = 0; i < eye->num_entities; ++i)
+	{
+		if (!(eye->entities[i].flags & RF_SPRITE_ROLL)) continue;
+		assert(!vr.scope.acquired && eye_count < 2);
+		flash_eyes |= 1u << eye_count;
+	}
 	if (!vr.scope.acquired) assert(eye->width == expected_size && eye->height == expected_size);
 	if (*Vehicle()) assert(fabsf(eye->viewangles[ROLL]) < .1f);
 	else if (stereo > 8 && stereo < 40) CheckHands(eye);
@@ -353,7 +361,7 @@ XrResult xrLocateSpace(XrSpace space, XrSpace base, XrTime time, XrSpaceLocation
 	{
 		const char *path = ((XrAction)space)->path;
 		bool right = strstr(path, "/right/") != NULL;
-		loc->pose.position = (XrVector3f){right ? .20f : -.20f, -.22f, right ? -.40f : -.38f};
+		loc->pose.position = (XrVector3f){right ? .20f + knife_offset : -.20f, -.22f, right ? -.40f : -.38f};
 		loc->pose.orientation = Yaw(right ? HandYaw() : 25);
 		if (right && LostAim() && strstr(path, "/aim/")) loc->locationFlags = 0;
 		/* A vertical grip must not rotate the left palm or its attachment. */
@@ -474,20 +482,72 @@ static void ShopFrame(void)
 static void CombatControlsFrame(void)
 {
 	static enum {
-		GIVE_AMMO, WAIT_AMMO, WAIT_CYCLE, WAIT_THROW, WAIT_ULTIMATE,
+		EQUIP_KNIFE, HOLD_TRIGGER, SWING, WAIT_SWING, RECOVER_KNIFE, IDLE_KNIFE,
+		GIVE_AMMO, WAIT_AMMO, BURST, RECOVER, WAIT_CYCLE, WAIT_THROW, WAIT_ULTIMATE,
 		OPEN_BINDINGS, CLEAR_BINDING, ASSIGN_BINDING, CAPTURE_TRIGGER, VERIFY_BINDING
 	} step;
-	static int attempts, icon, count;
+	static int attempts, icon, count, ticks, swing_sequence;
 	const short *stats = cl.frame.playerstate.stats;
-	assert(++attempts < 240);
+	assert(++attempts < 360);
 	switch (step)
 	{
+	case EQUIP_KNIFE:
+		Cbuf_AddText("use Knife\n");
+		step = HOLD_TRIGGER;
+		break;
+	case HOLD_TRIGGER:
+		if (!CL_IsKnifeEquipped(&cl.frame.playerstate)) break;
+		assert(!cl.frame.playerstate.gunframe && !(cl.cmd.buttons & BUTTON_ATTACK));
+		pressed_path = "/user/hand/right/input/trigger/value";
+		if (++ticks == 18) step = SWING;
+		break;
+	case SWING:
+		assert(!cl.frame.playerstate.gunframe && !(cl.cmd.buttons & BUTTON_ATTACK));
+		knife_offset = -.035f;
+		step = WAIT_SWING;
+		break;
+	case WAIT_SWING:
+		if (knife_offset > -.14f) knife_offset -= .035f;
+		if (cl.cmd.buttons & BUTTON_ATTACK) swing_sequence = cls.netchan.outgoing_sequence;
+		if (!cl.frame.playerstate.gunframe) break;
+		assert(swing_sequence);
+		ticks = 0;
+		step = RECOVER_KNIFE;
+		break;
+	case RECOVER_KNIFE:
+		/* A second stroke before recovery must never queue another attack. */
+		assert(cls.netchan.outgoing_sequence == swing_sequence || !(cl.cmd.buttons & BUTTON_ATTACK));
+		if (++ticks >= 3 && knife_offset < 0) knife_offset += .035f;
+		if (cl.frame.playerstate.gunframe) break;
+		ticks = 0;
+		step = IDLE_KNIFE;
+		break;
+	case IDLE_KNIFE:
+		assert(!cl.frame.playerstate.gunframe && !(cl.cmd.buttons & BUTTON_ATTACK));
+		if (++ticks < 12) break;
+		puts("Touch knife trigger suppression, swing and recovery passed");
+		step = GIVE_AMMO;
+		break;
 	case GIVE_AMMO:
-		Cbuf_AddText("give ammo\n");
+		Cbuf_AddText("give SMG\ngive ammo\nuse SMG\n");
 		step = WAIT_AMMO;
 		break;
 	case WAIT_AMMO:
-		if (!stats[STAT_GRENADE_ICON] || !stats[STAT_GRENADES]) break;
+		if (!stats[STAT_GRENADE_ICON] || !stats[STAT_GRENADES] ||
+			!strstr(cl.configstrings[CS_MODELS + cl.frame.playerstate.gunindex], "v_smg") ||
+			!stats[STAT_WEAPON_READY]) break;
+		Cbuf_AddText("+attack\n");
+		step = BURST;
+		break;
+	case BURST:
+		if (stats[STAT_WEAPON_BLOOM] < 400 || flash_eyes != 3) break;
+		Cbuf_AddText("-attack\n");
+		Capture(&vr.eyes[0], "burst.rgba");
+		step = RECOVER;
+		break;
+	case RECOVER:
+		if (stats[STAT_WEAPON_BLOOM]) break;
+		puts("Stereo flash, burst bloom and recovery passed");
 		icon = stats[STAT_GRENADE_ICON];
 		pressed_path = "/user/hand/left/input/trigger/value";
 		step = WAIT_CYCLE;
@@ -595,6 +655,7 @@ XrResult xrEndFrame(XrSession session, const XrFrameEndInfo *info)
 	pressed_path = NULL;
 	if (stereo == 40 && (cl.cmd.buttons & BUTTON_ULTIMATE)) ultimate_command = true;
 	if (stereo == 40 && !*Vehicle() && Com_ServerState()) CombatControlsFrame();
+	flash_eyes = 0;
 	assert(info->displayTime == vr.frame.predictedDisplayTime);
 	if (!vr.frame.shouldRender) assert(!info->layerCount);
 	if (info->layerCount < 2)

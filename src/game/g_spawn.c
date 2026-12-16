@@ -398,7 +398,15 @@ ED_CallSpawn(edict_t *ent)
 	{
 		if (!strcmp(s->name, ent->classname))
 		{
-			/* found it */
+			/* Only map entities come through here. Vehicle ultimates call
+			 * the spawn functions directly and have their own rules. */
+			if (!pp_rules.map_vehicles && deathmatch->value &&
+				(s->spawn == SP_pp_vehicle_jeep || s->spawn == SP_pp_vehicle_tank ||
+				 s->spawn == SP_vehicle_plastic_helicopter))
+			{
+				G_FreeEdict(ent);
+				return;
+			}
 			s->spawn(ent);
 			return;
 		}
@@ -694,6 +702,7 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 		gi.cvar_forceset("skill", va("%f", skill_level));
 	}
 
+	Progress_NewRound();
 	SaveClientData();
 	if (deathmatch->value || (level.mapname[0] && Q_stricmp(level.mapname, mapname)))
 	{
@@ -713,6 +722,7 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 
 	memset(&level, 0, sizeof(level));
 	DM_ResetTeamScores();
+	DM_ResetMode();
 	Soldier_ResetIdleChatter();
 	memset(g_edicts, 0, game.maxentities * sizeof(g_edicts[0]));
 	QM_ClearMapWeapons();

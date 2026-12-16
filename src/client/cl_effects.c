@@ -27,6 +27,9 @@
 
 #include "header/client.h"
 #include "header/compact_weapon_effects.h"
+#ifdef PP_VR
+#include "vr/vr.h"
+#endif
 #include "../common/header/pp_json.h"
 #include "../game/monster/misc/player.h"
 
@@ -1352,6 +1355,13 @@ CL_PlayMuzzleFlash(int i, int weapon)
 			VectorScale(mflash_velocity, 10.0f, mflash_velocity);
 		}
 
+#ifdef PP_VR
+		if (local_player && !tune_local_as_thirdperson)
+		{
+			dl->vr_hand = VR_FlashHand();
+			dl->vr_gun = cl.frame.playerstate.gunindex;
+		}
+#endif
 		CL_SpawnMuzzleFlashSprite(mflash_origin, mflash_fv, mflash_rv, mflash_uv,
 			mflash_velocity, weapon, (!local_player || tune_local_as_thirdperson), ads_active, i);
 	}

@@ -465,6 +465,8 @@ CL_PrepRefresh(void)
 	}
 
 	CL_LoadClientinfo(&cl.baseclientinfo, "unnamed\\soldier/green");
+	/* A role material outside the selectable player color palette. */
+	cl.zombie_skin = R_RegisterSkin("models/players/zombie.png");
 	cl.helicopter_cockpit = R_RegisterModel("models/vr/cockpit.md2");
 	cl.helicopter_needle = R_RegisterModel("models/vr/needle.md2");
 #ifdef PP_VR

@@ -1,5 +1,76 @@
 # Multiplayer Servers
 
+## Plastic Platoon match settings
+
+Choose **Mode** and **Teams** when hosting a local, internet or split-screen game.
+Green and Red share a score with Teams set to Yes. Changing Teams keeps shared
+modes and resets an incompatible selection to Deathmatch. Co-op has its own setup.
+
+| Mode | sv_matchmode | Teams | Match score |
+| --- | --- | --- | --- |
+| Deathmatch | 0 | No or Yes | Frags |
+| King of the Hill | 1 | No or Yes | Seconds in control |
+| Survival | 2 | No or Yes | Rounds won |
+| Zombies | 3 | No | Rounds won |
+| Capture the Flag | 4 | Yes | Captures |
+
+Dedicated hosts can set `deathmatch 1`, `sv_matchmode` and `sv_team_deathmatch`
+(0 or 1) before loading a map. The server enforces the team setting for the
+two exclusive modes. `fraglimit` counts the score in the table. Zero disables
+that limit. `timelimit` still applies to the whole match in minutes. Use an
+updated client for markers, directions, round timers and infection colors.
+
+At the end of a team match, the losing side hears the defeat music during
+the awards screen. Winners, spectators and tied teams hear the usual theme.
+Split-screen uses Player 1’s result for the shared speakers. Mid-match flag
+captures and Survival rounds keep their short cues. The deciding score goes
+straight to the awards music.
+
+**King of the Hill** moves every 60 seconds among placed weapon pickups.
+Maps with fewer than two weapon sites also use deathmatch starts. Taking the
+pickup leaves the hill in place. Yellow is neutral, orange is contested,
+and green indicates solo control. Team control uses the team's color. Hold
+the ring uncontested for a full second to earn a point. Multiple teammates
+share credit and score one team point per second.
+
+**Capture the Flag** uses the two farthest deathmatch starts as bases.
+Steal the enemy flag and touch your own at home to score. Touch your dropped
+flag to return it, or wait 20 seconds. A carrier drops the flag on death,
+disconnect, spectator entry or a team change.
+
+**Survival** gives everyone one life per round. The last player or team
+standing wins. Squads start together where space permits and swap ends each
+round. Late arrivals wait for the next round.
+
+**Zombies** picks one random zombie each round. That player starts with
+250 health and respawns with 250 for the rest of the round. Humans keep
+their colors and equipment until they die, even if a hazard kills them.
+They then respawn as zombies with 150 health. Late arrivals also join
+the zombies with 150 health.
+
+Look for a solid black silhouette with two bright red eyes. The eyes
+stay visible in darkness without lighting up nearby surfaces.
+All infected players wear this skin, even with `cl_noskins` enabled.
+Your chosen color returns when you play as a human again.
+
+Zombies run 25% faster and have unlimited respawns. They carry only a knife.
+One hit infects a human through armor and extra health. Spawn protection
+and invulnerability still work. Zombies cannot pick up weapons or ammo,
+throw grenades, use perks or ultimates, operate mounted guns or board vehicles.
+
+The last human wins. With two players, the
+first opponent elimination wins. The zombie HUD shows personal infections
+across rounds. Those count separately from round wins.
+
+Survival and Zombies require at least two players, including bots. Both teams
+must have players for team Survival. Unresolved rounds end in a draw after
+three minutes. A fanfare and a shared banner announce the winning player
+or team during the four-second break. Zombies has its own victory music.
+Draws have a separate sound.
+The host menu defaults to three wins, three captures or 100
+hill points. See the [custom rules and player progression guide](rulesets/README.md)
+for loadouts and progression.
+
 In general running a Yamagi Quake II server is the same as running a
 Vanilla Quake2 server, so the old guides should still apply.
 
@@ -184,8 +255,8 @@ while following.
 
 ## Deathmatch modes and bots
 
-**Mode** defaults to **Deathmatch** in Multiplayer match settings. Choose
-**Team Deathmatch** to play on the Green and Red teams. Split-screen assigns
+**Mode** defaults to **Deathmatch** in Multiplayer match settings. Set
+**Teams** to **Yes** to play on the Green and Red teams. Split-screen assigns
 each local player a team as they join. Use left or right on the team row in
 your lobby card to change it, then ready up. Each team supplies its own uniform
 for the match. For network play, you can set your team in **Player Setup** or
@@ -281,6 +352,41 @@ of their equipment before buying more tiers.
 With `bot_combat_debug 1`, look for `bot_shop` to see purchases and remaining
 balances and `bot_ultimate` to see activations. Run `python3 tests/bots/verify_roster.py`
 with the release build and asset pack to check all six specialist plans over two rounds.
+
+### How bots play objectives
+
+* **Zombies** pick up a fresh trail from each living human every 3.5 seconds,
+  even if the human stays quiet. The pack shares sightings and investigates
+  sounds. The first zombie pursues directly. Others can approach from the
+  sides or search near the last known position. When a zombie spots a
+  survivor, it closes the gap at a run and swings its knife once the
+  survivor is within reach. Walls block the strike.
+* **Survivor bots in Zombies** follow a nearby player or group around a bot
+  when everyone is computer-controlled. They look for supplies and high
+  ground between fights. They fire while backing away at full speed, checking
+  side routes when a wall, ledge or second zombie blocks their retreat.
+  They keep moving even when out of ammo. They prioritize immediate danger,
+  then give extra attention to zombies closing on another survivor.
+* **Team support** applies to players and bots. For 2.5 seconds after a
+  teammate takes damage, nearby bots give priority to the attacker if they
+  can see them. In Team Deathmatch and team Survival, one available bot can
+  move over to help. Flag and hill assignments keep their destinations.
+* **Capture the Flag** sends attackers to steal the flag and keeps a defender
+  near home when enough bots are available. Teammates escort the carrier,
+  intercept a thief or retrieve a dropped flag. Carriers head home to score.
+* **King of the Hill** sends solo bots to the current hill. Teams keep one
+  bot on the hill and spread out nearby while they control it. They converge
+  again when opponents contest it and move when the hill rotates.
+* **Survival** squads regroup around a human teammate or a healthy bot.
+  Wounded or outnumbered bots and the last two solo players keep more
+  distance and look for cover.
+
+Side approaches, defensive positions and cover use places recorded in the
+map's route graph. On a fresh map, bots may head straight for the objective
+until they learn more routes. Set `bot_combat_debug 1` to log `bot_order`
+changes. The `focus` field is the opposing player slot or -1 for none.
+Use `bot_combat_debug 2` to log survivor retreat directions, the number of
+nearby threats tracked and whether the bot is firing as it moves.
 
 ### Bot tactics
 
@@ -406,7 +512,15 @@ go at their first clean failure. The graph is saved as
 server stops, and is thrown away if the map file changed. `sv botgraph` prints
 its size; `bot_graph 0` turns it off.
 
+On Tile Tide, bots heading to the upper flag can follow the tub rim,
+switchbacks and shelf even on a fresh map. They can join the climb partway
+after a fight and return to normal navigation if a turn stays blocked.
+
 ### Testing bots
+
+Run `python3 tests/bots/verify_tile_tide.py` on Linux with a built release
+and the Tile Tide pack. The check starts a clean CTF match at 10 and 40 Hz.
+One unopposed bot must steal the lower flag and score at the upper base.
 
 For coverage testing, run `sv bot_verify` with one bot on a private match and
 no time or frag limit. It reports each placement the bot touches, whether the

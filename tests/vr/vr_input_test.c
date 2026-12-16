@@ -30,6 +30,7 @@ static XrTime pose_time = 12345;
 static bool scoped;
 static cvar_t smoothing = {.value = 60};
 qboolean CL_ScopeAvailable(void) { return scoped; }
+qboolean CL_IsKnifeEquipped(const player_state_t *ps) { return ps->gunindex == 2; }
 
 void Com_Printf(const char *fmt, ...) {}
 int Q_strlcpy(char *dst, const char *src, int n) { return snprintf(dst, n, "%s", src); }
@@ -315,6 +316,17 @@ static void test_aim(void)
 	assert(cmd.forwardmove == 0 && cmd.sidemove == 200);
 	assert(fabsf(aim[YAW] - 105) < .01f && fabsf(aim[PITCH]) < .01f);
 	assert(cmd.angles[ROLL] == 0);
+	/* Looking up to swim does not hide the held mesh. The attack command
+	 * still follows the same controller ray as the visible underwater dot. */
+	cl.frame.playerstate.rdflags = RDF_UNDERWATER;
+	usercmd_t swim = {.forwardmove = 200, .angles = {ANGLE2SHORT(-25), ANGLE2SHORT(-30), 0}};
+	VR_ApplyAim(&swim, false, false);
+	assert(VR_ControllerAim(aim) && swim.forwardmove == 200 && swim.sidemove == 0);
+	assert(swim.angles[PITCH] == (short)ANGLE2SHORT(-25));
+	VR_ApplyAim(&swim, false, true);
+	assert(VR_ControllerAim(aim) && swim.angles[YAW] == cmd.angles[YAW]);
+	assert(swim.sidemove == cmd.sidemove && swim.angles[PITCH] == cmd.angles[PITCH]);
+	cl.frame.playerstate.rdflags = 0;
 	cl.frame.playerstate.stats[STAT_DM_PERKS] = 1 << PERK_GRAPPLING_HOOK;
 	usercmd_t look = {.forwardmove = 200};
 	look.angles[YAW] = ANGLE2SHORT(cl.viewangles[YAW]);
@@ -502,6 +514,73 @@ static void test_grips(void)
 	frame();
 }
 
+static bool swing_sample(float x)
+{
+	grips[0].position.x = x;
+	cls.forcePacket = false;
+	usercmd_t cmd = frame_step(.015f);
+	assert(!!(cmd.buttons & BUTTON_ATTACK) == !!cls.forcePacket);
+	return cmd.buttons & BUTTON_ATTACK;
+}
+
+static void test_knife(void)
+{
+	player_state_t *ps = &cl.frame.playerstate;
+	head = left_aim = right_aim = (XrQuaternionf){.w = 1};
+	grips[0] = grips[1] = (XrPosef){head, {0, -.25f, -.35f}};
+	pose_active = true;
+	ps->gunindex = 2;
+	assert(VR_MotionKnife() && !swing_sample(0));
+	/* Slow repositioning, jitter and offhand movement. */
+	for (int i = 1; i <= 12; ++i)
+	{
+		grips[1].position.x += .03f;
+		assert(!swing_sample(.008f * i));
+	}
+	assert(!swing_sample(.13f) && !swing_sample(.10f));
+	assert(!swing_sample(.10f));
+	assert(!swing_sample(.13f) && swing_sample(.16f));
+	assert(!swing_sample(.19f) && !swing_sample(.22f));
+	/* A fresh stroke during recovery is consumed, even if the server
+	 * returns to idle while the controller is still moving. */
+	ps->gunframe = 4;
+	assert(!swing_sample(.22f) && !swing_sample(.19f) && !swing_sample(.16f));
+	ps->gunframe = 0;
+	assert(!swing_sample(.13f) && !swing_sample(.10f));
+	assert(!swing_sample(.10f) && !swing_sample(.07f) && swing_sample(.04f));
+
+	/* Reacquisition, a long frame, and switching items reset the stroke. */
+	grip_lost[0] = true;
+	assert(!swing_sample(.1f));
+	grip_lost[0] = false;
+	assert(!swing_sample(.16f) && !swing_sample(.19f));
+	pose_time += 100000000;
+	assert(!swing_sample(.22f));
+	ps->gunindex = 1;
+	assert(!VR_MotionKnife() && !swing_sample(.25f) && !swing_sample(.28f));
+	ps->gunindex = 2;
+	assert(!swing_sample(.31f));
+	ps->pmove.pm_flags = PMF_ON_LADDER;
+	assert(!swing_sample(.34f) && !swing_sample(.37f));
+	ps->pmove.pm_flags = 0;
+	assert(!swing_sample(.40f));
+
+	/* Left-handed wrist arc without translation. */
+	hand.value = 2;
+	assert(!swing_sample(.40f));
+	left_aim = (XrQuaternionf){0, sinf(.09f), 0, cosf(.09f)};
+	assert(!swing_sample(.40f));
+	left_aim = (XrQuaternionf){0, sinf(.18f), 0, cosf(.18f)};
+	assert(swing_sample(.40f));
+	hand.value = 0;
+	assert(!VR_MotionKnife() && !swing_sample(.40f));
+	hand.value = 1;
+	ps->gunindex = 0;
+	pose_active = false;
+	frame();
+	puts("Touch knife swings, recovery, wrist arcs and tracking resets passed");
+}
+
 int main(void)
 {
 	XrInstance instance = (XrInstance)&cl;
@@ -519,6 +598,7 @@ int main(void)
 	test_grips();
 	test_braced_aim();
 	test_scope_filter();
+	test_knife();
 
 	y = true;
 	frame();

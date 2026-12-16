@@ -251,6 +251,7 @@ float PP_Weapon_GetSpreadMultiplier(edict_t *ent, pp_weapon_id_t weapon_id);
 int PP_Weapon_ADSMoveScaleMilli(const edict_t *ent);
 
 /* Bloom management */
+float PP_Weapon_ActiveBloom(const edict_t *ent);
 void PP_Weapon_AddBloom(edict_t *ent, pp_weapon_id_t weapon_id);
 void PP_Weapon_UpdateBloom(edict_t *ent, pp_weapon_id_t weapon_id, float frametime);
 

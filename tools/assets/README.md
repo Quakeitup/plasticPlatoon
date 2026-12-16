@@ -35,9 +35,18 @@ The Quartermaster uses 384×384 JPEG portraits for perks and ultimates.
 The scrolling shop list and HUD use matching 32×32 PNG thumbnails. The
 five original sheets live in [sources/quartermaster](sources/quartermaster),
 with prompts and references in [asset-provenance.json](asset-provenance.json).
-To regenerate both sizes, the field stand, toy firecracker and sound cues, run
+To regenerate both sizes, the field stand, toy firecracker and shockwave sound, run
 `python3 tools/assets/build_loadout.py` with Pillow and NumPy installed, then
 rebuild the pack. Use `--verify` to check the files without rewriting them.
+
+Ultimate Ready and Flag Captured use recordings from the project root.
+To refresh their game files, run the following from the root before rebuilding the pack.
+
+```sh
+for cue in ultimate_ready flag_captured; do
+    ffmpeg -y -i "$cue.wav" -ac 1 -ar 22050 -c:a pcm_s16le -bitexact "baseq2/sound/misc/$cue.wav"
+done
+```
 
 Archive manifests record every entry's size/hash. MD2 skin and SP2 image
 references must resolve within the pack. Legacy male/grunt media has no exception
@@ -52,6 +61,10 @@ The game streams Ogg Vorbis from `baseq2/music`. The menu plays
 Infiltration and Sandstorm play at 85% of the music volume setting.
 `mission-complete.ogg` plays once at the full music volume setting during
 mission intermissions or in the Sandbreak debrief room.
+Team match awards use the same track for winners and `round-lost.ogg` for
+the losing side. Both play once before the Briefing loop. To refresh the
+defeat track from the original stereo WAV, run
+`ffmpeg -i round_lost.wav -map_metadata -1 -c:a libvorbis -q:a 7 baseq2/music/round-lost.ogg`.
 
 ## Reproduce models and textures
 

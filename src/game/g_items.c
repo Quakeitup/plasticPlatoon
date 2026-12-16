@@ -179,6 +179,101 @@ FindItem(const char *pickup_name)
 	return NULL;
 }
 
+/* Rule IDs are stable across itemlist changes. Resolve them once, keeping
+ * savegame inventory offsets separate from the editable catalog. */
+static gitem_t *dm_items[RI_COUNT];
+static const pp_item_rule_t *dm_item_rules[MAX_ITEMS];
+
+static void
+DM_BindItems(void)
+{
+	memset(dm_item_rules, 0, sizeof(dm_item_rules));
+	for (int id = 0; id < RI_COUNT; ++id)
+	{
+		gitem_t *item = id == RI_HEALTH ? FindItem("Health") :
+			FindItemByClassname(pp_items[id].classname);
+		if (!item)
+		{
+			gi.error("Unknown item in rules catalog: %s", pp_items[id].key);
+			return;
+		}
+		dm_items[id] = item;
+		dm_item_rules[ITEM_INDEX(item)] = &pp_rules.items[id];
+	}
+}
+
+qboolean
+DM_ItemAllowed(const gitem_t *item)
+{
+	if (!item)
+		return false;
+	const pp_item_rule_t *rule = dm_item_rules[ITEM_INDEX(item)];
+	return !deathmatch->value || !rule || rule->allowed;
+}
+
+qboolean
+DM_DeathDropAllowed(const gitem_t *item)
+{
+	if (!DM_ItemAllowed(item))
+		return false;
+	const pp_item_rule_t *rule = dm_item_rules[ITEM_INDEX(item)];
+	return !rule || rule->drop;
+}
+
+void
+DM_StartingItems(edict_t *player)
+{
+	gclient_t *client = player->client;
+	if (!deathmatch->value)
+		return;
+
+	/* Replace the campaign defaults before perk grants. Starting amounts
+	 * may exceed the normal refill limit, just like overhealth. */
+	for (int id = 0; id < RI_COUNT; ++id)
+	{
+		if (pp_items[id].category == RI_PICKUP)
+			continue;
+		const pp_item_rule_t *rule = &pp_rules.items[id];
+		client->pers.inventory[ITEM_INDEX(dm_items[id])] = rule->allowed ? rule->start : 0;
+	}
+	if (client->pers.inventory[ITEM_INDEX(dm_items[RI_MINES])])
+		PP_SelectPickedUpThrowable(client, dm_items[RI_MINES]);
+	client->pers.weapon = dm_items[pp_rules.starting_weapon];
+	client->pers.selected_item = ITEM_INDEX(client->pers.weapon);
+}
+
+/* Substitution is one hop. An explicit destination can be used even
+ * when native map spawns of that item are hidden. */
+static gitem_t *
+DM_MapItem(edict_t *ent, gitem_t *item)
+{
+	const pp_item_rule_t *rule = dm_item_rules[ITEM_INDEX(item)];
+	if (!rule)
+		return item;
+	if (rule->replace >= 0)
+	{
+		item = dm_items[rule->replace];
+		if (!DM_ItemAllowed(item))
+			return NULL;
+		ent->classname = item->classname;
+		ent->model = NULL;
+		ent->style = ent->count = 0;
+		if (rule->replace == RI_HEALTH)
+		{
+			ent->classname = "item_health";
+			ent->model = "models/items/healing/medium/tris.md2";
+			ent->count = 10;
+		}
+	}
+	else if (!rule->map || !rule->allowed)
+		return NULL;
+
+	/* Mortar ammo is normally bundled with its weapon and has no model. */
+	if (item == dm_items[RI_MORTAR_ROUNDS] && !ent->model)
+		ent->model = dm_items[RI_GL_AMMO]->world_model;
+	return item;
+}
+
 /* ====================================================================== */
 
 void
@@ -346,7 +441,7 @@ AmmoPackHasRoom(const edict_t *player, qboolean backpack)
 	for (int i = 0; i < count; i++)
 	{
 		const gitem_t *ammo = FindItem(pack_supplies[i]);
-		if (ammo && player->client->pers.inventory[ITEM_INDEX(ammo)] < QM_AmmoCap(player->client, ammo->tag))
+		if (ammo && player->client->pers.inventory[ITEM_INDEX(ammo)] < Ammo_Cap(player->client, ammo))
 			return true;
 	}
 	return false;
@@ -531,7 +626,8 @@ DropLooseSprues(edict_t *monster, int count)
 void
 DM_DropSprues(edict_t *victim)
 {
-	DropLooseSprues(victim, 3);
+	if (DM_DeathDropAllowed(dm_items[RI_SPRUE]))
+		DropLooseSprues(victim, 3);
 }
 
 void
@@ -940,7 +1036,7 @@ Pickup_Key(edict_t *ent, edict_t *other)
 int
 Ammo_Cap(const gclient_t *client, const gitem_t *item)
 {
-	if (!client || !item)
+	if (!client || !DM_ItemAllowed(item))
 	{
 		return 0;
 	}
@@ -954,7 +1050,7 @@ Add_Ammo(edict_t *ent, gitem_t *item, int count)
 	int index;
 	int max;
 
-	if (!ent || !item || !ent->client)
+	if (!ent || !item || !ent->client || DM_IsZombie(ent))
 	{
 		return false;
 	}
@@ -1241,6 +1337,8 @@ Pickup_Armor(edict_t *ent, edict_t *other)
 		}
 		else if (!old_armor_index)
 		{
+			if (!DM_ItemAllowed(&itemlist[jacket_armor_index]))
+				return false;
 			other->client->pers.inventory[jacket_armor_index] = 2;
 		}
 		else
@@ -1429,6 +1527,15 @@ Drop_PowerArmor(edict_t *ent, gitem_t *item)
 
 /* ====================================================================== */
 
+qboolean
+DM_CanPickup(const edict_t *player, const gitem_t *item)
+{
+	if (!DM_ItemAllowed(item)) return false;
+	if (!DM_IsZombie(player)) return true;
+	return !(item->flags & (IT_WEAPON | IT_AMMO)) &&
+		item->pickup != Pickup_Pack && item->pickup != Pickup_Bandolier;
+}
+
 void
 Touch_Item(edict_t *ent, edict_t *other, cplane_t *plane /* unused */, csurface_t *surf /* unused */)
 {
@@ -1449,7 +1556,7 @@ Touch_Item(edict_t *ent, edict_t *other, cplane_t *plane /* unused */, csurface_
 		return; /* dead people can't pickup */
 	}
 
-	if (!ent->item->pickup)
+	if (!DM_CanPickup(other, ent->item) || !ent->item->pickup)
 	{
 		return; /* not a grabbable item? */
 	}
@@ -1891,6 +1998,18 @@ PrecacheAddedWeapons(void)
 	gitem_t *light_bullets = FindItem("Light Bullets");
 	gitem_t *mines = FindItemByClassname("ammo_prox_mines");
 
+	/* The campaign pistol is never a world pickup. In deathmatch it can
+	 * now be placed, dropped on death or used as a replacement. */
+	dm_items[RI_PISTOL]->pickup = deathmatch->value ? Pickup_Weapon : NULL;
+	if (deathmatch->value)
+	{
+		for (int id = 0; id < RI_COUNT; ++id)
+		{
+			if (pp_rules.items[id].allowed && pp_rules.items[id].start)
+				PrecacheItem(dm_items[id]);
+		}
+	}
+
 	gi.configstring(CS_ITEMS + ITEM_INDEX(knife), knife->pickup_name);
 	PrecacheItem(knife);
 	gi.configstring(CS_ITEMS + ITEM_INDEX(smg), smg->pickup_name);
@@ -1940,6 +2059,16 @@ SpawnItem(edict_t *ent, gitem_t *item)
 	if (!ent || !item)
 	{
 		return;
+	}
+
+	if (deathmatch->value)
+	{
+		item = DM_MapItem(ent, item);
+		if (!item)
+		{
+			G_FreeEdict(ent);
+			return;
+		}
 	}
 
 	if ((item->pickup == Pickup_Sprue || item->pickup == Pickup_SpruePack) &&
@@ -3224,8 +3353,8 @@ SP_item_health_small(edict_t *self)
 
 	self->model = "models/items/healing/stimpack/tris.md2";
 	self->count = 2;
-	SpawnItem(self, FindItem("Health"));
 	self->style = HEALTH_IGNORE_MAX;
+	SpawnItem(self, FindItem("Health"));
 	gi.soundindex("items/s_health.wav");
 }
 
@@ -3271,9 +3400,9 @@ SP_item_health_mega(edict_t *self)
 
 	self->model = "models/items/mega_h/tris.md2";
 	self->count = 100;
+	self->style = HEALTH_IGNORE_MAX | HEALTH_TIMED;
 	SpawnItem(self, FindItem("Health"));
 	gi.soundindex("items/m_health.wav");
-	self->style = HEALTH_IGNORE_MAX | HEALTH_TIMED;
 }
 
 void
@@ -3288,6 +3417,7 @@ InitItems(void)
 	memset(itemlist, 0, sizeof(itemlist));
 	memcpy(itemlist, gameitemlist, sizeof(gameitemlist));
 	game.num_items = ARRLEN(gameitemlist) - 1;
+	DM_BindItems();
 	for (int i = 1; i < game.num_items; ++i)
 	{
 		if (itemlist[i].ammo)

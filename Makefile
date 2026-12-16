@@ -1021,6 +1021,7 @@ GAME_OBJS_ = \
 	src/game/g_bot_roster.o \
 	src/game/g_bot_graph.o \
 	src/game/g_admin.o \
+	src/game/g_bot_modes.o \
 	src/game/g_bot_nav.o \
 	src/game/g_chase.o \
 	src/game/g_cmds.o \
@@ -1028,6 +1029,7 @@ GAME_OBJS_ = \
 	src/game/g_func.o \
 	src/game/g_items.o \
 	src/game/lagcomp.o \
+	src/game/g_progression.o \
 	src/game/g_main.o \
 	src/game/g_misc.o \
 	src/game/g_monster.o \
@@ -1070,6 +1072,7 @@ GAME_OBJS_ = \
 	src/game/player/coop_rescue.o \
 	src/game/player/ladder.o \
 	src/game/player/aim_assist.o \
+	src/game/player/modes.o \
 	src/game/player/deathmatch.o \
 	src/game/player/deploy.o \
 	src/game/player/mobility.o \
@@ -1081,6 +1084,7 @@ GAME_OBJS_ = \
 	src/game/player/view.o \
 	src/game/player/weapon.o \
 	src/game/player/pp_weapon_tuning.o \
+	src/common/pp_rules.o \
 	src/common/pp_json.o \
 	src/game/savegame/savegame.o
 
@@ -1159,6 +1163,7 @@ CLIENT_OBJS_ := \
 	src/server/sv_send.o \
 	src/server/sv_user.o \
 	src/server/sv_world.o \
+	src/common/pp_rules.o \
 	src/common/pp_json.o
 
 ifeq ($(WITH_SDL3),yes)

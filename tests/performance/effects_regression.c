@@ -1274,6 +1274,25 @@ static void TestMultiplayerAttachments(void)
         CL_AddPacketEntities(&cl.frame);
         assert(submitted_entities==2 && chute->model==cl.model_draw[2]);
         assert(!chute->frame && !chute->angles[PITCH] && chute->origin[2]==0);
+        /* The material follows the infection bit, independent of chosen color,
+         * viewport, powerup shell and the previous occupant of this slot. */
+        cl.zombie_skin=(struct image_s *)(uintptr_t)3;
+        struct image_s *normal=entity_submissions[1].skin;
+        cent->current.renderfx=test_streams[view][0].renderfx=RF_PP_INFECTED;
+        ResetOutput();
+        CL_AddPacketEntities(&cl.frame);
+        assert(entity_submissions[1].skin==cl.zombie_skin && entity_submissions[0].skin!=cl.zombie_skin);
+        assert((entity_submissions[1].flags & RF_FULLBRIGHT) && !(entity_submissions[1].flags & RF_PP_INFECTED));
+        cent->current.effects=test_streams[view][0].effects=EF_COLOR_SHELL;
+        ResetOutput();
+        CL_AddPacketEntities(&cl.frame);
+        assert(entity_submissions[1].skin==cl.zombie_skin);
+        cent->current.effects=test_streams[view][0].effects=0;
+        cent->current.renderfx=test_streams[view][0].renderfx=0;
+        ResetOutput();
+        CL_AddPacketEntities(&cl.frame);
+        assert(entity_submissions[1].skin==normal && !(entity_submissions[1].flags & RF_FULLBRIGHT));
+        cl.zombie_skin=NULL;
         /* A delayed pose must keep the canopy and effects on the same body. */
         CL_RemoteSnapshot(&cl.remote_motion,250,25,100);
         CL_RecordRemotePlayer(&cl.remote_motion,&cent->current);

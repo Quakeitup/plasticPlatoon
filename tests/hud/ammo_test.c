@@ -165,6 +165,14 @@ int main(void)
     assert(light->quantity == 50 && Add_Ammo(&player, light, light->quantity));
     G_SetStats(&player);
     assert(client.ps.stats[STAT_AMMO] == 50 && client.ps.stats[STAT_AMMO_ICON]);
+    client.ps.gunindex = 1;
+    client.weapon_state.current_bloom = 0.183f;
+    G_SetStats(&player);
+    assert(client.ps.stats[STAT_WEAPON_BLOOM] == 183);
+    client.ps.gunindex = 0;
+    G_SetStats(&player);
+    assert(client.ps.stats[STAT_WEAPON_BLOOM] == 0);
+    client.weapon_state.current_bloom = 0;
     assert(client.pers.inventory[ITEM_INDEX(heavy)] == 0);
 
     /* Quartermaster tiers set every ammo limit, on any map: tier 0 Bandolier

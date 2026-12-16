@@ -29,6 +29,7 @@
 
 #include "../../common/header/shared.h"
 #include "pp_weapon_tuning.h"
+#include "../../common/header/pp_rules.h"
 
 /* define GAME_INCLUDE so that game.h does not define the
    short, server-visible gclient_t and edict_t structures,
@@ -49,6 +50,7 @@
 #define svc_screen_image 21
 #define svc_player_tip 24
 #define svc_stufftext 11
+#define svc_configstring 13
 
 /* ================================================================== */
 
@@ -487,6 +489,7 @@ typedef struct
 
 extern game_locals_t game;
 extern level_locals_t level;
+extern pp_match_t dm_match_mode;
 extern game_import_t gi;
 extern game_export_t globals;
 extern spawn_temp_t st;
@@ -963,7 +966,24 @@ void DeathmatchScoreboardMessage(edict_t *client, edict_t *killer);
 void HelpComputerMessage(edict_t *client);
 void InventoryMessage(edict_t *client);
 
+void DM_StartingItems(edict_t *player);
+qboolean DM_ItemAllowed(const gitem_t *item);
+qboolean DM_CanPickup(const edict_t *player, const gitem_t *item);
+qboolean DM_DeathDropAllowed(const gitem_t *item);
+
+/* g_progression.c */
+void Progress_Init(void);
+void Progress_Connect(edict_t *ent, const char *id);
+void Progress_Begin(edict_t *ent);
+void Progress_Disconnect(edict_t *ent);
+void Progress_Frame(void);
+void Progress_Stats(edict_t *ent);
+void Progress_NewRound(void);
+void Progress_Shutdown(void);
+
 /* quartermaster.c */
+qboolean QM_ShopEnabled(void);
+int QM_SprueReward(gclient_t *client, int amount);
 qboolean QM_Campaign(void);
 void Coop_RescueInit(void);
 qboolean Coop_RescueActive(void);
@@ -1065,9 +1085,23 @@ enum
 
 void DM_RecordDeath(edict_t *player);
 qboolean DM_IsTeamMatch(void);
+qboolean DM_TeamScoreLimitHit(void);
+qboolean DM_TimeLimitHit(void);
 int DM_TeamScore(pp_team_t team);
 void DM_ResetTeamScores(void);
 void DM_ChangeScore(edict_t *player, int delta);
+void DM_AddPoints(edict_t *player, int points);
+void DM_AddTeamPoint(pp_team_t team);
+pp_team_t DM_PlayerTeam(const edict_t *player);
+void DM_ResetMode(void);
+qboolean DM_IsZombie(const edict_t *player);
+void DM_ZombieSpawn(edict_t *player);
+void DM_ModeFrame(void);
+void DM_ModeStats(edict_t *ent);
+void DM_ModeLeave(edict_t *ent);
+void DM_ModeDeath(edict_t *ent, edict_t *attacker);
+qboolean DM_WaitForRound(edict_t *ent);
+edict_t *DM_TeamSpawn(edict_t *ent);
 void DM_RewardFrag(edict_t *player, edict_t *victim);
 void DM_RecordPickup(edict_t *player, int metric, int amount);
 void DM_AwardMatchSprues(void);
@@ -1213,6 +1247,9 @@ typedef struct
 	unsigned int owned_perks, owned_ultimates;
 	unsigned int perks;
 	int ultimate;
+	unsigned int preferred_perks;
+	int preferred_ultimate;
+	qboolean initialized;
 } dm_loadout_t;
 
 typedef struct
@@ -1237,11 +1274,15 @@ typedef struct
 	/* Fractional bonuses in hundredths, retained across respawns. */
 	byte ammo_remainder[AMMO_TYPE_COUNT];
 	byte charge_remainder, sprue_remainder;
+	int passive_remainder;
+	byte economy_remainder;
 	unsigned int upgrades_bought; /* one tier per track across all visits this round */
 	int ultimate_charge; /* in server frames, preserved through respawns */
 	int ultimate_end;
 	int tank_hint_until; /* zero before first boarding, negative after dismount */
 	qboolean verifying_navigation; /* sv bot_verify measures unassisted routes */
+	qboolean infected, in_round;
+	int infections;
 } deathmatch_round_t;
 
 /* Events collected during one server frame and published as STAT_FB_* by

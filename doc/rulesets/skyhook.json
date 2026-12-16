@@ -1,0 +1,16 @@
+{
+  "preset": "hooked",
+  "perks": {
+    "slots": 2,
+    "forced_consumes_slot": false,
+    "grappling_hook": {"state": "forced"},
+    "sprue_spree": {"state": "forced"}
+  },
+  "ultimates": {
+    "helicopter": {"state": "forced"},
+    "spawn_charge": 100,
+    "recharge_seconds": 15
+  },
+  "economy": {"starting_sprues": 150, "earning_percent": 200},
+  "progression": {"enabled": true, "group": "party", "retention_days": 30}
+}

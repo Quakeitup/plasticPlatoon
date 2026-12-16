@@ -704,14 +704,13 @@ TossClientWeapon(edict_t *self)
 		item = NULL;
 	}
 
-	if (item && item->classname &&
-		(Q_stricmp(item->classname, "weapon_blaster") == 0 ||
-			Q_stricmp(item->classname, "weapon_knife") == 0))
+	if (item && !DM_DeathDropAllowed(item))
 	{
 		item = NULL;
 	}
 
-	if (!((int)(dmflags->value) & DF_QUAD_DROP))
+	if (!((int)(dmflags->value) & DF_QUAD_DROP) ||
+		!DM_DeathDropAllowed(FindItemByClassname("item_quad")))
 	{
 		quad = false;
 	}
@@ -853,6 +852,7 @@ player_die(edict_t *self, edict_t *inflictor, edict_t *attacker,
 		MissionLog_Death(self, attacker, meansOfDeath & ~MOD_FRIENDLY_FIRE);
 		MatchLog_Kill(self, attacker, meansOfDeath & ~MOD_FRIENDLY_FIRE);
 		ClientObituary(self, inflictor, attacker);
+		DM_ModeDeath(self, attacker);
 		if (deathmatch->value)
 			Brain_Death(self, attacker, meansOfDeath);
 		TossClientWeapon(self);
@@ -1374,7 +1374,9 @@ SelectSpawnPoint(edict_t *ent, vec3_t origin, vec3_t angles)
 
 	if (deathmatch->value)
 	{
-		spot = SelectDeathmatchSpawnPoint();
+		spot = DM_TeamSpawn(ent);
+		if (!spot)
+			spot = SelectDeathmatchSpawnPoint();
 	}
 	else if (coop->value)
 	{
@@ -1653,6 +1655,7 @@ spectator_respawn(edict_t *ent)
 		}
 	}
 
+	DM_ModeLeave(ent);
 	/* clear client on respawn */
 	ent->client->resp.score = ent->client->pers.score = 0;
 	ent->client->deathmatch_round.streak = 0;
@@ -1735,7 +1738,7 @@ FindRetrySpace(edict_t *ent, vec3_t origin, vec3_t mins, vec3_t maxs)
 				continue;
 			}
 			VectorCopy(point, floor);
-			floor[2] -= 40;
+			floor[2] -= deathmatch->value ? 96 : 40;
 			trace = gi.trace(point, mins, maxs, floor, ent, MASK_PLAYERSOLID);
 			if (!trace.startsolid && trace.fraction < 1 && trace.plane.normal[2] >= 0.7f &&
 				!(gi.pointcontents(trace.endpos) & (CONTENTS_LAVA | CONTENTS_SLIME)))
@@ -1771,6 +1774,7 @@ PutClientAtSpawn(edict_t *ent, const vec3_t origin, const vec3_t angles)
 	pp_ammo_id_t selected_throwable;
 	unsigned int tips_seen;
 	int life_id;
+	qboolean waiting = DM_WaitForRound(ent);
 	qboolean recovering = Coop_IsIncapacitated(ent);
 	qboolean reset_pers;
 
@@ -1788,9 +1792,21 @@ PutClientAtSpawn(edict_t *ent, const vec3_t origin, const vec3_t angles)
 	else
 	{
 		SelectSpawnPoint(ent, spawn_origin, spawn_angles);
-		if (recovering || coop->value)
+		if (recovering || coop->value || DM_TeamSpawn(ent))
 		{
 			FindRetrySpace(ent, spawn_origin, mins, maxs);
+			/* A narrow ledge may have no room for a whole squad. Use a
+			 * normal start instead of telefragging the teammate on it. */
+			if (deathmatch->value && !SpawnSpaceClear(ent, spawn_origin, mins, maxs))
+			{
+				edict_t *spot = SelectFarthestDeathmatchSpawnPoint();
+				if (spot)
+				{
+					VectorCopy(spot->s.origin, spawn_origin);
+					spawn_origin[2] += 9;
+					VectorCopy(spot->s.angles, spawn_angles);
+				}
+			}
 		}
 	}
 
@@ -1864,8 +1880,13 @@ PutClientAtSpawn(edict_t *ent, const vec3_t origin, const vec3_t angles)
 
 	/* copy some data from the client to the entity */
 	FetchClientEntData(ent);
-	if (deathmatch->value)
+	if (DM_IsZombie(ent))
 	{
+		DM_ZombieSpawn(ent);
+	}
+	else if (deathmatch->value)
+	{
+		DM_StartingItems(ent);
 		QM_ApplyDeathmatchUpgrades(ent);
 	}
 	else
@@ -1977,6 +1998,21 @@ PutClientAtSpawn(edict_t *ent, const vec3_t origin, const vec3_t angles)
 		client->resp.spectator = false;
 	}
 
+	/* Late arrivals and team switches sit out a live Survival round.
+	 * Do this before KillBox so they cannot displace a survivor. */
+	if (waiting)
+	{
+		ent->solid = SOLID_NOT;
+		ent->svflags |= SVF_NOCLIENT;
+		ent->movetype = MOVETYPE_NONE;
+		ent->deadflag = DEAD_DEAD;
+		ent->takedamage = DAMAGE_NO;
+		ent->health = client->ps.gunindex = 0;
+		client->ps.pmove.pm_type = PM_DEAD;
+		gi.linkentity(ent);
+		return;
+	}
+
 	if (!origin && !recovering && !KillBox(ent))
 	{
 		/* could't spawn in? */
@@ -1991,7 +2027,7 @@ PutClientAtSpawn(edict_t *ent, const vec3_t origin, const vec3_t angles)
 		float seconds = Q_clamp(gi.cvar("sv_spawn_protect", "1.5", 0)->value, 0.0f, 10.0f);
 
 		client->spawn_protect_framenum = level.framenum + (int)(seconds / FRAMETIME + 0.5f);
-		DM_LoadoutSpawn(ent);
+		if (!DM_IsZombie(ent)) DM_LoadoutSpawn(ent);
 	}
 
 	/* force the current weapon up */
@@ -2036,6 +2072,7 @@ ClientBeginDeathmatch(edict_t *ent)
 	G_InitEdict(ent);
 
 	InitClientResp(ent->client);
+	Progress_Begin(ent);
 
 	/* locate ent at a spawn point */
 	PutClientInServer(ent);
@@ -2299,8 +2336,11 @@ ClientUserinfoChanged(edict_t *ent, char *userinfo)
 	{
 		char skinstring[MAX_QPATH];
 
+		/* Force the soldier mesh and gray accessories without overwriting
+		 * the human's saved skin. RF_PP_INFECTED selects the body paint. */
 		Com_sprintf(skinstring, sizeof(skinstring), "%s\\%s",
-				ent->client->pers.netname, s);
+				ent->client->pers.netname,
+				DM_IsZombie(ent) ? "soldier/gray" : s);
 		gi.configstring(CS_PLAYERSKINS + playernum, skinstring);
 	}
 
@@ -2358,6 +2398,7 @@ ClientUserinfoChanged(edict_t *ent, char *userinfo)
 
 		if (live_team_switch)
 		{
+			DM_ModeLeave(ent);
 			gi.bprintf(PRINT_HIGH, "%s switched teams and respawned\n",
 				ent->client->pers.netname);
 			PP_RemoveOwnedMines(ent);
@@ -2458,6 +2499,11 @@ ClientConnect(edict_t *ent, char *userinfo)
 		ent->client->life_id++;
 	}
 
+	if (deathmatch->value)
+	{
+		Progress_Connect(ent, Info_ValueForKey(userinfo, "ppid"));
+		Info_RemoveKey(userinfo, "ppid");
+	}
 	ClientUserinfoChanged(ent, userinfo);
 
 	if (game.maxclients > 1)
@@ -2494,6 +2540,9 @@ ClientDisconnect(edict_t *ent)
 		return;
 	}
 
+	if (deathmatch->value)
+		Progress_Disconnect(ent);
+	DM_ModeLeave(ent);
 	Admin_ClientDisconnect(ent);
 	PP_Tank_ReleaseDriver(ent);
 	PP_Jeep_ReleaseDriver(ent);
@@ -2874,7 +2923,8 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 		return;
 	}
 
-	if (!client->tank && !client->jeep && !PP_HelicopterForPilot(ent) &&
+	qboolean zombie = DM_IsZombie(ent);
+	if (!zombie && !client->tank && !client->jeep && !PP_HelicopterForPilot(ent) &&
 		DM_MountedThink(ent, ucmd))
 	{
 		client->ps.stats[STAT_GRAPPLE_FLIGHT] = 0;
@@ -2887,14 +2937,14 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 		client->buttons |= BUTTON_USE;
 	}
 
-	if (ClientThinkHelicopter(ent, ucmd))
+	if (!zombie && ClientThinkHelicopter(ent, ucmd))
 	{
 		client->ps.stats[STAT_GRAPPLE_FLIGHT] = 0;
 		ent->s.modelindex3 = 0;
 		return;
 	}
 	int boarding = 0;
-	if (!client->tank && !client->jeep && (ucmd->buttons & BUTTON_USE) &&
+	if (!zombie && !client->tank && !client->jeep && (ucmd->buttons & BUTTON_USE) &&
 		!(client->buttons & BUTTON_USE))
 	{
 		boarding = PP_GroundVehicleBoardingHint(ent);
@@ -3250,6 +3300,14 @@ ClientBeginServerFrame(edict_t *ent)
 
 	if (ent->deadflag)
 	{
+		if (dm_match_mode == MATCH_SURVIVAL)
+			return;
+		if (dm_match_mode == MATCH_ZOMBIES)
+		{
+			if (level.time > client->respawn_time)
+				respawn(ent);
+			return;
+		}
 		if (client->respawn_shop)
 		{
 			QM_RespawnShopFrame(ent);

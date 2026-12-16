@@ -136,6 +136,9 @@ CL_AllocDlight(int key)
 		{
 			if (dl->key == key)
 			{
+#ifdef PP_VR
+				dl->vr_hand = 0;
+#endif
 				dl->effect_only_slot = cl_effect_only_slot;
 				dl->effect_exclude_slot = cl_effect_exclude_slot;
 				return dl;
@@ -230,6 +233,9 @@ CL_AddDLights(void)
 			continue;
 		}
 
+#ifdef PP_VR
+		if (dl->vr_hand) continue; /* Added with the stereo hands. */
+#endif
 		if (!CL_EffectVisibleInRenderSlot(dl->effect_only_slot,
 			dl->effect_exclude_slot))
 		{

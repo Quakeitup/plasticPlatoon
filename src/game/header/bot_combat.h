@@ -20,6 +20,9 @@ typedef struct
 	vec3_t last_seen, aim, tracked_aim;
 	float aim_bias[2], aim_sample[2];
 	float distance;
+	/* Two nearest visible infected, sampled at the normal perception rate. */
+	vec3_t danger[2];
+	int dangers;
 	float strafe_since, strafe_until;
 	int strafe_dir, strafe_health;
 	/* Where the bot thinks a sound or a hit came from, and until when. */

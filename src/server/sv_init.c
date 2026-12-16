@@ -237,6 +237,25 @@ SV_CheckForSavegame(qboolean isautosave)
 	}
 }
 
+/* gamemap keeps the server and connected players. Apply just the match
+ * latches before the DLL and the bot roster read the new rules. */
+static void
+SV_ApplyMatchSettings(void)
+{
+	cvar_t *mode = Cvar_Get("sv_matchmode", "0", CVAR_SERVERINFO | CVAR_LATCH);
+	cvar_t *teams = Cvar_Get("sv_team_deathmatch", "0", CVAR_SERVERINFO | CVAR_LATCH);
+	int wanted = mode->latched_string ? atoi(mode->latched_string) : (int)mode->value;
+	int team = teams->latched_string ? atoi(teams->latched_string) : (int)teams->value;
+	if (wanted < 0 || wanted >= MATCH_COUNT) wanted = MATCH_DEATHMATCH;
+	if (wanted == MATCH_CTF || wanted == MATCH_ZOMBIES) team = wanted == MATCH_CTF;
+	qboolean managed = team || teams->value || teams->latched_string || wanted != MATCH_DEATHMATCH;
+	Cvar_ForceSet("sv_matchmode", va("%d", wanted));
+	Cvar_ForceSet("sv_team_deathmatch", team ? "1" : "0");
+	if (!managed) return; /* Preserve legacy mod team flags. */
+	int flags = (int)Cvar_VariableValue("dmflags") & ~(DF_MODELTEAMS | DF_SKINTEAMS);
+	Cvar_SetValue("dmflags", team ? flags | DF_SKINTEAMS : flags);
+}
+
 /*
  * Change the server to a new map, taking all connected
  * clients along with it.
@@ -378,6 +397,8 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
 	/* spawn the rest of the entities on the map */
 	sv.state = ss_loading;
 	Com_SetServerState(sv.state);
+
+	if (keep_bots) SV_ApplyMatchSettings();
 
 	/* load and spawn all other entities */
 	ge->SpawnEntities(sv.name, CM_EntityString(), spawnpoint);
@@ -521,11 +542,6 @@ SV_InitGame(void)
 	/* init clients */
 	if (gamemode == GAMEMODE_DM)
 	{
-		if (Cvar_VariableValue("sv_team_deathmatch"))
-		{
-			int flags = Cvar_VariableValue("dmflags");
-			Cvar_SetValue("dmflags", (flags & ~DF_MODELTEAMS) | DF_SKINTEAMS);
-		}
 		if (maxclients->value <= 1)
 		{
 			Cvar_FullSet("maxclients", "8", CVAR_SERVERINFO | CVAR_LATCH);

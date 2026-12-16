@@ -27,6 +27,9 @@
 #include "header/client.h"
 #include "header/weapon_model_ads.h"
 #include "header/shake.h"
+#ifdef PP_VR
+#include "vr/vr.h"
+#endif
 
 #include "header/compact_weapon_effects.h"
 
@@ -58,6 +61,9 @@ typedef struct
 	int muzzle_weapon;
 	qboolean muzzle_attached;
 	int muzzle_view_gun;
+#ifdef PP_VR
+	int vr_hand;
+#endif
 	vec3_t muzzle_view_offset;
 	qboolean muzzle_view_relative; /* main-view first-person flash, follows the camera */
 	vec3_t muzzle_view_local;      /* its spawn offset along view forward/right/up */
@@ -688,6 +694,10 @@ CL_SpawnMuzzleFlashSprite(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up
 		flash2_right_offset = right_offset;
 		flash2_up_offset = up_offset;
 	}
+#ifdef PP_VR
+	int vr_hand = thirdperson ? 0 : VR_FlashHand();
+	if (vr_hand) view_gun = cl.frame.playerstate.gunindex;
+#endif
 	duration = (float)cfg->duration_ms;
 	vel_scale = cfg->velocity_scale;
 	render_scale = CL_MFlashCodeToRenderScale(cfg->scale);
@@ -754,6 +764,9 @@ CL_SpawnMuzzleFlashSprite(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up
 				duration, scale, type, cone_model);
 			if (view_gun)
 			{
+#ifdef PP_VR
+				ex->vr_hand = vr_hand;
+#endif
 				ex->muzzle_view_gun = view_gun;
 				ex->muzzle_weapon = weapon;
 				VectorCopy(model_muzzle, ex->muzzle_view_offset);
@@ -805,6 +818,9 @@ CL_SpawnMuzzleFlashSprite(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up
 
 		if (view_gun)
 		{
+#ifdef PP_VR
+			ex->vr_hand = vr_hand;
+#endif
 			ex->muzzle_view_gun = view_gun;
 			VectorCopy(model_muzzle, ex->muzzle_view_offset);
 		}
@@ -2659,6 +2675,45 @@ CL_PrepareExplosions(void)
 	}
 }
 
+#ifdef PP_VR
+/* The hand pose only exists after clipping the tracked head. Append to the
+ * stereo scene once, using world depth like the held model, never the scope. */
+void
+CL_AddVRMuzzleFlashes(refdef_t *scene, int hand, const vec3_t origin, const vec3_t angles)
+{
+	int gun = cl.frame.playerstate.gunindex;
+	for (int i = 0; i < MAX_EXPLOSIONS && scene->num_entities < MAX_ENTITIES; ++i)
+	{
+		const explosion_t *ex = &cl_explosions[i];
+		if (ex->vr_hand != hand || ex->type == ex_free || ex->muzzle_view_gun != gun)
+			continue;
+		entity_t *sprite = &scene->entities[scene->num_entities++];
+		*sprite = ex->ent;
+		/* The desktop art fills a large part of a near-field stereo view.
+		 * Halve its diameter in the extended (negative) sprite scale. */
+		sprite->skinnum = Q_min(-1, sprite->skinnum / 2);
+		VectorCopy(origin, sprite->origin);
+		VectorCopy(origin, sprite->oldorigin);
+		if (ex->type != ex_mflash_billboard)
+		{
+			sprite->flags |= RF_ORIENTED_SPRITE | RF_SPRITE_ROLL;
+			VectorCopy(angles, sprite->angles);
+			if (ex->type == ex_mflash_cone_v) sprite->angles[ROLL] += 90;
+		}
+	}
+	if (!cl_add_lights->value || !scene->dlights) return;
+	for (int i = 0; i < MAX_DLIGHTS && scene->num_dlights < MAX_DLIGHTS; ++i)
+	{
+		const cdlight_t *dl = &cl_dlights[i];
+		if (dl->vr_hand != hand || dl->vr_gun != gun || !dl->radius) continue;
+		dlight_t *light = &scene->dlights[scene->num_dlights++];
+		VectorCopy(origin, light->origin);
+		VectorCopy(dl->color, light->color);
+		light->intensity = dl->radius;
+	}
+}
+#endif
+
 static void
 CL_AddExplosions(const entity_t *view_weapon)
 {
@@ -2667,6 +2722,9 @@ CL_AddExplosions(const entity_t *view_weapon)
 	{
 		const explosion_t *ex = &cl_explosions[i];
 		entity_t entity;
+#ifdef PP_VR
+		if (ex->vr_hand) continue;
+#endif
 		if (ex->type == ex_free ||
 			!CL_EffectVisibleInRenderSlot(ex->effect_only_slot, ex->effect_exclude_slot))
 		{

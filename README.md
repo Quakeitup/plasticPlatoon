@@ -54,7 +54,8 @@ source file that has yet to be tracked by Git.
 Use WASD, mouse look, left mouse to fire, right mouse to aim, Space to jump,
 and tilde for the console. You start with a knife alongside the pistol. Cycle
 weapons or enter `use Knife` in the console to equip it, then use the attack
-button to slash. Use the console to launch a test mission.
+button to slash. With VR controller aim, swing the hand holding the knife
+to attack. The usual recovery time applies. Use the console to launch a test mission.
 
 | Console command | Mission |
 | --- | --- |
@@ -144,6 +145,18 @@ End of the Line also has `endline_easy.cfg`, `endline_hard.cfg`, and
 `endline_coop.cfg`. Its shared objectives, double-barrel introduction, alternate
 routes and original railway assets are described in [the mission guide](maps/README-endline.md).
 
+## Custom deathmatch rules
+
+From **Multiplayer → Configure session** or **Set up split-screen**, choose
+deathmatch or team deathmatch and open **Custom rules**. Load a preset,
+change the starting gear, pickups or Quartermaster, then **Save and use**.
+Try **snipers** for one weapon, **hooked** for Grappling Hook and Sprue Spree,
+or **air** for a charged Helicopter ultimate on every spawn.
+
+The [hosting guide](doc/rulesets/README.md) covers controls, hand-written JSON,
+shared progress, retention and dedicated servers. The prices and limits below
+describe the **standard** ruleset.
+
 ## Deathmatch Sprues
 
 Earn 5 Sprues for your first frag in a life, 6 for the second, 7 for the
@@ -176,8 +189,11 @@ press Enter, Fire or the controller's south button to select.
 3. **Upgrades** lets you buy one tier per track each round, including visits while dead.
 
 Each perk and ultimate costs Sprues once and equips on purchase. You can
-change your selections for free on any visit. Upgrades, unlocks, selections
-and unspent Sprues last until you disconnect or the server restarts.
+change your selections for free on any visit. Standard servers keep your
+upgrades, purchases, preferred selections, unspent Sprues and statistics
+across disconnects and restarts. Use `mystats` in the console for your totals.
+Hosts can turn saving off, set an inactivity limit or share a progression
+group with other servers on the same machine.
 
 ### Deathmatch upgrades
 
@@ -306,6 +322,10 @@ appears on screen. `sv_mission_log 0` turns it off.
 
 Each player's own view shows what their shots did, next to the crosshair:
 
+- **Bloom** appears as two arcs that move apart as spread builds and close
+  as accuracy recovers. The center stays fixed. This works in single-player,
+  split-screen and VR. Multiplayer servers need the updated game module
+  to send bloom values. Older servers keep the original reticle.
 - **Hit marks**: white ticks for a hit, amber when armor absorbed part of it,
   bigger red ticks for a kill. Each has its own click.
 - **Damage direction**: red chevrons around the crosshair point at whoever hit

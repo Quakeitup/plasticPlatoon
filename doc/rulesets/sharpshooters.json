@@ -1,0 +1,10 @@
+{
+  "preset": "snipers",
+  "starting_weapon": "sniper_rifle",
+  "items": {
+    "sniper_rounds": {"start": 20},
+    "shotgun": {"replace": "health"},
+    "quad": {"allowed": false}
+  },
+  "progression": {"enabled": false}
+}

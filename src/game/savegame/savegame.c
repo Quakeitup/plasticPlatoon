@@ -297,6 +297,7 @@ InitGame(void)
 
 	/* initialize entities and clients arrays */
 	InitAllocations();
+	Progress_Init();
 
 	/* Plastic Platoon: Initialize weapon tuning system */
 	PP_Weapon_Init();

@@ -31,7 +31,8 @@ static int sound_index(char *name) { (void)name; return 1; }
 static void config_string(int index, char *value) { (void)index; (void)value; }
 static void write_byte(int value) { (void)value; }
 static void write_short(int value) { (void)value; }
-static void write_string(char *value) { (void)value; }
+static char last_layout[1024];
+static void write_string(char *value) { Q_strlcpy(last_layout, value, sizeof(last_layout)); }
 static void write_position(vec3_t value) { (void)value; }
 static void write_dir(vec3_t value) { (void)value; }
 static void multicast(vec3_t origin, multicast_t to) { (void)origin; (void)to; }
@@ -122,6 +123,122 @@ TestLocalPlaytest(edict_t *player)
 	enabled->value = 0;
 	Admin_ClientDisconnect(player);
 	puts("Local playtest unlocks, switches, respawn and isolation passed");
+}
+
+static void
+TestQuartermasterRules(edict_t *player)
+{
+	gclient_t *client = player->client;
+	dm_loadout_t *kit = &client->loadout;
+	quartermaster_t *shop = &client->quartermaster;
+	unsigned parachute = 1u << PERK_PARACHUTE, magnet = 1u << PERK_ITEM_MAGNET;
+	unsigned forced = (1u << PERK_GRAPPLING_HOOK) | (1u << PERK_SPRUE_SPREE);
+	int max_clients = game.maxclients;
+	game.maxclients = 1;
+
+	/* Purchased perks and ultimate remain saved when the server supplies
+	 * another loadout. Unlock/equip/force grants do not become purchases. */
+	kit->preferred_perks = kit->owned_perks = magnet;
+	kit->preferred_ultimate = ULT_MEDIC;
+	kit->owned_ultimates = 1u << ULT_MEDIC;
+	client->pers.health = client->pers.max_health = 100;
+	shop->progress.tier[QM_HEALTH] = 5;
+	assert(PP_RulesPreset(&pp_rules, "air"));
+	QM_ApplyDeathmatchUpgrades(player);
+	DM_LoadoutSpawn(player);
+	assert(kit->ultimate == ULT_HELICOPTER && !kit->perks && DM_UltimateReady(player));
+	assert(kit->preferred_perks == magnet && kit->preferred_ultimate == ULT_MEDIC);
+	assert(kit->owned_ultimates == (1u << ULT_MEDIC) && !QM_ShopEnabled() && QM_Frame());
+	assert(player->max_health == 100 && shop->progress.tier[QM_HEALTH] == 5);
+	client->deathmatch_round.ultimate_charge = 0;
+	for (int i = 0; i < 149; ++i)
+		DM_LoadoutFrame(player);
+	assert(!DM_UltimateReady(player));
+	DM_LoadoutFrame(player);
+	assert(DM_UltimateReady(player));
+
+	assert(PP_RulesPreset(&pp_rules, "hooked"));
+	pp_rules.items[RI_PISTOL].allowed = false;
+	pp_rules.items[RI_GRENADES].allowed = false;
+	pp_rules.perks[PERK_ITEM_MAGNET].state = RULE_DISABLED;
+	pp_rules.perks[PERK_PARACHUTE].state = RULE_EQUIPPED;
+	pp_rules.perks[PERK_SALVAGE].state = RULE_UNLOCKED;
+	pp_rules.ultimates_enabled = false;
+	pp_rules.upgrades[QM_HEALTH].max_tier = 2;
+	kit->initialized = false;
+	QM_ApplyDeathmatchUpgrades(player);
+	assert(player->max_health == 115 && shop->progress.tier[QM_HEALTH] == 5);
+	assert(kit->perks == (forced | parachute) && !kit->ultimate && QM_ShopEnabled());
+	QM_CreditSprues(player, 10, false);
+	assert(shop->progress.sprues == 20);
+	level.intermission_state = INTERMISSION_QUARTERMASTER;
+	QM_Enter(player);
+	assert(shop->page == QM_PAGE_PERKS && shop->row == 1 && !QM_Frame());
+	assert(!strstr(last_layout, "Dual Pistols") && !strstr(last_layout, "Grenadier"));
+	assert(strstr(last_layout, "FORCED") && strstr(last_layout, "qmrules 5 25505"));
+	assert(strstr(last_layout, "Perks 1/2 +2"));
+	QM_Shortcut(player, "select");
+	assert(kit->perks == forced);
+	QM_Shortcut(player, "down");
+	QM_Shortcut(player, "select");
+	assert(kit->perks == (forced | (1u << PERK_SALVAGE)) && kit->owned_perks == magnet);
+	assert(shop->progress.sprues == 20);
+	QM_Shortcut(player, "down");
+	assert(shop->row == 5);
+	QM_Shortcut(player, "down");
+	QM_Shortcut(player, "down");
+	QM_Shortcut(player, "select");
+	assert((kit->perks & forced) == forced && strstr(shop->feedback, "Required"));
+	QM_Shortcut(player, "next");
+	assert(shop->page == QM_PAGE_UPGRADES);
+	pp_rules.upgrades[QM_ARMOR].costs[0] = 9;
+	QM_Shortcut(player, "down");
+	QM_Shortcut(player, "select");
+	assert(shop->progress.tier[QM_ARMOR] == 1 && shop->progress.sprues == 11);
+	QM_Shortcut(player, "next");
+	pp_rules.perks[PERK_STICKY_BOOTS].cost = 11;
+	QM_Shortcut(player, "down");
+	QM_Shortcut(player, "down");
+	QM_Shortcut(player, "select");
+	assert(!shop->progress.sprues && kit->owned_perks == (magnet | (1u << PERK_STICKY_BOOTS)));
+
+	PP_RulesDefault(&pp_rules);
+	kit->initialized = false;
+	QM_Enter(player);
+	assert(kit->perks == kit->owned_perks && kit->ultimate == ULT_MEDIC);
+	for (int i = 1; i < ULT_COUNT; ++i)
+		pp_rules.ultimates[i].cost = 99999;
+	QM_Shortcut(player, "2");
+	assert(!QM_Frame() && strstr(last_layout, "99999*") && strstr(last_layout, "qmrules 7 55555 "));
+	pp_rules.earning_percent = 25;
+	for (int i = 0; i < 8; ++i)
+		QM_CreditSprues(player, 1, false);
+	assert(shop->progress.sprues == 2);
+	pp_rules.ultimates[ULT_RESUPPLY].cost = 2;
+	QM_Shortcut(player, "select");
+	assert(kit->preferred_ultimate == ULT_RESUPPLY && !shop->progress.sprues);
+	QM_Shortcut(player, "3");
+	QM_Shortcut(player, "down");
+	pp_rules.upgrades[QM_ARMOR].costs[1] = 99999;
+	assert(!QM_Frame() && strstr(last_layout, "99999*"));
+
+	/* Specialist bots must still spend on upgrades when every equipment
+	 * slot is forced and their usual favorites are unavailable. */
+	Player(player, client);
+	player->svflags |= SVF_BOT;
+	Info_SetValueForKey(client->pers.userinfo, "personality", "sniper");
+	assert(PP_RulesPreset(&pp_rules, "hooked"));
+	pp_rules.forced_consumes_slot = true;
+	pp_rules.ultimates[ULT_HELICOPTER].state = RULE_FORCED;
+	pp_rules.upgrades[QM_BANDOLIER].costs[0] = 0;
+	QM_Enter(player);
+	assert(kit->perks == forced && kit->ultimate == ULT_HELICOPTER);
+	assert(shop->progress.tier[QM_BANDOLIER] == 1 && !shop->progress.sprues);
+	assert(!kit->owned_perks && !kit->owned_ultimates);
+	PP_RulesDefault(&pp_rules);
+	level.intermission_state = 0;
+	game.maxclients = max_clients;
+	puts("Shared purchases, server grants, filtered shop, tier caps, economy and recharge passed");
 }
 
 static void
@@ -289,6 +406,35 @@ TestBotShopping(edict_t *bot)
 		assert(wallet->tier[QM_HEALTH] == 1 && !wallet->sprues);
 	}
 	puts("Bot personality purchases, saving, equipment limits and regular fallback passed");
+}
+
+static void
+KnifeDeath(edict_t *self, edict_t *inflictor, edict_t *attacker, int damage, vec3_t point)
+{
+	self->deadflag = DEAD_DEAD;
+}
+
+static void
+TestZombieKnife(edict_t *zombie, edict_t *human)
+{
+	vec3_t dir = {1, 0, 0}, normal = {-1, 0, 0};
+
+	dm_match_mode = MATCH_ZOMBIES;
+	zombie->client->deathmatch_round.infected = true;
+	zombie->client->deathmatch_round.in_round = human->client->deathmatch_round.in_round = true;
+	human->die = KnifeDeath;
+	human->health = 200;
+	human->client->pers.inventory[ITEM_INDEX(FindItem("Body Armor"))] = 150;
+	human->client->spawn_protect_framenum = level.framenum + 1;
+	T_Damage(human, zombie, zombie, dir, human->s.origin, normal, 10, 0,
+		DAMAGE_NO_KNOCKBACK, MOD_KNIFE);
+	assert(human->health == 200);
+	human->client->spawn_protect_framenum = 0;
+	T_Damage(human, zombie, zombie, dir, human->s.origin, normal, 10, 0,
+		DAMAGE_NO_KNOCKBACK, MOD_KNIFE);
+	assert(human->health == 0 && human->deadflag == DEAD_DEAD);
+	dm_match_mode = MATCH_DEATHMATCH;
+	puts("Zombie knife, spawn protection, armor and overhealth passed");
 }
 
 static void
@@ -714,6 +860,11 @@ main(void)
 
 	Player(&edicts[1], &clients[1]);
 	TestLocalPlaytest(&edicts[1]);
+	Player(&edicts[1], &clients[1]);
+	TestQuartermasterRules(&edicts[1]);
+	Player(&edicts[1], &clients[1]);
+	Player(&edicts[2], &clients[2]);
+	TestZombieKnife(&edicts[1], &edicts[2]);
 	Player(&edicts[1], &clients[1]);
 	Player(&edicts[2], &clients[2]);
 	TestBounty(&edicts[1], &edicts[2]);

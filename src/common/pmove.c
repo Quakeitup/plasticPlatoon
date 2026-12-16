@@ -763,7 +763,12 @@ PM_AirMove(void)
 
 	/* clamp to server defined max speed */
 	maxspeed = (pm->s.pm_flags & PMF_DUCKED) ? pm_duckspeed : pm_maxspeed;
-	if (pm->s.pm_flags & PMF_ULTRASPEED)
+	if (pm->zombie)
+	{
+		wishspeed *= 1.25f;
+		maxspeed *= 1.25f;
+	}
+	else if (pm->s.pm_flags & PMF_ULTRASPEED)
 	{
 		/* Scale both the analog demand and the running speed limit. */
 		wishspeed *= 1.5f;

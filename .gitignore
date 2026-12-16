@@ -24,6 +24,8 @@ __pycache__/
 /baseq2/autoexec.cfg
 /baseq2/qconsole.log
 /baseq2/save/
+/baseq2/progression/
+/baseq2/dm_profiles/
 /baseq2/scrnshot/
 # Commercial game data must never be added to this TC repository.
 /baseq2/pak*.pak

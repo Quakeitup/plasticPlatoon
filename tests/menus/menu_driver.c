@@ -79,6 +79,11 @@ static void snapshot(char *text)
     fprintf(stderr, ",\"value\":");
     if (focus && focus->type == MTYPE_FIELD)
         json_string(((menufield_s *)focus)->buffer);
+    else if (focus && focus->type == MTYPE_SPINCONTROL && !focus->compact_value)
+    {
+        menulist_s *list = (menulist_s *)focus;
+        json_string(list->itemnames && list->curvalue >= 0 ? list->itemnames[list->curvalue] : "");
+    }
     else
         json_string(focus && focus->compact_value ? focus->compact_value(focus) : "");
     fprintf(stderr, ",\"popup\":"); json_string(*popup_text);
@@ -109,6 +114,21 @@ static void run_action(action_t *action)
         if (!strcmp(action->op, "pad")) set_gamepad(0);
         menu_key(key);
         set_gamepad(-1);
+    } else if (!strcmp(action->op, "click")) {
+        SDL_Window *window = SDL_GL_GetCurrentWindow();
+        SDL_Event event = {.type = SDL_MOUSEBUTTONDOWN};
+        if (!window || sscanf(action->text, "%d %d", &event.button.x, &event.button.y) != 2)
+            exit(96);
+        event.button.windowID = SDL_GetWindowID(window);
+        event.button.button = SDL_BUTTON_LEFT;
+        event.button.state = SDL_PRESSED;
+        SDL_PushEvent(&event);
+        event.type = SDL_MOUSEBUTTONUP;
+        event.button.state = SDL_RELEASED;
+        SDL_PushEvent(&event);
+    } else if (!strcmp(action->op, "type")) {
+        for (const char *p = action->text; *p; ++p)
+            menu_key((unsigned char)*p);
     } else if (!strcmp(action->op, "buttons")) {
         for (const char *p = action->text; *p; p++) {
             switch (*p) {
@@ -118,6 +138,7 @@ static void run_action(action_t *action)
             case 'R': menu_key(K_DPAD_RIGHT); break;
             case 'A': menu_key(K_BTN_SOUTH); break;
             case 'B': menu_key(K_BTN_EAST); break;
+            case 'X': menu_key(K_BTN_WEST); break;
             case ' ': break;
             default: exit(95);
             }

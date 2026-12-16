@@ -236,8 +236,11 @@ Nav_AtGoal(const pmove_t *pm, const bot_nav_goal_t *destination)
 			return false;
 		VectorSubtract(position, destination->origin, delta);
 		if (destination->kind == BOT_NAV_PURSUIT)
-			return pm->groundentity && fabsf(delta[2]) <= 40 &&
-				delta[0] * delta[0] + delta[1] * delta[1] <= 96 * 96;
+		{
+			float radius = destination->radius > 0 ? destination->radius : 96;
+			return (pm->groundentity || (destination->radius > 0 && pm->waterlevel >= 2)) &&
+				fabsf(delta[2]) <= 40 && delta[0] * delta[0] + delta[1] * delta[1] <= radius * radius;
+		}
 		if (destination->kind == BOT_NAV_WAYPOINT)
 			return pm->groundentity && pm->waterlevel < 2 && fabsf(delta[2]) <= 20 &&
 				delta[0] * delta[0] + delta[1] * delta[1] <= 40 * 40;
@@ -395,6 +398,7 @@ Nav_Try(int parent, nav_action_t action)
 	int i, air = node->air;
 
 	pm.s = node->state;
+	pm.zombie = DM_IsZombie(search->owner);
 	pm.trace = Nav_Trace;
 	pm.pointcontents = gi.pointcontents;
 	pm.snapinitial = parent == 0 && search->initial_snap;
@@ -538,6 +542,7 @@ Nav_BuildEdge(bot_route_step_t *route)
 	int i;
 
 	pm.s = parent->state;
+	pm.zombie = DM_IsZombie(search->owner);
 	pm.trace = Nav_Trace;
 	pm.pointcontents = gi.pointcontents;
 	pm.snapinitial = node->parent == 0 && search->initial_snap;

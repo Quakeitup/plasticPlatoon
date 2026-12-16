@@ -13,21 +13,8 @@
 #define QM_UPGRADE_SOUND "misc/purchase_upgrade.wav"
 
 static const int upgrade_prices[QM_CAMPAIGN_TIERS] = {100, 175, 250, 325};
-static const int dm_upgrade_prices[QM_DM_TIERS] = {50, 100, 250, 500, 1000};
 static const int dm_capacity_percent[QM_DM_TIERS + 1] = {0, 10, 25, 50, 100, 150};
 static const int dm_throwable_cap[QM_DM_TIERS + 1] = {4, 5, 6, 8, 10, 14};
-
-static int
-QM_MaxTier(void)
-{
-	return deathmatch->value ? QM_DM_TIERS : QM_CAMPAIGN_TIERS;
-}
-
-static int
-QM_UpgradePrice(int tier)
-{
-	return deathmatch->value ? dm_upgrade_prices[tier] : upgrade_prices[tier];
-}
 
 static const char *const tier_names[] = {"0", "I", "II", "III", "IV", "V"};
 static const char *const upgrade_names[QM_UPGRADE_COUNT] = {
@@ -37,59 +24,52 @@ static const char *const upgrade_names[QM_UPGRADE_COUNT] = {
 
 static const struct
 {
-	const char *name, *label;
+	const char *label;
 	const char *detail;
 } dm_upgrades[QM_UPGRADE_COUNT] = {
-	[QM_HEALTH] = {"Reinforced Body", "Spawn HP", NULL},
-	[QM_ARMOR] = {"Reinforced Vest", "Spawn armor", NULL},
-	[QM_BANDOLIER] = {"Bandolier", "Ammo pickups", NULL},
-	[QM_FIELD_TRAINING] = {"Field Training", "Ultimate charge", "Faster over time and from frags"},
-	[QM_LUCKY_SOLDIER] = {"Lucky Soldier", "Sprue earnings", "Frags, pickups and match awards"}
+	[QM_HEALTH] = {"Spawn HP", NULL},
+	[QM_ARMOR] = {"Spawn armor", NULL},
+	[QM_BANDOLIER] = {"Ammo pickups", NULL},
+	[QM_FIELD_TRAINING] = {"Ultimate charge", "Faster over time and from frags"},
+	[QM_LUCKY_SOLDIER] = {"Sprue earnings", "Frags, pickups and match awards"}
 };
 
 static const char *
 QM_UpgradeName(int upgrade)
 {
-	return deathmatch->value ? dm_upgrades[upgrade].name : upgrade_names[upgrade];
+	return deathmatch->value ? pp_upgrades[upgrade].name : upgrade_names[upgrade];
 }
 
-typedef struct
-{
-	const char *name;
-	int cost;
-	const char *description;
-} qm_unlock_t;
-
-static const qm_unlock_t perks[PERK_COUNT] = {
-	[PERK_ITEM_MAGNET] = {"Item Magnet", 50, "Pull nearby pickups within sight."},
-	[PERK_PARACHUTE] = {"Parachute", 75, "Jump while falling to open or close."},
-	[PERK_SALVAGE] = {"Salvage", 125, "Gain 15 armor per frag while alive."},
-	[PERK_DUAL_PISTOLS] = {"Dual Pistols", 150, "Two pistols. Twice the fire rate."},
-	[PERK_GRENADIER] = {"Grenadier", 175, "Spawn with 4 grenades."},
-	[PERK_STICKY_BOOTS] = {"Sticky Boots", 200, "Hold Jump to wall-run, let go to leap"},
-	[PERK_STRAPPED] = {"Strapped", 250, "Drop a lit M60 firecracker on death."},
-	[PERK_SPRUE_SPREE] = {"Sprue Spree", 300, "Kills drop 3 loose Sprues."},
-	[PERK_GRAPPLING_HOOK] = {"Grappling Hook", 400, "Tap Use to fire or release the hook."},
-	[PERK_CRACKSHOT] = {"Crackshot", 500, "33% less spread, including vehicles."}
+static const char *const perk_description[PERK_COUNT] = {
+	[PERK_ITEM_MAGNET] = "Pull nearby pickups within sight.",
+	[PERK_PARACHUTE] = "Jump while falling to open or close.",
+	[PERK_SALVAGE] = "Gain 15 armor per frag while alive.",
+	[PERK_DUAL_PISTOLS] = "Two pistols. Twice the fire rate.",
+	[PERK_GRENADIER] = "Spawn with 4 grenades.",
+	[PERK_STICKY_BOOTS] = "Hold Jump to wall-run, let go to leap",
+	[PERK_STRAPPED] = "Drop a lit M60 firecracker on death.",
+	[PERK_SPRUE_SPREE] = "Kills drop 3 loose Sprues.",
+	[PERK_GRAPPLING_HOOK] = "Tap Use to fire or release the hook.",
+	[PERK_CRACKSHOT] = "33% less spread, including vehicles."
 };
 
-static const qm_unlock_t ultimates[ULT_COUNT] = {
-	[ULT_RESUPPLY] = {"Resupply", 25, "Regenerate ammo for 30 seconds."},
-	[ULT_SHOCKWAVE] = {"Shockwave", 50, "Blast foes back. 200 damage up close."},
-	[ULT_MOUNTED] = {"Mounted", 100, "Deploy M60 for 30s. Use to operate."},
-	[ULT_MEDIC] = {"Medic", 150, "Heal self and nearby allies for 30s."},
-	[ULT_HARD_SHELL] = {"Hard Shell", 200, "Take 40% less enemy damage for 15s."},
-	[ULT_ULTRASPEED] = {"Ultraspeed", 300, "+50% run/fire rate, steady aim (30s)"},
-	[ULT_BATTLE_TANK] = {"Battle Tank", 400, "Deploy a drivable tank."},
-	[ULT_POWER_SURGE] = {"Power Surge", 500, "Deal 50% more damage to foes for 15s."},
-	[ULT_AIR_SUPPORT] = {"Air Support", 750, "Call a strike where you aim."},
-	[ULT_HELICOPTER] = {"Helicopter", 1000, "Deploy a flyable helicopter."}
+static const char *const ultimate_description[ULT_COUNT] = {
+	[ULT_RESUPPLY] = "Regenerate ammo for 30 seconds.",
+	[ULT_SHOCKWAVE] = "Blast foes back. 200 damage up close.",
+	[ULT_MOUNTED] = "Deploy M60 for 30s. Use to operate.",
+	[ULT_MEDIC] = "Heal self and nearby allies for 30s.",
+	[ULT_HARD_SHELL] = "Take 40% less enemy damage for 15s.",
+	[ULT_ULTRASPEED] = "+50% run/fire rate, steady aim (30s)",
+	[ULT_BATTLE_TANK] = "Deploy a drivable tank.",
+	[ULT_POWER_SURGE] = "Deal 50% more damage to foes for 15s.",
+	[ULT_AIR_SUPPORT] = "Call a strike where you aim.",
+	[ULT_HELICOPTER] = "Deploy a flyable helicopter."
 };
 
 const char *
 QM_UltimateName(int id)
 {
-	return id > ULT_NONE && id < ULT_COUNT ? ultimates[id].name : "None";
+	return id > ULT_NONE && id < ULT_COUNT ? pp_ultimates[id].name : "None";
 }
 
 static int
@@ -101,6 +81,156 @@ QM_CountBits(unsigned int mask)
 		count++;
 	}
 	return count;
+}
+
+static int
+QM_MaxTier(int upgrade)
+{
+	if (!deathmatch->value)
+		return QM_CAMPAIGN_TIERS;
+	if (!pp_rules.upgrades_enabled ||
+		(upgrade == QM_ARMOR && !pp_rules.items[RI_JACKET].allowed) ||
+		(upgrade == QM_LUCKY_SOLDIER && !pp_rules.earning_percent))
+		return 0;
+	if (upgrade == QM_FIELD_TRAINING)
+	{
+		int i = 1;
+		while (i < ULT_COUNT && !pp_rules.ultimates[i].state)
+			i++;
+		if (!pp_rules.ultimates_enabled || i == ULT_COUNT)
+			return 0;
+	}
+	return pp_rules.upgrades[upgrade].max_tier;
+}
+
+static int
+QM_UpgradePrice(int upgrade, int tier)
+{
+	return deathmatch->value ? pp_rules.upgrades[upgrade].costs[tier] : upgrade_prices[tier];
+}
+
+static int
+QM_OfferState(qboolean perk, int id)
+{
+	if (perk)
+	{
+		if (!pp_rules.perks_enabled ||
+			(id == PERK_DUAL_PISTOLS && !pp_rules.items[RI_PISTOL].allowed) ||
+			(id == PERK_GRENADIER && !pp_rules.items[RI_GRENADES].allowed) ||
+			(id == PERK_SALVAGE && !pp_rules.items[RI_JACKET].allowed) ||
+			(id == PERK_SPRUE_SPREE && (!pp_rules.items[RI_SPRUE].allowed || !pp_rules.items[RI_SPRUE].drop)))
+			return RULE_DISABLED;
+		return pp_rules.perks[id].state;
+	}
+	if (!pp_rules.ultimates_enabled || id <= ULT_NONE || id >= ULT_COUNT)
+		return RULE_DISABLED;
+	for (int i = 1; i < ULT_COUNT; ++i)
+		if (i != id && pp_rules.ultimates[i].state == RULE_FORCED)
+			return RULE_DISABLED;
+	return pp_rules.ultimates[id].state;
+}
+
+static int
+QM_Price(qboolean perk, int id)
+{
+	return perk ? pp_rules.perks[id].cost : pp_rules.ultimates[id].cost;
+}
+
+static unsigned int
+QM_ForcedPerks(void)
+{
+	unsigned int forced = 0;
+	for (int i = 0; i < PERK_COUNT; ++i)
+		if (QM_OfferState(true, i) == RULE_FORCED)
+			forced |= 1u << i;
+	return forced;
+}
+
+static int
+QM_PerkLimit(void)
+{
+	int extra = pp_rules.forced_consumes_slot ? 0 : QM_CountBits(QM_ForcedPerks());
+	return Q_min(pp_rules.perk_slots + extra, PERK_COUNT);
+}
+
+/* Build the active kit just once per join. Persist purchases and player
+ * choices separately so a server's grants never replace them. */
+static void
+QM_ApplyLoadout(dm_loadout_t *kit)
+{
+	if (kit->initialized)
+		return;
+	kit->initialized = true;
+	kit->perks = QM_ForcedPerks();
+	int limit = QM_PerkLimit();
+	/* Required perks and server defaults have priority over saved choices. */
+	for (int id = 0; id < PERK_COUNT; ++id)
+		if (QM_OfferState(true, id) == RULE_EQUIPPED)
+			kit->perks |= 1u << id;
+	for (int row = 0; row < PERK_COUNT && QM_CountBits(kit->perks) < limit; ++row)
+	{
+		int id = QM_PerkForRow(row);
+		unsigned int bit = 1u << id;
+		if ((kit->preferred_perks & kit->owned_perks & bit) && QM_OfferState(true, id))
+			kit->perks |= bit;
+	}
+	kit->ultimate = ULT_NONE;
+	for (int id = 1; id < ULT_COUNT; ++id)
+	{
+		int state = QM_OfferState(false, id);
+		if (state == RULE_FORCED || state == RULE_EQUIPPED)
+		{
+			kit->ultimate = id;
+			break;
+		}
+		if (state && id == kit->preferred_ultimate && (kit->owned_ultimates & (1u << id)))
+			kit->ultimate = id;
+	}
+}
+
+/* Preserve the stable row numbers used by the client for icons and receipts.
+ * Disabled rows are absent from the layout and skipped during navigation. */
+static qboolean
+QM_RowEnabled(int page, int row)
+{
+	if (!deathmatch->value)
+		return true;
+	if (page == QM_PAGE_UPGRADES)
+		return QM_MaxTier(row) > 0;
+	if (page == QM_PAGE_PERKS)
+		return QM_OfferState(true, QM_PerkForRow(row)) != RULE_DISABLED;
+	return QM_OfferState(false, QM_UltimateForRow(row)) != RULE_DISABLED;
+}
+
+static const int dm_pages[] = {QM_PAGE_PERKS, QM_PAGE_ULTIMATES, QM_PAGE_UPGRADES};
+
+static qboolean
+QM_PageEnabled(int page)
+{
+	if (page == QM_PAGE_UPGRADES)
+	{
+		for (int i = 0; i < QM_UPGRADE_COUNT; ++i)
+			if (QM_MaxTier(i))
+				return true;
+		return false;
+	}
+	qboolean perk = page == QM_PAGE_PERKS;
+	if (perk && QM_CountBits(QM_ForcedPerks()) >= QM_PerkLimit())
+		return false;
+	for (int i = perk ? 0 : 1; i < (perk ? PERK_COUNT : ULT_COUNT); ++i)
+	{
+		int state = QM_OfferState(perk, i);
+		if (state != RULE_DISABLED && state != RULE_FORCED)
+			return true;
+	}
+	return false;
+}
+
+qboolean
+QM_ShopEnabled(void)
+{
+	return !deathmatch->value || QM_PageEnabled(QM_PAGE_PERKS) ||
+		QM_PageEnabled(QM_PAGE_ULTIMATES) || QM_PageEnabled(QM_PAGE_UPGRADES);
 }
 
 typedef struct
@@ -177,8 +307,23 @@ qboolean
 QM_CanShopDead(const edict_t *ent)
 {
 	return deathmatch->value && ent->deadflag && !level.intermissiontime &&
+		dm_match_mode != MATCH_SURVIVAL && dm_match_mode != MATCH_ZOMBIES &&
 		level.intermission_state == INTERMISSION_WAITING && !(ent->svflags & SVF_BOT) &&
-		QM_IsPlayer(ent) && !ent->client->pers.spectator && !((int)dmflags->value & DF_FORCE_RESPAWN);
+		QM_IsPlayer(ent) && !ent->client->pers.spectator && !((int)dmflags->value & DF_FORCE_RESPAWN) &&
+		QM_ShopEnabled();
+}
+
+int
+QM_SprueReward(gclient_t *client, int amount)
+{
+	if (!deathmatch->value || amount <= 0)
+		return amount;
+
+	deathmatch_round_t *round = &client->deathmatch_round;
+	int64_t scaled = (int64_t)amount * pp_rules.earning_percent + round->economy_remainder;
+	round->economy_remainder = scaled % 100;
+	return QM_ApplyBonus(client, QM_LUCKY_SOLDIER, (int)Q_min(scaled / 100, INT_MAX),
+		&round->sprue_remainder);
 }
 
 void
@@ -187,8 +332,9 @@ QM_CreditSprues(edict_t *player, int amount, qboolean discovery)
 	quartermaster_progress_t *progress = &player->client->quartermaster.progress;
 	int *earned = discovery ? &progress->discoveries_earned : &progress->kills_earned;
 
-	amount = QM_ApplyBonus(player->client, QM_LUCKY_SOLDIER, amount,
-		&player->client->deathmatch_round.sprue_remainder);
+	amount = QM_SprueReward(player->client, amount);
+	if (amount <= 0)
+		return;
 	amount = Q_min(amount, INT_MAX - progress->sprues);
 	progress->sprues += amount;
 	*earned += Q_min(amount, INT_MAX - *earned);
@@ -241,7 +387,7 @@ QM_AwardSprues(int amount, qboolean discovery)
 static int
 QM_Tier(const gclient_t *client, int upgrade)
 {
-	return Q_min(client->quartermaster.progress.tier[upgrade], QM_MaxTier());
+	return Q_min(client->quartermaster.progress.tier[upgrade], QM_MaxTier(upgrade));
 }
 
 int
@@ -312,7 +458,9 @@ static qboolean
 QM_TestLoadoutEnabled(const edict_t *ent)
 {
 	return deathmatch->value && !(ent->svflags & SVF_BOT) && !ent->client->pers.spectator &&
-		Admin_IsLocal(ent) && gi.cvar("sv_test_loadout", "0", CVAR_LATCH)->value;
+		Admin_IsLocal(ent) && gi.cvar("sv_test_loadout", "0", CVAR_LATCH)->value &&
+		!gi.cvar("sv_dm_profiles", "0", CVAR_NOSET)->value &&
+		!strcmp(gi.cvar("sv_ruleset", "standard", 0)->string, "standard");
 }
 
 /* Selecting an ultimate cancels the current timed effect and refills the meter.
@@ -345,6 +493,7 @@ void
 QM_ApplyDeathmatchUpgrades(edict_t *ent)
 {
 	gclient_t *client = ent->client;
+	QM_ApplyLoadout(&client->loadout);
 	if (QM_TestLoadoutEnabled(ent))
 	{
 		dm_loadout_t *kit = &client->loadout;
@@ -368,7 +517,8 @@ QM_ApplyDeathmatchUpgrades(edict_t *ent)
 
 	ent->max_health = client->pers.max_health += health_bonus;
 	ent->health = client->pers.health += health_bonus;
-	client->pers.inventory[ITEM_INDEX(FindItem("Jacket Armor"))] = armor_bonus;
+	if (armor_bonus)
+		client->pers.inventory[ITEM_INDEX(FindItem("Jacket Armor"))] = armor_bonus;
 }
 
 void
@@ -503,51 +653,59 @@ QM_SelectUnlock(edict_t *ent, qboolean perk, int id)
 {
 	quartermaster_t *shop = &ent->client->quartermaster;
 	dm_loadout_t *loadout = &ent->client->loadout;
-	const qm_unlock_t *offer = perk ? &perks[id] : &ultimates[id];
+	int state = QM_OfferState(perk, id);
+	int cost = QM_Price(perk, id);
 	unsigned int *owned = perk ? &loadout->owned_perks : &loadout->owned_ultimates;
 	unsigned int bit = 1u << id;
 
-	if (!deathmatch->value)
-	{
-		return "";
-	}
+	if (!deathmatch->value || !state)
+		return "Unavailable on this server";
+	if (state == RULE_FORCED)
+		return "Required on this server";
 	if (perk ? (loadout->perks & bit) != 0 : loadout->ultimate == id)
 	{
 		if (perk)
 		{
 			loadout->perks &= ~bit;
+			loadout->preferred_perks &= ~bit;
 		}
 		else
 		{
 			loadout->ultimate = ULT_NONE;
+			if (loadout->preferred_ultimate == id)
+				loadout->preferred_ultimate = ULT_NONE;
 			ent->client->deathmatch_round.ultimate_end = 0;
 		}
 		return "Unequipped";
 	}
-	if (perk && QM_CountBits(loadout->perks) >= DM_MAX_PERKS)
+	if (perk && QM_CountBits(loadout->perks) >= QM_PerkLimit())
 	{
 		return "Unequip a perk first";
 	}
-	qboolean buying = !(*owned & bit);
+	qboolean buying = state == RULE_PURCHASABLE && !(*owned & bit);
 	if (buying)
 	{
-		if (shop->progress.sprues < offer->cost)
+		if (shop->progress.sprues < cost)
 		{
 			return "You need more Sprues";
 		}
-		shop->progress.sprues -= offer->cost;
+		shop->progress.sprues -= cost;
 		*owned |= bit;
 		G_PlayerSound(ent, QM_UPGRADE_SOUND);
 	}
 	if (perk)
 	{
 		loadout->perks |= bit;
+		if (*owned & bit)
+			loadout->preferred_perks |= bit;
 	}
 	else
 	{
 		/* A deployed Mounted timer can outlive the player. Do not transfer it. */
 		ent->client->deathmatch_round.ultimate_end = 0;
 		loadout->ultimate = id;
+		if (*owned & bit)
+			loadout->preferred_ultimate = id;
 	}
 	return buying ? "Unlocked and equipped" : "Equipped";
 }
@@ -558,7 +716,9 @@ QM_BuyUpgrade(edict_t *ent, int upgrade, int *spent)
 	quartermaster_progress_t *progress = &ent->client->quartermaster.progress;
 	int tier = QM_Tier(ent->client, upgrade);
 
-	if (tier == QM_MaxTier())
+	if (!QM_MaxTier(upgrade))
+		return "Unavailable on this server";
+	if (tier == QM_MaxTier(upgrade))
 	{
 		return va("Already at Tier %s", tier_names[tier]);
 	}
@@ -566,12 +726,12 @@ QM_BuyUpgrade(edict_t *ent, int upgrade, int *spent)
 	{
 		return "One tier per round";
 	}
-	if (progress->sprues < QM_UpgradePrice(tier))
+	if (progress->sprues < QM_UpgradePrice(upgrade, tier))
 	{
 		return "You need more Sprues";
 	}
 
-	*spent = QM_UpgradePrice(tier);
+	*spent = QM_UpgradePrice(upgrade, tier);
 	progress->sprues -= *spent;
 	progress->tier[upgrade]++;
 	if (deathmatch->value)
@@ -607,26 +767,28 @@ static qboolean
 QM_BotEquip(edict_t *bot, qboolean perk, int id, unsigned int keep)
 {
 	dm_loadout_t *kit = &bot->client->loadout;
-	const qm_unlock_t *offer = perk ? &perks[id] : &ultimates[id];
+	int state = QM_OfferState(perk, id);
+	if (!state)
+		return false;
 	unsigned int bit = 1u << id;
-	qboolean buying = !((perk ? kit->owned_perks : kit->owned_ultimates) & bit);
+	qboolean buying = state == RULE_PURCHASABLE && !((perk ? kit->owned_perks : kit->owned_ultimates) & bit);
 
 	if (perk ? (kit->perks & bit) != 0 : kit->ultimate == id)
 	{
 		return true;
 	}
-	if (buying && bot->client->quartermaster.progress.sprues < offer->cost)
+	if (buying && bot->client->quartermaster.progress.sprues < QM_Price(perk, id))
 	{
 		return false;
 	}
-	if (perk && QM_CountBits(kit->perks) == DM_MAX_PERKS)
+	if (perk && QM_CountBits(kit->perks) >= QM_PerkLimit())
 	{
 		/* Keep the other favorite and replace the cheapest remaining perk. */
-		unsigned int replaceable = kit->perks & ~keep;
+		unsigned int replaceable = kit->perks & ~keep & ~QM_ForcedPerks();
 		int replace = -1;
 		for (int i = 0; i < PERK_COUNT; ++i)
 		{
-			if ((replaceable & (1u << i)) && (replace < 0 || perks[i].cost < perks[replace].cost))
+			if ((replaceable & (1u << i)) && (replace < 0 || QM_Price(true, i) < QM_Price(true, replace)))
 			{
 				replace = i;
 			}
@@ -640,7 +802,7 @@ QM_BotEquip(edict_t *bot, qboolean perk, int id, unsigned int keep)
 	QM_SelectUnlock(bot, perk, id);
 	if (buying)
 	{
-		QM_LogBotPurchase(bot, offer->name, offer->cost);
+		QM_LogBotPurchase(bot, perk ? pp_perks[id].name : pp_ultimates[id].name, QM_Price(perk, id));
 	}
 	return true;
 }
@@ -650,7 +812,6 @@ QM_BotEquip(edict_t *bot, qboolean perk, int id, unsigned int keep)
 static qboolean
 QM_BotUnlock(edict_t *bot, qboolean perk, int budget)
 {
-	const qm_unlock_t *offers = perk ? perks : ultimates;
 	dm_loadout_t *kit = &bot->client->loadout;
 	unsigned int owned = perk ? kit->owned_perks : kit->owned_ultimates;
 	int count = perk ? PERK_COUNT : ULT_COUNT - 1;
@@ -660,11 +821,12 @@ QM_BotUnlock(edict_t *bot, qboolean perk, int budget)
 	for (int i = 0; i < count; ++i)
 	{
 		int id = (start + count - i) % count + (perk ? 0 : 1);
-		if (owned & (1u << id))
+		int state = QM_OfferState(perk, id);
+		if (!state || (owned & (1u << id)) || (perk ? (kit->perks & (1u << id)) != 0 : kit->ultimate == id))
 		{
 			continue;
 		}
-		if (offers[id].cost > budget)
+		if (state == RULE_PURCHASABLE && QM_Price(perk, id) > budget)
 		{
 			if (owned)
 			{
@@ -691,7 +853,7 @@ QM_BotUpgrade(edict_t *bot, const bot_personality_t *style)
 	{
 		int track = regular ? (slot + i) % QM_UPGRADE_COUNT : style->shop.upgrades[i];
 		int tier = QM_Tier(client, track);
-		if (tier == QM_MaxTier() || (client->deathmatch_round.upgrades_bought & (1u << track)))
+		if (tier == QM_MaxTier(track) || (client->deathmatch_round.upgrades_bought & (1u << track)))
 		{
 			continue;
 		}
@@ -704,13 +866,15 @@ QM_BotUpgrade(edict_t *bot, const bot_personality_t *style)
 	}
 	if (best >= 0)
 	{
+		int before = QM_Tier(client, best);
 		QM_BuyUpgrade(bot, best, &spent);
-		if (spent)
+		if (QM_Tier(client, best) > before)
 		{
 			QM_LogBotPurchase(bot, QM_UpgradeName(best), spent);
+			return true;
 		}
 	}
-	return spent != 0;
+	return false;
 }
 
 /* Buy one useful tier early. Bank the remaining balance until both
@@ -720,19 +884,31 @@ QM_BotBuildKit(edict_t *bot, const bot_personality_t *style)
 {
 	const bot_shop_t *plan = &style->shop;
 	unsigned int keep = (1u << plan->perks[0]) | (1u << plan->perks[1]);
-	qboolean primary = QM_BotEquip(bot, true, plan->perks[0], keep);
+	qboolean primary = !QM_OfferState(true, plan->perks[0]) ||
+		QM_BotEquip(bot, true, plan->perks[0], keep);
 
 	if (!primary && !bot->client->loadout.perks)
 	{
 		/* The other perk may already be affordable. */
 		QM_BotEquip(bot, true, plan->perks[1], keep);
 	}
-	qboolean ultimate = QM_BotEquip(bot, false, plan->ultimate, 0);
+	qboolean ultimate = QM_OfferState(false, plan->ultimate) ?
+		QM_BotEquip(bot, false, plan->ultimate, 0) : bot->client->loadout.ultimate ||
+		!QM_PageEnabled(QM_PAGE_ULTIMATES) || QM_BotUnlock(bot, false, bot->client->quartermaster.progress.sprues);
 	if (!bot->client->quartermaster.progress.tier[plan->upgrades[0]])
 	{
 		QM_BotUpgrade(bot, style);
 	}
-	return primary && ultimate && QM_BotEquip(bot, true, plan->perks[1], keep);
+	if (QM_CountBits(bot->client->loadout.perks) >= QM_PerkLimit() &&
+		!(bot->client->loadout.perks & ~(keep | QM_ForcedPerks())))
+		return ultimate;
+	if (!primary || !ultimate)
+		return false;
+	if (QM_OfferState(true, plan->perks[1]))
+		return QM_BotEquip(bot, true, plan->perks[1], keep);
+	if (!bot->client->loadout.perks && QM_PageEnabled(QM_PAGE_PERKS))
+		QM_BotUnlock(bot, true, bot->client->quartermaster.progress.sprues);
+	return true;
 }
 
 static qboolean
@@ -740,23 +916,29 @@ QM_BotRotateKit(edict_t *bot, const bot_personality_t *style)
 {
 	quartermaster_progress_t *progress = &bot->client->quartermaster.progress;
 	dm_loadout_t *kit = &bot->client->loadout;
-	int tiers = 0;
+	int tiers = 0, available = 0;
 
-	if (!kit->perks)
+	qboolean perks = QM_PageEnabled(QM_PAGE_PERKS);
+	qboolean ultimates = QM_PageEnabled(QM_PAGE_ULTIMATES);
+	if (perks && !(kit->perks & ~QM_ForcedPerks()))
 	{
 		int budget = progress->sprues;
 		/* Reserve enough for a starter ultimate if we can afford both.
 		 * The catalog order follows the HUD artwork, not the prices. */
-		if (!kit->ultimate)
+		if (!kit->ultimate && ultimates)
 		{
 			int cheapest_perk = INT_MAX, cheapest_ultimate = INT_MAX;
 			for (int i = 0; i < PERK_COUNT; ++i)
 			{
-				cheapest_perk = Q_min(cheapest_perk, perks[i].cost);
+				int state = QM_OfferState(true, i);
+				if (state && state != RULE_FORCED)
+					cheapest_perk = Q_min(cheapest_perk, state == RULE_PURCHASABLE ? QM_Price(true, i) : 0);
 			}
 			for (int i = 1; i < ULT_COUNT; ++i)
 			{
-				cheapest_ultimate = Q_min(cheapest_ultimate, ultimates[i].cost);
+				int state = QM_OfferState(false, i);
+				if (state && state != RULE_FORCED)
+					cheapest_ultimate = Q_min(cheapest_ultimate, state == RULE_PURCHASABLE ? QM_Price(false, i) : 0);
 			}
 			if (budget >= cheapest_perk + cheapest_ultimate)
 			{
@@ -768,7 +950,7 @@ QM_BotRotateKit(edict_t *bot, const bot_personality_t *style)
 			return false;
 		}
 	}
-	if (!kit->ultimate && !QM_BotUnlock(bot, false, progress->sprues))
+	if (ultimates && !kit->ultimate && !QM_BotUnlock(bot, false, progress->sprues))
 	{
 		return false;
 	}
@@ -779,17 +961,19 @@ QM_BotRotateKit(edict_t *bot, const bot_personality_t *style)
 	int nu = QM_CountBits(kit->owned_ultimates);
 	for (int i = 0; i < QM_UPGRADE_COUNT; ++i)
 	{
-		tiers += progress->tier[i];
+		tiers += QM_Tier(bot->client, i);
+		available += QM_MaxTier(i);
 	}
-	if (tiers < np + nu - 1 && !QM_BotUpgrade(bot, style))
+	if (tiers < available && tiers < np + nu - 1 && !QM_BotUpgrade(bot, style))
 	{
 		return false;
 	}
-	if (np < PERK_COUNT || nu < ULT_COUNT - 1)
-	{
-		qboolean perk = np < PERK_COUNT && (np <= nu || nu == ULT_COUNT - 1);
-		return QM_BotUnlock(bot, perk, progress->sprues);
-	}
+	if (perks && (np <= nu || !ultimates) && QM_BotUnlock(bot, true, progress->sprues))
+		return true;
+	if (ultimates && QM_BotUnlock(bot, false, progress->sprues))
+		return true;
+	if (perks && np > nu && ultimates)
+		QM_BotUnlock(bot, true, progress->sprues);
 	return true;
 }
 
@@ -1010,7 +1194,7 @@ static void
 QM_UpgradePreview(edict_t *ent, char *layout, int upgrade)
 {
 	int tier = QM_Tier(ent->client, upgrade);
-	qboolean maxed = tier == QM_MaxTier();
+	qboolean maxed = tier == QM_MaxTier(upgrade);
 	int i, shown = 0;
 	char line[40] = "";
 
@@ -1117,6 +1301,7 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 		Q_max(0, rows - QM_WEAPON_VISIBLE_ROWS)) : 0;
 	int last = weapons ? Q_min(rows, first + QM_WEAPON_VISIBLE_ROWS) : rows;
 	qboolean has_unaffordable = false;
+	int page_mask = 0;
 	int i;
 
 	/* The themed client uses the page and equipped tiers to decorate the
@@ -1155,11 +1340,21 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 	{
 		int seconds = (int)ceilf(level.intermissiontime + DM_AWARDS_DURATION +
 			DM_SHOP_DURATION - level.time);
+		static const char *const labels[] = {"PERKS", "ULTIMATES", "UPGRADES"};
+		char tabs[36] = "";
+		for (i = 0; i < ARRLEN(dm_pages); ++i)
+		{
+			if (!QM_PageEnabled(dm_pages[i]))
+				continue;
+			page_mask |= 1 << i;
+			if (*tabs)
+				Q_strlcat(tabs, " ", sizeof(tabs));
+			Q_strlcat(tabs, shop->page == dm_pages[i] ? va("[%s]", labels[i]) : labels[i], sizeof(tabs));
+		}
 
 		QM_LayoutLine(layout, 44, respawning ? "Changes apply on your next spawn" :
 			va("Next round in %ds", seconds), false);
-		QM_LayoutLine(layout, 61, perk ? "[PERKS] Ultimates Upgrades" :
-			unlocks ? "Perks [ULTIMATES] Upgrades" : "Perks Ultimates [UPGRADES]", true);
+		QM_LayoutLine(layout, 61, tabs, true);
 	}
 	else if (weapons)
 	{
@@ -1182,18 +1377,23 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 		char line[42];
 		char marker = focus == i ? '>' : ' ';
 		int price = 0;
+		if (!QM_RowEnabled(shop->page, i))
+			continue;
 
 		if (unlocks)
 		{
 			int id = perk ? QM_PerkForRow(i) : QM_UltimateForRow(i);
-			const qm_unlock_t *offer = perk ? &perks[id] : &ultimates[id];
+			int state = QM_OfferState(perk, id);
+			int cost = state == RULE_PURCHASABLE ? QM_Price(perk, id) : 0;
+			const char *name = perk ? pp_perks[id].name : pp_ultimates[id].name;
 			unsigned int bit = 1u << id;
 			qboolean owned = ((perk ? loadout->owned_perks : loadout->owned_ultimates) & bit) != 0;
 			qboolean equipped = perk ? (loadout->perks & bit) != 0 : loadout->ultimate == id;
 
-			price = owned ? 0 : offer->cost;
-			Com_sprintf(line, sizeof(line), "%c %-16s %8s %4d", marker, offer->name,
-				equipped ? "EQUIPPED" : owned ? "OWNED" : "", offer->cost);
+			price = owned ? 0 : cost;
+			Com_sprintf(line, sizeof(line), "%c %-16s %8s %4d", marker, name,
+				state == RULE_FORCED ? "FORCED" : equipped ? "EQUIPPED" : owned ? "OWNED" :
+				state >= RULE_UNLOCKED ? "FREE" : "", cost);
 		}
 		else if (weapons)
 		{
@@ -1222,14 +1422,14 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 		{
 			int tier = QM_Tier(ent->client, i);
 
-			if (tier == QM_MaxTier())
+			if (tier == QM_MaxTier(i))
 			{
 				Com_sprintf(line, sizeof(line), "%c %-20s    %2s   MAX", marker,
 					QM_UpgradeName(i), tier_names[tier]);
 			}
 			else
 			{
-				price = QM_UpgradePrice(tier);
+				price = QM_UpgradePrice(i, tier);
 				Com_sprintf(line, sizeof(line), "%c %-20s %3s>%-3s %4d", marker,
 					QM_UpgradeName(i), tier_names[tier], tier_names[tier + 1],
 					price);
@@ -1238,7 +1438,8 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 
 		if (price > progress->sprues)
 		{
-			Q_strlcat(line, " *", sizeof(line));
+			/* The HUD price column is six characters wide. */
+			Q_strlcat(line, price >= 10000 ? "*" : " *", sizeof(line));
 			has_unaffordable = true;
 		}
 
@@ -1250,11 +1451,13 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 	{
 		if (focus < rows)
 		{
-			QM_LayoutLine(layout, 169, perk ? perks[QM_PerkForRow(focus)].description :
-				ultimates[QM_UltimateForRow(focus)].description, false);
+			QM_LayoutLine(layout, 169, perk ? perk_description[QM_PerkForRow(focus)] :
+				ultimate_description[QM_UltimateForRow(focus)], false);
 		}
-		QM_LayoutLine(layout, 180, perk ? va("Perks %d/%d", QM_CountBits(loadout->perks),
-			DM_MAX_PERKS) : va("Ultimate %d/1", loadout->ultimate != ULT_NONE), false);
+		int extras = pp_rules.forced_consumes_slot ? 0 : QM_CountBits(QM_ForcedPerks());
+		QM_LayoutLine(layout, 180, perk ? va(extras ? "Perks %d/%d +%d" : "Perks %d/%d",
+			QM_CountBits(loadout->perks) - extras, QM_PerkLimit() - extras, extras) :
+			va("Ultimate %d/1", loadout->ultimate != ULT_NONE), false);
 	}
 	else if (weapons)
 	{
@@ -1292,11 +1495,22 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 		QM_LayoutLine(layout, 206, shop->feedback[0] ? shop->feedback :
 			"* Need more Sprues", false);
 	}
-	QM_LayoutLine(layout, 220, respawning ? "L/R TABS  A/RT SELECT  START RESPAWN" :
-		deathmatch->value ? "L/R TABS  A/RT SELECT  START READY" :
-		"LB/LT RB TABS  A/RT SELECT  START READY", false);
+	if (deathmatch->value)
+	{
+		const char *tabs = (page_mask & (page_mask - 1)) ? "L/R TABS  " : "";
+		QM_LayoutLine(layout, 220, va("%sA/RT SELECT  START %s", tabs, respawning ? "RESPAWN" : "READY"), false);
+	}
+	else
+		QM_LayoutLine(layout, 220, "LB/LT RB TABS  A/RT SELECT  START READY", false);
 	Q_strlcat(layout, respawning ? "qmdm qmspawn " :
 		deathmatch->value ? "qmdm " : "qmweapons ", sizeof(layout));
+	if (deathmatch->value)
+	{
+		char caps[QM_UPGRADE_COUNT + 1] = {0};
+		for (i = 0; i < QM_UPGRADE_COUNT; ++i)
+			caps[i] = '0' + QM_MaxTier(i);
+		Q_strlcat(layout, va("qmrules %d %s ", page_mask, caps), sizeof(layout));
+	}
 	if (resupply && focus < rows)
 	{
 		int supply = refills[focus];
@@ -1316,6 +1530,8 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 	gi.unicast(ent, true);
 }
 
+static void QM_Tab(quartermaster_t *shop, int index, int direction);
+
 static void
 QM_ResetShop(edict_t *ent)
 {
@@ -1324,7 +1540,9 @@ QM_ResetShop(edict_t *ent)
 
 	memset(shop, 0, sizeof(*shop));
 	shop->progress = progress;
-	shop->page = deathmatch->value ? QM_PAGE_PERKS : QM_PAGE_UPGRADES;
+	if (deathmatch->value)
+		QM_ApplyLoadout(&ent->client->loadout);
+	QM_Tab(shop, 0, 0);
 	shop->input = ~0u;
 	shop->redraw = true;
 	ent->client->showscores = false;
@@ -1338,7 +1556,7 @@ QM_Enter(edict_t *ent)
 	QM_ResetShop(ent);
 	ent->client->respawn_shop = false;
 	ent->takedamage = DAMAGE_NO;
-	if (deathmatch->value && (ent->svflags & SVF_BOT) && QM_IsPlayer(ent))
+	if (deathmatch->value && (ent->svflags & SVF_BOT) && QM_IsPlayer(ent) && QM_ShopEnabled())
 	{
 		QM_BotShop(ent);
 		ent->client->quartermaster.ready = true;
@@ -1387,10 +1605,17 @@ QM_Move(quartermaster_t *shop, int rows, int direction, int page)
 	{
 		shop->page = page;
 		shop->row = 0;
+		/* Only enabled tabs with at least one selectable row reach here. */
+		while (!QM_RowEnabled(page, shop->row))
+			shop->row++;
 	}
 	else
 	{
-		shop->row = (Q_clamp(shop->row, 0, rows) + direction + rows + 1) % (rows + 1);
+		do
+		{
+			shop->row = (Q_clamp(shop->row, 0, rows) + direction + rows + 1) % (rows + 1);
+		}
+		while (shop->row != rows && !QM_RowEnabled(shop->page, shop->row));
 	}
 	shop->redraw = true;
 }
@@ -1398,15 +1623,22 @@ QM_Move(quartermaster_t *shop, int rows, int direction, int page)
 static void
 QM_Tab(quartermaster_t *shop, int index, int direction)
 {
-	static const int tabs[][3] = {
-		{QM_PAGE_UPGRADES, QM_PAGE_RESUPPLY, QM_PAGE_WEAPONS},
-		{QM_PAGE_PERKS, QM_PAGE_ULTIMATES, QM_PAGE_UPGRADES}
-	};
-	const int *pages = tabs[deathmatch->value != 0];
+	int pages[] = {QM_PAGE_UPGRADES, QM_PAGE_RESUPPLY, QM_PAGE_WEAPONS};
+	int count = ARRLEN(pages);
+	if (deathmatch->value)
+	{
+		count = 0;
+		for (int i = 0; i < ARRLEN(dm_pages); ++i)
+			if (QM_PageEnabled(dm_pages[i]))
+				pages[count++] = dm_pages[i];
+	}
+	if (index >= count)
+		return;
 	if (direction)
 	{
-		index = shop->page == pages[1] ? 1 : shop->page == pages[2] ? 2 : 0;
-		index = (index + 3 + direction) % 3;
+		while (index < count && shop->page != pages[index])
+			index++;
+		index = (index + count + direction) % count;
 	}
 	QM_Move(shop, 0, 0, pages[index]);
 }
@@ -1614,7 +1846,7 @@ QM_Frame(void)
 		}
 	}
 
-	if (shop_timeout || (players > 0 && ready == players))
+	if (!QM_ShopEnabled() || shop_timeout || (players > 0 && ready == players))
 	{
 		return true;
 	}

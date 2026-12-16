@@ -74,6 +74,10 @@ OnSameTeam(edict_t *ent1, edict_t *ent2)
 		return false;
 	}
 
+	if (dm_match_mode == MATCH_ZOMBIES)
+		return ent1->client && ent2->client &&
+			ent1->client->deathmatch_round.infected == ent2->client->deathmatch_round.infected;
+
 	if (!DM_IsTeamMatch() && !((int)(dmflags->value) & (DF_MODELTEAMS | DF_SKINTEAMS)))
 	{
 		return false;
@@ -275,7 +279,7 @@ Cmd_Give_f(edict_t *ent)
 				continue;
 			}
 
-			if (!(it->flags & IT_WEAPON))
+			if (!(it->flags & IT_WEAPON) || !DM_ItemAllowed(it))
 			{
 				continue;
 			}
@@ -326,7 +330,8 @@ Cmd_Give_f(edict_t *ent)
 
 		it = FindItem("Body Armor");
 		info = (gitem_armor_t *)it->info;
-		ent->client->pers.inventory[ITEM_INDEX(it)] = info->max_count;
+		if (DM_ItemAllowed(it))
+			ent->client->pers.inventory[ITEM_INDEX(it)] = info->max_count;
 
 		if (!give_all)
 		{
@@ -364,7 +369,7 @@ Cmd_Give_f(edict_t *ent)
 				continue;
 			}
 
-			if (it->flags & (IT_ARMOR | IT_WEAPON | IT_AMMO))
+			if ((it->flags & (IT_ARMOR | IT_WEAPON | IT_AMMO)) || !DM_ItemAllowed(it))
 			{
 				continue;
 			}
@@ -389,7 +394,7 @@ Cmd_Give_f(edict_t *ent)
 		}
 	}
 
-	if (!it->pickup)
+	if (!it->pickup || !DM_ItemAllowed(it))
 	{
 		gi.cprintf(ent, PRINT_HIGH, "non-pickup item\n");
 		return;
@@ -1920,7 +1925,7 @@ PP_ThrowQuickGrenade(edict_t *ent, const gitem_t *item)
 	vec3_t forward, right;
 	vec3_t start;
 
-	if (!item || ent->health <= 0 || ent->client->resp.spectator ||
+	if (DM_IsZombie(ent) || !DM_ItemAllowed(item) || ent->health <= 0 || ent->client->resp.spectator ||
 		ent->client->dm_mount || ent->client->tank || ent->client->jeep || PP_HelicopterForPilot(ent) ||
 		(ent->client->ps.pmove.pm_flags & PMF_ON_LADDER))
 	{
@@ -2006,6 +2011,12 @@ ClientCommand(edict_t *ent)
 	}
 
 	cmd = gi.argv(0);
+
+	if (Q_stricmp(cmd, "mystats") == 0)
+	{
+		Progress_Stats(ent);
+		return;
+	}
 
 	if (Q_stricmp(cmd, "players") == 0)
 	{

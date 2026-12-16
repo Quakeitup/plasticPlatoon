@@ -550,7 +550,7 @@ SM_PlayerOrder(const void *a, const void *b)
 	return Q_stricmp(x->name, y->name);
 }
 
-static const char *const vote_frags[] = {"0", "5", "10", "15", "20", "25", "30", "40", "50", "75", "100"};
+static const char *const vote_frags[] = {"0", "1", "2", "3", "5", "10", "15", "20", "25", "30", "40", "50", "75", "100"};
 static const char *const vote_times[] = {"0", "5", "10", "15", "20", "30", "45", "60"};
 
 /* The vote page's choices start at what the server has now. */
@@ -584,7 +584,7 @@ SM_BuildVote(void)
 {
 	const char *const *frags = vote_frags, *const *times = vote_times;
 	static const char *const modes[] = {"ffa", "team"};
-	static const char *const mode_shown[] = {"Free for all", "Team deathmatch"};
+	static const char *const mode_shown[] = {"No", "Yes"};
 	sm_row_t *r;
 	char text[64];
 
@@ -609,11 +609,11 @@ SM_BuildVote(void)
 	SM_Action("Go to the next map", "!Vote to end this round?|cmd callvote nextmap", "Ends the round now.", false);
 	SM_Action("Restart this map", "!Vote to restart the map?|cmd callvote restart", "Starts the round over.", false);
 
-	r = SM_Row(R_VALUE, "Frag limit");
+	r = SM_Row(R_VALUE, "Score limit");
 	Q_strlcpy(r->value, frags[vote_frag], sizeof(r->value));
 	Q_strlcpy(r->left, "&vf-", sizeof(r->left));
 	Q_strlcpy(r->right, "&vf+", sizeof(r->right));
-	Com_sprintf(r->enter, sizeof(r->enter), "!Vote for a frag limit of %s?|cmd callvote fraglimit %s",
+	Com_sprintf(r->enter, sizeof(r->enter), "!Vote for a score limit of %s?|cmd callvote fraglimit %s",
 		frags[vote_frag], frags[vote_frag]);
 	Q_strlcpy(r->hint, "Left and right choose, ENTER calls the vote. 0 = no limit.", sizeof(r->hint));
 
@@ -640,12 +640,12 @@ SM_BuildVote(void)
 		difficulty_values[vote_skill], difficulty_values[vote_skill]);
 	Q_strlcpy(r->hint, "Left and right choose, ENTER calls the vote.", sizeof(r->hint));
 
-	r = SM_Row(R_VALUE, "Game mode");
+	r = SM_Row(R_VALUE, "Teams");
 	Q_strlcpy(r->value, mode_shown[vote_mode], sizeof(r->value));
 	Q_strlcpy(r->left, "&vm", sizeof(r->left));
 	Q_strlcpy(r->right, "&vm", sizeof(r->right));
 	Com_sprintf(text, sizeof(text), "%s", modes[vote_mode]);
-	Com_sprintf(r->enter, sizeof(r->enter), "!Vote for %s? The map restarts.|cmd callvote mode %s",
+	Com_sprintf(r->enter, sizeof(r->enter), "!Teams: %s? The map restarts.|cmd callvote mode %s",
 		mode_shown[vote_mode], text);
 	Q_strlcpy(r->hint, "Left and right choose, ENTER calls the vote.", sizeof(r->hint));
 
@@ -664,7 +664,7 @@ SM_BuildMain(void)
 
 	SM_Header(sm.admin ? "Server control" : "Server control  (admin)");
 	SM_Link("Maps", P_MAPS, "", "Change the map, restart, edit the rotation.", true);
-	SM_Link("Limits", P_LIMITS, "", "Frag limit, time limit, player slots.", true);
+	SM_Link("Limits", P_LIMITS, "", "Score limit, time limit, player slots.", true);
 	Com_sprintf(line, sizeof(line), "Players  (%d)", sm.player_count);
 	SM_Link(line, P_PLAYERS, "", "Kick, ban, change teams, look at bots.", true);
 	SM_Link("Game mode and rules", P_MODES, "", "Free for all or teams, weapons stay, friendly fire...", true);
@@ -765,12 +765,12 @@ SM_BuildRotation(void)
 static void
 SM_BuildLimits(void)
 {
-	static const char *const frags[] = {"0", "5", "10", "15", "20", "25", "30", "40", "50", "75", "100"};
+	static const char *const frags[] = {"0", "1", "2", "3", "5", "10", "15", "20", "25", "30", "40", "50", "75", "100"};
 	static const char *const times[] = {"0", "5", "10", "15", "20", "30", "45", "60", "90"};
 	static const char *const slots[] = {"4", "6", "8", "10", "12", "14", "16", "20", "24", "32"};
 	SM_Header("Round");
-	SM_Choice("Frag limit", SM_Get("fraglimit"), frags, NULL, ARRLEN(frags), "cmd ppmenu do set fraglimit",
-		"First to this many frags wins the round. 0 = no limit.");
+	SM_Choice("Score limit", SM_Get("fraglimit"), frags, NULL, ARRLEN(frags), "cmd ppmenu do set fraglimit",
+		"Frags, points, captures or round wins. 0 = no limit.");
 	SM_Choice("Time limit (minutes)", SM_Get("timelimit"), times, NULL, ARRLEN(times), "cmd ppmenu do set timelimit",
 		"The round ends after this long. 0 = no limit.");
 	SM_Header("Server");
@@ -861,16 +861,30 @@ SM_BuildModes(void)
 		{"armor", "Armor pickups", "Armor on the map."},
 		{"same_map", "Stay on this map", "Ignore the rotation."},
 	};
-	const char *mode = SM_Get("mode_next");
-	sm_row_t *r;
+	qboolean teams = !strcmp(SM_Get("mode"), "team");
+	int current = SM_GetInt("matchmode");
+	int choices[] = {MATCH_DEATHMATCH, MATCH_HILL, MATCH_SURVIVAL, teams ? MATCH_CTF : MATCH_ZOMBIES};
+	int at = 0;
+	for (int i = 0; i < ARRLEN(choices); ++i)
+		if (choices[i] == current) at = i;
 	SM_Header("Game mode");
-	r = SM_Row(R_VALUE, "Mode");
-	Q_strlcpy(r->value, !strcmp(SM_Get("mode"), "team") ? "Team deathmatch" : "Free for all", sizeof(r->value));
-	Com_sprintf(r->enter, sizeof(r->enter), "!Switch to %s? The map restarts.|cmd ppmenu do mode %s",
-		!strcmp(mode, "team") ? "free for all" : "team deathmatch", !strcmp(mode, "team") ? "ffa" : "team");
+	sm_row_t *r = SM_Row(R_VALUE, "Teams");
+	Q_strlcpy(r->value, teams ? "Yes" : "No", sizeof(r->value));
+	Com_sprintf(r->enter, sizeof(r->enter), "!Turn teams %s? The map restarts.|cmd ppmenu do mode %s",
+		teams ? "off" : "on", teams ? "ffa" : "team");
 	Q_strlcpy(r->left, r->enter, sizeof(r->left));
 	Q_strlcpy(r->right, r->enter, sizeof(r->right));
-	Q_strlcpy(r->hint, "Teams are green and red. Switching restarts the map.", sizeof(r->hint));
+	Q_strlcpy(r->hint, "Changing teams resets exclusive modes to Deathmatch.", sizeof(r->hint));
+	r->locked = !sm.admin;
+	r = SM_Row(R_VALUE, "Mode");
+	Q_strlcpy(r->value, PP_MatchName(current), sizeof(r->value));
+	int left = choices[(at + ARRLEN(choices) - 1) % ARRLEN(choices)];
+	int right = choices[(at + 1) % ARRLEN(choices)];
+	const char *prompt = "!Play %s? The map restarts.|cmd ppmenu do matchmode %d";
+	Com_sprintf(r->left, sizeof(r->left), prompt, PP_MatchName(left), left);
+	Com_sprintf(r->right, sizeof(r->right), prompt, PP_MatchName(right), right);
+	Q_strlcpy(r->enter, r->right, sizeof(r->enter));
+	Q_strlcpy(r->hint, "Left or right changes mode. Check the score limit after switching.", sizeof(r->hint));
 	r->locked = !sm.admin;
 	SM_Header("Match rules");
 	for (int i = 0; i < ARRLEN(rules); i++)
@@ -1223,7 +1237,7 @@ SM_Local(const char *what)
 		return;
 	}
 	if (!strncmp(what, "vf", 2))
-		vote_frag = (vote_frag + step + 11) % 11;
+		vote_frag = (vote_frag + step + ARRLEN(vote_frags)) % ARRLEN(vote_frags);
 	else if (!strncmp(what, "vt", 2))
 		vote_time = (vote_time + step + 8) % 8;
 	else if (!strncmp(what, "vb", 2))
@@ -1412,7 +1426,7 @@ SM_Draw(void)
 	if (sm.received)
 	{
 		Com_sprintf(line, sizeof(line), "%s  -  %s  -  %s  -  %d player%s", SM_Get("hostname"),
-			SM_MapTitle(SM_Get("mapname")), !strcmp(SM_Get("mode"), "team") ? "Team deathmatch" : "Free for all",
+			SM_MapTitle(SM_Get("mapname")), PP_MatchName(SM_GetInt("matchmode")),
 			sm.player_count, sm.player_count == 1 ? "" : "s");
 		SM_Text(x + 22, y + 32, line, true, (w - 36) / 8, 1);
 	}

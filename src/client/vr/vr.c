@@ -632,6 +632,9 @@ VR_DrawScope(const refdef_t *view, float yaw)
 		Draw_Fill(start, mid - 1, 80, 2, 15);
 		Draw_Fill(mid - 1, start, 2, 80, 15);
 	}
+	if (crosshair->value)
+		SCR_DrawBloom(mid, mid, 2, &cl.frame.playerstate,
+			CL_PreviousPlayerState(&cl.frame, cl.frames), cl.lerpfrac);
 	R_EndFrame();
 	VR_MaskLens();
 	vr.scope_drawn = VR_Release(&vr.scope);

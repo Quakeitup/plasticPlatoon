@@ -10,7 +10,12 @@ float pm_airaccelerate;
 static cvar_t yes = {.value = 1}, no;
 cvar_t *cl_predict = &yes, *cl_paused = &no, *cl_showmiss = &no;
 void Com_Printf(const char *fmt, ...) { abort(); }
-void Pmove(pmove_t *pm) { pm->s.origin[0] += pm->cmd.msec; }
+static qboolean expect_zombie;
+void Pmove(pmove_t *pm)
+{
+	assert(pm->zombie == expect_zombie);
+	pm->s.origin[0] += pm->cmd.msec;
+}
 int CM_HeadnodeForBox(vec3_t a, vec3_t b) { abort(); }
 int CM_PointContents(vec3_t p, int head) { abort(); }
 int CM_TransformedPointContents(vec3_t p, int head, vec3_t org, vec3_t ang) { abort(); }
@@ -34,6 +39,15 @@ int main(void)
 	CL_PredictMovement();
 	assert(cl.predicted_origin[0] == 5);
 	assert(cl.predicted_origins[11][0] == 16 && cl.predicted_sequences[11] == 11);
+	/* Infection shares a stat slot with objectives from other modes. */
+	cl.frame.playerstate.stats[STAT_OBJECTIVE_A + 1] = 1;
+	CL_PredictMovement();
+	cl.frame.playerstate.stats[STAT_MATCH_MODE] = MATCH_ZOMBIES;
+	expect_zombie = true;
+	CL_PredictMovement();
+	cl.frame.playerstate.stats[STAT_OBJECTIVE_A + 1] = 0;
+	expect_zombie = false;
+	CL_PredictMovement();
 	/* Snapshot finally arrives with a one-unit correction. */
 	cls.realtime = 100;
 	cl.frame.command_ack = 11;

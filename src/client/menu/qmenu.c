@@ -225,6 +225,7 @@ Menu_DrawCompact(menuframework_s *menu)
 			continue;
 		}
 		Draw_Fill(8, y, row_width, height - 2, selected ? PP_UI_FOCUS : PP_UI_ROW);
+		M_PointerRow(menu, i, 8, y, row_width, height);
 		if (selected)
 		{
 			Draw_Fill(8, y, 3, height - 2, PP_UI_BRASS);
@@ -632,6 +633,14 @@ Menu_Draw(menuframework_s *menu)
 	/* draw contents */
 	for (i = 0; i < menu->nitems; i++)
 	{
+		menucommon_s *row = menu->items[i];
+		int height = i + 1 < menu->nitems ?
+			((menucommon_s *)menu->items[i + 1])->y - row->y : 12;
+		if (row->type != MTYPE_SEPARATOR && !(row->flags & QMF_INACTIVE))
+		{
+			M_PointerRow(menu, i, 0, (menu->y + row->y - 2) * scale, VID_WIDTH,
+				Q_max(height, 8) * scale);
+		}
 		switch (((menucommon_s *)menu->items[i])->type)
 		{
 			case MTYPE_FIELD:

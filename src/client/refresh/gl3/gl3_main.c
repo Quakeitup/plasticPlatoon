@@ -916,7 +916,7 @@ GL3_DrawSpriteModel(entity_t *e, gl3model_t *currentmodel)
 		VectorCopy(forward, up);
 
 		/* Roll determines which axis is used for sprite width */
-		if (fabs(e->angles[2]) > 45.0f)
+		if (!(e->flags & RF_SPRITE_ROLL) && fabs(e->angles[2]) > 45.0f)
 		{
 			/* Vertical plane: use entity up for sprite width */
 			VectorScale(sprite_up, -1, right);

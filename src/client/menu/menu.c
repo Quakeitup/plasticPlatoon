@@ -31,6 +31,7 @@
 
 #include <ctype.h>
 #include "../header/client.h"
+#include "../../common/header/pp_rules.h"
 #include "../cl_splitscreen.h"
 #include "../input/header/input.h"
 #include "../input/header/gyro.h"
@@ -68,6 +69,7 @@ static void M_Menu_SplitScreenLobby_f(void);
 static void SplitScreenLobby_Close(void);
 static void SplitScreenLobby_MenuDraw(void);
 static void M_Menu_DMOptions_f(void);
+static void RulesEditor_Open(void);
 void M_Menu_Video_f(void);
 static void M_Menu_Options_f(void);
 static void M_Menu_Keys_f(void);
@@ -100,6 +102,8 @@ typedef struct
 static menulayer_t m_layers[MAX_MENU_DEPTH];
 static menulayer_t m_active;		/* active menu layer */
 static int m_menudepth;
+static int pointer_direction, pointer_x;
+static qboolean menu_gamepad, pointer_moved;
 
 static qboolean
 M_IsGame(const char *gamename)
@@ -787,6 +791,7 @@ M_Main_Draw(void)
 		qboolean selected = item == focus;
 		int row_gap = Q_max(1, (int)(2 * scale));
 
+		M_PointerRow(&s_main, i, x, y, panel, row_height);
 		Draw_Fill(x, y, panel, row_height - row_gap, selected ? PP_UI_FOCUS : PP_UI_ROW);
 		if (selected)
 		{
@@ -5153,12 +5158,34 @@ static const char *coop_difficulties[] = {"Easy", "Medium", "Hard", "Hard+", NUL
 static const char *coop_yes_no_names[] = {"no", "yes", NULL};
 static const char *bot_difficulties[] = {"Easy", "Normal", "Hard", "Brutal", NULL};
 static const char *team_names[] = {"Auto", "Green", "Red", NULL};
-enum { MATCH_DEATHMATCH, MATCH_TEAM_DEATHMATCH, MATCH_COOP };
+static menulist_s s_teams_box;
+static menufield_s s_mode_limits[MATCH_COUNT];
+/* Same positions for shared choices, including co-op. */
+enum { MODE_EXCLUSIVE = 3, MODE_COOP };
+static const char *solo_modes[] = {"Deathmatch", "King of the Hill", "Survival", "Zombies", "Co-op", NULL};
+static const char *team_modes[] = {"Deathmatch", "King of the Hill", "Survival", "Capture the Flag", "Co-op", NULL};
+
+static pp_match_t
+StartServer_Mode(void)
+{
+	if (!M_IsGame(BASEDIRNAME) || s_rules_box.curvalue == MODE_COOP)
+		return MATCH_DEATHMATCH;
+	if (s_rules_box.curvalue == MODE_EXCLUSIVE)
+		return s_teams_box.curvalue ? MATCH_CTF : MATCH_ZOMBIES;
+	return s_rules_box.curvalue;
+}
 
 static void
 DMOptionsFunc(void *self)
 {
-	M_Menu_DMOptions_f();
+	if (M_IsGame(BASEDIRNAME))
+	{
+		RulesEditor_Open();
+	}
+	else
+	{
+		M_Menu_DMOptions_f();
+	}
 }
 
 #define MAX_COOP_CHOICES (MAX_SAVESLOTS * MAX_SAVEPAGES * 2 + 4)
@@ -5236,7 +5263,7 @@ StartServer_AddRow(menucommon_s *item)
 static qboolean
 StartServer_IsCoop(void)
 {
-	return !M_IsGame("ctf") && s_rules_box.curvalue == (M_IsGame(BASEDIRNAME) ? MATCH_COOP : 0);
+	return !M_IsGame("ctf") && s_rules_box.curvalue == (M_IsGame(BASEDIRNAME) ? MODE_COOP : 0);
 }
 
 static void
@@ -5245,7 +5272,21 @@ RulesChangeFunc(void *self)
 	qboolean ctf = M_IsGame("ctf");
 	qboolean coop = StartServer_IsCoop();
 	qboolean split = SS_IsSplitScreenSelected();
-	qboolean teams = M_IsGame(BASEDIRNAME) && s_rules_box.curvalue == MATCH_TEAM_DEATHMATCH;
+	qboolean platoon = M_IsGame(BASEDIRNAME);
+	qboolean teams = platoon && !coop && s_teams_box.curvalue;
+	if (platoon)
+	{
+		s_rules_box.itemnames = teams ? team_modes : solo_modes;
+		if (self == &s_teams_box && s_rules_box.curvalue == MODE_EXCLUSIVE)
+			s_rules_box.curvalue = MATCH_DEATHMATCH;
+		static const char *hints[] = {
+			"Score a point for each frag", "Hold the hill. It moves every 60 seconds",
+			"One life per round. Last side standing wins",
+			"Eliminated humans turn green. Last human wins",
+			"Bring their flag home while yours is safe"
+		};
+		s_rules_box.generic.statusbar = coop ? NULL : hints[StartServer_Mode()];
+	}
 
 	s_startserver_menu.nitems = 0;
 	if (!ctf)
@@ -5260,6 +5301,7 @@ RulesChangeFunc(void *self)
 	}
 	else
 	{
+		if (platoon) StartServer_AddRow(&s_teams_box.generic);
 		StartServer_AddRow(&s_startmap_list.generic);
 		if (ctf)
 		{
@@ -5267,7 +5309,9 @@ RulesChangeFunc(void *self)
 		}
 		StartServer_AddRow(&s_timelimit_field.generic);
 		s_fraglimit_field.generic.name = teams ? "team frag limit" : "frag limit";
-		StartServer_AddRow(&s_fraglimit_field.generic);
+		pp_match_t mode = StartServer_Mode();
+		StartServer_AddRow(mode == MATCH_DEATHMATCH ? &s_fraglimit_field.generic :
+			&s_mode_limits[mode].generic);
 		if (M_IsGame(BASEDIRNAME))
 		{
 			StartServer_AddRow(&s_bot_count_field.generic);
@@ -5322,6 +5366,7 @@ StartServer_ExecuteConfig(const ss_match_config_t *config, qboolean activate_spl
 	Cvar_SetValue("deathmatch", config->deathmatch);
 	Cvar_SetValue("coop", config->coop);
 	Cvar_SetValue("sv_team_deathmatch", config->team_deathmatch);
+	Cvar_SetValue("sv_matchmode", config->match_mode);
 	if (M_IsGame(BASEDIRNAME))
 	{
 		int flags = Cvar_VariableValue("dmflags");
@@ -5407,7 +5452,8 @@ StartServer_Launch(int save_index)
 
 	config.coop = StartServer_IsCoop();
 	config.deathmatch = !config.coop;
-	config.team_deathmatch = M_IsGame(BASEDIRNAME) && s_rules_box.curvalue == MATCH_TEAM_DEATHMATCH;
+	config.team_deathmatch = M_IsGame(BASEDIRNAME) && !config.coop && s_teams_box.curvalue;
+	config.match_mode = StartServer_Mode();
 	config.friendly_fire = (s_coop_friendlyfire_box.curvalue != 0);
 	config.host_team = s_startserver_team_box.curvalue;
 	config.difficulty = s_coop_difficulty_box.curvalue;
@@ -5448,6 +5494,18 @@ StartServer_Launch(int save_index)
 	{
 		const char *level = s_startmap_list.itemnames[s_startmap_list.curvalue];
 		const char *map = level ? strchr(level, '\n') : NULL;
+		if (M_IsGame(BASEDIRNAME))
+		{
+			/* The saved profile may have been moved or edited since selection.
+			 * Show the error while the current session is still intact. */
+			pp_rules_t rules;
+			char error[PP_RULE_ERROR];
+			if (!PP_RulesLoad(&rules, FS_Gamedir(), Cvar_VariableString("sv_ruleset"), error))
+			{
+				RulesEditor_Open();
+				return;
+			}
+		}
 		if (!map)
 		{
 			SplitScreenMenuBlockedMessage("No deathmatch maps are available.");
@@ -5457,7 +5515,8 @@ StartServer_Launch(int save_index)
 			Q_min(sizeof(config.map_title), (size_t)(map - level) + 1));
 		Q_strlcpy(config.startmap, map + 1, sizeof(config.startmap));
 		config.timelimit = strtod(s_timelimit_field.buffer, NULL);
-		config.fraglimit = strtod(s_fraglimit_field.buffer, NULL);
+		config.fraglimit = strtod(config.match_mode == MATCH_DEATHMATCH ? s_fraglimit_field.buffer :
+			s_mode_limits[config.match_mode].buffer, NULL);
 		if (M_IsGame(BASEDIRNAME))
 		{
 			/* Match the server's default for an unset deathmatch capacity. */
@@ -5814,9 +5873,7 @@ StartServer_MenuInit(void)
 {
 	static const char *rules[] = {"Co-op", "Deathmatch", NULL};
 	static const char *rogue_rules[] = {"Co-op", "Deathmatch", "Tag", NULL};
-	static const char *platoon_modes[] = {
-		[MATCH_DEATHMATCH] = "Deathmatch", [MATCH_TEAM_DEATHMATCH] = "Team Deathmatch", [MATCH_COOP] = "Co-op", NULL
-	};
+	static const char *teams[] = {"No", "Yes", NULL};
 	qboolean platoon = M_IsGame(BASEDIRNAME);
 	float scale = SCR_GetMenuScale();
 
@@ -5827,9 +5884,14 @@ StartServer_MenuInit(void)
 
 	s_rules_box.generic.type = MTYPE_SPINCONTROL;
 	s_rules_box.generic.name = platoon ? "mode" : "rules";
-	s_rules_box.itemnames = platoon ? platoon_modes : M_IsGame("rogue") ? rogue_rules : rules;
+	s_rules_box.itemnames = platoon ? solo_modes : M_IsGame("rogue") ? rogue_rules : rules;
 	s_rules_box.curvalue = 0;
 	s_rules_box.generic.callback = RulesChangeFunc;
+	s_teams_box.generic.type = MTYPE_SPINCONTROL;
+	s_teams_box.generic.name = "teams";
+	s_teams_box.itemnames = teams;
+	s_teams_box.curvalue = 0;
+	s_teams_box.generic.callback = RulesChangeFunc;
 	s_startserver_team_box.generic.type = MTYPE_SPINCONTROL;
 	s_startserver_team_box.generic.name = "your team";
 	s_startserver_team_box.itemnames = team_names;
@@ -5886,8 +5948,19 @@ StartServer_MenuInit(void)
 	s_fraglimit_field.generic.flags = QMF_NUMBERSONLY;
 	s_fraglimit_field.generic.statusbar = "D-PAD +/-5   0 = NO LIMIT";
 	s_fraglimit_field.length = s_fraglimit_field.visible_length = 3;
-	Q_strlcpy(s_fraglimit_field.buffer, Cvar_VariableString("fraglimit"),
+	Q_strlcpy(s_fraglimit_field.buffer, platoon && Cvar_VariableValue("sv_matchmode") ?
+		"0" : Cvar_VariableString("fraglimit"),
 		sizeof(s_fraglimit_field.buffer));
+	for (int mode = MATCH_HILL; mode < MATCH_COUNT; ++mode)
+	{
+		menufield_s *limit = &s_mode_limits[mode];
+		*limit = s_fraglimit_field;
+		limit->generic.name = mode == MATCH_HILL ? "point limit" :
+			mode == MATCH_CTF ? "capture limit" : "win limit";
+		limit->generic.statusbar = mode == MATCH_HILL ? "D-PAD +/-5   0 = NO LIMIT" : "D-PAD +/-1   0 = NO LIMIT";
+		Q_strlcpy(limit->buffer, mode == MATCH_HILL ? "100" : "3", sizeof(limit->buffer));
+		limit->cursor = strlen(limit->buffer);
+	}
 
 	s_bot_count_field.generic.type = MTYPE_FIELD;
 	s_bot_count_field.generic.name = "bot count";
@@ -5928,7 +6001,7 @@ StartServer_MenuInit(void)
 	s_hostname_field.cursor = strlen(s_hostname_field.buffer);
 
 	s_startserver_dmoptions_action.generic.type = MTYPE_ACTION;
-	s_startserver_dmoptions_action.generic.name = " deathmatch flags";
+	s_startserver_dmoptions_action.generic.name = platoon ? " custom rules" : " deathmatch flags";
 	s_startserver_dmoptions_action.generic.flags = QMF_LEFT_JUSTIFY;
 	s_startserver_dmoptions_action.generic.x = 24 * scale;
 	s_startserver_dmoptions_action.generic.callback = DMOptionsFunc;
@@ -5948,6 +6021,12 @@ static void
 StartServer_MenuDraw(void)
 {
 	s_startserver_menu.title = "MATCH SETTINGS";
+	if (M_IsGame(BASEDIRNAME))
+	{
+		static char profile[48];
+		Com_sprintf(profile, sizeof(profile), "Ruleset  %.31s", Cvar_VariableString("sv_ruleset"));
+		s_startserver_dmoptions_action.generic.statusbar = profile;
+	}
 	StartServer_DrawMenu(&s_startserver_menu);
 }
 
@@ -5959,17 +6038,20 @@ StartServer_MenuKey(int key)
 	qboolean max_players = field == &s_maxclients_field;
 	qboolean bot_count = field == &s_bot_count_field;
 
-	if (Key_GetEventGamepadIndex() >= 0 &&
-		(max_players || bot_count || field == &s_timelimit_field || field == &s_fraglimit_field) &&
-		(direction == K_LEFTARROW || direction == K_RIGHTARROW))
+	if ((Key_GetEventGamepadIndex() >= 0 || key == K_MOUSE1) &&
+		(max_players || bot_count || field == &s_timelimit_field || field == &s_fraglimit_field ||
+		 field == &s_mode_limits[StartServer_Mode()]) &&
+		(key == K_MOUSE1 || direction == K_LEFTARROW || direction == K_RIGHTARROW))
 	{
 		long limit = strtol(field->buffer, NULL, 10);
-		int step = max_players || bot_count ? 1 : 5;
+		int step = max_players || bot_count ||
+			(field == &s_mode_limits[StartServer_Mode()] && StartServer_Mode() != MATCH_HILL) ? 1 : 5;
 		int min = max_players ? 2 : 0;
 		int max = max_players ? (StartServer_IsCoop() ? COOP_MAX_PLAYERS : MAX_CLIENTS) :
 			(bot_count ? MAX_CLIENTS - 1 : 999);
 
-		limit = Q_clamp(limit, min, max) + (direction == K_LEFTARROW ? -step : step);
+		int delta = key == K_MOUSE1 ? pointer_direction : (direction == K_LEFTARROW ? -1 : 1);
+		limit = Q_clamp(limit, min, max) + delta * step;
 		Com_sprintf(field->buffer, sizeof(field->buffer), "%ld", Q_clamp(limit, min, max));
 		field->cursor = strlen(field->buffer);
 		return menu_move_sound;
@@ -6668,6 +6750,7 @@ AddressBook_SaveField(const menufield_s *field)
 }
 
 #include "address_keyboard.inc"
+#include "rules_editor.inc"
 
 static void
 AddressBook_MenuInit(void)
@@ -7581,7 +7664,7 @@ PlayerConfig_MenuInit(void)
 		s_player_team_box.generic.type = MTYPE_SPINCONTROL;
 		s_player_team_box.generic.name = "team";
 		s_player_team_box.generic.y = 122;
-		s_player_team_box.generic.statusbar = "Team Deathmatch only";
+		s_player_team_box.generic.statusbar = "Team matches only";
 		s_player_team_box.curvalue = PP_TeamFromColor(Cvar_VariableString("pp_team"));
 		s_player_team_box.itemnames = team_names;
 		Menu_AddItem(&s_player_config_menu, &s_player_team_box);
@@ -7886,6 +7969,7 @@ M_Menu_Quit_f(void)
 void
 M_Init(void)
 {
+	Cvar_Get("sv_ruleset", "standard", CVAR_ARCHIVE);
 	Cmd_AddCommand("playermodels", ListModels_f);
 
 	Cmd_AddCommand("menu_main", M_Menu_Main_f);
@@ -7953,9 +8037,74 @@ M_DrawMenuBackground(void)
 		draw_width, draw_height, pic);
 }
 
+/* Route clicks only on screens that supply row bounds. Other menus retain
+ * their original button bindings, including the control binding prompt. */
+typedef struct {
+	int x, y, w, h, row;
+	menuframework_s *menu;
+} pointer_row_t;
+static pointer_row_t pointer_rows[MAXMENUITEMS];
+static int pointer_count;
+static menuframework_s *pointer_menu;
+
+qboolean
+M_UsesPointer(void)
+{
+	return cls.key_dest == key_menu && (m_active.draw == M_Main_Draw ||
+		m_active.draw == Multiplayer_MenuDraw || m_active.draw == StartServer_MenuDraw ||
+		m_active.draw == DMOptions_MenuDraw || m_active.draw == RulesEditor_Draw ||
+		m_active.draw == AddressKeyboard_Draw);
+}
+
+qboolean
+M_ShowPointer(void)
+{
+	return pointer_moved && !menu_gamepad;
+}
+
+void
+M_PointerRow(menuframework_s *menu, int index, int x, int y, int width, int height)
+{
+	if (pointer_count >= MAXMENUITEMS || m_active.draw != menu->draw || !M_UsesPointer())
+	{
+		return;
+	}
+	pointer_rows[pointer_count++] = (pointer_row_t){x, y, width, height, index, menu};
+}
+
+void
+M_PointerMove(float x, float y, int width, int height)
+{
+	menu_gamepad = false;
+	pointer_moved = true;
+	pointer_menu = NULL;
+	if (width <= 0 || height <= 0)
+	{
+		return;
+	}
+	x *= (float)viddef.width / width;
+	y *= (float)viddef.height / height;
+	for (int i = 0; i < pointer_count; ++i)
+	{
+		menuframework_s *menu = pointer_rows[i].menu;
+		int left = pointer_rows[i].x, top = pointer_rows[i].y;
+		if (menu->draw != m_active.draw || x < left || x >= left + pointer_rows[i].w ||
+			y < top || y >= top + pointer_rows[i].h)
+		{
+			continue;
+		}
+		pointer_menu = menu;
+		pointer_x = x;
+		pointer_direction = x < left + pointer_rows[i].w / 2 ? -1 : 1;
+		menu->cursor = pointer_rows[i].row;
+		break;
+	}
+}
+
 void
 M_Draw(void)
 {
+	pointer_count = 0;
 	if (cls.key_dest != key_menu)
 	{
 		return;
@@ -8008,6 +8157,42 @@ M_Keydown(int key)
 	if (m_active.key)
 	{
 		const char *s;
+		if (M_UsesPointer())
+		{
+			menu_gamepad = Key_GetEventGamepadIndex() >= 0 || (key >= K_JOY_FIRST_BTN && key < K_LAST);
+			if (key == K_MOUSE1)
+			{
+				if (!pointer_menu || pointer_menu->draw != m_active.draw)
+				{
+					return;
+				}
+				if (pointer_menu != &address_keyboard)
+				{
+					menucommon_s *row = Menu_ItemAtCursor(pointer_menu);
+					if (row && row->type == MTYPE_SPINCONTROL)
+					{
+						menulist_s *list = (menulist_s *)row;
+						int count = 0;
+						while (list->itemnames[count])
+							++count;
+						if (count)
+						{
+							list->curvalue = (list->curvalue + count + pointer_direction) % count;
+							if (row->callback)
+								row->callback(row);
+							S_StartLocalSound(menu_move_sound);
+						}
+						return;
+					}
+				}
+			}
+			else if (key == K_MOUSE2 || key == K_MOUSE4)
+				key = K_ESCAPE;
+			else if (key == K_MWHEELUP)
+				key = K_UPARROW;
+			else if (key == K_MWHEELDOWN)
+				key = K_DOWNARROW;
+		}
 		if ((s = m_active.key(key)) != 0)
 		{
 			S_StartLocalSound((char *)s);

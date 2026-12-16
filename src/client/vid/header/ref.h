@@ -79,6 +79,7 @@ typedef struct entity_s {
 /* Local render flag. Mirror both the second hand and its attached effects
  * relative to the player's preferred hand, without changing the hand cvar. */
 #define RF_OFFHAND 0x00800000
+#define RF_SPRITE_ROLL 0x01000000 /* Use continuous roll instead of selecting a sprite plane. */
 static inline qboolean
 R_WeaponMirrored(int flags, float hand)
 {

@@ -28,6 +28,23 @@
 
 #include "../header/local.h"
 
+/* Team awards share a layout but each connection gets its own soundtrack.
+ * Use the final scores even when the time limit ended the match. */
+static void
+SendTeamAwardsMusic(edict_t *ent)
+{
+	pp_team_t side = DM_PlayerTeam(ent);
+	int green = DM_TeamScore(PP_TEAM_GREEN), red = DM_TeamScore(PP_TEAM_RED);
+	qboolean lost = !ent->client->resp.spectator &&
+		((side == PP_TEAM_GREEN && green < red) || (side == PP_TEAM_RED && red < green));
+
+	gi.WriteByte(svc_configstring);
+	gi.WriteShort(CS_CDTRACK);
+	gi.WriteString(lost ? PP_DM_MUSIC_PREFIX PP_ROUND_LOST_MUSIC :
+			PP_DM_MUSIC_PREFIX PP_MISSION_COMPLETE_MUSIC);
+	gi.unicast(ent, true);
+}
+
 void
 MoveClientToIntermission(edict_t *ent)
 {
@@ -87,6 +104,8 @@ MoveClientToIntermission(edict_t *ent)
 	{
 		if (!(ent->svflags & SVF_BOT))
 		{
+			if (DM_IsTeamMatch())
+				SendTeamAwardsMusic(ent);
 			DM_SendAwards(ent);
 			gi.unicast(ent, true);
 		}
@@ -196,7 +215,8 @@ BeginIntermission(edict_t *targ)
 	{
 		level.intermission_state = INTERMISSION_DM_AWARDS;
 		DM_AwardMatchSprues();
-		gi.configstring(CS_CDTRACK, PP_DM_MUSIC_PREFIX PP_MISSION_COMPLETE_MUSIC);
+		if (!DM_IsTeamMatch())
+			gi.configstring(CS_CDTRACK, PP_DM_MUSIC_PREFIX PP_MISSION_COMPLETE_MUSIC);
 	}
 	else if (mission_complete)
 	{
@@ -521,6 +541,8 @@ G_SetStats(edict_t *ent)
 	stats[STAT_ADS_MOVE_SCALE] = PP_Weapon_ADSMoveScaleMilli(ent);
 	PP_Feedback_SetStats(ent);
 	stats[STAT_WEAPON_READY] = WeaponReadyToFire(ent);
+	float bloom = PP_Weapon_ActiveBloom(ent);
+	stats[STAT_WEAPON_BLOOM] = (short)lroundf(1000.0f * Q_clamp(bloom, 0.0f, 10.0f));
 	Coop_RescueStats(ent);
 	if ((QM_Campaign() || deathmatch->value) && !ent->client->resp.spectator)
 	{
@@ -710,6 +732,7 @@ G_SetStats(edict_t *ent)
 	/* frags */
 	ent->client->ps.stats[STAT_FRAGS] = ent->client->resp.score;
 	G_SetTeamScores(stats);
+	DM_ModeStats(ent);
 
 	/* help icon / current weapon if not shown */
 	if (ent->client->pers.helpchanged && (level.framenum & 8))
@@ -784,8 +807,11 @@ G_SetStats(edict_t *ent)
 	else if (!(ent->svflags & SVF_BOT) && !level.intermissiontime && !ground_vehicle &&
 		stats[STAT_COOP_RESCUE] != COOP_RESCUE_IN_REACH)
 	{
-		stats[STAT_LAYOUTS] |= PP_HelicopterBoardingTarget(ent) ? LAYOUT_HELICOPTER_BOARD :
-			PP_GroundVehicleBoardingHint(ent);
+		if (!DM_IsZombie(ent))
+		{
+			stats[STAT_LAYOUTS] |= PP_HelicopterBoardingTarget(ent) ? LAYOUT_HELICOPTER_BOARD :
+				PP_GroundVehicleBoardingHint(ent);
+		}
 
 		if (!(stats[STAT_LAYOUTS] & (LAYOUT_HELICOPTER_BOARD | LAYOUT_TANK_BOARD |
 			LAYOUT_JEEP_BOARD)) && PP_Ladder_CanGrabHint(ent))

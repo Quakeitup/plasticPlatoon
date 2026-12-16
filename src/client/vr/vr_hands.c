@@ -10,10 +10,11 @@ typedef struct
 	const char *view_path, *model_path;
 	vec3_t anchor;
 	struct model_s *model;
+	const float *muzzle;
 } attachment_t;
 
 #define HELD(view, name, x, y, z) {"models/weapons/v_" view "/tris.md2", \
-	"players/soldier/w_" name ".md2", {x, y, z}, NULL}
+	"players/soldier/w_" name ".md2", {x, y, z}, NULL, NULL}
 #define STANDARD(view, name) HELD(view, name, 10.2f, -4.75f, 12.8f)
 static attachment_t attachments[] = {
 	HELD("blast", "blaster", 9.33f, -4.99f, 12.38f),
@@ -26,10 +27,10 @@ static attachment_t attachments[] = {
 	STANDARD("chain", "chaingun"),
 	STANDARD("launch", "glauncher"),
 	STANDARD("rocket", "rlauncher"),
-	{"models/weapons/v_hyperb/tris.md2", "models/vr/wand.md2", {0, 0, 0}, NULL},
+	{"models/weapons/v_hyperb/tris.md2", "models/vr/wand.md2", {0, 0, 0}, NULL, NULL},
 	STANDARD("rail", "railgun"),
 	STANDARD("bfg", "bfg"),
-	{"models/weapons/v_handgr/tris.md2", "models/vr/grenade.md2", {0, 0, 0}, NULL}
+	{"models/weapons/v_handgr/tris.md2", "models/vr/grenade.md2", {0, 0, 0}, NULL, NULL}
 };
 #undef STANDARD
 #undef HELD
@@ -39,10 +40,29 @@ static struct model_s *hands[2];
 void
 VR_RegisterHands(void)
 {
+	/* build_vr_hands.py centers the standalone wand on GRIP at 0.30 scale. */
+	static const vec3_t wand_tip = {17.4f, 0, 2.4f};
 	hands[0] = R_RegisterModel("models/vr/hand_r.md2");
 	hands[1] = R_RegisterModel("models/vr/hand_l.md2");
 	for (size_t i = 0; i < ARRLEN(attachments); ++i)
+	{
 		attachments[i].model = R_RegisterModel(attachments[i].model_path);
+		attachments[i].muzzle = !strcmp(attachments[i].model_path, "models/vr/wand.md2") ?
+			wand_tip : CL_HeldMuzzlePoint(attachments[i].model_path);
+	}
+}
+
+/* One-based, so a cleared effect has no tracked attachment. Latch the
+ * firing hand when the event arrives, before its animation advances. */
+int
+VR_FlashHand(void)
+{
+	int hand = VR_AimHand();
+	const player_state_t *ps = &cl.frame.playerstate;
+	if (hand < 0 || !ps->gunindex || ps->stats[STAT_DM_MOUNT]) return 0;
+	if (CL_DualPistols(ps) && ps->gunframe == 5 && !CL_FirePredict_Pending())
+		hand = 1 - hand;
+	return hand + 1;
 }
 
 static const attachment_t *
@@ -115,5 +135,13 @@ VR_AddHands(refdef_t *scene, XrVector3f head, float yaw, const vec3_t center)
 		ent.skin = CL_PlayerWeaponSkin(owner, !strcmp(held->model_path, "models/vr/wand.md2") ?
 			held->view_path : held->model_path);
 		scene->entities[scene->num_entities++] = ent;
+		if (held->muzzle)
+		{
+			vec3_t tip;
+			VectorMA(ent.origin, held->muzzle[0], forward, tip);
+			VectorMA(tip, -held->muzzle[1], right, tip);
+			VectorMA(tip, held->muzzle[2], up, tip);
+			CL_AddVRMuzzleFlashes(scene, hand + 1, tip, angles);
+		}
 	}
 }

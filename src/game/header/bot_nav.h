@@ -28,6 +28,7 @@ typedef struct
 	vec3_t origin;
 	vec3_t mins, maxs;
 	bot_nav_goal_kind_t kind;
+	float radius; /* optional pursuit arrival distance */
 } bot_nav_goal_t;
 
 typedef enum

@@ -41,6 +41,7 @@
 #include "header/gyro.h"
 #include "../header/keyboard.h"
 #include "../header/client.h"
+#include "../menu/header/qmenu.h"
 #include "../cl_splitscreen.h"
 #include "header/controller_registry.h"
 #include "header/ads.h"
@@ -970,6 +971,18 @@ IN_Update(void)
 	while (SDL_PollEvent(&event))
 	{
 
+		if ((event.type == SDL_MOUSEMOTION || event.type == SDL_MOUSEBUTTONDOWN) && M_UsesPointer())
+		{
+			qboolean click = event.type == SDL_MOUSEBUTTONDOWN;
+			SDL_Window *window = SDL_GetWindowFromID(click ? event.button.windowID : event.motion.windowID);
+			if (window)
+			{
+				int width = 0, height = 0;
+				SDL_GetWindowSize(window, &width, &height);
+				M_PointerMove(click ? event.button.x : event.motion.x,
+					click ? event.button.y : event.motion.y, width, height);
+			}
+		}
 		switch (event.type)
 		{
 			case SDL_MOUSEWHEEL:
@@ -1432,7 +1445,15 @@ IN_Update(void)
 
 	// calling GLimp_GrabInput() each frame is a bit ugly but simple and should work.
 	// The called SDL functions return after a cheap check, if there's nothing to do.
-	GLimp_GrabInput(want_grab);
+	qboolean pointer = M_UsesPointer();
+	GLimp_GrabInput(want_grab && !pointer);
+	static qboolean cursor_visible;
+	qboolean show_cursor = pointer && M_ShowPointer();
+	if (show_cursor != cursor_visible)
+	{
+		SDL_ShowCursor(show_cursor ? SDL_ENABLE : SDL_DISABLE);
+		cursor_visible = show_cursor;
+	}
 
 	// We need to save the frame time so other subsystems
 	// know the exact time of the last input events.

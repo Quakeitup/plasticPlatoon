@@ -142,6 +142,7 @@ SplitScreenLobby_InitPlayer(int slot_index)
 	ss_local_player_t *slot = SS_GetSlot(slot_index);
 	int skin_index = SplitScreenLobby_FindSoldierSkin(slot->skin);
 
+	if (!SS_GetPendingMatch()->team_deathmatch) slot->team = PP_TEAM_AUTO;
 	if (SS_GetPendingMatch()->team_deathmatch && slot->team == PP_TEAM_AUTO)
 	{
 		int teams[PP_TEAM_COUNT] = {0};
@@ -397,7 +398,8 @@ SplitScreenLobby_MenuDraw(void)
 	const char *summary = match->coop && !match->save_slot[0] ?
 		va(scale < 1.0f ? "Co-op  |  %s" : "Co-op  |  New campaign  |  %s",
 			coop_difficulties[match->difficulty]) :
-		va("%s  |  %s", match->coop ? "Co-op" : match->team_deathmatch ? "Team Deathmatch" : "Deathmatch", title);
+		va("%s%s  |  %s", match->team_deathmatch && match->match_mode != MATCH_CTF ? "Team " : "",
+			match->coop ? "Co-op" : PP_MatchName(match->match_mode), title);
 	SplitScreenLobby_DrawText(x + (int)(8 * scale), y + (int)(22 * vertical), w,
 		summary, text_scale, false);
 

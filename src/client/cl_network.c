@@ -28,6 +28,8 @@
 #include "cl_splitscreen.h"
 #include "../client/sound/header/local.h"
 
+#include <errno.h>
+
 void CL_ParseStatusMessage(void);
 void CL_WriteConfiguration(void);
 
@@ -139,8 +141,50 @@ CL_CoopPlayerId(void)
 	return id->string;
 }
 
+/* A separate, random guest ID per destination host. Different ports on
+ * that host share it. Keep it out of userinfo and unrelated servers. */
+static const char *
+CL_DMPlayerId(netadr_t adr)
+{
+	char host[33], path[MAX_OSPATH + 64];
+	static char id[33];
+	byte random[16];
+	int length = adr.type == NA_IP ? 4 : 16;
+	for (int i = 0; i < length; ++i)
+		Com_sprintf(host + i * 2, 3, "%02x", adr.ip[i]);
+	Com_sprintf(path, sizeof(path), "%s/dm_profiles/%s.id", FS_Gamedir(), host);
+	FILE *file = fopen(path, "rb");
+	if (file)
+	{
+		size_t bytes = fread(id, 1, sizeof(id), file);
+		fclose(file);
+		id[32] = 0;
+		if (bytes == 32 && strspn(id, "0123456789abcdef") == 32)
+			return id;
+		Com_Printf("Invalid player ID file. Joining as a guest.\n");
+		return "";
+	}
+
+	if (errno == ENOENT && Sys_RandomBytes(random, sizeof(random)))
+	{
+		for (int i = 0; i < 16; ++i)
+			Com_sprintf(id + i * 2, 3, "%02x", random[i]);
+		FS_CreatePath(path);
+		file = fopen(path, "wbx");
+		if (file)
+		{
+			size_t bytes = fwrite(id, 1, 32, file);
+			if (!fclose(file) && bytes == 32)
+				return id;
+			remove(path);
+		}
+	}
+	Com_Printf("Could not save player ID. Joining as a guest.\n");
+	return "";
+}
+
 static void
-CL_SendConnectPacket(const netadr_t *challenge_address, qboolean coop_profile)
+CL_SendConnectPacket(const netadr_t *challenge_address, const char *profile)
 {
 	netadr_t adr;
 	int port;
@@ -171,7 +215,8 @@ CL_SendConnectPacket(const netadr_t *challenge_address, qboolean coop_profile)
 
 	Netchan_OutOfBandPrint(NS_CLIENT, adr, "connect %i %i %i \"%s\" %s\n",
 			PROTOCOL_VERSION, port, cls.challenge, SS_PrimaryUserinfo(),
-			coop_profile ? CL_CoopPlayerId() : "");
+			profile && !strcmp(profile, "coop-profile") ? CL_CoopPlayerId() :
+			profile && !strcmp(profile, "dm-profile") ? CL_DMPlayerId(adr) : "");
 }
 
 /*
@@ -188,7 +233,7 @@ CL_CheckForResend(void)
 		cls.state = ca_connecting;
 		Q_strlcpy(cls.servername, "localhost", sizeof(cls.servername));
 		/* we don't need a challenge on the localhost */
-		CL_SendConnectPacket(NULL, false);
+		CL_SendConnectPacket(NULL, NULL);
 		return;
 	}
 
@@ -759,7 +804,7 @@ CL_ConnectionlessPacket(void)
 	if (!strcmp(c, "challenge"))
 	{
 		cls.challenge = (int)strtol(Cmd_Argv(1), (char **)NULL, 10);
-		CL_SendConnectPacket(&net_from, !strcmp(Cmd_Argv(3), "coop-profile"));
+		CL_SendConnectPacket(&net_from, Cmd_Argv(3));
 		return;
 	}
 

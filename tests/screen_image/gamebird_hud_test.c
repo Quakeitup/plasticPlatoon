@@ -20,6 +20,8 @@ static int badges, meter_fill, meter_color;
 static char meter_label[32];
 static char portrait[MAX_QPATH];
 static int tank_icons;
+static int bloom_left, bloom_right;
+static qboolean measuring_bloom;
 static char tank_text[256];
 
 void Draw_GetPicSize(int *w, int *h, const char *name)
@@ -56,6 +58,12 @@ void Draw_PicScaled(int x, int y, const char *name, float scale)
 
 void Draw_Fill(int x, int y, int w, int h, int c)
 {
+    if (measuring_bloom && c == 254)
+    {
+        bloom_left = Q_min(bloom_left, x);
+        bloom_right = Q_max(bloom_right, x + w - 1);
+        assert(x + w <= 117 || x > 123);
+    }
     if (graph_columns && w == 1)
     {
         assert(x == --graph_columns);
@@ -281,6 +289,27 @@ static void test_loadout(void)
     SCR_QMDrawMenu(body, &cl.qm_purchase, 0, 0, 1152, 648, true, false);
     assert(strstr(rendered_text, "Tier V acquired") && strstr(rendered_text, "+75"));
     assert(!strcmp(portrait, "pp_qm_body_4.jpg"));
+
+    /* Custom rules omit disabled rows but retain the server's original icon IDs. */
+    setup(240, 240);
+    char filtered[] = "qmperks xv 16 yv 150 string2 \"> Grappling Hook    FORCED    0\" "
+        "yv 180 string \"Perks 1/3\" yv 192 string \"  Ready\" qmdm qmrules 5 20000 ";
+    badges = 0;
+    SCR_QMDrawMenu(filtered, &cl.qm_purchase, 0, 0, 240, 240, false, true);
+    assert(badges == 1 && strstr(rendered_text, "FORCED"));
+    assert(!strcmp(portrait, "pp_qm_perk_hook.jpg"));
+    assert(!strstr(rendered_text, "ULTIMATES") && strstr(rendered_text, "UPGRADES"));
+    setup(1152, 648);
+    char capped[] = "qmup 20000 xv 16 yv 78 string2 \"> Reinforced Body            II   MAX\" "
+        "yv 192 string \"  Ready\" qmdm qmrules 4 20000 ";
+    SCR_QMDrawMenu(capped, &cl.qm_purchase, 0, 0, 1152, 648, true, false);
+    assert(strstr(rendered_text, "Tier II equipped") && !strstr(rendered_text, "+75"));
+    assert(!strstr(rendered_text, "PERKS") && !strstr(rendered_text, "ULTIMATES"));
+    setup(240, 240);
+    char expensive[] = "qmup 00000 xv 16 yv 78 string2 \"> Reinforced Body        0>I   99999*\" "
+        "yv 192 string \"  Ready\" qmdm qmrules 4 55555 ";
+    SCR_QMDrawMenu(expensive, &cl.qm_purchase, 0, 0, 240, 240, false, true);
+    assert(strstr(rendered_text, "99999*"));
     puts("Handheld perk selection, charge progress, ready flash and per-view hints passed");
 }
 
@@ -331,10 +360,71 @@ static void test_tank_hud(void)
     assert(fills > 0);
 }
 
+static void test_round_results(void)
+{
+    check_bounds = true;
+    setup(240, 240);
+    short *stats = cl.frame.playerstate.stats;
+    stats[STAT_MATCH_MODE] = MATCH_ZOMBIES;
+    stats[STAT_OBJECTIVE] = ROUND_OVER;
+    stats[STAT_OBJECTIVE_TIME] = 4;
+    stats[STAT_OBJECTIVE_A+2] = 2;
+    stats[STAT_LAYOUTS] = 1; /* scoreboard over the death camera */
+    Q_strlcpy(cl.clientinfo[1].name, "FifteenLetters!", sizeof(cl.clientinfo[1].name));
+    SCR_DrawRoundResult();
+    assert(!strcmp(rendered_text, "ROUND WINNER FifteenLetters! NEXT ROUND IN 4"));
+    setup(1280, 720);
+    stats[STAT_MATCH_MODE] = MATCH_SURVIVAL;
+    stats[STAT_OBJECTIVE] = ROUND_OVER;
+    stats[STAT_OBJECTIVE_TIME] = 1;
+    stats[STAT_LAYOUTS] = LAYOUT_TEAM_DEATHMATCH;
+    stats[STAT_OBJECTIVE_A+2] = PP_TEAM_RED;
+    SCR_DrawRoundResult();
+    assert(!strcmp(rendered_text, "ROUND WINNER RED TEAM NEXT ROUND IN 1"));
+    text_rows = text_length = 0;
+    stats[STAT_OBJECTIVE_A+2] = 0;
+    SCR_DrawRoundResult();
+    assert(!strcmp(rendered_text, "ROUND OVER DRAW NEXT ROUND IN 1"));
+    fills = text_length = 0;
+    stats[STAT_LAYOUTS] |= LAYOUT_DM_AWARDS;
+    SCR_DrawRoundResult();
+    stats[STAT_LAYOUTS] = 0;
+    stats[STAT_MATCH_MODE] = MATCH_CTF;
+    SCR_DrawRoundResult();
+    stats[STAT_MATCH_MODE] = MATCH_HILL;
+    SCR_DrawRoundResult();
+    stats[STAT_MATCH_MODE] = MATCH_ZOMBIES;
+    stats[STAT_OBJECTIVE] = ROUND_LIVE;
+    SCR_DrawRoundResult();
+    assert(!fills && !text_length);
+    check_bounds = false;
+    puts("Round result banners, draws and match award priority passed");
+}
+
 int main(void)
 {
     setup(240, 240);
     check_bounds = true;
+    player_state_t current = {.gunindex = 1}, previous = current;
+    measuring_bloom = true;
+    bloom_left = 240;
+    SCR_DrawBloom(120, 120, 1, &current, &previous, 1);
+    assert(bloom_left == 240);
+    current.stats[STAT_WEAPON_BLOOM] = 2000;
+    SCR_DrawBloom(120, 120, 1, &current, &previous, .25f);
+    int partial = bloom_right;
+    assert(partial > 125 && bloom_left + bloom_right == 240);
+    SCR_DrawBloom(120, 120, 1, &current, &previous, 1);
+    assert(bloom_right > partial && bloom_left + bloom_right == 240);
+    bloom_right = 0;
+    SCR_DrawBloom(120, 120, 1, &previous, &current, .75f);
+    assert(bloom_right == partial);
+    bloom_right = 0;
+    previous.gunindex = 2;
+    SCR_DrawBloom(120, 120, 1, &previous, &current, .25f);
+    assert(!bloom_right);
+    measuring_bloom = false;
+    setup(240, 240);
     SCR_DrawStats();
     assert(draws > 10);
     assert(icon_x[1] - icon_x[0] == 80 && icon_x[2] - icon_x[1] == 80);
@@ -401,6 +491,7 @@ int main(void)
     text_rows = text_length = 0;
     SCR_ExecuteLayoutString("xv 0 yv 54 cstring2 \"Infiltrate Sandcastle One via the broken wall or drainage pipe. Destroy its communications radio.\"");
     assert(text_rows == 1);
+    test_round_results();
     test_center_messages();
     test_quartermaster_purchase();
     test_respawn_shop();

@@ -1012,6 +1012,8 @@ G_SetClientEffects(edict_t *ent)
 
 	ent->s.effects = 0;
 	ent->s.renderfx = RF_IR_VISIBLE;
+	if (DM_IsZombie(ent))
+		ent->s.renderfx |= RF_PP_INFECTED;
 
 	if ((ent->health <= 0) || level.intermissiontime)
 	{

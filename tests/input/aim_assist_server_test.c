@@ -6,6 +6,7 @@ game_import_t gi;
 game_export_t globals;
 game_locals_t game;
 level_locals_t level;
+pp_match_t dm_match_mode;
 edict_t *g_edicts;
 cvar_t *deathmatch, *dmflags;
 
