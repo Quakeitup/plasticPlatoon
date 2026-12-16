@@ -21,6 +21,11 @@ recovers between short bursts. The M16 also opens with a tighter pattern.
 In `fire_mode`, `bloom_max` caps the increase over base spread. A value of `5.0`
 allows the SMG to reach six times its opening spread before recovery.
 
+Thunderhead opens with the shotgun's spread from the hip and when aiming.
+At five blasts per second, each follow-up adds 8% of the opening width
+from the hip or 4% while aiming, up to 48% extra width. Crouching while
+aiming keeps the opening spread. A one-second pause clears all bloom.
+
 Each weapon's `recoil` block sets the first-person kick: `strength` (0–2),
 `recovery` (how fast it settles, per second), `interval` (shortest time in
 seconds between two kicks), `pitch_kick` (degrees) and `push_back` (units).

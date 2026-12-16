@@ -1145,15 +1145,14 @@ weapon_grenadelauncher_fire(edict_t *ent)
 	vec3_t forward, right;
 	vec3_t start;
 	int damage = 120;
-	int projectile_speed = 600;
-	float radius;
+	int projectile_speed = GRENADE_LAUNCHER_SPEED;
+	/* Scale the circular blast footprint by 33%, independent of damage. */
+	const float radius = 160.0f * sqrtf(1.33f);
 
 	if (!ent)
 	{
 		return;
 	}
-
-	radius = damage + 40;
 
 	if (is_quad)
 	{
@@ -1172,7 +1171,7 @@ weapon_grenadelauncher_fire(edict_t *ent)
 		projectile_speed = (int)(projectile_speed * 1.5f);
 	}
 
-	fire_grenade(ent, start, forward, damage, projectile_speed, 2.5, radius);
+	fire_grenade(ent, start, forward, damage, projectile_speed, 1.5f, radius);
 
 	gi.WriteByte(svc_muzzleflash);
 	gi.WriteShort(ent - g_edicts);
@@ -1195,7 +1194,8 @@ Weapon_GrenadeLauncher(edict_t *ent)
 	static int pause_frames[] = {34, 51, 59, 0};
 	static int fire_frames[] = {6, 0};
 
-	Weapon_Generic(ent, 5, 16, 59, 64, pause_frames,
+	/* Frames 6 through 15 give a ten-tick cycle, including recovery. */
+	Weapon_Generic(ent, 5, 14, 59, 64, pause_frames,
 			fire_frames, weapon_grenadelauncher_fire);
 }
 

@@ -828,6 +828,41 @@ TestSMGSpread(void)
 	puts("SMG spread, sustained fire relative to the M16, and recovery passed");
 }
 
+static void
+TestThunderheadSpread(void)
+{
+	const pp_hitscan_params_t *shotgun = &PP_Weapon_GetParams(WEAP_PP_SHOTGUN)->hitscan;
+	const pp_hitscan_params_t *thunder = &PP_Weapon_GetParams(WEAP_PP_THUNDERHEAD)->hitscan;
+	assert(thunder->hspread == shotgun->hspread && thunder->vspread == shotgun->vspread);
+	assert(thunder->rate_rps == 5);
+
+	for (int ads = 0; ads <= 1; ads++)
+	{
+		gclient_t client = {0};
+		edict_t player = {.client = &client};
+		client.weapon_state.ads_active = ads;
+		float opening = PP_Weapon_GetSpreadMultiplier(&player, WEAP_PP_SHOTGUN);
+		for (int shot = 0; shot < 16; shot++)
+		{
+			float spread = PP_Weapon_GetSpreadMultiplier(&player, WEAP_PP_THUNDERHEAD);
+			float growth = fminf(.48f, shot * (ads ? .04f : .08f));
+			assert(fabsf(spread - opening * (1 + growth)) < .001f);
+			PP_Weapon_AddBloom(&player, WEAP_PP_THUNDERHEAD);
+			PP_Weapon_UpdateBloom(&player, WEAP_PP_THUNDERHEAD, FRAMETIME);
+			PP_Weapon_UpdateBloom(&player, WEAP_PP_THUNDERHEAD, FRAMETIME);
+		}
+		if (ads)
+		{
+			client.ps.pmove.pm_flags = PMF_DUCKED;
+			assert(PP_Weapon_GetSpreadMultiplier(&player, WEAP_PP_THUNDERHEAD) == opening);
+			client.ps.pmove.pm_flags = 0;
+		}
+		PP_Weapon_UpdateBloom(&player, WEAP_PP_THUNDERHEAD, 1.0f);
+		assert(PP_Weapon_GetSpreadMultiplier(&player, WEAP_PP_THUNDERHEAD) == opening);
+	}
+	puts("Thunderhead shotgun opening, gradual hip and ADS bloom, bracing and recovery passed");
+}
+
 int
 main(void)
 {
@@ -878,6 +913,9 @@ main(void)
 	Player(&edicts[3], &clients[2]);
 	TestLoadout(&edicts[1], &edicts[2], &edicts[3]);
 	TestSMGSpread();
+	TestThunderheadSpread();
+	assert(PP_Weapon_LoadProfile("release"));
+	TestThunderheadSpread();
 	TestMissionLog(&edicts[1]);
 	TestMissionLogWriteDir(&edicts[1]);
 	return 0;

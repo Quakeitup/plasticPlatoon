@@ -361,6 +361,9 @@ CheckWeaponCadence(void)
 			rounds[r] = RoundsFired(weapons[w], 3, false);
 			int boosted = RoundsFired(weapons[w], 2, true);
 			assert(boosted == rounds[r]);
+			/* Three seconds also fit three shots at the old 1.2 s cadence. */
+			if (!strcmp(weapons[w], "weapon_grenadelauncher"))
+				assert(RoundsFired(weapons[w], 6, false) == 6);
 		}
 		frame_msec = 100;
 		printf("  %-24s rounds in 3 s at 10/20/40 Hz: %d %d %d\n", weapons[w],

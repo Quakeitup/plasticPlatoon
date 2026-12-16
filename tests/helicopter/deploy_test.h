@@ -85,6 +85,8 @@ static void test_deployments(void)
 
     player = deployment_player(ULT_MOUNTED);
     client->pers.weapon = FindItem("Pistol");
+    client->pers.selected_item = -1;
+    client->weapon_state.current_bloom = .5f;
     player->s.modelindex2 = 255;
     client->ps.gunframe = 5;
     DM_UseUltimate(player);
@@ -114,25 +116,49 @@ static void test_deployments(void)
     UpdateChaseCam(&spectator);
     assert(!viewer.ps.stats[STAT_DM_MOUNT] && VectorLength(viewer.ps.viewoffset) == 0);
     usercmd_t attack = {.buttons = BUTTON_ATTACK};
+    assert(PP_Weapon_ActiveBloom(player) == 0);
     ClientThink(player, &attack);
     ClientThink(player, &attack);
     assert(bullet_rays == 1); /* One game tick, no ammo in inventory. */
+    G_SetStats(player);
+    assert(client->ps.stats[STAT_WEAPON_BLOOM] == 100);
     advance();
+    assert(fabsf(PP_Weapon_ActiveBloom(player) - .01f) < .001f);
     ClientThink(player, &attack);
     assert(bullet_rays == 2);
+    assert(fabsf(PP_Weapon_ActiveBloom(player) - .11f) < .001f);
     ClientThink(player, &use);
     assert(!client->dm_mount && !mount->activator && client->ps.gunframe == 5);
     assert(!client->ps.stats[STAT_DM_MOUNT] && client->ps.pmove.origin[0] == 0);
     assert(player->s.modelindex2 == 255 && client->ps.gunindex && mount->s.modelindex2);
+    assert(PP_Weapon_ActiveBloom(player) == .5f);
     client->buttons = 0;
     ClientThink(player, &use);
     assert(client->dm_mount == mount);
+    assert(fabsf(PP_Weapon_ActiveBloom(player) - .11f) < .001f);
     player->s.origin[0] -= 90;
     ClientThink(player, &attack);
     assert(!client->dm_mount && !mount->activator && client->ps.gunframe == 5);
     player->s.origin[0] += 90;
+    advance();
+    advance();
     ClientThink(player, &use);
     assert(client->dm_mount == mount);
+    assert(PP_Weapon_ActiveBloom(player) == 0);
+    /* The release M60 alternates three and four rounds in a tick. */
+    cvar_t tuning = {.string = "tuning"};
+    sv_weapon_profile_dir = &tuning;
+    assert(PP_Weapon_LoadProfile("default"));
+    bullet_rays = 0;
+    for (int tick = 0; tick < 10; tick++)
+    {
+        advance();
+        ClientThink(player, &attack);
+        if (!tick) assert(fabsf(PP_Weapon_ActiveBloom(player) - .3f) < .001f);
+    }
+    assert(bullet_rays == 35 && PP_Weapon_ActiveBloom(player) == 2.0f);
+    assert(client->weapon_state.current_bloom == .5f);
+    PP_Weapon_Init();
     level.time = 10 + DM_ULT_DURATION;
     G_RunEntity(mount);
     assert(!mount->inuse && !client->dm_mount && client->ps.gunframe == 5);

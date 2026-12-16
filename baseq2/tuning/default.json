@@ -82,13 +82,14 @@
       "fire_mode": {
         "rate_rps": 5,
         "damage": 3,
-        "spread_base": 1.6,
-        "bloom_per_shot": 1.0,
-        "bloom_recover_rate": 0.6
+        "spread_base": 1.0,
+        "bloom_per_shot": 0.2,
+        "bloom_recover_rate": 0.6,
+        "bloom_max": 0.6
       },
       "ads": {
         "enabled": true,
-        "accuracy_multiplier": 0.43,
+        "accuracy_multiplier": 0.5,
         "move_speed_scale": 0.45
       },
       "muzzle_flash": {

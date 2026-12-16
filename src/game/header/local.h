@@ -824,6 +824,7 @@ void T_RadiusDamage(edict_t *inflictor, edict_t *attacker,
 #define DEFAULT_DEATHMATCH_SHOTGUN_COUNT 12
 #define DEFAULT_SHOTGUN_COUNT 12
 #define DEFAULT_SSHOTGUN_COUNT 20
+#define GRENADE_LAUNCHER_SPEED 798
 
 /* g_monster.c */
 void monster_fire_bullet(edict_t *self, vec3_t start, vec3_t dir, int damage,
@@ -1038,6 +1039,7 @@ qboolean DM_MountedThink(edict_t *player, usercmd_t *cmd);
 void DM_LeaveMount(edict_t *player);
 void DM_DeployDisconnect(edict_t *player);
 void DM_MountView(edict_t *player);
+float DM_MountBloom(const edict_t *mount);
 void DM_UseGrapple(edict_t *player, gitem_t *item);
 int DM_PreviewGrapple(edict_t *player, const vec3_t angles, short *stats);
 void DM_MobilityInput(edict_t *player, pmove_t *pm);
@@ -1549,7 +1551,10 @@ struct edict_s
 	/* timing variables */
 	float wait;
 	float delay; /* before firing targets */
-	float random;
+	union {
+		float random;
+		float mount_bloom; /* dm_mounted spread after the last firing tick */
+	};
 
 	float last_sound_time;
 

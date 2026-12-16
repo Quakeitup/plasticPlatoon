@@ -423,6 +423,16 @@ int main(void)
     previous.gunindex = 2;
     SCR_DrawBloom(120, 120, 1, &previous, &current, .25f);
     assert(!bloom_right);
+    current.gunindex = previous.gunindex = 0;
+    SCR_DrawBloom(120, 120, 1, &current, &previous, 1);
+    assert(!bloom_right); /* No handheld weapon or mount. */
+    current.stats[STAT_DM_MOUNT] = previous.stats[STAT_DM_MOUNT] = 12;
+    SCR_DrawBloom(120, 120, 1, &current, &previous, .25f);
+    assert(bloom_right == partial);
+    bloom_right = 0;
+    previous.stats[STAT_DM_MOUNT] = 13;
+    SCR_DrawBloom(120, 120, 1, &previous, &current, .25f);
+    assert(!bloom_right); /* Never carry arcs between stations. */
     measuring_bloom = false;
     setup(240, 240);
     SCR_DrawStats();

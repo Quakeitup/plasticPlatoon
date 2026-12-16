@@ -249,8 +249,11 @@ static void test_player_and_monster_callers(void)
         near(e->s.origin[1],aimed?0:-8);
         owner=reset(true);client.weapon_state.ads_active=aimed;client.ps.gunframe=6;
         weapon_grenadelauncher_fire(owner);e=last_projectile();assert_flash(MZ_GRENADE);
-        near(e->velocity[0],aimed?900:600);near(e->velocity[2],200);near(e->nextthink,22.5f);
+        near(e->velocity[0],aimed?1197:798);near(e->velocity[2],200);near(e->nextthink-level.time,1.5f);
         assert(e->dmg==120&&client.pers.inventory[7]==19&&client.ps.gunframe==7);
+        e->think(e);
+        assert(splash_calls==1&&splash_mod==MOD_G_SPLASH&&splash_damage==120);
+        near(splash_radius*splash_radius/(160.0f*160.0f),1.33f);
         owner=reset(true);client.weapon_state.ads_active=aimed;client.ps.gunframe=9;
         weapon_bfg_fire(owner);e=mortar_strike();assert_flash(MZ_BFG);
         near(e->timestamp,21.6f);near(e->dmg_radius,480);

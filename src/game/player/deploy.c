@@ -220,20 +220,32 @@ DM_MountView(edict_t *player)
 	client->ps.gunindex = 0;
 }
 
+/* count is the next allowed firing tick. Recover on the same clock even
+ * if the station was empty or received several commands in one tick. */
+float
+DM_MountBloom(const edict_t *mount)
+{
+	const pp_hitscan_params_t *params = &PP_Weapon_GetParams(WEAP_PP_M60)->hitscan;
+	int ticks = level.framenum + 1 - mount->count;
+	return fmaxf(0, mount->mount_bloom - ticks * FRAMETIME * params->bloom_recover_rate);
+}
+
 static void
 DM_MountFire(edict_t *player, edict_t *mount)
 {
 	const pp_weapon_params_t *m60 = PP_Weapon_GetParams(WEAP_PP_M60);
-	float spread = m60->hitscan.spread_base * m60->bracing.spread_ads;
+	float bloom = DM_MountBloom(mount);
+	float spread = m60->hitscan.spread_base * m60->bracing.spread_ads * (1.0f + bloom);
 	vec3_t pivot, eye, forward, target;
 	int shots;
 
-	/* Use the same 100 ms clock and fractional cadence as the handheld
-	 * version. Station ammo and bloom never touch the player's inventory. */
+	/* Like the handheld M60, all rounds in a tick share the opening
+	 * spread, then each adds bloom for the next tick. */
 	mount->count = level.framenum + 1;
 	mount->speed += m60->hitscan.rate_rps * FRAMETIME;
 	shots = Q_min((int)mount->speed, 64);
 	mount->speed -= shots;
+	mount->mount_bloom = fminf(m60->hitscan.bloom_max, bloom + shots * m60->hitscan.bloom_per_shot);
 	if (!shots)
 	{
 		return;

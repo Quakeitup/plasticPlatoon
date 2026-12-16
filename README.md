@@ -287,7 +287,10 @@ restores ammo for your weapons and one grenade every ten seconds. Ultraspeed
 steadies your aim and lets you run and fire handheld guns 50% faster.
 These effects last 30 seconds or until death. Mounted lasts 30 seconds even
 if the caller dies. Press Use to operate it or let go. The camera pivots
-with the gun on its tripod.
+with the gun on its tripod. The mounted M60 has unlimited ammo and the same
+bloom as an aimed M60. The reticle arcs widen during sustained fire and
+close when you pause. Stepping away lets the gun recover at the same rate.
+
 Aim Air Support at the target area. Deploy vehicles
 on clear ground and press Use to board. A blocked deployment keeps your
 charge. Each caller can have one vehicle in play, and an empty vehicle

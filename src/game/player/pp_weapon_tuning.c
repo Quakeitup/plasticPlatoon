@@ -372,16 +372,17 @@ static const pp_weapon_params_t default_weapons[WEAP_PP_MAX] = {
 		.hitscan = {
 			.rate_rps = 5.0f,
 			.damage = 3,
-			.spread_base = 1.6f,
-			.bloom_per_shot = 1.0f,
+			.spread_base = 1.0f,
+			.bloom_per_shot = 0.20f,
 			.bloom_recover_rate = 0.6f,
+			.bloom_max = 0.6f,
 			.pellet_count = 8,
 			.hspread = 500,
-			.vspread = 440
+			.vspread = 500
 		},
 		.ads = {
 			.enabled = true,
-			.accuracy_multiplier = 0.43f,
+			.accuracy_multiplier = 0.5f,
 			.move_speed_scale = 0.45f
 		},
 	}
@@ -546,8 +547,11 @@ float
 PP_Weapon_ActiveBloom(const edict_t *ent)
 {
 	const gclient_t *client = ent->client;
-	if (!client->pers.weapon || !client->ps.gunindex || ent->health <= 0 ||
-		client->dm_mount || level.intermissiontime || DM_UltimateActive(ent, ULT_ULTRASPEED))
+	if (ent->health <= 0 || level.intermissiontime)
+		return 0;
+	if (client->dm_mount)
+		return DM_MountBloom(client->dm_mount);
+	if (!client->pers.weapon || !client->ps.gunindex || DM_UltimateActive(ent, ULT_ULTRASPEED))
 		return 0;
 	if (PP_ThunderheadBraced(ent) &&
 		PP_Weapon_FromQ2Weapon(client->pers.weapon->weapmodel) == WEAP_PP_THUNDERHEAD)
@@ -694,8 +698,9 @@ PP_Weapon_AddBloom(edict_t *ent, pp_weapon_id_t weapon_id)
 	bloom = params->hitscan.bloom_per_shot;
 	if (weapon_id == WEAP_PP_THUNDERHEAD && ws->ads_active)
 	{
-		/* Standing ADS opens tight and spreads gradually across a burst. */
-		bloom = PP_ThunderheadBraced(ent) ? 0.0f : bloom * 0.36f;
+		/* At five blasts/sec, 0.12 recovers between shots. Standing ADS
+		 * builds half the net bloom of hip fire (0.04 vs 0.08). */
+		bloom = PP_ThunderheadBraced(ent) ? 0.0f : bloom * 0.8f;
 	}
 	ws->current_bloom += bloom;
 

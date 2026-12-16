@@ -5147,11 +5147,12 @@ void
 SCR_DrawBloom(int x, int y, float scale, const player_state_t *ps,
 	const player_state_t *previous, float lerp)
 {
-	if (!ps->gunindex || ps->pmove.pm_type != PM_NORMAL || ps->stats[STAT_DM_MOUNT] ||
+	if ((!ps->gunindex && !ps->stats[STAT_DM_MOUNT]) || ps->pmove.pm_type != PM_NORMAL ||
 		(ps->pmove.pm_flags & PMF_COOP_DOWNED) || scale <= 0) return;
 
 	float bloom = ps->stats[STAT_WEAPON_BLOOM];
-	if (previous && previous->gunindex == ps->gunindex)
+	if (previous && previous->gunindex == ps->gunindex &&
+		previous->stats[STAT_DM_MOUNT] == ps->stats[STAT_DM_MOUNT])
 	{
 		float from = previous->stats[STAT_WEAPON_BLOOM];
 		bloom = from + (bloom - from) * Q_clamp(lerp, 0.0f, 1.0f);
