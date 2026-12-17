@@ -63,9 +63,33 @@ static void WriteString(char *value) {}
 static void WriteVector(vec3_t value) {}
 static void Multicast(vec3_t origin, multicast_t type) {}
 static void Unicast(edict_t *ent, qboolean reliable) {}
-static void Sound(edict_t *ent, int channel, int index, float volume, float attenuation, float offset) {}
+static int sound_count, last_sound;
+static edict_t *sound_source;
+static vec3_t sound_origin;
+static int
+SoundIndex(char *name)
+{
+	static const char *sounds[] = {"toyroom/bounce.wav", "toyroom/drum.wav", "toyroom/munch.wav",
+		"toyroom/train_drone.wav", "toyroom/train_whistle1.wav", "toyroom/train_whistle2.wav",
+		"toyroom/train_whistle3.wav"};
+	for (int i = 0; name && i < ARRLEN(sounds); ++i)
+		if (!strcmp(name, sounds[i]))
+			return i + 2;
+	return Index(name);
+}
+static void Sound(edict_t *ent, int channel, int index, float volume, float attenuation, float offset)
+{
+	++sound_count;
+	last_sound = index;
+	sound_source = ent;
+}
 static void PositionedSound(vec3_t origin, edict_t *ent, int channel, int index,
-		float volume, float attenuation, float offset) {}
+		float volume, float attenuation, float offset)
+{
+	if (origin)
+		VectorCopy(origin, sound_origin);
+	Sound(ent, channel, index, volume, attenuation, offset);
+}
 static char *Arg(int index) { return ""; }
 static void QueueCommand(char *text) {}
 static int BoxEdicts(vec3_t mins, vec3_t maxs, edict_t **list, int count, int type) { return 0; }
@@ -826,13 +850,89 @@ CheckRailCars(void)
 	frame_msec = 100;
 }
 
+static void
+CheckPlayroomSounds(void)
+{
+	Start();
+	edict_t *rear = RailCar(-32, "*1");
+	st.noise = "toyroom/train_drone.wav";
+	st.rail_whistle = "toyroom/train_whistle";
+	edict_t *engine = RailCar(128, "*2");
+	memset(&st, 0, sizeof(st));
+	rear->teamchain = engine;
+	engine->random = 5;
+	assert(!rear->s.sound && engine->s.sound == SoundIndex("toyroom/train_drone.wav"));
+	level.time = engine->timestamp;
+	sound_count = last_sound = 0;
+	for (int i = 0; i < 16; ++i)
+	{
+		float delay = engine->last_sound_time - level.time;
+		assert(delay >= 15 && delay <= 25);
+		level.time = engine->last_sound_time;
+		int previous = last_sound;
+		G_PlanRailcars(rear);
+		G_PlanRailcars(rear);
+		assert(sound_source == engine && sound_count == i + 1 && last_sound != previous);
+		assert(last_sound >= SoundIndex("toyroom/train_whistle1.wav") &&
+				last_sound <= SoundIndex("toyroom/train_whistle3.wav"));
+	}
+
+	Start();
+	char *launch[] = {"toyroom/bounce.wav", "toyroom/drum.wav"};
+	for (int i = 0; i < ARRLEN(launch); ++i)
+	{
+		edict_t *pad = G_Spawn();
+		pad->classname = "trigger_push";
+		pad->model = "*1";
+		pad->s.angles[YAW] = -1;
+		st.noise = launch[i];
+		ED_CallSpawn(pad);
+		memset(&st, 0, sizeof(st));
+		sound_count = 0;
+		level.time += 1;
+		pad->touch(pad, player, NULL, NULL);
+		pad->touch(pad, player, NULL, NULL);
+		assert(sound_count == 1 && last_sound == SoundIndex(launch[i]));
+		assert(sound_source == pad && VectorCompare(sound_origin, player->s.origin));
+		level.time += 1;
+		pad->touch(pad, player, NULL, NULL);
+		assert(sound_count == 2);
+	}
+
+	Start();
+	sound_count = 0;
+	player->health = player->max_health;
+	edict_t *pizza[2];
+	for (int i = 0; i < ARRLEN(pizza); ++i)
+	{
+		pizza[i] = G_Spawn();
+		pizza[i]->classname = "item_health";
+		pizza[i]->style = 4;
+		st.noise = "toyroom/munch.wav";
+		ED_CallSpawn(pizza[i]);
+		memset(&st, 0, sizeof(st));
+		assert(pizza[i]->svflags & SVF_NOCLIENT);
+		Touch_Item(pizza[i], player, NULL, NULL);
+	}
+	assert(!sound_count);
+	player->health = 50;
+	Touch_Item(pizza[0], player, NULL, NULL);
+	Touch_Item(pizza[1], player, NULL, NULL);
+	assert(player->health == 70 && sound_count == 1 && last_sound == SoundIndex("toyroom/munch.wav"));
+	level.time = pizza[0]->nextthink;
+	pizza[0]->think(pizza[0]);
+	assert(pizza[0]->solid == SOLID_TRIGGER && (pizza[0]->svflags & SVF_NOCLIENT));
+	Touch_Item(pizza[0], player, NULL, NULL);
+	assert(player->health == 80 && sound_count == 2);
+}
+
 int
 main(void)
 {
 	game_import_t imports = {
 		.bprintf = Broadcast, .dprintf = Print, .sound = Sound, .argv = Arg,
 		.positioned_sound = PositionedSound,
-		.configstring = Config, .setmodel = RailModel, .modelindex = Index, .soundindex = Index, .imageindex = Index,
+		.configstring = Config, .setmodel = RailModel, .modelindex = Index, .soundindex = SoundIndex, .imageindex = Index,
 		.WriteByte = WriteInt, .WriteShort = WriteInt, .WriteString = WriteString,
 		.WritePosition = WriteVector, .WriteDir = WriteVector,
 		.unicast = Unicast, .multicast = Multicast, .linkentity = Link, .unlinkentity = Unlink,
@@ -863,6 +963,8 @@ main(void)
 	puts("A blocked mover crushes as often at 10, 20 and 40 Hz");
 	CheckRailCars();
 	puts("Railcars carry riders and pickups, preserve jump momentum and advance through collisions at 10/20/40 Hz");
+	CheckPlayroomSounds();
+	puts("Playroom launch sounds, hidden health respawn and locomotive audio passed");
 	CheckHelicopterFlight();
 	puts("Helicopter movement, rotors and pilot view update every frame at 10/20/40 Hz");
 	return 0;

@@ -682,7 +682,19 @@ trigger_push_touch(edict_t *self, edict_t *other, cplane_t *plane /* unused */,
 			   immediately from this */
 			VectorCopy(other->velocity, other->client->oldvelocity);
 
-			if (other->fly_sound_debounce_time < level.time)
+			if (self->noise_index)
+			{
+				/* Keep the sound at the pad as the player flies away. A
+				 * sustained touch fires once, but a return bounce can retrigger. */
+				if (other->fly_sound_debounce_time <= level.time)
+				{
+					/* The trigger center may be inside solid scenery. */
+					gi.positioned_sound(other->s.origin, self, CHAN_AUTO, self->noise_index,
+							1, ATTN_NORM, 0);
+				}
+				other->fly_sound_debounce_time = level.time + 0.25f;
+			}
+			else if (other->fly_sound_debounce_time < level.time)
 			{
 				other->fly_sound_debounce_time = level.time + 1.5;
 				gi.sound(other, CHAN_AUTO, windsound, 1, ATTN_NORM, 0);
@@ -701,6 +713,7 @@ trigger_push_touch(edict_t *self, edict_t *other, cplane_t *plane /* unused */,
  * Pushes the player
  *
  * "speed"		defaults to 1000
+ * "noise"		optional launch sound at the pad instead of wind on the player
  */
 void
 SP_trigger_push(edict_t *self)
@@ -711,7 +724,10 @@ SP_trigger_push(edict_t *self)
 	}
 
 	InitTrigger(self);
-	windsound = gi.soundindex("misc/windfly.wav");
+	if (st.noise && *st.noise)
+		self->noise_index = gi.soundindex(st.noise);
+	else
+		windsound = gi.soundindex("misc/windfly.wav");
 	self->touch = trigger_push_touch;
 
 	if (!self->speed)

@@ -50,6 +50,7 @@ static const box_t boxes[] = {
 static cvar_t vars[128];
 static int var_count;
 static edict_t *player;
+static csurface_t surface;
 
 static cvar_t *
 Cvar(const char *name, const char *value, int flags)
@@ -180,7 +181,6 @@ Clip(const box_t *box, const vec3_t start, const vec3_t mins, const vec3_t maxs,
 static trace_t
 Trace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, edict_t *pass, int mask)
 {
-	static csurface_t surface; /* the engine never returns a null surface */
 	vec3_t zero = {0, 0, 0};
 	trace_t trace = {.fraction = 1, .surface = &surface};
 	qboolean position = VectorCompare(start, end);
@@ -561,6 +561,36 @@ CheckBootLandings(void)
 	player->client->oldvelocity[2] = -775;
 	P_FallingDamage(player);
 	assert(player->health == health - 2);
+	deathmatch->value = 0;
+}
+
+static void
+CheckSoftLandings(void)
+{
+	Start();
+	deathmatch->value = 1;
+	int health = player->health;
+	surface.flags = SURF_NOFALL;
+	Place(0, 0, 24.125f);
+	player->client->oldvelocity[2] = -800;
+	P_FallingDamage(player);
+	assert(player->health == health);
+
+	/* Strike the 96-unit platform, then slide past its edge in one command. */
+	Place(522, 384, 130);
+	player->groundentity = NULL;
+	VectorSet(player->velocity, 240, 0, -800);
+	Think(0, 0, 0, 0, 50);
+	assert(!player->groundentity && player->velocity[2] > -800);
+	surface.flags = 0;
+	P_FallingDamage(player);
+	assert(player->health == health);
+
+	/* The next landing on the hard floor must still hurt. */
+	Place(0, 0, 24.125f);
+	player->client->oldvelocity[2] = -800;
+	P_FallingDamage(player);
+	assert(player->health < health);
 	deathmatch->value = 0;
 }
 
@@ -1160,6 +1190,7 @@ main(void)
 	CheckBotLadderRoute();
 	CheckBotInterruptedClimb();
 	CheckBootLandings();
+	CheckSoftLandings();
 	CheckWallSteps();
 	CheckWallRuns();
 	CheckMobility();

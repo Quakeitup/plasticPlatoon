@@ -80,6 +80,7 @@
 #define FL_POWER_ARMOR 0x00001000 /* power armor (if any) is active */
 #define FL_COOP_TAKEN 0x00002000 /* Another client has already taken it */
 #define FL_FIRE_ONLY 0x00004000
+#define FL_NOFALL_CONTACT 0x00008000 /* hit a soft surface during this frame */
 #define FL_RESPAWN 0x80000000 /* used for item respawning */
 
 #define FRAMETIME 0.1
@@ -395,6 +396,7 @@ typedef struct
 	int distance;
 	int height;
 	char *noise;
+	char *rail_whistle;
 	char *pic;
 	float pausetime;
 	char *item;
@@ -416,9 +418,15 @@ typedef struct
 	vec3_t end_origin;
 	vec3_t end_angles;
 
-	int sound_start;
-	int sound_middle;
-	int sound_end;
+	union {
+		struct {
+			int sound_start;
+			int sound_middle;
+			int sound_end;
+		};
+		/* A continuously moving railcar has no start/stop sequence. */
+		int rail_whistles[3];
+	};
 
 	float accel;
 	float speed;

@@ -3,6 +3,7 @@
 
 from build_bathroom import build_arena
 from build_endline import BASE
+from playroom_sounds import FILES as PLAYROOM_SOUNDS
 from toy_room_crossing import BELL
 from verify_sandkeep import BSP
 
@@ -13,4 +14,5 @@ if __name__ == '__main__':
     materials = {info[-2].split(b'\0')[0].decode('ascii')
                  for path in archives for info in BSP(BASE / path).texinfo}
     build_arena('toy_room', 'pp_window_yard*.png', __doc__, map_id='pp_playroom',
-                rad_subdiv=128, extra_textures=materials, extra_files=(*archives, 'sound/' + BELL))
+                rad_subdiv=128, extra_textures=materials,
+                extra_files=(*archives, 'sound/' + BELL, *PLAYROOM_SOUNDS))

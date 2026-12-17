@@ -2626,14 +2626,19 @@ static edict_t *pm_passent;
 static trace_t
 PM_trace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end)
 {
-	if (pm_passent->health > 0 || (pm_passent->client->ps.pmove.pm_flags & PMF_COOP_DOWNED))
+	int mask = (pm_passent->health > 0 || (pm_passent->client->ps.pmove.pm_flags & PMF_COOP_DOWNED)) ?
+		MASK_PLAYERSOLID : MASK_DEADSOLID;
+	trace_t trace = gi.trace(start, mins, maxs, end, pm_passent, mask);
+
+	/* A player can hit a soft slope and slide off again before the
+	 * end-of-frame fall check. Remember the impact, even across commands. */
+	if (pm_passent->velocity[2] < 0 && end[2] < start[2] &&
+		trace.fraction < 1 && !trace.startsolid && trace.plane.normal[2] > 0 &&
+		trace.surface && (trace.surface->flags & SURF_NOFALL))
 	{
-		return gi.trace(start, mins, maxs, end, pm_passent, MASK_PLAYERSOLID);
+		pm_passent->flags |= FL_NOFALL_CONTACT;
 	}
-	else
-	{
-		return gi.trace(start, mins, maxs, end, pm_passent, MASK_DEADSOLID);
-	}
+	return trace;
 }
 
 unsigned

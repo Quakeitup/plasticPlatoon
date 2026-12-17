@@ -3,11 +3,14 @@
 
 from collections import Counter
 from copy import copy
+from io import BytesIO
 from math import cos, sin, tau
+import wave
 from zipfile import ZipFile
 
 from build_endline import BASE, ROOT
 from map_inventory import bsp_inventory
+from playroom_sounds import FILES as PLAYROOM_SOUNDS
 from toy_room_crossing import BELL
 from verify_sandkeep import BSP, PLAYER_MINS, SOLID, parse_entities, vec
 from verify_temple import Collision
@@ -43,9 +46,68 @@ def gameplay_brushes(bsp):
         if keys['classname'] in ('func_railcar', 'trigger_push', 'func_mortar_sky'):
             model = bsp.models[int(keys['model'][1:])]
             # Wheel bevels account for less than 1/32 unit in the old bounds.
-            settings = {k: v for k, v in keys.items() if not k.startswith('_tb_') and k != 'model'}
+            ignore = {'model', 'noise'}
+            if keys['classname'] == 'func_railcar':
+                ignore.update(('rail_whistle', 'wait', 'random'))
+            settings = {k: v for k, v in keys.items() if not k.startswith('_tb_') and k not in ignore}
             result.append((settings, tuple(round(v, 1) for v in model[:6])))
     return result
+
+
+def check_playroom_sounds(bsp, pack):
+    expected = Counter({
+        ('func_railcar', '128 -640 32', 'toyroom/train_drone.wav'): 1,
+        ('trigger_push', '60', 'toyroom/bounce.wav'): 1,
+        ('trigger_push', '110', 'toyroom/drum.wav'): 1,
+        ('item_health', '-1054 262 20', 'toyroom/munch.wav'): 1,
+        ('item_health', '-1064 270 20', 'toyroom/munch.wav'): 1,
+    })
+    actual = Counter()
+    for entity in bsp.entities:
+        k = entity['keys']
+        kind = k['classname']
+        if kind == 'func_railcar' and ('noise' in k or 'rail_whistle' in k):
+            if (k.get('rail_whistle'), k.get('wait'), k.get('random')) != (
+                    'toyroom/train_whistle', '20', '5'):
+                raise ValueError('Wrong locomotive whistle settings')
+        if kind in ('trigger_push', 'func_railcar', 'item_health') and 'noise' in k:
+            if kind == 'item_health' and k.get('style') != '4':
+                raise ValueError('Visible health model on the pizza')
+            actual[kind, k['speed' if kind == 'trigger_push' else 'origin'], k['noise']] += 1
+    if actual != expected:
+        raise ValueError(f'Unexpected sound assignments: {actual}')
+    for name in PLAYROOM_SOUNDS:
+        data = pack.read(name)
+        if data != (BASE / name).read_bytes():
+            raise ValueError(f'Stale sound: {name}')
+        with wave.open(BytesIO(data)) as sound:
+            if sound.getparams()[:3] != (1, 2, 48000) or not sound.getnframes():
+                raise ValueError(f'Expected positional 48 kHz PCM16 for {name}')
+
+
+def check_landings(bsp):
+    # Test compiled collision surfaces. The same fabrics and colours can
+    # also appear on hard props, so checking texture names is insufficient.
+    soft = [(-865, 84, 400), (-875, -404, 400), (-1011, 265, 500),  # couch
+            (-735, 15, 165), (-900, 878, 210), (-967, 515, 211), (294, 1001, 430),  # pillows
+            (-35, -184, 200), (450, -1180, 300), (782, -1110, 300),  # jeans and quilts
+            (308, 6, 210), (-650, 734, 380), (-72, 892, 400), (95, 497, 497),
+            (-920, -567, 175), (720, 783, 170)]
+    hard = [(846, -122, 400), (350, -345, 349)]  # floor and table
+    collision = Collision(bsp)
+    for start in soft + hard:
+        hit = collision.ray(start, (*start[:2], -16))
+        if not hit:
+            raise ValueError(f'Missing landing below {start}')
+        first, count, _ = bsp.brushes[hit['brush']]
+        x, y, z = hit['point']
+        flags = []
+        for side, texture in bsp.sides[first:first + count]:
+            nx, ny, nz, d = bsp.planes[side]
+            if texture >= 0 and nz > 0 and abs(x*nx + y*ny + z*nz - d) < 0.01:
+                flags.append(bool(bsp.texinfo[texture][8] & 0x400))
+        if not flags or any(flag != (start in soft) for flag in flags):
+            raise ValueError(f'Wrong SURF_NOFALL below {start}')
 
 
 def check_basket(original, current):
@@ -126,6 +188,9 @@ def verify(map_id, package, config, archives=()):
     with ZipFile(BASE / package) as pack:
         if pack.testzip():
             raise ValueError('Damaged Playroom package')
+        if map_id == 'pp_playroom':
+            check_landings(bsp)
+            check_playroom_sounds(bsp, pack)
         for name in (member, config, 'sound/' + BELL, *archives):
             if pack.read(name) != (BASE / name).read_bytes():
                 raise ValueError(f'Stale package entry: {name}')

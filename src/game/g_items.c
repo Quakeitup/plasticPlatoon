@@ -28,8 +28,10 @@
 
 
 #define HEALTH_TIMED 2
+#define HEALTH_HIDDEN 4
 
 qboolean Pickup_Weapon(edict_t *ent, edict_t *other);
+qboolean Pickup_Health(edict_t *ent, edict_t *other);
 void Use_Weapon(edict_t *ent, gitem_t *inv);
 void Drop_Weapon(edict_t *ent, gitem_t *inv);
 
@@ -308,12 +310,13 @@ DoRespawn(edict_t *ent)
 		return;
 	}
 
-	ent->svflags &= ~SVF_NOCLIENT;
 	ent->solid = SOLID_TRIGGER;
+	if (!ent->item || ent->item->pickup != Pickup_Health || !(ent->style & HEALTH_HIDDEN))
+	{
+		ent->svflags &= ~SVF_NOCLIENT;
+		ent->s.event = EV_ITEM_RESPAWN;
+	}
 	gi.linkentity(ent);
-
-	/* send an effect */
-	ent->s.event = EV_ITEM_RESPAWN;
 }
 
 void
@@ -1587,7 +1590,17 @@ Touch_Item(edict_t *ent, edict_t *other, cplane_t *plane /* unused */, csurface_
 
 		if (ent->item->pickup == Pickup_Health)
 		{
-			if (ent->count == 2)
+			if (ent->noise_index)
+			{
+				/* Overlapping bites heal independently. Play just one sound
+				 * for a player collecting several in the same step. */
+				if (other->last_sound_time <= level.time)
+				{
+					gi.sound(other, CHAN_ITEM, ent->noise_index, 1, ATTN_NORM, 0);
+					other->last_sound_time = level.time + 0.25f;
+				}
+			}
+			else if (ent->count == 2)
 			{
 				gi.sound(other, CHAN_ITEM, gi.soundindex(
 								"items/s_health.wav"), 1, ATTN_NORM, 0);
@@ -3323,6 +3336,8 @@ gitem_t itemlist[MAX_ITEMS];
 
 /*
  * QUAKED item_health (.3 .3 1) (-16 -16 -16) (16 16 16)
+ * "noise" replaces the pickup sound. Style bit 4 hides the model for
+ * health represented by scenery, including after a deathmatch respawn.
  */
 void
 SP_item_health(edict_t *self)
@@ -3341,7 +3356,15 @@ SP_item_health(edict_t *self)
 	self->model = "models/items/healing/medium/tris.md2";
 	self->count = 10;
 	SpawnItem(self, FindItem("Health"));
-	gi.soundindex("items/n_health.wav");
+	if (self->inuse && self->item && self->item->pickup == Pickup_Health)
+	{
+		if (self->style & HEALTH_HIDDEN)
+			self->svflags |= SVF_NOCLIENT;
+		if (st.noise && *st.noise)
+			self->noise_index = gi.soundindex(st.noise);
+		else
+			gi.soundindex("items/n_health.wav");
+	}
 }
 
 /*

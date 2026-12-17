@@ -2191,6 +2191,9 @@ train_blocked(edict_t *self, edict_t *other)
  * south straight facing +X, with its brush origin on the centerline. Give
  * the cars the same team, rail_min, rail_max and rail_radius. Their initial
  * pivot spacing is their separation along the track, even in bends.
+ * Put "noise" (the engine loop) and "rail_whistle" (the path prefix for
+ * 1.wav, 2.wav and 3.wav) on the locomotive. Whistles play every "wait"
+ * seconds, plus or minus "random" seconds.
  */
 qboolean
 G_IsRailcar(const edict_t *ent)
@@ -2222,6 +2225,17 @@ SP_func_railcar(edict_t *ent)
 	ent->movetype = MOVETYPE_PUSH;
 	ent->s.renderfx |= RF_PP_RAIL;
 	ent->solid = SOLID_BSP;
+	if (st.noise && *st.noise)
+		ent->s.sound = gi.soundindex(st.noise);
+	if (st.rail_whistle && *st.rail_whistle)
+	{
+		for (int i = 0; i < 3; ++i)
+			ent->moveinfo.rail_whistles[i] = gi.soundindex(va("%s%d.wav", st.rail_whistle, i + 1));
+		ent->wait = ent->wait >= 5 ? ent->wait : 20;
+		ent->random = Q_clamp(ent->random, 0, ent->wait - 5);
+		ent->moveinfo.state = randk() % 3;
+		ent->last_sound_time = ent->timestamp + ent->wait + crandom() * ent->random;
+	}
 	gi.setmodel(ent, ent->model);
 	gi.linkentity(ent);
 }
@@ -2283,6 +2297,15 @@ G_PlanRailcars(edict_t *leader)
 		float start = car->moveinfo.start_origin[0] - leader->pos1[0] - r;
 		float along = fmodf(lap - remaining + start, lap);
 		float yaw = RailPose(leader, along, dest);
+
+		if (car->moveinfo.rail_whistles[0] && level.time >= car->last_sound_time)
+		{
+			int choice = car->moveinfo.state;
+			gi.sound(car, CHAN_VOICE, car->moveinfo.rail_whistles[choice], 0.48f, 0.625f, 0);
+			/* Pick one of the other two recordings for the next pass. */
+			car->moveinfo.state = (choice + 1 + randk() % 2) % 3;
+			car->last_sound_time = level.time + car->wait + crandom() * car->random;
+		}
 
 		dest[2] = car->moveinfo.start_origin[2];
 		VectorSubtract(dest, car->s.origin, car->velocity);

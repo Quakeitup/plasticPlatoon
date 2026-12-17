@@ -680,11 +680,15 @@ P_FallingDamage(edict_t *ent)
 	float delta;
 	int damage;
 	vec3_t dir;
+	qboolean soft_contact;
 
 	if (!ent)
 	{
 		return;
 	}
+
+	soft_contact = (ent->flags & FL_NOFALL_CONTACT) != 0;
+	ent->flags &= ~FL_NOFALL_CONTACT;
 
 	if (ent->s.modelindex != 255)
 	{
@@ -777,7 +781,7 @@ P_FallingDamage(edict_t *ent)
 		VectorSet(dir, 0, 0, 1);
 
 		if ((!deathmatch->value || !((int)dmflags->value & DF_NO_FALLING)) &&
-			!P_LandedOnNoFallSurface(ent))
+			!soft_contact && !P_LandedOnNoFallSurface(ent))
 		{
 			T_Damage(ent, world, world, dir, ent->s.origin,
 					vec3_origin, damage, 0, 0, MOD_FALLING);

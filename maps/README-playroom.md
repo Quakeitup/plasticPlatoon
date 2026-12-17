@@ -38,7 +38,25 @@ portable release. It packages the previous Playroom and the
 [original Toy Room](README-toy-room.md) from their saved BSPs and keeps
 the textures needed by all three maps. The verifier compares spawn and
 pickup positions, support heights, train settings and the basket walls
-against the saved Playroom.
+against the saved Playroom. It also checks landing surfaces, sound assignments
+and the packaged WAV files.
+
+## Soft landings and sounds
+
+Set `SURF_NOFALL` (1024) on soft brush faces, including the couch, pillows,
+window cushion, jeans, quilts, rug, stuffed toys and blanket tent. Keep the
+wooden supports and nearby hard props separate so falls onto them still hurt.
+
+The ball and drum use the `noise` key on their `trigger_push` brushes.
+The pizza hides two 10-health pickups with `style` bit 4. Their `noise`
+plays once when both are collected together. The locomotive loops its
+`noise` and uses `rail_whistle` as the filename prefix for three recordings.
+With `wait 20` and `random 5`, it picks a different whistle every 15–25 seconds.
+
+After editing the stereo WAVs in the project root, run
+`python3 tools/maps/playroom_sounds.py` before rebuilding the map.
+This creates mono sounds in `baseq2/sound/toyroom/` for positional playback
+and trims the bounce to the single hit at 0.10–0.56 seconds.
 
 ## Geometry and visibility
 
@@ -56,7 +74,7 @@ must meet along shared edges from the base to the rim.
 | --- | ---: | ---: |
 | BSP faces | 25,082 | 15,796 |
 | BSP nodes | 16,374 | 10,324 |
-| BSP size in bytes | 5,223,704 | 3,513,808 |
+| BSP size in bytes | 5,223,704 | 3,515,408 |
 | Mean share of clusters potentially visible | 99.8% | 63.4% |
 | World triangles per view | 21,785 | 11,950 |
 | Model triangles per view | 11,173 | 8,076 |

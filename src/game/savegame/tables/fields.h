@@ -97,6 +97,7 @@
 {"distance", STOFS(distance), F_INT, FFL_SPAWNTEMP},
 {"height", STOFS(height), F_INT, FFL_SPAWNTEMP},
 {"noise", STOFS(noise), F_LSTRING, FFL_SPAWNTEMP},
+{"rail_whistle", STOFS(rail_whistle), F_LSTRING, FFL_SPAWNTEMP},
 {"pausetime", STOFS(pausetime), F_FLOAT, FFL_SPAWNTEMP},
 {"item", STOFS(item), F_LSTRING, FFL_SPAWNTEMP},
 {"item", FOFS(item), F_ITEM},
