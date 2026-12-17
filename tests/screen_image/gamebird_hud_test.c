@@ -12,7 +12,7 @@ static int fills, fields, digit_count, graph_columns;
 static char digits[64];
 static float digit_scale;
 static qboolean check_bounds;
-static qboolean check_text_bounds;
+static qboolean check_text_bounds, check_range_bounds;
 static int text_rows, text_y, text_length;
 static char rendered_text[1024];
 static int tier_width;
@@ -23,6 +23,12 @@ static int tank_icons;
 static int bloom_left, bloom_right;
 static qboolean measuring_bloom;
 static char tank_text[256];
+static int range_badges[3];
+
+void Draw_SetUIOpacity(float opacity)
+{
+    assert(opacity >= 0.f && opacity <= 1.f);
+}
 
 void Draw_GetPicSize(int *w, int *h, const char *name)
 {
@@ -79,6 +85,8 @@ void Draw_Fill(int x, int y, int w, int h, int c)
 
 void Draw_StretchPic(int x, int y, int w, int h, const char *name)
 {
+    for (int i = 0; i < ARRLEN(range_medals); ++i)
+        if (!strcmp(name, range_medals[i])) range_badges[i] = y;
     if (!strcmp(name, "a_rockets")) tank_icons |= 1;
     if (!strcmp(name, "a_bullets")) tank_icons |= 2;
     if (!strncmp(name, "pp_perk_", 8) || !strncmp(name, "pp_ult_", 7)) badges++;
@@ -89,6 +97,8 @@ void Draw_StretchPic(int x, int y, int w, int h, const char *name)
 
 void Draw_CharScaled(int x, int y, int c, float scale)
 {
+    if (check_range_bounds)
+        assert(x >= 0 && x + 8 * scale <= viddef.width && y >= 0 && y + 8 * scale <= viddef.height);
     if (check_text_bounds)
         assert(x >= 24 && x + 8 * scale <= 216 && y >= 36 && y + 8 * scale <= 112);
     if (!text_rows || y != text_y)
@@ -537,6 +547,33 @@ int main(void)
     test_center_messages();
     test_quartermaster_purchase();
     test_respawn_shop();
+    setup(240, 240);
+    check_bounds = check_range_bounds = true;
+    char range[] = "2 \"Double Barrel Shotgun\" \"Recruit / MEDIUM\" \"GOLD   910 PTS   12.5s\" "
+        "\"EASY    Scatter line    4 HIT 32s\" \"MEDIUM  Pop ups    5 HIT 28s\" "
+        "\"HARD    Double take    6 HIT 24s\" \"Set the first score\" \"Silver 670   /   Gold 850\" "
+        "\"YOUR BEST  NONE      GOLD +25 SPRUES\" 2 1 -1";
+    SCR_DrawRange(range, 0, 0, 240, 240, true);
+    assert(strstr(rendered_text, "Double Barrel Shotgun") && strstr(rendered_text, "GOLD"));
+    assert(strstr(rendered_text, "HARD") && strstr(rendered_text, "A START"));
+    assert(strstr(rendered_text, "YOUR BEST  NONE") && strstr(rendered_text, "GOLD +25 SPRUES"));
+    assert(range_badges[2] == 91 && range_badges[1] == 111 && !range_badges[0]);
+    setup(240, 240);
+    char award[] = "rangeaward 2 977 1 25 125 \"Double Barrel Shotgun / MEDIUM\" \"3.6s\" \"100%\" \"4 HITS   0 MISSES\"";
+    cls.realtime = 700;
+    SCR_QuartermasterPurchase(award, &cl.qm_purchase);
+    assert(cl.qm_purchase.start_time == 700);
+    SCR_DrawRangeAward(award + strlen(range_award_prefix), SCR_RangeCanvas(0, 0, 240, 240), 1200, true);
+    assert(strstr(rendered_text, "TRIAL COMPLETE") && strstr(rendered_text, "GOLD"));
+    assert(strstr(rendered_text, "977 PTS") && strstr(rendered_text, "NEW DRILL RECORD"));
+    assert(strstr(rendered_text, "100%") && strstr(rendered_text, "+25 SPRUES"));
+    assert(strstr(rendered_text, "BALANCE 125") && strstr(rendered_text, "A CONTINUE"));
+    setup(480, 270);
+    char repeat[] = "1 777 0 0 125 \"Shotgun / EASY\" \"5.2s\" \"80%\" \"4 HITS   1 MISS\" \"73 PTS TO GOLD\"";
+    SCR_DrawRangeAward(repeat, SCR_RangeCanvas(0, 0, 480, 270), 285, false);
+    assert(strstr(rendered_text, "SILVER") && strstr(rendered_text, "73 PTS TO GOLD"));
+    assert(strstr(rendered_text, "ENTER CONTINUE") && !strstr(rendered_text, "NEW DRILL RECORD"));
+    check_bounds = check_range_bounds = false;
     test_loadout();
     test_tank_hud();
 

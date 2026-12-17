@@ -966,6 +966,9 @@ ProximityMine_Hostile(const edict_t *mine, edict_t *target)
 		return false;
 	}
 
+	if (mine->owner->client && mine->owner->client->base.mode == BASE_RUN)
+		return mine->owner->client->base.station->target_ent == target;
+
 	if (target->client)
 	{
 		return deathmatch->value && !target->client->resp.spectator &&
@@ -2775,6 +2778,7 @@ Flame_Touch(edict_t *self, edict_t *other, cplane_t *plane, csurface_t *surf)
 		return;
 	}
 
+	qboolean training = self->owner && self->owner->client && self->owner->client->base.mode == BASE_RUN;
 	hit_world = !other->takedamage;
 	surface_type = get_surface_type(self->s.origin, surf);
 
@@ -2784,7 +2788,7 @@ Flame_Touch(edict_t *self, edict_t *other, cplane_t *plane, csurface_t *surf)
 		T_Damage(other, self, self->owner ? self->owner : world, self->velocity, self->s.origin,
 				plane ? plane->normal : vec3_origin, self->dmg, 0, 0, MOD_FLAME);
 
-		if (other->client)
+		if (other->client && !training && other->client->base.mode == BASE_IDLE)
 		{
 			Player_ApplyBurn(other, self->owner, BURN_DURATION_DIRECT);
 		}
@@ -2800,7 +2804,7 @@ Flame_Touch(edict_t *self, edict_t *other, cplane_t *plane, csurface_t *surf)
 		}
 	}
 
-	if (hit_world)
+	if (hit_world && !training)
 	{
 		/* Add heat to this location (heat accumulation system) */
 		add_heat_at_location(self->owner, self->s.origin, surf);

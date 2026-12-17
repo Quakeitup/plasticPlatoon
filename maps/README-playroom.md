@@ -1,0 +1,81 @@
+# Toy Room — Pine Loop Playroom
+
+Select **Multiplayer → Deathmatch → Toy Room** or run `exec toy_room_dm.cfg`.
+The preset uses 20 frags, 10 minutes and farthest-spawn selection.
+For a solo inspection, load `map pp_playroom` in single-player mode.
+
+## Edit and rebuild
+
+Open [pp_playroom.map](source/pp_playroom.map) with TrenchBroom's Quake 2 configuration.
+The **Player starts and camera** layer contains 16 Deathmatch starts, a solo
+start facing the train and the intermission camera. **Deathmatch pickups**
+contains 36 individually movable items, including both flatbed pickups.
+Show or hide either layer independently of the furniture and room lighting.
+
+Build both the engine and the game module with `make client game` after
+pulling the railcar code. Use `make server` for a dedicated server.
+The map uses standard Quake II brush models and the project's `func_railcar` spawn function.
+
+From the project root, with Pillow and q2tools-220 installed, run
+
+```sh
+python3 tools/maps/build_toy_room.py
+python3 tools/maps/verify_playroom.py
+./release/play-portable.sh +exec toy_room_dm.cfg
+```
+
+Pass `--tool /path/to/q2tool` if the compiler is outside the default search path.
+The builder compiles the saved MAP with full visibility and baked lighting,
+updates `baseq2/operation-toy-room.pk3` and installs it into an existing
+portable release. It keeps the [original Toy Room](README-toy-room.md)
+available by map name and leaves its source and compiled BSP intact.
+
+## Place pickups on the train
+
+Place ordinary map items just above a parked car's wooden deck. The game drops
+them onto the surface below during the first half-second. Pickups that land
+on a car follow it, even while hidden between collection and respawn.
+No target or team key is needed on the pickup. Keep it clear of the side rails.
+
+| Example placement | Entity | Origin (X Y Z) |
+| --- | --- | --- |
+| Flatbed, rear | `weapon_rocketlauncher` | `-60 -640 66` |
+| Flatbed, front | `ammo_rockets` | `-4 -640 66` |
+| Brake van, center | Any standard pickup | `-192 -640 66` |
+
+The deck of each freight car is at Z 46. Board from either side through
+the gap over the gold step. The roof of the locomotive is also solid.
+Only a direct hit from the locomotive's nose deals crush damage. Riders
+are safe. Side contacts, the cab and the following cars push players along
+or stop the train if there is no room to move. Normal damage protection
+still applies to nose hits.
+
+Jumping adds the velocity of the deck under your feet to your own movement.
+On straight track a standing jump lands back in place. On bends you fly
+along the tangent as the train keeps turning. Steer inward to stay aboard.
+
+## Edit the railway
+
+Open **Railway | Pine Loop** to reach the track and three grouped cars.
+Each car has a small origin brush inside its chassis that sets its pivot.
+Keep all three cars on the southern straight, facing +X, and leave their
+`team` set to `pine_loop`. The initial distance between pivots sets their
+spacing on the loop. The current spacing is 160 units. Keep the locomotive
+at the largest starting X coordinate. Its forward-facing surfaces within
+16 units of the front of the brush model form the impact zone.
+
+The game follows a rounded rectangle defined by the car keys. If you move
+or resize the track, update these coordinates on all three cars to match.
+TrenchBroom moves the pivot brushes with the group, but the custom keys
+are absolute coordinates.
+
+| Key | Current value | Meaning |
+| --- | --- | --- |
+| `rail_min` | `-648 -640 0` | Minimum X and Y of the track centerline |
+| `rail_max` | `504 640 0` | Maximum X and Y of the track centerline |
+| `rail_radius` | `224` | Centerline bend radius in units |
+| `speed` | `160` | Units per second, up to 200 |
+| `dmg` | `1000` | Crush damage on a locomotive nose hit |
+
+Allow space for the ends of the cars to swing outward on bends. Moving
+brushes do not stop at scenery. Recompile after making changes.

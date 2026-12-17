@@ -1368,20 +1368,20 @@ Key_UseGamepadEscape(int key, qboolean down, int gamepad_index)
 const char *
 Key_QuartermasterCommand(int key, qboolean gamepad, int layouts)
 {
-	qboolean respawn = (layouts & LAYOUT_RESPAWN_SHOP) != 0;
+	qboolean local = (layouts & (LAYOUT_RESPAWN_SHOP | LAYOUT_LOCAL_SHOP)) != 0;
 
 	if (!(layouts & LAYOUT_QUARTERMASTER))
 	{
 		/* The headset menu button sends gamepad Escape during gameplay. */
 		qboolean open = gamepad ? (key == K_BTN_START || key == K_ESCAPE) :
 			(key == K_ENTER || key == K_KP_ENTER);
-		return respawn && open ? "qm_nav open" : NULL;
+		return local && open ? "qm_nav open" : NULL;
 	}
-	if (respawn)
+	if (local)
 	{
 		if (key == K_BTN_START)
 		{
-			return "qm_nav spawn";
+			return layouts & LAYOUT_LOCAL_SHOP ? "qm_nav close" : "qm_nav spawn";
 		}
 		if (key == K_ESCAPE || key == K_BTN_EAST)
 		{
@@ -1407,7 +1407,7 @@ Key_QuartermasterCommand(int key, qboolean gamepad, int layouts)
 			/* An empty command consumes confirm while the intro is showing. */
 			case K_BTN_START: return SCR_QuartermasterConfirm() ? "qm_nav ready" : "";
 			case K_BTN_SOUTH:
-			case K_TRIG_RIGHT: return respawn || SCR_QuartermasterConfirm() ? "qm_nav select" : "";
+			case K_TRIG_RIGHT: return local || SCR_QuartermasterConfirm() ? "qm_nav select" : "";
 			default: return NULL;
 		}
 	}
@@ -1424,7 +1424,7 @@ Key_QuartermasterCommand(int key, qboolean gamepad, int layouts)
 		case '2': return "qm_nav 2";
 		case '3': return "qm_nav 3";
 		case K_ENTER:
-		case K_KP_ENTER: return respawn || SCR_QuartermasterConfirm() ? "qm_nav select" : "";
+		case K_KP_ENTER: return local || SCR_QuartermasterConfirm() ? "qm_nav select" : "";
 		default: return NULL;
 	}
 }

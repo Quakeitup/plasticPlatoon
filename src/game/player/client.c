@@ -967,6 +967,7 @@ InitClientPersistant(gclient_t *client)
 
 	memset(&client->pers, 0, sizeof(client->pers));
 	memset(&client->quartermaster, 0, sizeof(client->quartermaster));
+	memset(&client->range_progress, 0, sizeof(client->range_progress));
 	memset(&client->loadout, 0, sizeof(client->loadout));
 	client->weapon_state.selected_throwable = AMMO_THROWABLE_GRENADE;
 
@@ -1814,6 +1815,7 @@ PutClientAtSpawn(edict_t *ent, const vec3_t origin, const vec3_t angles)
 	client = ent->client;
 	life_id = client->life_id + 1;
 	progress = client->quartermaster.progress;
+	range_progress_t range_progress = client->range_progress;
 	loadout = client->loadout;
 	deathmatch_round = client->deathmatch_round;
 
@@ -1873,6 +1875,7 @@ PutClientAtSpawn(edict_t *ent, const vec3_t origin, const vec3_t angles)
 		InitClientPersistant(client);
 	}
 	client->quartermaster.progress = progress;
+	client->range_progress = range_progress;
 	client->loadout = loadout;
 	client->deathmatch_round = deathmatch_round;
 
@@ -2543,6 +2546,7 @@ ClientDisconnect(edict_t *ent)
 	if (deathmatch->value)
 		Progress_Disconnect(ent);
 	DM_ModeLeave(ent);
+	Base_Close(ent);
 	Admin_ClientDisconnect(ent);
 	PP_Tank_ReleaseDriver(ent);
 	PP_Jeep_ReleaseDriver(ent);
@@ -2899,6 +2903,9 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 		return;
 	}
 
+	if (Base_Input(ent, ucmd))
+		return;
+
 	pm_passent = ent;
 
 	if (client->coop_rescue.awaiting_redeploy)
@@ -3026,9 +3033,13 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 		client->ps.pmove = pm.s;
 		client->old_pmove = pm.s;
 
+		/* Pmove uses eighths. Repeatedly truncating a stationary rider's
+		 * offset on a turning car otherwise walks them across the deck. */
+		qboolean riding = pm.groundentity == ent->groundentity && G_IsRailcar(pm.groundentity);
 		for (i = 0; i < 3; i++)
 		{
-			ent->s.origin[i] = pm.s.origin[i] * 0.125;
+			if (!riding || i == 2 || pm.s.origin[i] != (int)(ent->s.origin[i] * 8))
+				ent->s.origin[i] = pm.s.origin[i] * 0.125;
 			ent->velocity[i] = pm.s.velocity[i] * 0.125;
 		}
 
@@ -3057,6 +3068,9 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 		ent->viewheight = pm.viewheight;
 		ent->waterlevel = pm.waterlevel;
 		ent->watertype = pm.watertype;
+		if (!ent->groundentity && G_IsRailcar(pm.groundentity) &&
+			(pm.groundentity->s.skinnum & PP_RAIL_MOTION))
+			client->rail_landing_frame = g_physframe + 1;
 		ent->groundentity = pm.groundentity;
 
 		if (pm.groundentity)
@@ -3279,6 +3293,7 @@ ClientBeginServerFrame(edict_t *ent)
 		return;
 	}
 
+	Base_Frame(ent);
 	DM_LoadoutFrame(ent);
 	if (client->tank || client->jeep || PP_HelicopterForPilot(ent))
 	{

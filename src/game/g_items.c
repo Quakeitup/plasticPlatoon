@@ -1852,6 +1852,15 @@ droptofloor(edict_t *ent)
 
 	VectorCopy(tr.endpos, ent->s.origin);
 
+	/* The consist is still parked, facing +X, while map items settle.
+	 * Keep normal item touch and respawn logic, but let the car own motion. */
+	if (tr.fraction < 1 && G_IsRailcar(tr.ent) && ent->think != Sprue_Attract)
+	{
+		ent->movetarget = tr.ent;
+		VectorSubtract(ent->s.origin, tr.ent->s.origin, ent->move_origin);
+		ent->movetype = MOVETYPE_NONE;
+	}
+
 	if (ent->team)
 	{
 		ent->flags &= ~FL_TEAMSLAVE;

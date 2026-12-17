@@ -982,7 +982,19 @@ void Progress_Stats(edict_t *ent);
 void Progress_NewRound(void);
 void Progress_Shutdown(void);
 
+/* Green Army base */
+void SP_misc_base_station(edict_t *station);
+qboolean Base_Input(edict_t *player, usercmd_t *cmd);
+void Base_Frame(edict_t *player);
+void Base_Navigate(edict_t *player, const char *action);
+void Base_Close(edict_t *player);
+void Base_CloseAll(void);
+void Range_Shot(edict_t *player);
+void Range_Hit(edict_t *target, edict_t *player, vec3_t point, int mod);
+
 /* quartermaster.c */
+void QM_OpenLocker(edict_t *player);
+void QM_LockerFrame(edict_t *player);
 qboolean QM_ShopEnabled(void);
 int QM_SprueReward(gclient_t *client, int amount);
 qboolean QM_Campaign(void);
@@ -1126,6 +1138,11 @@ qboolean M_CheckBottom(edict_t *ent);
 qboolean M_walkmove(edict_t *ent, float yaw, float dist);
 void M_MoveToGoal(edict_t *ent, float dist);
 void M_ChangeYaw(edict_t *ent);
+
+/* g_func.c */
+qboolean G_IsRailcar(const edict_t *ent);
+float G_PlanRailcars(edict_t *leader);
+void G_MoveRailCargo(edict_t *leader);
 
 /* g_phys.c */
 void G_RunEntity(edict_t *ent);
@@ -1302,6 +1319,31 @@ typedef struct
 	int hit_seq, damage_seq, kill_seq, sprues_seq;
 } pp_feedback_t;
 
+typedef enum { BASE_IDLE, BASE_LOCKER, BASE_MENU, BASE_RUN } base_mode_t;
+
+/* Preserve the v10 save bits for bronze, silver and gold. Gold also marks
+ * the one-time reward as claimed for this weapon and difficulty. */
+typedef struct
+{
+	byte earned[MAX_ITEMS][3];
+} range_progress_t;
+
+typedef struct
+{
+	base_mode_t mode;
+	qboolean showing_award;
+	edict_t *station, *hint;
+	gitem_t *item;
+	int difficulty, start, limit, goal, wave_start;
+	int hits, shots, points, last_points, feedback_until;
+	int input;
+	char result[80];
+	/* Loaned items never enter campaign saves or the next level. */
+	int inventory[MAX_ITEMS];
+	gitem_t *weapon, *lastweapon;
+	pp_client_weapon_state_t weapon_state;
+} base_session_t;
+
 /* this structure is cleared on each PutClientInServer(),
    except for 'client->pers' */
 struct gclient_s
@@ -1424,6 +1466,9 @@ struct gclient_s
 	int dm_gunframe;
 	int dm_weapon_model;
 	int life_id;
+	base_session_t base;
+	range_progress_t range_progress;
+	int rail_landing_frame; /* transient, skip duplicate carry on touchdown */
 };
 
 struct edict_s

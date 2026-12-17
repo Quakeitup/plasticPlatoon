@@ -50,6 +50,7 @@ void SP_func_door_secret(edict_t *ent);
 void SP_func_door_rotating(edict_t *ent);
 void SP_func_water(edict_t *ent);
 void SP_func_train(edict_t *ent);
+void SP_func_railcar(edict_t *ent);
 void SP_func_conveyor(edict_t *self);
 void SP_func_wall(edict_t *self);
 void SP_func_object(edict_t *self);
@@ -231,6 +232,7 @@ static spawn_t spawns[] = {
 	{"func_door_rotating", SP_func_door_rotating},
 	{"func_rotating", SP_func_rotating},
 	{"func_train", SP_func_train},
+	{"func_railcar", SP_func_railcar},
 	{"func_water", SP_func_water},
 	{"func_conveyor", SP_func_conveyor},
 	{"func_areaportal", SP_func_areaportal},
@@ -309,6 +311,7 @@ static spawn_t spawns[] = {
 	{"misc_strogg_ship", SP_misc_strogg_ship},
 	{"misc_teleporter", SP_misc_teleporter},
 	{"misc_platoon_dropship", SP_misc_platoon_dropship},
+	{"misc_base_station", SP_misc_base_station},
 	{"misc_platoon_briefing", SP_misc_platoon_briefing},
 	{"misc_teleporter_dest", SP_misc_teleporter_dest},
 	{"misc_blackhole", SP_misc_blackhole},
@@ -703,6 +706,7 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 	}
 
 	Progress_NewRound();
+	Base_CloseAll();
 	SaveClientData();
 	if (deathmatch->value || (level.mapname[0] && Q_stricmp(level.mapname, mapname)))
 	{

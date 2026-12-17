@@ -79,7 +79,7 @@ SV_TestEntityPosition(edict_t *ent)
 
 	if (trace.startsolid)
 	{
-		return g_edicts;
+		return trace.ent ? trace.ent : g_edicts;
 	}
 
 	return NULL;
@@ -689,19 +689,48 @@ retry:
 typedef struct
 {
 	edict_t *ent;
+	edict_t *groundentity;
 	vec3_t origin;
 	vec3_t angles;
 } pushed_t;
 
 static pushed_t pushed[MAX_EDICTS], *pushed_p;
-static edict_t *obstacle;
+
+/* The pushed position preserves the actor's original car-local coordinates.
+ * Sweeping back to the unpushed position against the moved brush gives us
+ * the actual face that crossed the actor, including on a bend. */
+static qboolean
+SV_RailNoseHit(edict_t *car, edict_t *actor, vec3_t unpushed)
+{
+	vec3_t forward, offset;
+	trace_t hit;
+
+	if (G_IsRailcar(actor->groundentity))
+		return false;
+
+	/* TrenchBroom can reorder entities. The furthest +X starting pivot
+	 * leads the train regardless of which car is the team master. */
+	for (edict_t *part = car->teammaster ? car->teammaster : car; part; part = part->teamchain)
+		if (part->moveinfo.start_origin[0] > car->moveinfo.start_origin[0])
+			return false;
+
+	AngleVectors(car->s.angles, forward, NULL, NULL);
+	hit = gi.trace(actor->s.origin, actor->mins, actor->maxs, unpushed, actor, MASK_SOLID);
+	if (hit.ent != car || hit.startsolid || DotProduct(hit.plane.normal, forward) < 0.9f)
+		return false;
+
+	/* Only the last 16 units contain the bumper and boiler face. The
+	 * stack, cab and side details also have forward-facing planes. */
+	VectorSubtract(hit.endpos, car->s.origin, offset);
+	return DotProduct(offset, forward) + actor->mins[0] >= car->maxs[0] - 16;
+}
 
 /*
  * Objects need to be moved back on a failed push,
  * otherwise riders would continue to slide.
  */
 static qboolean
-SV_Push(edict_t *pusher, vec3_t move, vec3_t amove)
+SV_Push(edict_t *pusher, vec3_t move, vec3_t amove, qboolean rail, edict_t **obstacle)
 {
 	int i, e;
 	edict_t *check, *block;
@@ -739,6 +768,7 @@ SV_Push(edict_t *pusher, vec3_t move, vec3_t amove)
 
 	/* save the pusher's original position */
 	pushed_p->ent = pusher;
+	pushed_p->groundentity = pusher->groundentity;
 	VectorCopy(pusher->s.origin, pushed_p->origin);
 	VectorCopy(pusher->s.angles, pushed_p->angles);
 	pushed_p++;
@@ -780,6 +810,12 @@ SV_Push(edict_t *pusher, vec3_t move, vec3_t amove)
 		   it will definitely be moved */
 		if (check->groundentity != pusher)
 		{
+			/* Only live actors block a train. Never crush pickups or
+			 * get stuck on the remains of a previous collision. */
+			if (rail && (check->health <= 0 ||
+					(!check->client && !(check->svflags & SVF_MONSTER))))
+				continue;
+
 			/* see if the ent needs to be tested */
 			if ((check->absmin[0] >= realmaxs[0]) ||
 				(check->absmin[1] >= realmaxs[1]) ||
@@ -793,7 +829,8 @@ SV_Push(edict_t *pusher, vec3_t move, vec3_t amove)
 
 			/* see if the ent's bbox is inside
 			   the pusher's final position */
-			if (!SV_TestEntityPosition(check))
+			block = SV_TestEntityPosition(check);
+			if (!block || (rail && block != pusher))
 			{
 				continue;
 			}
@@ -804,9 +841,25 @@ SV_Push(edict_t *pusher, vec3_t move, vec3_t amove)
 		{
 			/* move this entity */
 			pushed_p->ent = check;
+			pushed_p->groundentity = check->groundentity;
 			VectorCopy(check->s.origin, pushed_p->origin);
 			VectorCopy(check->s.angles, pushed_p->angles);
 			pushed_p++;
+
+			/* A landing command already moved through this tick in world
+			 * space. Let the car catch up underneath, provided the deck
+			 * still supports the player and no rail swept into them. */
+			if (rail && check->groundentity == pusher && check->client &&
+				check->client->rail_landing_frame == g_physframe)
+			{
+				vec3_t below;
+				VectorCopy(check->s.origin, below);
+				below[2] -= 0.25f;
+				trace_t tr = gi.trace(check->s.origin, check->mins, check->maxs,
+						below, check, MASK_PLAYERSOLID);
+				if (!tr.startsolid && tr.ent == pusher && tr.plane.normal[2] >= 0.7f)
+					continue;
+			}
 
 			/* try moving the contacted entity */
 			VectorAdd(check->s.origin, move, check->s.origin);
@@ -818,6 +871,12 @@ SV_Push(edict_t *pusher, vec3_t move, vec3_t amove)
 			org2[2] = DotProduct(org, up);
 			VectorSubtract(org2, org, move2);
 			VectorAdd(check->s.origin, move2, check->s.origin);
+
+			if (rail && SV_RailNoseHit(pusher, check, pushed_p[-1].origin))
+			{
+				*obstacle = check;
+				goto blocked;
+			}
 
 			/* may have pushed them off an edge */
 			if (check->groundentity != pusher)
@@ -839,7 +898,7 @@ SV_Push(edict_t *pusher, vec3_t move, vec3_t amove)
 			/* if it is ok to leave in the old position, do it
 			   this is only relevent for riding entities, not
 			   pushed */
-			VectorSubtract(check->s.origin, move, check->s.origin);
+			VectorCopy(pushed_p[-1].origin, check->s.origin);
 			block = SV_TestEntityPosition(check);
 
 			if (!block)
@@ -849,10 +908,11 @@ SV_Push(edict_t *pusher, vec3_t move, vec3_t amove)
 			}
 		}
 
-		/* save off the obstacle so we can
-		   call the block function */
-		obstacle = check;
+		/* A trapped rider or side contact can stop the train safely. */
+		if (!rail)
+			*obstacle = check;
 
+blocked:
 		/* move back any entities we already moved
 		   go backwards, so if the same entity was pushed
 		   twice, it goes back to the original position */
@@ -860,12 +920,17 @@ SV_Push(edict_t *pusher, vec3_t move, vec3_t amove)
 		{
 			VectorCopy(p->origin, p->ent->s.origin);
 			VectorCopy(p->angles, p->ent->s.angles);
+			p->ent->groundentity = p->groundentity;
 
 			gi.linkentity(p->ent);
 		}
 
 		return false;
 	}
+
+	/* A rider cannot collect something from a car that hasn't moved yet. */
+	if (rail)
+		return true;
 
 	/* see if anything we moved has touched a trigger */
 	for (p = pushed_p - 1; p >= pushed; p--)
@@ -885,6 +950,9 @@ SV_Physics_Pusher(edict_t *ent)
 {
 	vec3_t move, amove;
 	edict_t *part, *mv;
+	edict_t *obstacle = NULL;
+	qboolean rail;
+	float remaining = 0;
 
 	if (!ent)
 	{
@@ -901,6 +969,13 @@ SV_Physics_Pusher(edict_t *ent)
 	/* make sure all team slaves can move before commiting
 	   any moves or calling any think functions if the move
 	   is blocked, all moved objects will be backed out */
+	rail = G_IsRailcar(ent);
+	if (rail)
+	{
+		if (level.time < ent->timestamp)
+			return;
+		remaining = G_PlanRailcars(ent);
+	}
 	pushed_p = pushed;
 
 	for (part = ent; part; part = part->teamchain)
@@ -912,7 +987,7 @@ SV_Physics_Pusher(edict_t *ent)
 			VectorScale(part->velocity, g_frametime, move);
 			VectorScale(part->avelocity, g_frametime, amove);
 
-			if (!SV_Push(part, move, amove))
+			if (!SV_Push(part, move, amove, rail, &obstacle))
 			{
 				break; /* move was blocked */
 			}
@@ -923,6 +998,34 @@ SV_Physics_Pusher(edict_t *ent)
 	{
 		gi.error("pushed_p > &pushed[MAX_EDICTS - 1], memory corrupted");
 		return;
+	}
+
+	if (rail)
+	{
+		/* Even a rollback relinks each car and changes its linkcount. */
+		for (pushed_t *p = pushed; p < pushed_p; ++p)
+		{
+			edict_t *rider = p->ent;
+			if (G_IsRailcar(rider->groundentity))
+				rider->groundentity_linkcount = rider->groundentity->linkcount;
+		}
+		/* Only committed motion can launch a rider. The route is tangent
+		 * to the car's heading, with constant angular speed in each bend. */
+		for (mv = ent; mv; mv = mv->teamchain)
+		{
+			float yaw = fmodf(mv->s.angles[YAW], 360.0f);
+			float turn = fmodf(yaw, 90.0f) ? ent->speed / ent->moveinfo.distance : 0;
+			mv->s.angles[YAW] = yaw;
+			mv->s.skinnum = part ? 0 : PP_RailMotion(ent->speed, turn);
+		}
+		if (!part)
+		{
+			ent->moveinfo.remaining_distance = remaining;
+			G_MoveRailCargo(ent);
+			for (pushed_t *p = pushed; p < pushed_p; ++p)
+				if (p->ent->inuse && !G_IsRailcar(p->ent))
+					G_TouchTriggers(p->ent);
+		}
 	}
 
 	if (part)
@@ -942,7 +1045,7 @@ SV_Physics_Pusher(edict_t *ent)
 		   is gone. It deals crush damage and may reverse the
 		   mover, so it runs on the 100 ms steps: a faster
 		   server must not crush more often. */
-		if (part->blocked && g_step_frame)
+		if (obstacle && part->blocked && g_step_frame)
 		{
 			part->blocked(part, obstacle);
 		}

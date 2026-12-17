@@ -1,7 +1,7 @@
-# Toy Room
+# Original Toy Room (archived)
 
-Choose **Multiplayer → Deathmatch → Toy Room** or run `exec toy_room_dm.cfg`.
-The preset uses 20 frags, 10 minutes and farthest-spawn selection like Tile Tide.
+The menu and `toy_room_dm.cfg` now load [Pine Loop Playroom](README-playroom.md).
+The rest of this guide covers the original map.
 For a solo inspection from the fixed start beside the door, load
 `map pp_toy_room` in single-player mode.
 
@@ -221,20 +221,21 @@ nest and 30,378 with the toy box and crossing. The rail hardware, block
 lettering and upholstery springs use printed textures. The signal lamps
 use four texture frames triggered by a single button entity.
 
-## Build and verify
+## Archived files
 
-Open [the editable map](source/pp_toy_room.map) in TrenchBroom with the
-Quake II configuration. The build script compiles the current MAP with
-q2tools-220 and packages the BSP, textures, sky, bell sound and preset. It also installs
-`operation-toy-room.pk3` into an existing portable release.
+The [original editable map](source/pp_toy_room.map) and its last built BSP
+are preserved separately. The current Toy Room builder packages that BSP
+unchanged. The original map can still be loaded by its explicit name.
 
 ```sh
-python3 tools/maps/build_toy_room.py
-python3 tools/maps/verify_toy_room.py
-./release/play-portable.sh +exec toy_room_dm.cfg
+./release/play-portable.sh +map pp_toy_room
 ```
 
-The verifier checks 48 walks in both directions, all 11 arches, the shuttle
+The legacy verifier (`tools/maps/verify_toy_room.py`) expects the 31 occluders
+in the original BSP. The later editable copy has 28, so it differs from that
+baseline. Use [the playroom checks](README-playroom.md) for the active level.
+
+The legacy verifier checks 48 walks in both directions, all 11 arches, the shuttle
 path, both crossing triggers, lamp animation, arm clearance, bell format,
 spawn and pickup clearance, the lookout, VIS, lightmaps, occluder
 containment and package contents. Each of the nine room openings has a hint

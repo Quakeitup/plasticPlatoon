@@ -499,7 +499,7 @@ static const char *
 SM_MapTitle(const char *map)
 {
 	static const char *titles[][2] = {{"pp_sandbox2", "Sandbox"}, {"pp_tile_tide", "Tile Tide"},
-		{"pp_toy_room", "Toy Room"}, {"pp_sandbox1", "Sandbox (classic)"}};
+		{"pp_playroom", "Toy Room"}, {"pp_sandbox1", "Sandbox (classic)"}};
 	for (int i = 0; i < ARRLEN(titles); i++)
 	{
 		if (!Q_stricmp(titles[i][0], map))

@@ -1962,6 +1962,7 @@ PP_ThrowQuickGrenade(edict_t *ent, const gitem_t *item)
 	{
 		return;
 	}
+	Range_Shot(ent);
 	ent->client->weapon_state.throw_cooldown_end =
 		level.time + Q_max(g_weapon_profile.throw_cooldown_sec, 0.2f);
 	ent->client->spawn_protect_framenum = 0;
@@ -2047,7 +2048,17 @@ ClientCommand(edict_t *ent)
 	}
 	if (!strcmp(cmd, "qm_nav") && gi.argc() == 2)
 	{
-		QM_Shortcut(ent, gi.argv(1));
+		if (ent->client->base.mode == BASE_MENU)
+			Base_Navigate(ent, gi.argv(1));
+		else
+			QM_Shortcut(ent, gi.argv(1));
+		return;
+	}
+	if (ent->client->base.mode != BASE_IDLE)
+	{
+		if (ent->client->base.mode == BASE_RUN && !Q_stricmp(cmd, "quickgrenade") &&
+			(ent->client->base.item->flags & IT_AMMO) && level.framenum >= ent->client->base.start)
+			PP_ThrowQuickGrenade(ent, ent->client->base.item);
 		return;
 	}
 	if (level.intermission_state == INTERMISSION_QUARTERMASTER || ent->client->respawn_shop)

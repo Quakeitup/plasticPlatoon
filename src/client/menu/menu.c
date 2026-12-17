@@ -5134,7 +5134,7 @@ static const char *no_maps[] = {"<no maps>", NULL};
 static const char *platoon_deathmatch_maps[] = {
 	"Sandbox\npp_sandbox2",
 	"Tile Tide\npp_tile_tide",
-	"Toy Room\npp_toy_room",
+	"Toy Room\npp_playroom",
 	NULL,
 };
 

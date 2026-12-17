@@ -139,6 +139,7 @@ BeginIntermission(edict_t *targ)
 		return; /* already activated */
 	}
 
+	Base_CloseAll();
 	MissionLog_LevelEnd();
 	game.autosaved = false;
 
@@ -728,6 +729,11 @@ G_SetStats(edict_t *ent)
 			ent->client->ps.stats[STAT_LAYOUTS] |= 2;
 		}
 	}
+
+	if (ent->client->base.mode == BASE_MENU || ent->client->base.mode == BASE_LOCKER)
+		stats[STAT_LAYOUTS] = LAYOUT_QUARTERMASTER | LAYOUT_LOCAL_SHOP;
+	else if (ent->client->base.mode == BASE_RUN || ent->client->base.hint)
+		stats[STAT_LAYOUTS] |= 1;
 
 	/* frags */
 	ent->client->ps.stats[STAT_FRAGS] = ent->client->resp.score;

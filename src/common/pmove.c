@@ -849,6 +849,43 @@ PM_AirMove(void)
 	}
 }
 
+/* Ground movement is deck-relative because the pusher carries the player.
+ * Air movement is world-relative. Convert once at each transition using
+ * the velocity at the player's feet (pivot velocity + omega cross offset). */
+static void
+PM_RailMomentum(qboolean landing)
+{
+	/* Prediction returns a snapshot entity or the world sentinel. Server
+	 * edicts start with the same entity_state_t. */
+	if (!pm->groundentity || pm->groundentity == (struct edict_s *)1)
+		return;
+	const entity_state_t *car = (const entity_state_t *)pm->groundentity;
+	if (car->solid != 31 || !(car->skinnum & PP_RAIL_MOTION))
+		return;
+
+	vec3_t deck;
+	float speed = (car->skinnum & 0xfff) * 0.125f;
+	float turn = ((car->skinnum >> 12) & 0xffff) / 4096.0f;
+	AngleVectors(car->angles, deck, NULL, NULL);
+	deck[0] = speed * deck[0] - turn * (pml.origin[1] - car->origin[1]);
+	deck[1] = speed * deck[1] + turn * (pml.origin[0] - car->origin[0]);
+	deck[2] = 0;
+
+	if (landing)
+	{
+		/* Cancel only the shared forward motion. Boarding from the side
+		 * with no forward speed shouldn't kick the player backwards. */
+		float squared = VectorLengthSquared(deck);
+		if (squared > 0)
+		{
+			float shared = DotProduct(pml.velocity, deck) / squared;
+			VectorMA(pml.velocity, -Q_clamp(shared, 0, 1), deck, pml.velocity);
+		}
+	}
+	else
+		VectorAdd(pml.velocity, deck, pml.velocity);
+}
+
 static void
 PM_CatagorizePosition(void)
 {
@@ -898,6 +935,7 @@ PM_CatagorizePosition(void)
 			if (!(pm->s.pm_flags & PMF_ON_GROUND))
 			{
 				/* just hit the ground */
+				PM_RailMomentum(true);
 				pm->s.pm_flags |= PMF_ON_GROUND;
 
 				/* don't do landing time if we were just going down a slope;
@@ -1029,6 +1067,7 @@ PM_CheckJump(void)
 
 	pm->s.pm_flags |= PMF_JUMP_HELD;
 
+	PM_RailMomentum(false);
 	pm->groundentity = NULL;
 	pml.velocity[2] += 270;
 

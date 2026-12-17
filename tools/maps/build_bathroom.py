@@ -14,11 +14,13 @@ from build_endline import BASE, LOCAL_TOOL, ROOT, prepare_compile_assets, sha
 from map_inventory import map_inventory
 
 
-def build_arena(name, sky_pattern, description, *, rad_subdiv=64, extra_files=()):
+def build_arena(name, sky_pattern, description, *, rad_subdiv=64, extra_files=(),
+                map_id=None, extra_textures=()):
     """Build an edited deathmatch map without regenerating its brushes."""
     slug = name.replace('_', '-')
-    original = ROOT / 'maps/source' / f'pp_{name}.map'
-    bsp = Path('maps') / f'pp_{name}.bsp'
+    map_id = map_id or f'pp_{name}'
+    original = ROOT / 'maps/source' / f'{map_id}.map'
+    bsp = Path('maps') / f'{map_id}.bsp'
     config = Path(f'{name}_dm.cfg')
     package = f'operation-{slug}.pk3'
     parser = argparse.ArgumentParser(description=description)
@@ -37,7 +39,7 @@ def build_arena(name, sky_pattern, description, *, rad_subdiv=64, extra_files=()
         inventory = map_inventory(source)
         assets = stage / 'compile-assets'
         with ZipFile(stage / package, 'w', ZIP_DEFLATED) as pack:
-            prepare_compile_assets(inventory['textures'], assets, pack)
+            prepare_compile_assets(set(inventory['textures']).union(extra_textures), assets, pack)
         subprocess.run([
             sys.executable, str(ROOT / 'tools/performance/compile_map.py'),
             '--source', str(source), '--tool', args.tool,

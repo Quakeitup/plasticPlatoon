@@ -589,6 +589,15 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 		return;
 	}
 
+	if (targ->classname && !strcmp(targ->classname, "base_target"))
+	{
+		Range_Hit(targ, attacker, point, mod);
+		return;
+	}
+	if (targ->client && attacker->client &&
+		(targ->client->base.mode != BASE_IDLE || attacker->client->base.mode == BASE_RUN))
+		return;
+
 	/* friendly fire avoidance if enabled you
 	   can't hurt teammates (but you can hurt
 	   yourself) knockback still occurs */

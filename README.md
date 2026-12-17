@@ -32,8 +32,11 @@ make -j4 all
 
 The PC launcher opens the main menu in borderless fullscreen at your desktop
 resolution. Use `./release/play-portable.sh` to launch with your saved display
-settings. Choose **New game / saves → Medium** and approach the war table in
-the Operation Sandstorm briefing room. After the General finishes, walk through
+settings. Choose **New game / saves → Medium** to start in the
+[Green Army barracks](maps/README-sandstorm.md#green-army-base). Use a
+footlocker to visit the Quartermaster. Take the left turn for training or
+the right turn for the Operation Sandstorm briefing. Approach the war table
+to hear the General. When he finishes, walk through
 the Deploy door to enter Level 1, `pp_garden_infiltration`.
 The game uses only its own data
 directory and keeps settings and saves in `release/baseq2`. Copy the entire `release` folder
@@ -61,7 +64,7 @@ to attack. The usual recovery time applies. Use the console to launch a test mis
 | --- | --- |
 | `exec bedroom_solo.cfg` | Operation Nightlight / Bedroom |
 | `exec endline_solo.cfg` | Operation End of the Line / Toy railway |
-| `exec sandstorm_briefing_solo.cfg` | Operation Sandstorm / [Briefing and deployment](maps/README-sandstorm.md) |
+| `exec sandstorm_briefing_solo.cfg` | Operation Sandstorm / [Green Army base and deployment](maps/README-sandstorm.md) |
 | `exec sandkeep_solo.cfg` | Sandkeep |
 | `exec sandwatch_solo.cfg` | Sandwatch |
 | `map pp_garden` | Garden |
@@ -133,13 +136,10 @@ and **Q** to activate it. Selecting again cancels a timed effect and refills
 the meter. Your selection recharges on respawn. The test bindings and unlocks
 last only for this session.
 
-**Toy Room** is a deathmatch arena with a blanket fort, storybook stairs and a
-toy raceway into a three-story dollhouse. Ring the railway crossing bell,
-climb the toy box lid to the play table, explore the couch interior or
-find the mouse nest behind the shelves.
-Select **Toy Room** in Deathmatch
-or run `exec toy_room_dm.cfg`. See [the Toy Room guide](maps/README-toy-room.md)
-for routes, pickups and bot testing.
+**Toy Room** takes place in Pine Loop Playroom. Ride the wooden train
+around the road rug, jump off with its momentum or take cover in the
+dollhouse. Select **Toy Room** in Deathmatch or run `exec toy_room_dm.cfg`.
+See the [playroom guide](maps/README-playroom.md) for editing and build instructions.
 
 End of the Line also has `endline_easy.cfg`, `endline_hard.cfg`, and
 `endline_coop.cfg`. Its shared objectives, double-barrel introduction, alternate

@@ -2186,6 +2186,136 @@ train_blocked(edict_t *self, edict_t *other)
 			vec3_origin, self->dmg, 1, 0, MOD_CRUSH);
 }
 
+/*
+ * func_railcar: a level, rounded rectangular circuit. Place each car on the
+ * south straight facing +X, with its brush origin on the centerline. Give
+ * the cars the same team, rail_min, rail_max and rail_radius. Their initial
+ * pivot spacing is their separation along the track, even in bends.
+ */
+qboolean
+G_IsRailcar(const edict_t *ent)
+{
+	return ent && ent->inuse && ent->classname && !strcmp(ent->classname, "func_railcar");
+}
+
+void
+SP_func_railcar(edict_t *ent)
+{
+	float r = ent->moveinfo.distance;
+
+	if (!ent->model || !isfinite(r) || r <= 0 ||
+		!(ent->pos2[0] - ent->pos1[0] > 2 * r && ent->pos2[1] - ent->pos1[1] > 2 * r) ||
+		ent->s.origin[0] < ent->pos1[0] + r || ent->s.origin[0] > ent->pos2[0] - r ||
+		ent->s.origin[1] != ent->pos1[1])
+	{
+		gi.dprintf("Invalid loop or starting pivot for func_railcar at %s\n", vtos(ent->s.origin));
+		G_FreeEdict(ent);
+		return;
+	}
+
+	VectorCopy(ent->s.origin, ent->moveinfo.start_origin);
+	VectorClear(ent->s.angles);
+	/* Let droptofloor settle map pickups before the first movement. */
+	ent->timestamp = level.time + 0.5f;
+	ent->speed = ent->speed > 0 ? Q_min(ent->speed, 200) : 160;
+	ent->dmg = ent->dmg > 0 ? ent->dmg : 1000;
+	ent->movetype = MOVETYPE_PUSH; /* SV_Push singles out locomotive nose impacts */
+	ent->solid = SOLID_BSP;
+	ent->blocked = train_blocked;
+	gi.setmodel(ent, ent->model);
+	gi.linkentity(ent);
+}
+
+/* Walk each tangent and its following quarter circle in arc-length order.
+ * Use absolute poses so the pusher's eighth-unit rounding cannot accumulate. */
+static float
+RailPose(const edict_t *loop, float along, vec3_t destination)
+{
+	const float r = loop->moveinfo.distance;
+	const float arc = (float)M_PI * 0.5f * r;
+	const int tangent[4][2] = {{1,0}, {0,1}, {-1,0}, {0,-1}};
+	float x = loop->pos1[0] + r, y = loop->pos1[1];
+
+	for (int i = 0; i < 4; ++i)
+	{
+		int axis = i & 1;
+		float straight = loop->pos2[axis] - loop->pos1[axis] - 2 * r;
+		float dx = tangent[i][0], dy = tangent[i][1];
+		if (along <= straight)
+		{
+			VectorSet(destination, x + along * dx, y + along * dy, loop->s.origin[2]);
+			return 90.0f * i;
+		}
+
+		x += straight * dx;
+		y += straight * dy;
+		along -= straight;
+		if (along <= arc || i == 3)
+		{
+			float angle = along / r;
+			float forward = r * sinf(angle), left = r * (1 - cosf(angle));
+			VectorSet(destination, x + dx * forward - dy * left,
+					y + dy * forward + dx * left, loop->s.origin[2]);
+			return 90.0f * (i + along / arc);
+		}
+
+		x += r * (dx - dy);
+		y += r * (dy + dx);
+		along -= arc;
+	}
+	return 0;
+}
+
+/* Commit the returned distance only after the whole team successfully moves. */
+float
+G_PlanRailcars(edict_t *leader)
+{
+	float r = leader->moveinfo.distance;
+	float lap = 2 * (leader->pos2[0] - leader->pos1[0] +
+			leader->pos2[1] - leader->pos1[1] - 4 * r + (float)M_PI * r);
+	float remaining = leader->moveinfo.remaining_distance - leader->speed * g_frametime;
+	if (remaining <= 0)
+		remaining += lap;
+
+	for (edict_t *car = leader; car; car = car->teamchain)
+	{
+		vec3_t dest;
+		float start = car->moveinfo.start_origin[0] - leader->pos1[0] - r;
+		float along = fmodf(lap - remaining + start, lap);
+		float yaw = RailPose(leader, along, dest);
+
+		dest[2] = car->moveinfo.start_origin[2];
+		VectorSubtract(dest, car->s.origin, car->velocity);
+		VectorScale(car->velocity, 1.0f / g_frametime, car->velocity);
+		/* Cross the 360/0 seam by the short arc. */
+		car->avelocity[YAW] = remainderf(yaw - car->s.angles[YAW], 360.0f) / g_frametime;
+	}
+	return remaining;
+}
+
+/* Hidden respawn timers are SOLID_NOT and absent from the collision lists.
+ * Keep their saved deck offsets, too, so they reappear on the right car. */
+void
+G_MoveRailCargo(edict_t *leader)
+{
+	for (int i = game.maxclients + 1; i < globals.num_edicts; ++i)
+	{
+		edict_t *item = &g_edicts[i];
+		edict_t *car = item->movetarget;
+		vec3_t forward, right;
+
+		if (!item->inuse || !item->item || item->movetype != MOVETYPE_NONE ||
+			!G_IsRailcar(car) || (car != leader && car->teammaster != leader))
+			continue;
+
+		AngleVectors(car->s.angles, forward, right, NULL);
+		VectorMA(car->s.origin, item->move_origin[0], forward, item->s.origin);
+		VectorMA(item->s.origin, -item->move_origin[1], right, item->s.origin);
+		item->s.origin[2] += item->move_origin[2];
+		gi.linkentity(item);
+	}
+}
+
 void
 train_wait(edict_t *self)
 {

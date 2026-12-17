@@ -1304,6 +1304,7 @@ typedef enum
 #define LAYOUT_DEATHMATCH 1024
 #define LAYOUT_LADDER_GRAB 2048 /* Use would grab a ladder */
 #define LAYOUT_TEAM_DEATHMATCH 4096
+#define LAYOUT_LOCAL_SHOP 16384 /* Immediate, per-player base menu */
 #define LAYOUT_RESPAWN_SHOP 8192 /* Quartermaster available while dead */
 #define DM_AWARDS_DURATION 12
 #define DM_AWARD_COUNT 6
@@ -1747,6 +1748,17 @@ PP_TeamFromColor(const char *color)
 
 /* non-player entity skinnum flag: force gib skin override to ".../player.png" */
 #define PP_GIB_PLAYER_SKIN_OVERRIDE 0x20000000
+
+/* Solid brush models have no alias skin. Send a moving railcar's speed
+ * (eighths) and counterclockwise turn rate (1/4096 rad/s) there so both
+ * sides of Pmove use the same deck motion without changing the protocol. */
+#define PP_RAIL_MOTION 0x10000000
+static inline int
+PP_RailMotion(float speed, float turn)
+{
+	return PP_RAIL_MOTION | (int)roundf(speed * 8) |
+		((int)roundf(Q_clamp(turn * 4096, 0, 65535)) << 12);
+}
 
 /* ============================================== */
 

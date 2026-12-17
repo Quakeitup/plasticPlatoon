@@ -70,7 +70,7 @@
 #include "../header/local.h"
 #include "savegame.h"
 /* Keep the version readers in sync with changes to saved fields. */
-#define SAVEGAMEVER "YQ2-9"
+#define SAVEGAMEVER "YQ2-10"
 /* Version 9 widened player_state_t (64 stats, 16 bit pm_flags), which sits at
  * the start of every saved client, so older saves cannot be read. */
 #define SAVEGAME_OLDEST_READABLE 9
@@ -817,6 +817,7 @@ WriteClient(FILE *f, gclient_t *client, qboolean saved_body)
 	memset(&temp.deathmatch_round, 0, sizeof(temp.deathmatch_round));
 	fwrite(&temp, saved_client_size, 1, f);
 	fwrite(&client->tips_seen, sizeof(client->tips_seen), 1, f);
+	fwrite(&client->range_progress, sizeof(client->range_progress), 1, f);
 
 	/* now write any allocated data following the edict */
 	for (field = clientfields; field->name; field++)
@@ -868,6 +869,13 @@ ReadClient(FILE *f, gclient_t *client, short save_ver)
 		gi.error("%s: can't read player tips", __func__);
 		return;
 	}
+	memset(&client->range_progress, 0, sizeof(client->range_progress));
+	if (save_ver >= 10 && fread(&client->range_progress, sizeof(client->range_progress), 1, f) != 1)
+	{
+		fclose(f);
+		gi.error("%s: can't read range medals", __func__);
+		return;
+	}
 
 	for (field = clientfields; field->name; field++)
 	{
@@ -902,6 +910,7 @@ WriteGame(const char *filename, qboolean autosave)
 	FILE *f;
 	int i;
 
+	Base_CloseAll();
 	if (!autosave)
 	{
 		SaveClientData();
@@ -986,6 +995,7 @@ ReadGame(const char *filename)
 		{"YQ2-7", 7},
 		{"YQ2-8", 8},
 		{"YQ2-9", 9},
+		{"YQ2-10", 10},
 	};
 
 	for (i=0; i < ARRLEN(version_mappings); ++i)
@@ -1202,6 +1212,7 @@ WriteLevel(const char *filename)
 		return;
 	}
 
+	Base_CloseAll();
 	/* write out edict size for checking */
 	i = sizeof(edict_t);
 	fwrite(&i, sizeof(i), 1, f);

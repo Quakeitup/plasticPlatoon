@@ -46,6 +46,9 @@ static void Print(const char *format, ...) {}
 static void Broadcast(int priority, const char *format, ...) {}
 static void Link(edict_t *ent)
 {
+	ent->linkcount++;
+	if (ent->solid == SOLID_BSP)
+		ent->s.solid = 31;
 	ent->area.prev = &ent->area; /* SV_Push only moves linked entities */
 	VectorAdd(ent->s.origin, ent->mins, ent->absmin);
 	VectorAdd(ent->s.origin, ent->maxs, ent->absmax);
@@ -154,6 +157,7 @@ Clip(const box_t *box, const vec3_t start, const vec3_t mins, const vec3_t maxs,
 }
 
 static edict_t *crusher; /* a solid mover the traces see, or NULL */
+static const box_t *wall;
 
 static trace_t
 Trace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, edict_t *pass, int mask)
@@ -165,13 +169,26 @@ Trace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, edict_t *pass, int mas
 	for (size_t i = 0; i < ARRLEN(boxes); ++i)
 		if (boxes[i].contents & mask)
 			Clip(&boxes[i], start, mins ? mins : zero, maxs ? maxs : zero, end, &trace);
+	if (wall && (wall->contents & mask))
+		Clip(wall, start, mins ? mins : zero, maxs ? maxs : zero, end, &trace);
 	if (crusher && crusher->inuse && pass != crusher && (mask & CONTENTS_SOLID))
 	{
 		box_t box = {{0}, {0}, CONTENTS_SOLID};
 
 		VectorCopy(crusher->absmin, box.mins);
 		VectorCopy(crusher->absmax, box.maxs);
+		float old_fraction = trace.fraction;
+		if (G_IsRailcar(crusher) && !strcmp(crusher->model, "*2"))
+		{
+			/* Raised cab on the rear half of the locomotive deck. */
+			box_t cab = box;
+			cab.maxs[0] = crusher->s.origin[0];
+			box.maxs[2] = crusher->s.origin[2] + 14;
+			Clip(&cab, start, mins ? mins : zero, maxs ? maxs : zero, end, &trace);
+		}
 		Clip(&box, start, mins ? mins : zero, maxs ? maxs : zero, end, &trace);
+		if (trace.fraction < old_fraction)
+			trace.ent = crusher;
 	}
 	for (int i = 0; i < 3; ++i)
 		trace.endpos[i] = start[i] + trace.fraction * (end[i] - start[i]);
@@ -552,13 +569,224 @@ CheckCrushRate(void)
 	assert(abs(calls[2] - calls[0]) <= 1);
 }
 
+static void
+RailModel(edict_t *car, char *name)
+{
+	if (name[0] != '*')
+		return;
+	VectorSet(car->mins, -64, -40, -18);
+	VectorSet(car->maxs, 64, 40, !strcmp(name, "*2") ? 68 : 14);
+}
+
+static edict_t *
+RailCar(float x, char *model)
+{
+	edict_t *car = G_Spawn();
+	car->model = model;
+	car->classname = "func_railcar";
+	VectorSet(car->s.origin, x, -640, 32);
+	VectorSet(car->pos1, -648, -640, 0);
+	VectorSet(car->pos2, 504, 640, 0);
+	car->moveinfo.distance = 224;
+	ED_CallSpawn(car);
+	assert(car->inuse && car->solid == SOLID_BSP);
+	return car;
+}
+
+static void
+RailDeath(edict_t *victim, edict_t *inflictor, edict_t *attacker, int damage, vec3_t point)
+{
+	assert(victim == player && inflictor == crusher && meansOfDeath == MOD_CRUSH);
+	victim->deadflag = DEAD_DEAD;
+}
+
+static void
+CheckRailContact(qboolean freight, float x, float z, qboolean lethal)
+{
+	Start();
+	/* Deliberately give the rear car control of the team. */
+	edict_t *rear = RailCar(-32, "*1");
+	edict_t *engine = RailCar(128, "*2");
+	rear->teamchain = engine;
+	rear->teammaster = engine->teammaster = rear;
+	engine->flags |= FL_TEAMSLAVE;
+	crusher = freight ? rear : engine;
+	Frames(0.4f, 0, 0);
+	VectorSet(player->s.origin, x, -640, z);
+	player->groundentity = NULL;
+	VectorClear(player->velocity);
+	player->die = RailDeath;
+	player->client->spawn_protect_framenum = 0;
+	player->takedamage = DAMAGE_YES;
+	Link(player);
+	int health = player->health;
+	Frame(0, 0);
+	if (lethal)
+	{
+		assert(player->deadflag == DEAD_DEAD);
+		assert(rear->s.origin[0] == -32 && engine->s.origin[0] == 128);
+		G_RunEntity(rear);
+	}
+	else
+	{
+		assert(player->health == health && !player->deadflag);
+		assert(fabsf(player->s.origin[0] - x - (rear->s.origin[0] + 32)) < 0.01f);
+	}
+	assert(rear->s.origin[0] > -32 && engine->s.origin[0] > 128);
+	crusher = NULL;
+}
+
+static void
+CheckPinnedRider(void)
+{
+	const box_t barrier = {{162, -680, 46}, {182, -600, 120}, CONTENTS_SOLID};
+	Start();
+	crusher = RailCar(128, "*2");
+	VectorSet(player->s.origin, 145, -640, 70.125f);
+	player->die = RailDeath;
+	player->client->spawn_protect_framenum = 0;
+	player->takedamage = DAMAGE_YES;
+	Link(player);
+	wall = &barrier;
+	int health = player->health;
+	Frames(0.7f, 0, 0);
+	assert(player->health == health && player->groundentity == crusher);
+	assert(player->groundentity_linkcount == crusher->linkcount);
+	assert(player->s.origin[0] == 145 && crusher->s.origin[0] == 128);
+	assert(!(crusher->s.skinnum & PP_RAIL_MOTION));
+	wall = NULL;
+	Frame(0, 0);
+	assert(player->s.origin[0] > 145 && crusher->s.origin[0] > 128);
+	crusher = NULL;
+}
+
+static void
+CheckRailJump(void)
+{
+	Start();
+	crusher = RailCar(-320, "*1");
+	VectorSet(player->s.origin, -320, -640, 70.125f);
+	Link(player);
+	Frames(0.7f, 0, 0);
+	usercmd_t jump = {.msec = frame_msec, .upmove = 300};
+	for (int i = 0; i < 2; ++i)
+	{
+		assert(player->groundentity == crusher);
+		float offset = player->s.origin[0] - crusher->s.origin[0];
+		ClientThink(player, &jump);
+		assert(!player->groundentity && player->velocity[2] > 0);
+		assert(player->velocity[0] == 160 && player->velocity[1] == 0);
+		ge->RunFrame();
+		Frames(1, 0, 0);
+		assert(player->groundentity == crusher && player->velocity[0] == 0);
+		assert(fabsf(player->s.origin[0] - crusher->s.origin[0] - offset) < 0.25f);
+	}
+	crusher = NULL;
+
+	/* At the outside front of a turning deck, the launch also has a
+	 * sideways component. Keep the player's own running speed. */
+	Start();
+	crusher = RailCar(280, "*1");
+	VectorSet(player->s.origin, 300, -650, 70.125f);
+	Link(player);
+	Frames(1.2f, 0, 0);
+	assert(player->groundentity == crusher && crusher->s.angles[YAW] > 20);
+	vec3_t forward, offset;
+	AngleVectors(crusher->s.angles, forward, NULL, NULL);
+	VectorSubtract(player->s.origin, crusher->s.origin, offset);
+	player->velocity[0] = 50;
+	ClientThink(player, &jump);
+	assert(!player->groundentity && player->velocity[2] > 0);
+	assert(fabsf(player->velocity[0] - (50 + 160 * forward[0] - 160 * offset[1] / 224)) < 0.3f);
+	assert(fabsf(player->velocity[1] - (160 * forward[1] + 160 * offset[0] / 224)) < 0.3f);
+	crusher = NULL;
+
+	/* Boarding a passing car from above must not give a backward kick. */
+	Start();
+	crusher = RailCar(-320, "*1");
+	Frames(0.7f, 0, 0);
+	VectorSet(player->s.origin, crusher->s.origin[0], -640, 70.125f);
+	player->groundentity = NULL;
+	player->client->ps.pmove.pm_flags &= ~PMF_ON_GROUND;
+	Link(player);
+	Frame(0, 0);
+	assert(player->groundentity == crusher && player->velocity[0] == 0);
+	crusher = NULL;
+}
+
+static void
+CheckRailCars(void)
+{
+	for (int ms = 100; ms >= 25; ms /= 2)
+	{
+		frame_msec = ms;
+		Start();
+		edict_t *leader = RailCar(128, "*2");
+		edict_t *car = crusher = RailCar(-32, "*1");
+		leader->teamchain = car;
+		leader->teammaster = car->teammaster = leader;
+		car->flags |= FL_TEAMSLAVE;
+
+		/* Use the normal map item drop, not an explicit attachment. */
+		edict_t *item = G_Spawn();
+		item->classname = "ammo_rockets";
+		VectorSet(item->s.origin, -8, -640, 66);
+		SpawnItem(item, FindItemByClassname(item->classname));
+		VectorSet(player->s.origin, -52, -640, 70.125f);
+		Link(player);
+		Frames(0.3f, 0, 0);
+		assert(item->movetarget == car && item->solid == SOLID_TRIGGER);
+		assert(player->groundentity == car);
+		assert(car->s.origin[0] == -32);
+		player->client->pers.inventory[ITEM_INDEX(item->item)] = 0;
+		Touch_Item(item, player, NULL, NULL);
+		assert(item->inuse && item->solid == SOLID_NOT);
+		assert(player->client->pers.inventory[ITEM_INDEX(item->item)] > 0);
+		float respawn_time = item->nextthink;
+		int turns = 0;
+		float previous = 0;
+		for (int i = 0; i < 31000 / ms; i++)
+		{
+			vec3_t forward, delta;
+			Frame(0, 0);
+			assert(player->groundentity == car && player->health > 0);
+			assert(player->groundentity_linkcount == car->linkcount);
+			AngleVectors(car->s.angles, forward, NULL, NULL);
+			VectorMA(car->s.origin, -20, forward, delta);
+			assert(fabsf(player->s.origin[0] - delta[0]) < 0.25f);
+			assert(fabsf(player->s.origin[1] - delta[1]) < 0.25f);
+			assert(item->solid == (level.time + 0.001f < respawn_time ? SOLID_NOT : SOLID_TRIGGER));
+			VectorSubtract(item->s.origin, car->s.origin, delta);
+			assert(fabsf(DotProduct(delta, forward) - 24) < 0.01f);
+			assert(fabsf(item->s.origin[2] - 61) < 0.1f);
+			VectorSubtract(leader->s.origin, car->s.origin, delta);
+			assert(VectorLength(delta) > 155 && VectorLength(delta) < 161);
+			float yaw = car->s.angles[YAW];
+			assert(fabsf(remainderf(yaw - previous, 360)) < 5);
+			if ((int)(yaw / 90) != (int)(previous / 90))
+				turns++;
+			previous = yaw;
+		}
+		assert(turns == 4);
+		crusher = NULL;
+
+		CheckRailContact(true, 49, 24.125f, false);   /* freight front */
+		CheckRailContact(false, 145, 70.125f, false); /* riding against cab */
+		CheckRailContact(false, 145, 110, false);     /* falling past cab */
+		CheckRailContact(false, 209, 24.125f, true);  /* locomotive nose */
+		CheckPinnedRider();
+		CheckRailJump();
+	}
+	frame_msec = 100;
+}
+
 int
 main(void)
 {
 	game_import_t imports = {
 		.bprintf = Broadcast, .dprintf = Print, .sound = Sound, .argv = Arg,
 		.positioned_sound = PositionedSound,
-		.configstring = Config, .modelindex = Index, .soundindex = Index, .imageindex = Index,
+		.configstring = Config, .setmodel = RailModel, .modelindex = Index, .soundindex = Index, .imageindex = Index,
 		.WriteByte = WriteInt, .WriteShort = WriteInt, .WriteString = WriteString,
 		.WritePosition = WriteVector, .WriteDir = WriteVector,
 		.unicast = Unicast, .multicast = Multicast, .linkentity = Link, .unlinkentity = Unlink,
@@ -587,6 +815,8 @@ main(void)
 	puts("Rockets and grenades fly the 10 Hz path at 10, 20 and 40 Hz");
 	CheckCrushRate();
 	puts("A blocked mover crushes as often at 10, 20 and 40 Hz");
+	CheckRailCars();
+	puts("Railcars carry riders and pickups, preserve jump momentum and crush only at the nose at 10/20/40 Hz");
 	CheckHelicopterFlight();
 	puts("Helicopter movement, rotors and pilot view update every frame at 10/20/40 Hz");
 	return 0;

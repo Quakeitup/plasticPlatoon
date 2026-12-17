@@ -14,6 +14,8 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from PIL import Image
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'assets'))
+from green_base import headquarters, base_art, TARGET_FILES
 from generate_helicopter_test import box, entity
 from sandstorm_briefing_art import DEPLOY_PIC, write_art
 from verify_sandkeep import parse_entities
@@ -24,6 +26,7 @@ NAME = 'pp_sandstorm_briefing'
 BASE = ROOT / 'baseq2'
 DEFAULT_VOICE = ROOT / 'dialog_briefing1.wav'
 SUBTITLES = ROOT / 'tools/assets/sources/sandstorm-briefing.sub'
+AWARDS = ROOT / 'tools/assets/sources/range'
 DETAIL = 0x08000000
 LIGHT = 1
 
@@ -36,7 +39,9 @@ def mapped_box(lo, hi, material, detail=DETAIL, panel=None):
     face, texture, size, glow = panel
     offset, bounds = {
         0: ((hi[1], -hi[2]), (lo[1]-hi[1], hi[2]-lo[2])),
+        1: ((lo[1], -hi[2]), (hi[1]-lo[1], hi[2]-lo[2])),
         2: ((lo[0], -hi[2]), (hi[0]-lo[0], hi[2]-lo[2])),
+        3: ((hi[0], -hi[2]), (lo[0]-hi[0], hi[2]-lo[2])),
         5: ((lo[0], -hi[1]), (hi[0]-lo[0], hi[1]-lo[1])),
     }[face]
     sx, sy = (span / extent for span, extent in zip(bounds, size))
@@ -76,7 +81,10 @@ def layout(last_frame):
     # The east wall opens into a short deployment bay. Both spaces share a sealed shell.
     prop((-304,-216,-16), (432,208,0), 'briefing/floor', 0)
     prop((-304,-216,184), (432,208,200), 'briefing/wall', 0)
-    prop((-304,-216,0), (432,-192,184), 'briefing/wall', 0)
+    prop((-304,-216,0), (-64,-192,184), 'briefing/wall', 0)
+    prop((64,-216,0), (432,-192,184), 'briefing/wall', 0)
+    prop((-64,-216,100), (64,-192,184), 'briefing/wall', 0)
+    headquarters(prop, point, light)
     prop((-304,184,0), (432,208,184), 'briefing/wall', 0)
     prop((-304,-192,0), (-280,184,184), 'briefing/wall', 0)
     prop((408,-192,0), (432,184,184), 'briefing/wall', 0)
@@ -183,13 +191,10 @@ def layout(last_frame):
           target='start_garden_infiltration')
     point('target_changelevel', targetname='start_garden_infiltration', map='pp_garden_infiltration')
 
-    point('info_player_start', (0,-161,24), angle=90)
-    for x,y in ((-53,-161),(53,-161),(-100,-161)):
-        point('info_player_coop', (x,y,24), angle=90)
     point('info_player_intermission', (152,-123,66), angles='7 135 0')
     point('trigger_always', target='briefing_arrival', delay=1)
     point('target_help', targetname='briefing_arrival', spawnflags=1,
-          message='Approach the war table to hear the General brief Operation Sandstorm.')
+          message='Use a footlocker for Quartermaster. Turn left for training or right to meet the General.')
     point('trigger_once', brush=box((-154,-119,0),(154,-68,112),'briefing/steel'),
           target='briefing_start', killtarget='briefing_arrival')
     point('target_help', targetname='briefing_start', spawnflags=1,
@@ -201,7 +206,7 @@ def layout(last_frame):
     point('target_player_tip', targetname='briefing_complete', message='deploy')
     point('trigger_relay', targetname='briefing_complete', target='deployment_door')
     point('trigger_relay', targetname='briefing_complete', target='deployment_lamp')
-    world = entity({'classname':'worldspawn', 'message':'Operation Sandstorm Briefing Room',
+    world = entity({'classname':'worldspawn', 'message':'Green Army Base',
                     'sounds':0}, ''.join(brushes))
     return '// Sandstorm briefing room. Editable Quake II map.\n' + world + ''.join(entities)
 
@@ -242,6 +247,7 @@ def main():
     assets = build / 'assets'
     source = ROOT / 'maps/source' / (NAME+'.map')
     write_art(assets, args.fonts)
+    base_art(assets, args.fonts)
     last_frame = build_general(assets, args.voice)
     source.write_text(layout(last_frame))
     (assets/'pics').mkdir(exist_ok=True)
@@ -253,8 +259,12 @@ def main():
                     '--output-dir', str(BASE/'maps')], check=True)
 
     entries = {f'maps/{source.name}': source, f'maps/{NAME}.bsp': BASE/'maps'/(NAME+'.bsp')}
+    for icon in ('bronze', 'silver', 'gold', 'timer', 'accuracy'):
+        filename = f'pp_range_{icon}.png'
+        entries[f'pics/{filename}'] = AWARDS/filename
+    entries['sound/briefing/range_award.wav'] = AWARDS/'range_award.wav'
     entries.update({relative: assets/relative for relative in
-                    (MODEL, SKIN, VOICE, DEPLOY_PIC+'.png', DEPLOY_PIC+'.pcx')})
+                    (*TARGET_FILES, MODEL, SKIN, VOICE, DEPLOY_PIC+'.png', DEPLOY_PIC+'.pcx')})
     if args.voice.resolve() == DEFAULT_VOICE.resolve():
         entries['sound/briefing/sandstorm.sub'] = SUBTITLES
     entries.update({relative: (assets if relative.startswith('textures/briefing/') else BASE)/relative

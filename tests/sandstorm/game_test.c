@@ -767,8 +767,13 @@ static void test_quartermaster(const char *path)
     shop_input(second, 0, 0, BUTTON_ATTACK);
     assert(QM_Frame()); /* Both co-op players are ready. */
 
+    int bay = ITEM_INDEX(FindItem("Shotgun"));
+    game.clients[0].range_progress.earned[bay][2] = 5;
     WriteGame(path, false);
+    game.clients[0].range_progress.earned[bay][2] = 0;
     ReadGame(path);
+    assert(game.clients[0].range_progress.earned[bay][2] == 5);
+    assert(game.clients[1].range_progress.earned[bay][2] == 0);
     assert(game.clients[0].quartermaster.progress.sprues == 67);
     assert(game.clients[0].pers.health == 200 && game.clients[0].pers.max_health == 200);
     assert(game.clients[1].quartermaster.progress.tier[QM_BANDOLIER] == 1);
@@ -2424,6 +2429,227 @@ static void test_bot_orders(void)
     puts("Bot flag roles, hill support, Survival regrouping and zombie pursuit passed");
 }
 
+static void test_training(void)
+{
+    reset();
+    coop->value = 1;
+    Q_strlcpy(level.mapname, "pp_sandstorm_briefing", sizeof(level.mapname));
+    edict_t *first = &g_edicts[1], *second = &g_edicts[2];
+    gclient_t *cl = first->client;
+    usercmd_t use = {.buttons = BUTTON_USE};
+    edict_t *locker = G_Spawn();
+    locker->classname = "misc_base_station";
+    VectorCopy(first->s.origin, locker->s.origin);
+    SP_misc_base_station(locker);
+    cl->quartermaster.progress.sprues = 100;
+    assert(Base_Input(first, &use));
+    assert(cl->base.mode == BASE_LOCKER && second->client->base.mode == BASE_IDLE);
+    assert(!QM_IsOpen() && !level.intermissiontime && strstr(layouts[1], "BARRACKS"));
+    QM_Shortcut(first, "select");
+    assert(cl->quartermaster.progress.sprues == 0);
+    assert(cl->quartermaster.progress.tier[QM_HEALTH] == 1);
+    QM_Shortcut(first, "close");
+    assert(cl->base.mode == BASE_IDLE);
+    assert(Base_Input(second, &use));
+    assert(second->client->base.mode == BASE_LOCKER);
+
+    edict_t *station = G_Spawn();
+    station->classname = "misc_base_station";
+    station->message = "weapon_shotgun";
+    station->count = 260;
+    VectorSet(station->s.origin, 400, 300, 28);
+    SP_misc_base_station(station);
+    edict_t *plate = station->target_ent;
+    assert(plate && plate->solid == SOLID_NOT && !(station->s.effects & EF_ROTATE));
+    VectorCopy(station->s.origin, first->s.origin);
+    Q_strlcpy(cl->pers.netname, "Green \"Ace\"", sizeof(cl->pers.netname));
+    cl->pers.weapon = FindItem("Pistol");
+    cl->pers.inventory[ITEM_INDEX(FindItem("Shells"))] = 7;
+    cl->buttons = 0;
+    assert(Base_Input(first, &use));
+    assert(cl->base.mode == BASE_MENU && strstr(layouts[1], "No qualifying"));
+    assert(strstr(layouts[1], "GOLD +25 SPRUES\" -1 -1 -1"));
+    assert(strstr(layouts[1], "EASY") && strstr(layouts[1], "MEDIUM") && strstr(layouts[1], "HARD"));
+    Base_Navigate(first, "select");
+    assert(cl->base.mode == BASE_RUN && cl->pers.weapon == FindItem("Shotgun"));
+    assert(cl->pers.inventory[cl->ammo_index] > 7);
+    base_session_t *b = &cl->base;
+    level.framenum = b->start;
+    Base_Frame(first);
+    assert(plate->solid == SOLID_BBOX);
+    Range_Shot(first);
+    Range_Hit(plate, second, plate->s.origin, MOD_SHOTGUN);
+    assert(!b->hits);
+    vec3_t edge;
+    VectorCopy(plate->s.origin, edge);
+    edge[0] += 22;
+    Range_Hit(plate, first, edge, MOD_SHOTGUN);
+    assert(b->points == 50);
+    Range_Hit(plate, first, plate->s.origin, MOD_SHOTGUN);
+    assert(b->points == 100 && b->hits == 1);
+    for (int i = 1; i < 4; ++i)
+    {
+        level.framenum += 12;
+        Base_Frame(first);
+        Range_Shot(first);
+        Range_Hit(plate, first, plate->s.origin, MOD_SHOTGUN);
+    }
+    Base_Frame(first);
+    assert(b->mode == BASE_MENU && b->showing_award && strstr(layouts[1], "3.6s"));
+    assert(strstr(layouts[1], "rangeaward 2 977 1 25 25 ") && strstr(layouts[1], "100%"));
+    assert(!strcmp(model_names[purchase_sound_index[1]], "briefing/range_award.wav"));
+    assert(!purchase_sounds[2] && !second->client->quartermaster.progress.sprues);
+    assert(cl->quartermaster.progress.sprues == 25);
+    Base_Navigate(first, "down");
+    assert(b->showing_award && b->difficulty == 0);
+    Base_Navigate(first, "select");
+    assert(!b->showing_award && b->mode == BASE_MENU && strstr(layouts[1], "GOLD"));
+    assert(strstr(layouts[1], "GOLD CLAIMED\" 2 -1 -1"));
+    assert(strstr(layouts[1], "Green _Ace_") && strstr(layouts[1], "977 PTS"));
+    assert(cl->pers.weapon == FindItem("Pistol") && !cl->pers.inventory[ITEM_INDEX(FindItem("Shotgun"))]);
+    assert(cl->pers.inventory[ITEM_INDEX(FindItem("Shells"))] == 7);
+
+    /* Lower finishes after gold must neither pay nor demote the badge. */
+    const int shots[] = {4, 8, 8, 20, 20};
+    for (int i = 0; i < ARRLEN(shots); i++)
+    {
+        Base_Navigate(first, "select");
+        level.framenum = b->start + 36;
+        b->hits = 4;
+        b->points = 400;
+        b->shots = shots[i];
+        Base_Frame(first);
+        assert(b->showing_award && cl->quartermaster.progress.sprues == 25);
+        assert(strstr(layouts[1], "GOLD CLAIMED"));
+        if (!i) assert(strstr(layouts[1], "rangeaward 2 977 0 0 25 "));
+        Base_Navigate(first, "select");
+        assert(strstr(layouts[1], "GOLD CLAIMED\" 2 -1 -1"));
+    }
+    assert(cl->range_progress.earned[ITEM_INDEX(b->item)][0] == 7);
+    int sounds = purchase_sounds[1];
+    Base_Navigate(first, "down");
+    assert(strstr(layouts[1], "YOUR BEST  NONE") && !strstr(layouts[1], "657 PTS"));
+    assert(strstr(layouts[1], "Silver 670"));
+    Base_Navigate(first, "select");
+    assert(b->difficulty == 1 && b->limit < 320 && b->goal == 5);
+    level.framenum = b->start;
+    Base_Frame(first);
+    float z = plate->s.origin[2];
+    level.framenum += 4;
+    Base_Frame(first);
+    assert(z != plate->s.origin[2]);
+    Range_Shot(first);
+    Base_Frame(first);
+    assert(strstr(layouts[1], "1 MISS"));
+    level.framenum = b->start+b->limit;
+    Base_Frame(first);
+    assert(strstr(layouts[1], "TIME UP") && strstr(layouts[1], "977 PTS"));
+    assert(!b->showing_award && cl->quartermaster.progress.sprues == 25 && purchase_sounds[1] == sounds);
+    assert(strstr(layouts[1], "GOLD +25 SPRUES\" 2 -1 -1"));
+    /* Earn bronze, silver, then gold on Medium. Only gold pays. */
+    const int attempts[] = {25, 10, 5};
+    for (int i = 0; i < ARRLEN(attempts); i++)
+    {
+        Base_Navigate(first, "select");
+        level.framenum = b->start + 36;
+        b->hits = b->goal;
+        b->points = 100*b->goal;
+        b->shots = attempts[i];
+        Base_Frame(first);
+        assert(b->showing_award && cl->quartermaster.progress.sprues == (i == 2 ? 50 : 25));
+        if (i < 2) assert(strstr(layouts[1], "PTS TO GOLD"));
+        Base_Navigate(first, "select");
+        assert(strstr(layouts[1], va("\" 2 %d -1", i)));
+    }
+    Base_Navigate(first, "down");
+    Base_Navigate(first, "select");
+    assert(b->difficulty == 2 && b->goal == 6);
+    level.framenum = b->start;
+    Base_Frame(first);
+    assert(!plate->takedamage);
+    level.framenum += 3;
+    Base_Frame(first);
+    assert(plate->takedamage);
+    assert(second->client->base.mode == BASE_LOCKER);
+    Base_CloseAll();
+    assert(plate->solid == SOLID_NOT && cl->pers.weapon == FindItem("Pistol"));
+    assert(cl->base.mode == BASE_IDLE && second->client->base.mode == BASE_IDLE);
+    coop->value = 0;
+    puts("Independent lockers, timed drills, pellet scoring, records and loan cleanup passed");
+}
+
+/* Exercise all three timers with the production item table. Impacts here
+ * are synthetic so that the score assertions do not depend on spread. */
+static void test_training_roster(void)
+{
+    int bays = 0;
+    for (int i = 1; i < game.num_items; ++i)
+    {
+        gitem_t *item = &itemlist[i];
+        if (!(item->flags & IT_WEAPON) && (!(item->flags & IT_AMMO) ||
+            (item->tag != AMMO_GRENADES && item->tag != AMMO_PROX_MINES)))
+            continue;
+        ++bays;
+        reset();
+        Q_strlcpy(level.mapname, "pp_sandstorm_briefing", sizeof(level.mapname));
+        edict_t *player = &g_edicts[1], *other = &g_edicts[2], *station = G_Spawn();
+        gclient_t *cl = player->client;
+        cl->pers.weapon = FindItem("Pistol");
+        Q_strlcpy(cl->pers.netname, "Recruit", sizeof(cl->pers.netname));
+        station->classname = "misc_base_station";
+        station->message = item->classname;
+        station->count = 300;
+        VectorCopy(player->s.origin, station->s.origin);
+        SP_misc_base_station(station);
+        edict_t *plate = station->target_ent;
+        usercmd_t use = {.buttons = BUTTON_USE};
+        assert(Base_Input(player, &use));
+        assert(Base_Input(other, &use));
+        int limit = 1000, goal = 0;
+        for (int tier = 0; tier < 3; ++tier)
+        {
+            base_session_t *b = &cl->base;
+            Base_Navigate(player, "select");
+            assert(b->mode == BASE_RUN && b->difficulty == tier && b->item == item);
+            Base_Navigate(other, "select");
+            assert(other->client->base.mode == BASE_MENU && strstr(layouts[2], "Bay in use"));
+            assert(b->limit < limit && b->goal > goal);
+            goal = b->goal;
+            limit = b->limit;
+            assert((item->flags & IT_AMMO) ? PP_SelectedThrowable(cl) == item : cl->pers.weapon == item);
+            level.framenum = b->start;
+            for (int j = 0; j < goal; ++j)
+            {
+                level.framenum += 5;
+                Base_Frame(player);
+                assert(plate->takedamage && plate->solid == SOLID_BBOX);
+                Range_Shot(player);
+                Range_Hit(plate, player, plate->s.origin, MOD_BLASTER);
+            }
+            Base_Frame(player);
+            assert(b->mode == BASE_MENU && b->showing_award && strstr(layouts[1], "rangeaward 2 "));
+            assert(cl->quartermaster.progress.sprues == 25*(tier+1));
+            assert(cl->range_progress.earned[i][tier] == 4);
+            Base_Navigate(player, "select");
+            assert(cl->pers.weapon == FindItem("Pistol") && !cl->pers.inventory[i]);
+            Base_Navigate(player, "down");
+        }
+        Base_Navigate(other, "select");
+        base_session_t *second = &other->client->base;
+        assert(second->mode == BASE_RUN);
+        assert(!other->client->range_progress.earned[i][0]);
+        level.framenum = second->start + 5;
+        second->hits = second->shots = second->goal;
+        second->points = 100*second->goal;
+        Base_Frame(other);
+        assert(second->showing_award && other->client->quartermaster.progress.sprues == 25);
+        assert(cl->quartermaster.progress.sprues == 75);
+        Base_CloseAll();
+    }
+    assert(bays == 15);
+    puts("All 15 training bays and 45 drill timers, lane ownership and medals passed");
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2);
@@ -2454,6 +2680,8 @@ int main(int argc, char **argv)
     test_legacy_dropship_media_restore(argv[1]);
     test_outbound_flight_and_camera(argv[1]);
     test_sprue_pickups(argv[1]);
+    test_training();
+    test_training_roster();
     test_quartermaster(argv[1]);
     test_quartermaster_weapons(argv[1]);
     test_quartermaster_resupply();

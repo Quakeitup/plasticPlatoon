@@ -576,6 +576,16 @@ Think_Weapon(edict_t *ent)
 		return;
 	}
 
+	base_session_t *base = &ent->client->base;
+	if (base->mode == BASE_MENU || base->mode == BASE_LOCKER)
+		return;
+	if (base->mode == BASE_RUN && (base->item->flags & IT_AMMO))
+	{
+		if (level.framenum >= base->start && (ent->client->buttons & BUTTON_ATTACK))
+			PP_ThrowQuickGrenade(ent, base->item);
+		return;
+	}
+
 	/* if just died, put the weapon away */
 	if (ent->health < 1)
 	{
@@ -1171,6 +1181,7 @@ weapon_grenadelauncher_fire(edict_t *ent)
 		projectile_speed = (int)(projectile_speed * 1.5f);
 	}
 
+	Range_Shot(ent);
 	fire_grenade(ent, start, forward, damage, projectile_speed, 1.5f, radius);
 
 	gi.WriteByte(svc_muzzleflash);
@@ -1234,6 +1245,7 @@ Weapon_RocketLauncher_Fire(edict_t *ent)
 
 	VectorSet(offset, 8, 8, ent->viewheight - 8);
 	P_ProjectSource(ent, offset, forward, right, start);
+	Range_Shot(ent);
 	fire_rocket(ent, start, forward, damage, 650, damage_radius, radius_damage);
 
 	/* send muzzle flash */
@@ -1408,6 +1420,7 @@ Weapon_Knife(edict_t *ent)
 		client->ps.gunframe += step;
 		if (pose + step == KNIFE_IMPACT_POSE && (!(ent->svflags & SVF_BOT) || Bot_CanFire(ent)))
 		{
+			Range_Shot(ent);
 			Knife_Hit(ent, swing);
 		}
 	}
@@ -1475,6 +1488,7 @@ Weapon_Blaster_Fire(edict_t *ent)
 	spread_mult = PP_Weapon_GetSpreadMultiplier(ent, WEAP_PP_PISTOL);
 	hspread = (int)(DEFAULT_BULLET_HSPREAD * spread_mult);
 	vspread = (int)(DEFAULT_BULLET_VSPREAD * spread_mult);
+	Range_Shot(ent);
 	fire_bullet(ent, start, aimdir, damage, kick, hspread, vspread, MOD_BLASTER);
 	PP_Weapon_AddBloom(ent, WEAP_PP_PISTOL);
 
@@ -1656,6 +1670,7 @@ Weapon_HyperBlaster_Fire(edict_t *ent)
 				damage *= 4;
 			}
 
+			Range_Shot(ent);
 			fire_flame(ent, start, forward, damage, flame_speed);
 
 			/* Muzzle flash */
@@ -1839,6 +1854,7 @@ Machinegun_Fire(edict_t *ent)
 		spread_mult = PP_Weapon_GetSpreadMultiplier(ent, weapon_id);
 		hspread = (int)(DEFAULT_BULLET_HSPREAD * spread_mult);
 		vspread = (int)(DEFAULT_BULLET_VSPREAD * spread_mult);
+		Range_Shot(ent);
 		fire_bullet(ent, start, aimdir, damage, kick, hspread, vspread, MOD_MACHINEGUN);
 		PP_Weapon_AddBloom(ent, weapon_id);
 	}
@@ -2020,6 +2036,7 @@ Chaingun_Fire(edict_t *ent)
 		VectorSubtract(end, start, aimdir);
 		VectorNormalize(aimdir);
 
+		Range_Shot(ent);
 		fire_bullet(ent, start, aimdir, damage, kick, hspread, vspread, MOD_CHAINGUN);
 
 		/* PP: Add bloom after each shot */
@@ -2109,6 +2126,7 @@ FireShotgunShell(edict_t *ent, pp_weapon_id_t weapon, int pellets, int kick, int
 	spread_mult = PP_Weapon_GetSpreadMultiplier(ent, weapon);
 	hspread = (int)(params->hspread * spread_mult);
 	vspread = (int)(params->vspread * spread_mult);
+	Range_Shot(ent);
 	fire_shotgun(ent, start, aimdir, damage, kick, hspread, vspread, pellets, mod);
 
 	/* send muzzle flash */
@@ -2270,6 +2288,7 @@ weapon_supershotgun_fire(edict_t *ent)
 	VectorSubtract(end, start, aimdir);
 	VectorNormalize(aimdir);
 	
+	Range_Shot(ent);
 	spread_mult = PP_Weapon_GetSpreadMultiplier(ent, WEAP_PP_DOUBLE_BARREL);
 	hspread = (int)(DEFAULT_SHOTGUN_HSPREAD * spread_mult);
 	vspread = (int)(DEFAULT_SHOTGUN_VSPREAD * spread_mult);
@@ -2379,6 +2398,7 @@ weapon_railgun_fire(edict_t *ent)
 	vspread = (int)(DEFAULT_BULLET_VSPREAD * spread_mult);
 
 	/* Use precise firing to avoid vectoangles grid-snap */
+	Range_Shot(ent);
 	fire_bullet_precise(ent, start, forward, right, up, damage, kick, hspread, vspread, MOD_RAILGUN);
 	PP_Weapon_AddBloom(ent, WEAP_PP_SNIPER_RIFLE);
 
@@ -2471,6 +2491,7 @@ weapon_bfg_fire(edict_t *ent)
 	/* The strike lands under the crosshair, so aim from the eye. */
 	VectorCopy(ent->s.origin, eye);
 	eye[2] += ent->viewheight;
+	Range_Shot(ent);
 	fire_mortar(ent, start, eye, forward, damage, damage_radius);
 
 	ent->client->ps.gunframe++;

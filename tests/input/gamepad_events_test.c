@@ -271,6 +271,11 @@ static void test_respawn_shop_controls(void)
     cls.key_dest = key_game;
     Key_MarkAllUp();
     command_text[0] = 0;
+    int base = LAYOUT_QUARTERMASTER | LAYOUT_LOCAL_SHOP;
+    assert(!strcmp(Key_QuartermasterCommand(K_ENTER, false, base), "qm_nav select"));
+    assert(!strcmp(Key_QuartermasterCommand(K_ESCAPE, false, base), "qm_nav close"));
+    assert(!strcmp(Key_QuartermasterCommand(K_BTN_SOUTH, true, base), "qm_nav select"));
+    assert(!strcmp(Key_QuartermasterCommand(K_BTN_EAST, true, base), "qm_nav close"));
     int layouts = LAYOUT_DEATHMATCH | LAYOUT_RESPAWN_SHOP;
     cl.frame.playerstate.stats[STAT_LAYOUTS] = layouts | 1;
     assert(!Key_UseGamepadEscape(K_BTN_START, true, 0));

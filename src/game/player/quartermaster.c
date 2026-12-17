@@ -1290,6 +1290,7 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 	gitem_t *offers[MAX_ITEMS];
 	int refills[QM_RESUPPLY_COUNT];
 	int rows = QM_ShopRows(ent, offers, refills);
+	qboolean locker = ent->client->base.mode == BASE_LOCKER;
 	qboolean respawning = ent->client->respawn_shop;
 	qboolean weapons = shop->page == QM_PAGE_WEAPONS;
 	qboolean resupply = shop->page == QM_PAGE_RESUPPLY;
@@ -1332,7 +1333,7 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 		Com_sprintf(layout, sizeof(layout), "quartermaster qmup %s xv 16 ", tiers);
 	}
 
-	QM_LayoutLine(layout, 16, respawning ? "RESPAWN / QUARTERMASTER" :
+	QM_LayoutLine(layout, 16, locker ? "BARRACKS / QUARTERMASTER" : respawning ? "RESPAWN / QUARTERMASTER" :
 		deathmatch->value ? "MATCH COMPLETE / QUARTERMASTER" :
 		"MISSION COMPLETE / QUARTERMASTER", true);
 	QM_LayoutLine(layout, 32, va("%d Sprues", progress->sprues), true);
@@ -1485,7 +1486,8 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 		QM_UpgradePreview(ent, layout, focus);
 	}
 
-	QM_LayoutLine(layout, 192, respawning ? (focus == rows ? "> Respawn" : "  Respawn") :
+	QM_LayoutLine(layout, 192, locker ? (focus == rows ? "> Close" : "  Close") :
+		respawning ? (focus == rows ? "> Respawn" : "  Respawn") :
 		va("%c %-15s %s %d/%d",
 		focus == rows ? '>' : ' ', shop->ready ? "Unready" : "Ready",
 		deathmatch->value ? "Players ready" : "Squad ready",
@@ -1500,10 +1502,12 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 		const char *tabs = (page_mask & (page_mask - 1)) ? "L/R TABS  " : "";
 		QM_LayoutLine(layout, 220, va("%sA/RT SELECT  START %s", tabs, respawning ? "RESPAWN" : "READY"), false);
 	}
+	else if (locker)
+		QM_LayoutLine(layout, 220, "LB/RB TABS  A/RT SELECT  B BACK", false);
 	else
 		QM_LayoutLine(layout, 220, "LB/LT RB TABS  A/RT SELECT  START READY", false);
 	Q_strlcat(layout, respawning ? "qmdm qmspawn " :
-		deathmatch->value ? "qmdm " : "qmweapons ", sizeof(layout));
+		deathmatch->value ? "qmdm " : locker ? "qmweapons qmlocker " : "qmweapons ", sizeof(layout));
 	if (deathmatch->value)
 	{
 		char caps[QM_UPGRADE_COUNT + 1] = {0};
@@ -1548,6 +1552,24 @@ QM_ResetShop(edict_t *ent)
 	ent->client->showscores = false;
 	ent->client->showinventory = false;
 	ent->client->showhelp = false;
+}
+
+void
+QM_LockerFrame(edict_t *ent)
+{
+	if (ent->client->quartermaster.redraw)
+	{
+		ent->client->quartermaster.redraw = false;
+		QM_SendLayout(ent, 0);
+	}
+}
+
+void
+QM_OpenLocker(edict_t *ent)
+{
+	QM_ResetShop(ent);
+	ent->client->base.mode = BASE_LOCKER;
+	QM_LockerFrame(ent);
 }
 
 void
@@ -1652,6 +1674,11 @@ QM_Select(edict_t *ent, gitem_t *offers[], int refills[], int rows)
 	shop->row = Q_clamp(shop->row, 0, rows);
 	if (shop->row == rows)
 	{
+		if (ent->client->base.mode == BASE_LOCKER)
+		{
+			Base_Close(ent);
+			return;
+		}
 		if (ent->client->respawn_shop)
 		{
 			QM_LeaveRespawnShop(ent, true);
@@ -1706,6 +1733,8 @@ QM_Select(edict_t *ent, gitem_t *offers[], int refills[], int rows)
 static qboolean
 QM_CanNavigate(const edict_t *ent)
 {
+	if (ent->client->base.mode == BASE_LOCKER)
+		return true;
 	if (ent->client->respawn_shop)
 	{
 		return QM_CanShopDead(ent);
@@ -1731,6 +1760,12 @@ QM_Shortcut(edict_t *ent, const char *action)
 	}
 	if (!QM_CanNavigate(ent))
 	{
+		return;
+	}
+	if (client->base.mode == BASE_LOCKER && (!strcmp(action, "close") ||
+		!strcmp(action, "spawn") || !strcmp(action, "ready")))
+	{
+		Base_Close(ent);
 		return;
 	}
 	if (client->respawn_shop && (!strcmp(action, "close") || !strcmp(action, "spawn")))

@@ -1095,6 +1095,27 @@ SCR_TouchPics(void)
 }
 
 static void
+SCR_BaseOverlay(char *layout, int left, int top, int width, int height, qboolean hint)
+{
+	int glyph = Q_max(1, Q_min(width / 38, height / 28));
+	int y = top + (hint ? height * 3 / 4 : glyph);
+	for (int i = 0; i < (hint ? 1 : 2); ++i)
+	{
+		char line[35];
+		Q_strlcpy(line, COM_Parse(&layout), sizeof(line));
+		int w = (int)strlen(line)*glyph;
+		int x = left + (width-w)/2;
+		Draw_Fill(x-glyph, y, w+2*glyph, glyph*3/2, PP_UI_SURFACE);
+		Draw_Fill(x-glyph, y, Q_max(1,glyph/5), glyph*3/2, PP_UI_BRASS);
+		if (i)
+			DrawStringScaled(x, y+glyph/4, line, glyph/8.f);
+		else
+			DrawAltStringScaled(x, y+glyph/4, line, glyph/8.f);
+		y += glyph*3/2;
+	}
+}
+
+static void
 SCR_ExecuteViewportLayout(char *s, const frame_t *frame, int playernum,
 	int left, int top, int width, int height, float scale)
 {
@@ -1112,6 +1133,12 @@ SCR_ExecuteViewportLayout(char *s, const frame_t *frame, int playernum,
 
 	if (!s || !s[0])
 	{
+		return;
+	}
+
+	if (!strncmp(s, "rangehud ", 9) || !strncmp(s, "basehint ", 9))
+	{
+		SCR_BaseOverlay(s + 9, left, top, width, height, s[0] == 'b');
 		return;
 	}
 
@@ -2089,6 +2116,7 @@ enum
 };
 
 static const char qm_layout_prefix[] = "quartermaster ";
+static const char range_award_prefix[] = "rangeaward ";
 /* Upgrade order in the server's qmup layout. */
 static const char *const qm_art_keys[] = {"body", "vest", "bandolier", "demolition", "ordnance"};
 static const char *const qm_art_tiers[] = {"I", "II", "III", "IV", "V"};
@@ -2119,6 +2147,9 @@ SCR_QuartermasterPurchase(const char *layout, cl_qm_purchase_t *purchase)
 	if (strncmp(layout, qm_layout_prefix, sizeof(qm_layout_prefix) - 1))
 	{
 		purchase->tier = 0;
+		/* Start the reveal on receipt, separately for each local viewport. */
+		if (!strncmp(layout, range_award_prefix, sizeof(range_award_prefix) - 1))
+			purchase->start_time = cls.realtime;
 		return;
 	}
 
@@ -2171,7 +2202,7 @@ typedef struct
 	qm_page_t page;
 	qboolean has_weapons;
 	qboolean deathmatch;
-	qboolean respawn;
+	qboolean respawn, locker;
 	int dm_tabs;
 	int caps[QM_UPGRADE_COUNT];
 	char weapon_heading[24];
@@ -2330,6 +2361,11 @@ SCR_QMReadPanel(char *layout, quartermaster_panel_t *panel, qm_page_t page)
 		if (!strcmp(token, "qmdm"))
 		{
 			panel->deathmatch = true;
+			continue;
+		}
+		if (!strcmp(token, "qmlocker"))
+		{
+			panel->locker = true;
 			continue;
 		}
 		if (!strcmp(token, "qmspawn"))
@@ -2546,7 +2582,8 @@ SCR_QMHeader(const quartermaster_canvas_t *canvas, qboolean wide, const char *po
 	}
 
 	SCR_QMFill(canvas, 8, 53, 304, 1, PP_UI_BRASS);
-	SCR_QMText(canvas, 20, 13, panel->respawn ? "MATCH IN PLAY" :
+	SCR_QMText(canvas, 20, 13, panel->locker ? "GREEN BARRACKS" :
+		panel->respawn ? "MATCH IN PLAY" :
 		panel->deathmatch ? "MATCH COMPLETE" : "MISSION COMPLETE", 16, 1.0f, true);
 	SCR_QMText(canvas, 20, show_portrait ? 25 : 29, "QUARTERMASTER", 13,
 		show_portrait ? 1.625f : 1.75f, false);
@@ -2800,7 +2837,8 @@ SCR_DrawQuartermasterPanel(const quartermaster_panel_t *panel, const cl_qm_purch
 	}
 	SCR_QMText(&canvas, 20, 222, panel->feedback, 36, 1.0f, true);
 #ifdef PP_VR
-	const char *controls = panel->respawn ? "GRIPS TABS  A SELECT B BACK MENU SPAWN" :
+	const char *controls = panel->locker ? "GRIPS TABS  A SELECT B BACK" :
+		panel->respawn ? "GRIPS TABS  A SELECT B BACK MENU SPAWN" :
 		"GRIPS TABS  A SELECT  MENU READY";
 #else
 	int tabs = panel->dm_tabs;
@@ -2808,7 +2846,7 @@ SCR_DrawQuartermasterPanel(const quartermaster_panel_t *panel, const cl_qm_purch
 	const char *controls = gamepad ? panel->controls :
 		single ? (panel->respawn ? "UP/DN ROW  ENTER/FIRE SELECT  ESC BACK" :
 			"UP/DN ROW  ENTER/FIRE SELECT") :
-		panel->respawn ? "A/D TABS  ENTER/FIRE SELECT  ESC BACK" :
+		(panel->respawn || panel->locker) ? "A/D TABS  ENTER/FIRE SELECT  ESC BACK" :
 		(tabs && tabs != 7) ? "UP/DN ROW  A/D OR 1-2 TABS  FIRE" :
 		panel->deathmatch ? "UP/DN ROW  A/D OR 1-3 TABS  FIRE" : "UP/DN ROW  A/D OR 1-3 TAB  FIRE";
 #endif
@@ -3414,7 +3452,7 @@ SCR_QMUpdateIntro(void)
 		quartermaster_intro.active = false;
 		return;
 	}
-	if (strstr(cl.layout, " qmdm "))
+	if ((cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_LOCAL_SHOP) || strstr(cl.layout, " qmdm "))
 	{
 		quartermaster_intro.active = true;
 		quartermaster_intro.server = cl.servercount;
@@ -3478,7 +3516,7 @@ SCR_QuartermasterInput(int slot, const player_state_t *ps, usercmd_t *cmd)
 	qboolean in_shop = (ps->stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER) != 0;
 
 	/* A local respawn shop has no shared mission intro, even in a secondary slot. */
-	if (!fire || !in_shop || (ps->stats[STAT_LAYOUTS] & LAYOUT_RESPAWN_SHOP))
+	if (!fire || !in_shop || (ps->stats[STAT_LAYOUTS] & (LAYOUT_RESPAWN_SHOP | LAYOUT_LOCAL_SHOP)))
 	{
 		quartermaster_buttons[slot].block_fire = false;
 	}
@@ -3545,13 +3583,151 @@ SCR_QMDrawTitle(int left, int top, int width, int height, int time)
 	SCR_QMTitleWord(center, baseline + (int)(1.75f * size), "COMPLETE!", text_scale, second, leave);
 }
 
+/* The range uses the same per-viewport input routing as a local shop. */
+static quartermaster_canvas_t
+SCR_RangeCanvas(int left, int top, int width, int height)
+{
+	quartermaster_canvas_t c = {0};
+	c.scale = fminf(width / 320.f, height / 240.f);
+	c.pixel_text = width >= 224 && width < 320 && height >= 234;
+	c.y_scale = c.pixel_text ? height / 240.f : c.scale;
+	c.x = left + (width - (int)(320*c.scale))/2;
+	c.y = top + (height - (int)(240*c.y_scale))/2;
+	return c;
+}
+
+static const char *const range_medals[] = {"pp_range_bronze.png", "pp_range_silver.png", "pp_range_gold.png"};
+
+static void
+SCR_DrawRangeAward(char *data, quartermaster_canvas_t c, unsigned int age, qboolean gamepad)
+{
+	static const char *const names[] = {"BRONZE", "SILVER", "GOLD"};
+	static const int colors[] = {157, 173, PP_UI_BRASS};
+	int medal = atoi(COM_Parse(&data));
+	int score = atoi(COM_Parse(&data));
+	int record = atoi(COM_Parse(&data));
+	int paid = atoi(COM_Parse(&data));
+	int balance = atoi(COM_Parse(&data));
+	if (medal < 0 || medal >= ARRLEN(range_medals) || score < 1 || score > 1000 ||
+		paid < 0 || paid > 25 || balance < paid)
+		return;
+
+	int color = colors[medal];
+	float pop = SCR_QMFade(age / 285.f);
+	float settle = SCR_QMFade(((float)age - 285) / 165.f);
+	float tally = SCR_QMFade(((float)age - 180) / 610.f);
+	int size = 74 + (int)(66*pop - 10*settle);
+	int h = (int)(size*c.scale/c.y_scale);
+	Draw_SetUIOpacity(.88f);
+	SCR_QMFill(&c, 6, 6, 308, 228, PP_UI_SURFACE);
+	Draw_SetUIOpacity(1.f);
+	SCR_QMFill(&c, 6, 6, 308, 2, color);
+	SCR_QMFill(&c, 6, 233, 308, 1, color);
+	SCR_QMFill(&c, 18, 22, 22, 2, color);
+	SCR_QMFill(&c, 280, 22, 22, 2, color);
+	SCR_QMText(&c, 48, 15, "TRIAL COMPLETE", 14, 2.f, true);
+	const char *title = COM_Parse(&data);
+	int len = Q_min(36, (int)strlen(title));
+	SCR_QMText(&c, 160 - 4*len, 36, title, len, 1.f, false);
+
+	/* A burst on landing, then a handful of slow glints around the ribbon. */
+	SCR_QMPicture(&c, 78-size/2, 112-h/2, size, h, range_medals[medal]);
+	for (int i = 0; i < 14; ++i)
+	{
+		float a = i * (2.f*M_PI / 14.f);
+		float flash = SCR_QMFade(((float)age - 230) / 500.f);
+		float glow = .5f + .5f*sinf(age*.004f + i*7.7f);
+		int radius = 41 + (int)(flash*14) + i%3*3;
+		int x = 78 + (int)(radius*cosf(a));
+		int y = 112 + (int)(radius*sinf(a));
+		if (abs(x-78) < 28 || age < 230)
+			continue;
+		int r = 1 + (int)(3*(1-flash) + 2*glow);
+		Draw_SetUIOpacity((1-flash) + flash*glow);
+		SCR_QMFill(&c, x-r, y, 2*r+1, 1, color);
+		SCR_QMFill(&c, x, y-r, 1, 2*r+1, color);
+		SCR_QMFill(&c, x, y, 1, 1, 254);
+	}
+	Draw_SetUIOpacity(1.f);
+	SCR_QMText(&c, 152, 57, names[medal], 6, 2.f, false);
+	SCR_QMText(&c, 152, 80, va("%d PTS", (int)(score*tally)), 8, 1.5f, true);
+	SCR_QMFill(&c, 152, 97, 146, 2, PP_UI_EDGE);
+	SCR_QMFill(&c, 152, 97, (int)(146*score*tally/1000), 2, color);
+	SCR_QMText(&c, 152, 105, record ? "NEW DRILL RECORD" : "FINAL SCORE", 17, .875f, record);
+	SCR_QMPicture(&c, 150, 121, 22, c.pixel_text ? 17 : 22, "pp_range_timer.png");
+	SCR_QMText(&c, 176, 122, "TIME", 4, .875f, true);
+	SCR_QMText(&c, 176, 134, COM_Parse(&data), 5, 1.f, false);
+	SCR_QMPicture(&c, 224, 121, 22, c.pixel_text ? 17 : 22, "pp_range_accuracy.png");
+	SCR_QMText(&c, 250, 122, "ACCURACY", 8, .875f, true);
+	SCR_QMText(&c, 250, 134, COM_Parse(&data), 4, 1.f, false);
+	SCR_QMText(&c, 152, 156, COM_Parse(&data), 20, .875f, false);
+
+	float reward = SCR_QMFade(((float)age - 500) / 415.f);
+	int credited = (int)(reward*paid);
+	SCR_QMFill(&c, 16, 181, 288, 29, PP_UI_ROW);
+	SCR_QMFill(&c, 16, 181, 3, 29, color);
+	SCR_QMPicture(&c, 25, 185, 21, 21, "i_sprues.png");
+	if (paid)
+	{
+		Draw_SetUIOpacity(reward);
+		SCR_QMText(&c, 52, 190, va("+%d SPRUES", credited), 10, 1.25f, true);
+		Draw_SetUIOpacity(1.f);
+	}
+	else
+		SCR_QMText(&c, 52, 192, COM_Parse(&data), 16, .875f, true);
+	const char *total = va("BALANCE %d", balance - paid + credited);
+	SCR_QMText(&c, 295 - 7*(int)strlen(total), 192, total, 18, .875f, false);
+	SCR_QMText(&c, gamepad ? 80 : 56, 218, gamepad ? "A CONTINUE    B EXIT" :
+		"ENTER CONTINUE    ESC EXIT", 27, 1.f, false);
+}
+
+static void
+SCR_DrawRange(char *data, int left, int top, int width, int height, qboolean gamepad)
+{
+	quartermaster_canvas_t c = SCR_RangeCanvas(left, top, width, height);
+	int row = atoi(COM_Parse(&data));
+	SCR_QMFill(&c, 6, 4, 308, 232, PP_UI_EDGE);
+	SCR_QMFill(&c, 7, 5, 306, 230, PP_UI_SURFACE);
+	SCR_QMFill(&c, 12, 10, 296, 34, PP_UI_ROW);
+	SCR_QMFill(&c, 12, 10, 3, 34, PP_UI_BRASS);
+	SCR_QMText(&c, 21, 15, "GREEN ARMY   /   TRAINING RANGE", 35, .875f, true);
+	SCR_QMText(&c, 20, 27, COM_Parse(&data), 25, 1.25f, false);
+	SCR_QMText(&c, 20, 51, "WEAPON RECORD", 20, .875f, true);
+	SCR_QMText(&c, 20, 63, COM_Parse(&data), 34, 1.f, false);
+	SCR_QMText(&c, 20, 75, COM_Parse(&data), 34, 1.f, true);
+	for (int i = 0; i < 3; ++i)
+	{
+		SCR_QMRow(&c, 90 + i*20, 20, i == row);
+		SCR_QMText(&c, 42, 96 + i*20, COM_Parse(&data), 33, 1.f, i == row);
+	}
+	SCR_QMText(&c, 20, 157, "BEST ON SELECTED DRILL", 32, .875f, true);
+	SCR_QMText(&c, 20, 169, COM_Parse(&data), 36, 1.f, false);
+	SCR_QMFill(&c, 12, 182, 296, 16, PP_UI_ROW);
+	SCR_QMText(&c, 20, 186, COM_Parse(&data), 38, .9375f, true);
+	SCR_QMText(&c, 20, 205, COM_Parse(&data), 40, .875f, true);
+	for (int i = 0; i < 3; ++i)
+	{
+		const char *token = COM_Parse(&data);
+		int medal = token[0] - '0';
+		if (medal >= 0 && medal < ARRLEN(range_medals) && !token[1])
+		{
+			int w = c.pixel_text ? 24 : 18;
+			SCR_QMPicture(&c, 28-w/2, 91 + i*20, w, 18, range_medals[medal]);
+		}
+		else
+			SCR_QMFill(&c, 25, 99 + i*20, 6, 1, PP_UI_EDGE);
+	}
+	SCR_QMText(&c, 20, 222, gamepad ? "UP/DOWN DRILL    A START    B BACK" :
+		"UP/DOWN DRILL   ENTER START   ESC BACK", 40, .875f, true);
+}
+
 void
 SCR_DrawQuartermaster(char *layout, const frame_t *frame, const cl_qm_purchase_t *purchase,
 	int left, int top, int width, int height, qboolean gamepad)
 {
 	qboolean wide = width >= 560 && width >= height * 1.48f;
 	const char *depot = wide ? "pp_quartermaster_depot.jpg" : "pp_quartermaster_depot_compact.jpg";
-	qboolean respawn = (frame->playerstate.stats[STAT_LAYOUTS] & LAYOUT_RESPAWN_SHOP) != 0;
+	qboolean respawn = (frame->playerstate.stats[STAT_LAYOUTS] & (LAYOUT_RESPAWN_SHOP | LAYOUT_LOCAL_SHOP)) != 0;
 	qboolean dm = !respawn && strstr(layout, " qmdm ") && frame->playerstate.stats[STAT_DM_INTERMISSION] > 0;
 	int backdrop_fade = dm ? DM_DEPOT_FADE : QM_BACKDROP_FADE;
 	int menu_delay = dm ? DM_SHOP_MENU_DELAY : QM_MENU_DELAY;
@@ -3591,6 +3767,17 @@ SCR_DrawQuartermaster(char *layout, const frame_t *frame, const cl_qm_purchase_t
 	if (!dm && !quartermaster_intro.skipped && elapsed < QM_TITLE_OUTRO)
 	{
 		SCR_QMDrawTitle(left, top, width, height, quartermaster_intro.time);
+	}
+	if (!strncmp(layout, range_award_prefix, sizeof(range_award_prefix) - 1))
+	{
+		SCR_DrawRangeAward(layout + sizeof(range_award_prefix) - 1,
+			SCR_RangeCanvas(left, top, width, height), (unsigned int)cls.realtime - purchase->start_time, gamepad);
+		return;
+	}
+	if (!strncmp(layout, "range ", 6))
+	{
+		SCR_DrawRange(layout + 6, left, top, width, height, gamepad);
+		return;
 	}
 	if (elapsed < menu_delay || strncmp(layout, qm_layout_prefix, sizeof(qm_layout_prefix) - 1))
 	{

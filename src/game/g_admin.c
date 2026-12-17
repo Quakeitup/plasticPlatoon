@@ -43,7 +43,7 @@ static vote_t vote;
 
 void EndDMLevel(void);
 
-static const char *dm_maps[] = {"pp_sandbox2", "pp_tile_tide", "pp_toy_room"};
+static const char *dm_maps[] = {"pp_sandbox2", "pp_tile_tide", "pp_playroom"};
 
 /* ------------------------------------------------------------------------
  * Output
