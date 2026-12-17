@@ -9,7 +9,7 @@ For a solo inspection, load `map pp_playroom` in single-player mode.
 Open [pp_playroom.map](source/pp_playroom.map) with TrenchBroom's Quake 2 configuration.
 The **Player starts and camera** layer contains 16 Deathmatch starts, a solo
 start facing the train and the intermission camera. **Deathmatch pickups**
-contains 36 individually movable items, including both flatbed pickups.
+contains 143 individually movable items, including four train pickups.
 Show or hide either layer independently of the furniture and room lighting.
 
 Build both the engine and the game module with `make client game` after
@@ -30,6 +30,29 @@ updates `baseq2/operation-toy-room.pk3` and installs it into an existing
 portable release. It keeps the [original Toy Room](README-toy-room.md)
 available by map name and leaves its source and compiled BSP intact.
 
+## Deathmatch layout
+
+Standard Deathmatch starts players with the pistol and knife. The map has
+21 weapons, each with two matching ammo boxes within 80 units. Every map
+weapon appears twice except the mortar cannon in the blanket fort.
+Look for sniper rifles on the dollhouse balcony and on top of the ceiling
+light. The flamethrower is under the sofa and the shotgun is on the window seat.
+
+Both bookcases have pickups on all six shelves and on top. The bottom
+cubbies hold a double barrel in the north case and a Thunderhead in the
+south case. The upper TV shelf holds a grenade launcher. Proximity mines
+are tucked into the highest cubby of each bookcase and behind the linen box
+on the closet shelf. Nine mixed ammo caches and six pairs of grenades
+supply the routes between weapons.
+
+Climb the dollhouse stairs to the attic for body armor or reach the third
+shelf of the south bookcase for mega health. The four sprue packs sit on
+the entry door frame, the top café shelf, the upper edge of the TV and the
+curtain rod. Use Sticky Boots, grapple up or drop onto them from above.
+Loose sprues come in threes by the basket, jeans and drumstick.
+The room also has two helmets, three pairs of boots, 12 regular health
+packs and nine large ones, including the one on the train.
+
 ## Place pickups on the train
 
 Place ordinary map items just above a parked car's wooden deck. The game drops
@@ -39,9 +62,10 @@ No target or team key is needed on the pickup. Keep it clear of the side rails.
 
 | Example placement | Entity | Origin (X Y Z) |
 | --- | --- | --- |
-| Flatbed, rear | `weapon_rocketlauncher` | `-60 -640 66` |
-| Flatbed, front | `ammo_rockets` | `-4 -640 66` |
-| Brake van, center | Any standard pickup | `-192 -640 66` |
+| Flatbed, rear | `ammo_rockets` | `-76 -640 66` |
+| Flatbed, center | `weapon_rocketlauncher` | `-32 -640 66` |
+| Flatbed, front | `ammo_rockets` | `12 -640 66` |
+| Brake van, center | `item_health_large` | `-192 -640 66` |
 
 The deck of each freight car is at Z 46. Board from either side through
 the gap over the gold step. The roof of the locomotive is also solid.
