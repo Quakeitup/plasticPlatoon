@@ -15,8 +15,8 @@ from map_inventory import map_inventory
 
 
 def build_arena(name, sky_pattern, description, *, rad_subdiv=64, extra_files=(),
-                map_id=None, extra_textures=()):
-    """Build an edited deathmatch map without regenerating its brushes."""
+                map_id=None, extra_textures=(), include_dm_config=True, rad_min=None):
+    """Build an edited map without regenerating its brushes."""
     slug = name.replace('_', '-')
     map_id = map_id or f'pp_{name}'
     original = ROOT / 'maps/source' / f'{map_id}.map'
@@ -46,9 +46,12 @@ def build_arena(name, sky_pattern, description, *, rad_subdiv=64, extra_files=()
             '--basedir', str(assets), '--profile', 'release', '--large-bounds',
             '--threads', str(args.threads), '--build-dir', str(build),
             '--rad-subdiv', str(rad_subdiv), '--rad-ambient', '16', '--rad-smooth', '80',
+            *(['--rad-min', str(rad_min)] if rad_min is not None else []),
             '--output-dir', str(stage),
         ], check=True)
-        files = {bsp.as_posix(): stage / bsp.name, config.as_posix(): BASE / config}
+        files = {bsp.as_posix(): stage / bsp.name}
+        if include_dm_config:
+            files[config.as_posix()] = BASE / config
         files.update({path: BASE / path for path in extra_files})
         files.update({file.relative_to(BASE).as_posix(): file
                       for file in (BASE / 'env').glob(sky_pattern)})

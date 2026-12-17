@@ -305,6 +305,17 @@ class PublicationTests(unittest.TestCase):
         self.assertNotIn('-rad-gpu', calls[1])
         self.assertIn('-rad-gpu', calls[2])
 
+    def test_rad_min_only_affects_bounced_light(self):
+        for invalid in ('-0.1', '1.1', 'nan'):
+            self.assert_preserved(self.run_compile('--rad-min', invalid))
+        self.assertEqual(self.actions(), [])
+        result = self.run_compile('--rad-min', '0.00035')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        bsp, vis, rad = self.actions()
+        self.assertNotIn('-radmin', bsp + vis)
+        self.assertEqual(rad[rad.index('-radmin') + 1], '0.00035')
+        self.assertEqual(self.manifest()['rad_min'], 0.00035)
+
     def test_each_compiler_stage_failure_preserves_old_publication(self):
         for stage in ["bsp", "vis", "rad"]:
             with self.subTest(stage=stage):

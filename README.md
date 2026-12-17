@@ -72,6 +72,7 @@ to attack. The usual recovery time applies. Use the console to launch a test mis
 | `exec quartermaster_test.cfg` | Quartermaster test range |
 | `map pp_loose_thread` | [Operation Loose Thread / Sewing box](maps/README-loose-thread.md) |
 | `map pp_attic` | [Attic / The Rooms Remember](maps/attic-level-design.md) |
+| `map pp_kitchen` | [Kitchen / Editable room](maps/README-kitchen.md) |
 | `exec smg_test.cfg` | SMG and Thunderhead test range |
 | `exec heavy_test.cfg` | Heavy machine gunner range |
 | `exec rocket_test.cfg` | Rocket soldier range |

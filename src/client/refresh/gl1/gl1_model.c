@@ -698,9 +698,10 @@ Mod_LoadMarksurfaces(model_t *loadmodel, byte *mod_base, lump_t *l)
 
 	for (i = 0; i < count; i++)
 	{
-		j = LittleShort(in[i]);
+		/* BSP38 leaf faces reference the full unsigned 16-bit surface range. */
+		j = LittleShort(in[i]) & 0xFFFF;
 
-		if ((j < 0) || (j >= loadmodel->numsurfaces))
+		if (j >= loadmodel->numsurfaces)
 		{
 			Com_Error(ERR_DROP, "%s: bad surface number",
 					__func__);
