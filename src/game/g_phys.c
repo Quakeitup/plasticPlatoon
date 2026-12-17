@@ -700,7 +700,7 @@ static pushed_t pushed[MAX_EDICTS], *pushed_p;
  * Sweeping back to the unpushed position against the moved brush gives us
  * the actual face that crossed the actor, including on a bend. */
 static qboolean
-SV_RailNoseHit(edict_t *car, edict_t *actor, vec3_t unpushed)
+SV_RailNoseHit(edict_t *car, edict_t *actor, vec3_t destination)
 {
 	vec3_t forward, offset;
 	trace_t hit;
@@ -715,7 +715,7 @@ SV_RailNoseHit(edict_t *car, edict_t *actor, vec3_t unpushed)
 			return false;
 
 	AngleVectors(car->s.angles, forward, NULL, NULL);
-	hit = gi.trace(actor->s.origin, actor->mins, actor->maxs, unpushed, actor, MASK_SOLID);
+	hit = gi.trace(destination, actor->mins, actor->maxs, actor->s.origin, actor, MASK_SOLID);
 	if (hit.ent != car || hit.startsolid || DotProduct(hit.plane.normal, forward) < 0.9f)
 		return false;
 
@@ -723,6 +723,17 @@ SV_RailNoseHit(edict_t *car, edict_t *actor, vec3_t unpushed)
 	 * stack, cab and side details also have forward-facing planes. */
 	VectorSubtract(hit.endpos, car->s.origin, offset);
 	return DotProduct(offset, forward) + actor->mins[0] >= car->maxs[0] - 16;
+}
+
+static void
+SV_RailCrush(edict_t *car, edict_t *actor, qboolean forced)
+{
+	if (!actor->takedamage || !actor->die)
+		return;
+
+	T_Damage(actor, car, car, vec3_origin, actor->s.origin, vec3_origin,
+			forced ? 100000 : car->dmg, 0,
+			forced ? DAMAGE_NO_ARMOR | DAMAGE_NO_PROTECTION : 0, MOD_CRUSH);
 }
 
 /*
@@ -735,7 +746,7 @@ SV_Push(edict_t *pusher, vec3_t move, vec3_t amove, qboolean rail, edict_t **obs
 	int i, e;
 	edict_t *check, *block;
 	pushed_t *p;
-	vec3_t org, org2, move2, forward, right, up;
+	vec3_t org, org2, move2, destination, forward, right, up;
 	vec3_t realmins, realmaxs;
 
 	if (!pusher)
@@ -793,9 +804,13 @@ SV_Push(edict_t *pusher, vec3_t move, vec3_t amove, qboolean rail, edict_t **obs
 			continue;
 		}
 
+		qboolean rail_actor = rail && !(check->s.effects & EF_GIB) &&
+			(check->client || (check->svflags & (SVF_MONSTER | SVF_DEADMONSTER)));
+		qboolean corpse = rail_actor && (check->health <= 0 || (check->svflags & SVF_DEADMONSTER));
+
 		if ((check->movetype == MOVETYPE_PUSH) ||
 			(check->movetype == MOVETYPE_STOP) ||
-			(check->movetype == MOVETYPE_NONE && check->think != PP_Jeep_Think) ||
+			(check->movetype == MOVETYPE_NONE && !corpse && check->think != PP_Jeep_Think) ||
 			(check->movetype == MOVETYPE_NOCLIP))
 		{
 			continue;
@@ -810,10 +825,8 @@ SV_Push(edict_t *pusher, vec3_t move, vec3_t amove, qboolean rail, edict_t **obs
 		   it will definitely be moved */
 		if (check->groundentity != pusher)
 		{
-			/* Only live actors block a train. Never crush pickups or
-			 * get stuck on the remains of a previous collision. */
-			if (rail && (check->health <= 0 ||
-					(!check->client && !(check->svflags & SVF_MONSTER))))
+			/* Loose objects and existing gibs pass through the cars. */
+			if (rail && !rail_actor)
 				continue;
 
 			/* see if the ent needs to be tested */
@@ -832,6 +845,12 @@ SV_Push(edict_t *pusher, vec3_t move, vec3_t amove, qboolean rail, edict_t **obs
 			block = SV_TestEntityPosition(check);
 			if (!block || (rail && block != pusher))
 			{
+				continue;
+			}
+			if (corpse)
+			{
+				check->groundentity = NULL;
+				SV_RailCrush(pusher, check, true);
 				continue;
 			}
 		}
@@ -862,21 +881,26 @@ SV_Push(edict_t *pusher, vec3_t move, vec3_t amove, qboolean rail, edict_t **obs
 			}
 
 			/* try moving the contacted entity */
-			VectorAdd(check->s.origin, move, check->s.origin);
+			VectorAdd(check->s.origin, move, destination);
 
 			/* figure movement due to the pusher's amove */
-			VectorSubtract(check->s.origin, pusher->s.origin, org);
+			VectorSubtract(destination, pusher->s.origin, org);
 			org2[0] = DotProduct(org, forward);
 			org2[1] = -DotProduct(org, right);
 			org2[2] = DotProduct(org, up);
 			VectorSubtract(org2, org, move2);
-			VectorAdd(check->s.origin, move2, check->s.origin);
+			VectorAdd(destination, move2, destination);
 
-			if (rail && SV_RailNoseHit(pusher, check, pushed_p[-1].origin))
+			if (rail_actor && SV_RailNoseHit(pusher, check, destination))
 			{
-				*obstacle = check;
-				goto blocked;
+				SV_RailCrush(pusher, check, false);
+				if (!check->inuse || check->health <= 0)
+				{
+					pushed_p--;
+					continue;
+				}
 			}
+			VectorCopy(destination, check->s.origin);
 
 			/* may have pushed them off an edge */
 			if (check->groundentity != pusher)
@@ -908,11 +932,18 @@ SV_Push(edict_t *pusher, vec3_t move, vec3_t amove, qboolean rail, edict_t **obs
 			}
 		}
 
-		/* A trapped rider or side contact can stop the train safely. */
-		if (!rail)
-			*obstacle = check;
+		if (rail)
+		{
+			/* The car is committed to its route. Crush an actor that can
+			 * neither move with it nor stay at their original position. */
+			pushed_p--;
+			check->groundentity = NULL;
+			if (rail_actor)
+				SV_RailCrush(pusher, check, true);
+			continue;
+		}
+		*obstacle = check;
 
-blocked:
 		/* move back any entities we already moved
 		   go backwards, so if the same entity was pushed
 		   twice, it goes back to the original position */
@@ -1002,30 +1033,27 @@ SV_Physics_Pusher(edict_t *ent)
 
 	if (rail)
 	{
-		/* Even a rollback relinks each car and changes its linkcount. */
+		/* Relinking the cars changes the riders' ground link counts. */
 		for (pushed_t *p = pushed; p < pushed_p; ++p)
 		{
 			edict_t *rider = p->ent;
 			if (G_IsRailcar(rider->groundentity))
 				rider->groundentity_linkcount = rider->groundentity->linkcount;
 		}
-		/* Only committed motion can launch a rider. The route is tangent
-		 * to the car's heading, with constant angular speed in each bend. */
+		/* Riders launch along the tangent, with constant angular speed
+		 * in each bend. */
 		for (mv = ent; mv; mv = mv->teamchain)
 		{
 			float yaw = fmodf(mv->s.angles[YAW], 360.0f);
 			float turn = fmodf(yaw, 90.0f) ? ent->speed / ent->moveinfo.distance : 0;
 			mv->s.angles[YAW] = yaw;
-			mv->s.skinnum = part ? 0 : PP_RailMotion(ent->speed, turn);
+			mv->s.skinnum = PP_RailMotion(ent->speed, turn);
 		}
-		if (!part)
-		{
-			ent->moveinfo.remaining_distance = remaining;
-			G_MoveRailCargo(ent);
-			for (pushed_t *p = pushed; p < pushed_p; ++p)
-				if (p->ent->inuse && !G_IsRailcar(p->ent))
-					G_TouchTriggers(p->ent);
-		}
+		ent->moveinfo.remaining_distance = remaining;
+		G_MoveRailCargo(ent);
+		for (pushed_t *p = pushed; p < pushed_p; ++p)
+			if (p->ent->inuse && !G_IsRailcar(p->ent))
+				G_TouchTriggers(p->ent);
 	}
 
 	if (part)

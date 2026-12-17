@@ -2219,10 +2219,9 @@ SP_func_railcar(edict_t *ent)
 	ent->timestamp = level.time + 0.5f;
 	ent->speed = ent->speed > 0 ? Q_min(ent->speed, 200) : 160;
 	ent->dmg = ent->dmg > 0 ? ent->dmg : 1000;
-	ent->movetype = MOVETYPE_PUSH; /* SV_Push singles out locomotive nose impacts */
+	ent->movetype = MOVETYPE_PUSH;
 	ent->s.renderfx |= RF_PP_RAIL;
 	ent->solid = SOLID_BSP;
-	ent->blocked = train_blocked;
 	gi.setmodel(ent, ent->model);
 	gi.linkentity(ent);
 }
@@ -2267,7 +2266,7 @@ RailPose(const edict_t *loop, float along, vec3_t destination)
 	return 0;
 }
 
-/* Commit the returned distance only after the whole team successfully moves. */
+/* Commit the returned distance after applying the poses for all cars. */
 float
 G_PlanRailcars(edict_t *leader)
 {

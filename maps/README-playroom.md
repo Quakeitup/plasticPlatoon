@@ -69,10 +69,10 @@ No target or team key is needed on the pickup. Keep it clear of the side rails.
 
 The deck of each freight car is at Z 46. Board from either side through
 the gap over the gold step. The roof of the locomotive is also solid.
-Only a direct hit from the locomotive's nose deals crush damage. Riders
-are safe. Side contacts, the cab and the following cars push players along
-or stop the train if there is no room to move. Normal damage protection
-still applies to nose hits.
+The train keeps moving through collisions. The locomotive's nose deals
+crush damage on direct hits, subject to normal damage protection. The sides
+and following cars push players aside when there is room. Any car crushes
+trapped players and breaks up bodies in its path.
 
 Jumping adds the velocity of the deck under your feet to your own movement.
 On straight track a standing jump lands back in place. On bends you fly

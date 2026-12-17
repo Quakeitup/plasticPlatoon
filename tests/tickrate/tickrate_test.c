@@ -7,6 +7,8 @@
 
 extern void Pmove(pmove_t *pm);
 extern game_export_t *GetGameAPI(game_import_t *import);
+extern void body_die(edict_t *self, edict_t *inflictor, edict_t *attacker,
+		int damage, vec3_t point);
 
 void Com_DPrintf(const char *format, ...) {}
 
@@ -624,8 +626,6 @@ CheckRailContact(qboolean freight, float x, float z, qboolean lethal)
 	if (lethal)
 	{
 		assert(player->deadflag == DEAD_DEAD);
-		assert(rear->s.origin[0] == -32 && engine->s.origin[0] == 128);
-		G_RunEntity(rear);
 	}
 	else
 	{
@@ -633,6 +633,41 @@ CheckRailContact(qboolean freight, float x, float z, qboolean lethal)
 		assert(fabsf(player->s.origin[0] - x - (rear->s.origin[0] + 32)) < 0.01f);
 	}
 	assert(rear->s.origin[0] > -32 && engine->s.origin[0] > 128);
+	crusher = NULL;
+}
+
+static void
+CheckRailCorpse(qboolean riding)
+{
+	const box_t barrier = {{162, -680, 46}, {182, -600, 120}, CONTENTS_SOLID};
+	Start();
+	crusher = RailCar(128, "*2");
+	Frames(0.4f, 0, 0);
+	edict_t *body = G_Spawn();
+	body->classname = "bodyque";
+	body->die = body_die;
+	body->movetype = MOVETYPE_TOSS;
+	body->solid = SOLID_BBOX;
+	body->svflags = SVF_DEADMONSTER;
+	body->takedamage = DAMAGE_YES;
+	VectorSet(body->mins, -16, -16, -24);
+	VectorSet(body->maxs, 16, 16, -8);
+	if (riding)
+	{
+		VectorSet(body->s.origin, 145, -640, 70.125f);
+		body->groundentity = crusher;
+		wall = &barrier;
+	}
+	else
+	{
+		VectorSet(body->s.origin, 209, -640, 24.125f);
+	}
+	Link(body);
+	level.time = crusher->timestamp;
+	G_RunEntity(crusher);
+	assert(crusher->s.origin[0] > 128 && (crusher->s.skinnum & PP_RAIL_MOTION));
+	assert((body->s.effects & EF_GIB) && !body->takedamage);
+	wall = NULL;
 	crusher = NULL;
 }
 
@@ -646,17 +681,13 @@ CheckPinnedRider(void)
 	player->die = RailDeath;
 	player->client->spawn_protect_framenum = 0;
 	player->takedamage = DAMAGE_YES;
+	player->flags |= FL_GODMODE;
 	Link(player);
 	wall = &barrier;
-	int health = player->health;
 	Frames(0.7f, 0, 0);
-	assert(player->health == health && player->groundentity == crusher);
-	assert(player->groundentity_linkcount == crusher->linkcount);
-	assert(player->s.origin[0] == 145 && crusher->s.origin[0] == 128);
-	assert(!(crusher->s.skinnum & PP_RAIL_MOTION));
+	assert(player->deadflag == DEAD_DEAD);
+	assert(crusher->s.origin[0] > 128 && (crusher->s.skinnum & PP_RAIL_MOTION));
 	wall = NULL;
-	Frame(0, 0);
-	assert(player->s.origin[0] > 145 && crusher->s.origin[0] > 128);
 	crusher = NULL;
 }
 
@@ -732,10 +763,15 @@ CheckRailCars(void)
 		item->classname = "ammo_rockets";
 		VectorSet(item->s.origin, -8, -640, 66);
 		SpawnItem(item, FindItemByClassname(item->classname));
+		edict_t *health = G_Spawn();
+		health->classname = "item_health_large";
+		VectorSet(health->s.origin, -32, -640, 66);
+		ED_CallSpawn(health);
 		VectorSet(player->s.origin, -52, -640, 70.125f);
 		Link(player);
 		Frames(0.3f, 0, 0);
 		assert(item->movetarget == car && item->solid == SOLID_TRIGGER);
+		assert(health->movetarget == car && health->solid == SOLID_TRIGGER);
 		assert((car->s.renderfx & RF_PP_RAIL) && (item->s.renderfx & RF_PP_RAIL));
 		assert(player->groundentity == car);
 		assert(car->s.origin[0] == -32);
@@ -744,6 +780,10 @@ CheckRailCars(void)
 		assert(item->inuse && item->solid == SOLID_NOT);
 		assert(player->client->pers.inventory[ITEM_INDEX(item->item)] > 0);
 		float respawn_time = item->nextthink;
+		player->health = 50;
+		Touch_Item(health, player, NULL, NULL);
+		assert(player->health == 75 && health->solid == SOLID_NOT);
+		float health_respawn = health->nextthink;
 		int turns = 0;
 		float previous = 0;
 		for (int i = 0; i < 31000 / ms; i++)
@@ -757,6 +797,9 @@ CheckRailCars(void)
 			assert(fabsf(player->s.origin[0] - delta[0]) < 0.25f);
 			assert(fabsf(player->s.origin[1] - delta[1]) < 0.25f);
 			assert(item->solid == (level.time + 0.001f < respawn_time ? SOLID_NOT : SOLID_TRIGGER));
+			assert(health->solid == (level.time + 0.001f < health_respawn ? SOLID_NOT : SOLID_TRIGGER));
+			assert(health->s.origin[0] == car->s.origin[0] && health->s.origin[1] == car->s.origin[1]);
+			assert(fabsf(health->s.origin[2] - 61) < 0.1f);
 			VectorSubtract(item->s.origin, car->s.origin, delta);
 			assert(fabsf(DotProduct(delta, forward) - 24) < 0.01f);
 			assert(fabsf(item->s.origin[2] - 61) < 0.1f);
@@ -775,6 +818,8 @@ CheckRailCars(void)
 		CheckRailContact(false, 145, 70.125f, false); /* riding against cab */
 		CheckRailContact(false, 145, 110, false);     /* falling past cab */
 		CheckRailContact(false, 209, 24.125f, true);  /* locomotive nose */
+		CheckRailCorpse(false);
+		CheckRailCorpse(true);
 		CheckPinnedRider();
 		CheckRailJump();
 	}
@@ -817,7 +862,7 @@ main(void)
 	CheckCrushRate();
 	puts("A blocked mover crushes as often at 10, 20 and 40 Hz");
 	CheckRailCars();
-	puts("Railcars carry riders and pickups, preserve jump momentum and crush only at the nose at 10/20/40 Hz");
+	puts("Railcars carry riders and pickups, preserve jump momentum and advance through collisions at 10/20/40 Hz");
 	CheckHelicopterFlight();
 	puts("Helicopter movement, rotors and pilot view update every frame at 10/20/40 Hz");
 	return 0;
