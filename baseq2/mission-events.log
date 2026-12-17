@@ -1,0 +1,25 @@
+2026-12-05T18:00:09Z map=pp_sandstorm_briefing t=0.0 event=level_start skill=0 coop=1
+2026-12-05T18:00:41Z map=pp_sandstorm_briefing t=30.9 event=level_end kills=0/0 secrets=0/0
+2026-12-05T18:00:41Z map=pp_garden_infiltration t=0.0 event=level_start skill=0 coop=1
+2026-12-05T18:05:10Z map=pp_garden_infiltration t=258.7 event=level_end kills=23/23 secrets=1/3
+2026-12-05T18:05:42Z map=pp_sandbox_assault t=0.0 event=level_start skill=0 coop=1
+2026-12-05T18:16:58Z map=pp_sandbox_assault t=654.8 event=level_end kills=43/43 secrets=0/0
+2026-12-05T18:18:08Z map=pp_swing_extraction t=0.0 event=level_start skill=0 coop=1
+2026-12-07T05:42:58Z map=pp_coop_test t=8.0 event=downed player="" pos=0,0,24
+2026-12-07T05:42:58Z map=pp_coop_test t=14.4 event=revived player="" pos=0,6,24 by=""
+2026-12-07T05:42:58Z map=pp_coop_test t=8.0 event=checkpoint player="" pos=56,0,24 checkpoint=old
+2026-12-07T05:42:58Z map=pp_coop_test t=8.0 event=downed player="" pos=0,0,24
+2026-12-07T05:42:58Z map=pp_coop_test t=33.1 event=checkpoint player="" pos=112,0,24 checkpoint=next
+2026-12-07T05:42:58Z map=pp_coop_test t=33.1 event=downed player="" pos=350,0,34
+2026-12-07T05:42:58Z map=pp_coop_test t=58.1 event=level_end kills=0/0 secrets=0/0
+2026-12-07T05:42:58Z map=pp_coop_test t=8.0 event=downed player="" pos=0,0,24
+2026-12-07T05:42:58Z map=pp_coop_test t=8.9 event=downed player="" pos=112,0,24
+2026-12-07T05:42:58Z map=pp_coop_test t=9.0 event=squad_retry
+2026-12-07T05:42:58Z map=pp_coop_test t=8.0 event=downed player="" pos=0,0,24
+2026-12-07T05:42:58Z map=pp_coop_test t=8.0 event=downed player="" pos=56,0,24
+2026-12-07T05:42:58Z map=pp_coop_test t=8.1 event=downed player="" pos=112,0,24
+2026-12-07T05:42:58Z map=pp_coop_test t=8.2 event=squad_retry
+2026-12-07T05:42:58Z map=pp_coop_test t=8.0 event=downed player="" pos=0,0,24
+2026-12-07T05:42:58Z map=pp_coop_test t=33.1 event=squad_retry
+2026-12-07T05:42:58Z map=pp_coop_test t=8.0 event=downed player="" pos=0,0,24
+2026-12-07T05:42:58Z map=pp_coop_test t=8.9 event=downed player="" pos=112,0,24
