@@ -1857,6 +1857,7 @@ droptofloor(edict_t *ent)
 	if (tr.fraction < 1 && G_IsRailcar(tr.ent) && ent->think != Sprue_Attract)
 	{
 		ent->movetarget = tr.ent;
+		ent->s.renderfx |= RF_PP_RAIL;
 		VectorSubtract(ent->s.origin, tr.ent->s.origin, ent->move_origin);
 		ent->movetype = MOVETYPE_NONE;
 	}

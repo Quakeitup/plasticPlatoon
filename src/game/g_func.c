@@ -2220,6 +2220,7 @@ SP_func_railcar(edict_t *ent)
 	ent->speed = ent->speed > 0 ? Q_min(ent->speed, 200) : 160;
 	ent->dmg = ent->dmg > 0 ? ent->dmg : 1000;
 	ent->movetype = MOVETYPE_PUSH; /* SV_Push singles out locomotive nose impacts */
+	ent->s.renderfx |= RF_PP_RAIL;
 	ent->solid = SOLID_BSP;
 	ent->blocked = train_blocked;
 	gi.setmodel(ent, ent->model);

@@ -877,6 +877,7 @@ typedef struct
 #define RF_PP_ENEMY_COLOR 0x00200000    /* Enemy ownership, including generic debris. */
 #define RF_PP_INFECTED 0x00800000
 #define RF_PP_PLAYER_COLOR 0x00400000   /* skinnum carries the owning client number. */
+#define RF_PP_RAIL 0x01000000           /* Railcar or a pickup attached to its deck. */
 
 /* player_state_t->refdef flags */
 #define RDF_UNDERWATER 1            /* warp the screen as apropriate */

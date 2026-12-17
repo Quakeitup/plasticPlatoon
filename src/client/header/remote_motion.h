@@ -24,6 +24,14 @@ typedef struct
 {
 	remote_track_t players[MAX_CLIENTS];
 	remote_track_t aircraft[MAX_CLIENTS]; /* indexed by pilot, not edict */
+	remote_track_t rail[32]; /* sparse set of visible cars and cargo */
+	int deck; /* entity number supporting the local player */
+	struct
+	{
+		qboolean valid, riding;
+		unsigned updated, changed;
+		vec3_t point, velocity, correction;
+	} rider;
 	int latest, previous, interval;
 	unsigned arrival, rendered;
 	double cursor, trailing;
@@ -134,6 +142,35 @@ CL_RecordRemotePlayer(remote_motion_t *motion, const entity_state_t *state)
 		CL_RecordRemoteTrack(motion, &motion->players[state->number - 1], state);
 }
 
+/* Older servers already send the speed tag while a car is moving. The
+ * render flag also identifies stopped cars and their attached pickups. */
+static inline qboolean
+CL_IsRailEntity(const entity_state_t *state)
+{
+	return (state->renderfx & RF_PP_RAIL) ||
+		(state->solid == 31 && (state->skinnum & PP_RAIL_MOTION));
+}
+
+static inline void
+CL_RecordRemoteRail(remote_motion_t *motion, const entity_state_t *state)
+{
+	remote_track_t *available = NULL;
+	for (size_t i = 0; i < ARRLEN(motion->rail); ++i)
+	{
+		remote_track_t *track = &motion->rail[i];
+		if (track->entity == state->number)
+		{
+			CL_RecordRemoteTrack(motion, track, state);
+			return;
+		}
+		int time = track->poses[track->head].time;
+		if (!track->count || (time != motion->previous && time != motion->latest))
+			available = track;
+	}
+	if (available)
+		CL_RecordRemoteTrack(motion, available, state);
+}
+
 static inline remote_pose_t *
 CL_RecordRemoteAircraft(remote_motion_t *motion, const entity_state_t *state)
 {
@@ -216,6 +253,74 @@ static inline double
 CL_RemotePlayerTime(const remote_motion_t *motion)
 {
 	return motion->interval < 100 ? (motion->cursor + motion->trailing) * 0.5 : motion->cursor;
+}
+
+/* Sample the train on the same timeline as the players aboard it. */
+static inline const remote_pose_t *
+CL_RemoteRailPose(const remote_motion_t *motion, int number, vec3_t origin, vec3_t angles)
+{
+	if (!motion->interval || !number)
+		return NULL;
+	for (size_t i = 0; i < ARRLEN(motion->rail); ++i)
+	{
+		const remote_track_t *track = &motion->rail[i];
+		if (track->entity == number &&
+			CL_RemoteTrackPose(motion, track, CL_RemotePlayerTime(motion), origin, angles))
+			return &track->poses[track->head];
+	}
+	return NULL;
+}
+
+/* Replay walks on the latest collision model. Move that predicted point
+ * into the displayed car's frame without rotating the player's aim. */
+static inline qboolean
+CL_RemoteDeckView(const remote_motion_t *motion, vec3_t point)
+{
+	vec3_t origin, angles;
+	const remote_pose_t *car = CL_RemoteRailPose(motion, motion->deck, origin, angles);
+	if (!car)
+		return false;
+	float yaw = (angles[YAW] - car->angles[YAW]) * (float)(M_PI / 180.0);
+	float dx = point[0] - car->origin[0], dy = point[1] - car->origin[1];
+	point[0] = origin[0] + dx * cosf(yaw) - dy * sinf(yaw);
+	point[1] = origin[1] + dx * sinf(yaw) + dy * cosf(yaw);
+	return true;
+}
+
+/* Deck playback trails prediction by the jitter buffer. When crossing
+ * between those clocks, carry the last displayed horizontal velocity for
+ * one draw and ease out the difference. Never delay jump height or aim. */
+static inline void
+CL_DeckTransition(remote_motion_t *motion, unsigned now, qboolean riding, vec3_t point)
+{
+	unsigned dt = now - motion->rider.updated;
+	if (!motion->rider.valid || dt > 100)
+	{
+		VectorClear(motion->rider.correction);
+		VectorClear(motion->rider.velocity);
+	}
+	else if (riding != motion->rider.riding)
+	{
+		vec3_t target;
+		VectorMA(motion->rider.point, dt * 0.001f, motion->rider.velocity, target);
+		VectorSubtract(target, point, motion->rider.correction);
+		motion->rider.correction[2] = 0;
+		if (VectorLengthSquared(motion->rider.correction) > 32 * 32)
+			VectorClear(motion->rider.correction);
+		motion->rider.changed = now;
+	}
+	unsigned age = now - motion->rider.changed;
+	if (age < 150)
+		VectorMA(point, 1 - age / 150.0f, motion->rider.correction, point);
+	if (motion->rider.valid && dt && dt <= 100)
+	{
+		VectorSubtract(point, motion->rider.point, motion->rider.velocity);
+		VectorScale(motion->rider.velocity, 1000.0f / dt, motion->rider.velocity);
+	}
+	VectorCopy(point, motion->rider.point);
+	motion->rider.updated = now;
+	motion->rider.riding = riding;
+	motion->rider.valid = true;
 }
 
 /* Pick the animation that belongs to the displayed body. A burst can

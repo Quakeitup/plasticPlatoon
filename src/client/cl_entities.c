@@ -1251,6 +1251,8 @@ CL_QueueEntityEffects(frame_t *frame, int view_slot)
 		}
 		if (state->modelindex == 255 && state->number != cl.playernum + 1)
 			CL_RemotePose(&cl.remote_motion, state->number, origin, NULL);
+		else if (CL_IsRailEntity(state))
+			CL_RemoteRailPose(&cl.remote_motion, state->number, origin, NULL);
 		if (!(state->effects & ~EF_ROTATE))
 		{
 			VectorCopy(origin, cent->lerp_origin);
@@ -1747,6 +1749,12 @@ CL_AddPacketEntities(frame_t *frame)
 			VectorCopy(ent.origin, ent.oldorigin);
 			if (CL_RemoteAnimation(&cl.remote_motion, s1->number, &ent.frame, &ent.oldframe, &blend))
 				ent.backlerp = 1.0f - blend;
+		}
+		else if (CL_IsRailEntity(s1) && CL_RemoteRailPose(&cl.remote_motion,
+			s1->number, ent.origin, s1->solid == 31 ? ent.angles : NULL))
+		{
+			/* Pickups keep their normal spin, only the brush turns with the track. */
+			VectorCopy(ent.origin, ent.oldorigin);
 		}
 
 		/* Match a flyable hull's bank to its flight basis and weapon mounts. */
@@ -2738,12 +2746,23 @@ CL_CalcViewValues(entity_t *view_weapon)
 		backlerp = cl_paused->value ? 0.0f :
 			1.0f - CL_ViewFraction(cls.realtime, cl.prediction_error_time, cl.serverframetime);
 
+		VectorCopy(cl.predicted_origin, player_origin);
+		qboolean riding = (cl.predicted_pm_flags & PMF_ON_GROUND) &&
+			CL_RemoteDeckView(&cl.remote_motion, player_origin);
 		for (i = 0; i < 3; i++)
 		{
-			cl.refdef.vieworg[i] = cl.predicted_origin[i] + view_offset[i]
-				- backlerp * cl.prediction_error[i];
-			player_origin[i] = cl.predicted_origin[i];
+			/* The server's horizontal push is already in the deck pose.
+			 * Applying it again as a prediction miss makes the view judder. */
+			cl.refdef.vieworg[i] = player_origin[i];
+			if (!riding || i == 2)
+				cl.refdef.vieworg[i] -= backlerp * cl.prediction_error[i];
 		}
+		if (cl.remote_motion.interval && ps->pmove.pm_type == PM_NORMAL &&
+			!(ps->pmove.pm_flags & PMF_TIME_TELEPORT))
+			CL_DeckTransition(&cl.remote_motion, cls.realtime, riding, cl.refdef.vieworg);
+		else
+			cl.remote_motion.rider.valid = false;
+		VectorAdd(cl.refdef.vieworg, view_offset, cl.refdef.vieworg);
 
 		/* smooth out stair climbing */
 		delta = cls.realtime - cl.predicted_step_time;
@@ -2756,6 +2775,7 @@ CL_CalcViewValues(entity_t *view_weapon)
 	else
 	{
 		/* just use interpolated values */
+		cl.remote_motion.rider.valid = false;
 		for (i = 0; i < 3; i++)
 		{
 			cl.refdef.vieworg[i] = ops->pmove.origin[i] * 0.125 +

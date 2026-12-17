@@ -159,11 +159,79 @@ TestAircraft(void)
 }
 
 static void
+TestRail(int tick)
+{
+	entity_state_t car = {.number = 501, .solid = 31, .skinnum = PP_RailMotion(160, 0)};
+	entity_state_t item = {.number = 502, .renderfx = RF_PP_RAIL};
+	vec3_t origin, angles, cargo, rider;
+	assert(CL_IsRailEntity(&car) && CL_IsRailEntity(&item));
+	memset(&motion, 0, sizeof(motion));
+	/* One lost snapshot followed by a batch, crossing the yaw seam. */
+	for (int i = 0; i <= 3; ++i)
+	{
+		if (i == 1)
+			continue;
+		CL_RemoteSnapshot(&motion, 100 + i * tick, tick, i ? 2 * tick : 0);
+		car.origin[0] = i * tick * 0.16f;
+		car.angles[YAW] = i ? 2 : 358;
+		item.origin[0] = car.origin[0] - 24;
+		CL_RecordRemoteRail(&motion, &item);
+		CL_RecordRemoteRail(&motion, &car);
+	}
+	motion.deck = car.number;
+	CL_AdvanceRemoteMotion(&motion, 2 * tick);
+	assert(CL_RemoteRailPose(&motion, car.number, origin, angles));
+	assert(origin[0] > 0 && origin[0] < 2 * tick * 0.16f);
+	assert(fabsf(remainderf(angles[YAW], 360)) < 2);
+	assert(CL_RemoteRailPose(&motion, item.number, cargo, NULL));
+	assert(fabsf(cargo[0] - origin[0] + 24) < 0.001f);
+	/* Pending walk input remains deck-relative even during a bend. */
+	VectorSet(rider, car.origin[0] + 10, 0, 70);
+	assert(CL_RemoteDeckView(&motion, rider));
+	assert(fabsf(hypotf(rider[0] - origin[0], rider[1]) - 10) < 0.001f);
+	assert(rider[1] < 0 && rider[2] == 70);
+	CL_AdvanceRemoteMotion(&motion, 10 * tick);
+	assert(CL_RemoteRailPose(&motion, car.number, origin, angles));
+	assert(origin[0] == car.origin[0]);
+	CL_RemoteSnapshot(&motion, 100 + 4 * tick, tick, 10 * tick);
+	assert(!CL_RemoteRailPose(&motion, item.number, cargo, NULL));
+	assert(!CL_RemoteDeckView(&motion, rider));
+}
+
+static void
+TestDeckTransition(void)
+{
+	vec3_t view = {0, 0, 70};
+	memset(&motion, 0, sizeof(motion));
+	CL_DeckTransition(&motion, 100, true, view);
+	view[0] = 4;
+	CL_DeckTransition(&motion, 125, true, view);
+	VectorSet(view, 18, 0, 90);
+	CL_DeckTransition(&motion, 150, false, view);
+	assert(view[0] == 8 && view[2] == 90);
+	for (int i = 1; i <= 7; ++i)
+	{
+		float last = view[0];
+		view[0] = 18 + 4 * i;
+		CL_DeckTransition(&motion, 150 + i * 25, false, view);
+		assert(view[0] > last);
+	}
+	assert(view[0] == 46);
+	VectorSet(view, 40, 0, 70);
+	CL_DeckTransition(&motion, 350, true, view);
+	assert(view[0] == 50 && view[2] == 70);
+	view[0] = 512;
+	CL_DeckTransition(&motion, 375, false, view);
+	assert(view[0] == 512);
+}
+
+static void
 TestJitter(int tick)
 {
 	/* A player moving at 200 units/sec. Simulate variable delivery times,
 	 * occasional drops, a 100 Hz display and wrapping local milliseconds. */
 	static const int delay[] = {36, 40, 54, 35, 40, 30, 49, 33};
+	entity_state_t car = {.number = 501, .solid = 31, .renderfx = RF_PP_RAIL};
 	unsigned start = UINT_MAX - 400;
 	int next = 0, stalls = 0;
 	float previous = 0;
@@ -178,10 +246,19 @@ TestJitter(int tick)
 			CL_RemoteSnapshot(&motion, time, tick, start + now);
 			player.origin[0] = time * 0.2f;
 			CL_RecordRemotePlayer(&motion, &player);
+			car.origin[0] = time * 0.16f;
+			CL_RecordRemoteRail(&motion, &car);
+			motion.deck = car.number;
 		}
 		if (!motion.interval)
 			continue;
 		float x = Position(start + now);
+		vec3_t train, rider = {car.origin[0] + 10, 0, 70};
+		assert(CL_RemoteRailPose(&motion, car.number, train, NULL));
+		assert(CL_RemoteDeckView(&motion, rider));
+		assert(fabsf(rider[0] - train[0] - 10) < 0.001f);
+		if (now >= 500)
+			assert(fabsf(train[0] - x * 0.8f) < 0.001f);
 		assert(x >= previous && x <= player.origin[0]);
 		if (now >= 500)
 		{
@@ -207,6 +284,10 @@ int main(void)
 	TestCommandBatches();
 	TestAnimation();
 	TestAircraft();
+	TestRail(25);
+	TestRail(50);
+	TestRail(100);
+	TestDeckTransition();
 	TestJitter(25);
 	TestJitter(50);
 	TestJitter(100);

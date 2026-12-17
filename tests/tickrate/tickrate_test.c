@@ -736,6 +736,7 @@ CheckRailCars(void)
 		Link(player);
 		Frames(0.3f, 0, 0);
 		assert(item->movetarget == car && item->solid == SOLID_TRIGGER);
+		assert((car->s.renderfx & RF_PP_RAIL) && (item->s.renderfx & RF_PP_RAIL));
 		assert(player->groundentity == car);
 		assert(car->s.origin[0] == -32);
 		player->client->pers.inventory[ITEM_INDEX(item->item)] = 0;

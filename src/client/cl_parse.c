@@ -793,6 +793,31 @@ CL_ShowNetCmd(int cmd)
 	}
 }
 
+static int
+CL_RiderDeck(void)
+{
+	const pmove_state_t *pm = &cl.frame.playerstate.pmove;
+	if (pm->pm_type != PM_NORMAL || !(pm->pm_flags & PMF_ON_GROUND) ||
+		(pm->pm_flags & (PMF_NO_PREDICTION | PMF_TIME_TELEPORT)))
+		return 0;
+
+	/* Use the same support test as Pmove once per received snapshot,
+	 * including frames where there are no pending inputs to replay. */
+	vec3_t point, below, mins = {-16, -16, -24}, maxs = {16, 16, 32};
+	if (pm->pm_flags & PMF_DUCKED)
+		maxs[2] = 4;
+	for (int i = 0; i < 3; ++i)
+		point[i] = pm->origin[i] * 0.125f;
+	VectorCopy(point, below);
+	below[2] -= 0.25f;
+	trace_t tr = CL_TraceSnapshot(&cl.frame, cl_parse_entities, cl.playernum + 1,
+		MASK_PLAYERSOLID, point, mins, maxs, below);
+	if (!tr.ent || tr.ent == (struct edict_s *)1 || tr.plane.normal[2] < 0.7f)
+		return 0;
+	const entity_state_t *car = (const entity_state_t *)tr.ent;
+	return car->solid == 31 && CL_IsRailEntity(car) ? car->number : 0;
+}
+
 /* Rotor entity numbers can precede the body after slot reuse. Associate
  * their spin with the body only once the entire snapshot is decoded. */
 static void
@@ -989,17 +1014,24 @@ CL_ParseFrame(void)
 			!SS_IsSessionActive() && (address == NA_IP || address == NA_IP6 ||
 				(address == NA_LOOPBACK && CL_MaxClients() > 1)))
 		{
+			qboolean has_train = false;
 			CL_RemoteSnapshot(&cl.remote_motion, cl.frame.servertime, cl.serverframetime, cls.realtime);
 			for (int i = 0; i < cl.frame.num_entities; ++i)
 			{
 				const entity_state_t *state = &cl_parse_entities[(cl.frame.parse_entities + i) & (MAX_PARSE_ENTITIES - 1)];
 				if (state->modelindex == 255 && state->number != cl.playernum + 1)
 					CL_RecordRemotePlayer(&cl.remote_motion, state);
+				else if (CL_IsRailEntity(state))
+				{
+					CL_RecordRemoteRail(&cl.remote_motion, state);
+					has_train |= state->solid == 31;
+				}
 				else if ((state->renderfx & RF_PP_PLAYER_COLOR) &&
 					state->modelindex > 0 && state->modelindex < MAX_MODELS &&
 					PP_IsPlasticHelicopterBody(cl.configstrings[CS_MODELS + state->modelindex]))
 					CL_RecordAircraftMotion(state);
 			}
+			cl.remote_motion.deck = has_train ? CL_RiderDeck() : 0;
 		}
 		else
 		{
