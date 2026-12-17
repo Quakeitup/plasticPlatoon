@@ -4,13 +4,20 @@ Select **Multiplayer → Deathmatch → Toy Room** or run `exec toy_room_dm.cfg`
 The preset uses 20 frags, 10 minutes and farthest-spawn selection.
 For a solo inspection, load `map pp_playroom` in single-player mode.
 
+The optimized layout is now the standard Playroom. Load
+`map pp_playroom_backup` to play the previous release. Its
+[editable source](source/pp_playroom_backup.map) and compiled BSP are
+preserved separately. The [standalone test copy](README-playroom-opt.md)
+also remains available. When switching from the backup to a new bot match,
+run `disconnect` first to avoid a local reconnect loop.
+
 ## Edit and rebuild
 
 Open [pp_playroom.map](source/pp_playroom.map) with TrenchBroom's Quake 2 configuration.
-The **Player starts and camera** layer contains 16 Deathmatch starts, a solo
-start facing the train and the intermission camera. **Deathmatch pickups**
-contains 143 individually movable items, including four train pickups.
-Show or hide either layer independently of the furniture and room lighting.
+The **Player starts and camera** layer contains 18 Deathmatch starts, a solo
+start facing the train and the intermission camera. The map has 157 pickups,
+including four on the train. The **Deathmatch pickups** layer contains 139
+of them. The other 18 are outside that layer.
 
 Build both the engine and the game module with `make client game` after
 pulling the railcar code. Use `make server` for a dedicated server.
@@ -27,31 +34,46 @@ python3 tools/maps/verify_playroom.py
 Pass `--tool /path/to/q2tool` if the compiler is outside the default search path.
 The builder compiles the saved MAP with full visibility and baked lighting,
 updates `baseq2/operation-toy-room.pk3` and installs it into an existing
-portable release. It keeps the [original Toy Room](README-toy-room.md)
-available by map name and leaves its source and compiled BSP intact.
+portable release. It packages the previous Playroom and the
+[original Toy Room](README-toy-room.md) from their saved BSPs and keeps
+the textures needed by all three maps. The verifier compares spawn and
+pickup positions, support heights, train settings and the basket walls
+against the saved Playroom.
+
+## Geometry and visibility
+
+The bookcases, closet and window seat partition the room. The **Visibility |
+portal hints** layer guides cuts at the shelf fronts and under the seat.
+Small props and the dollhouse use detail brushes. Keep the 52 boxes in
+**Visibility | occluders** inside opaque solids when editing furniture.
+
+The track retains raised rails and uses a texture for the ties. The toy
+rings, wheels, books, curtains and dollhouse trim use fewer brushes.
+The wicker basket keeps its original 16 panels and rim. Its tapered sides
+must meet along shared edges from the base to the rim.
+
+| Metric | Previous Playroom | Current Playroom |
+| --- | ---: | ---: |
+| BSP faces | 25,082 | 15,796 |
+| BSP nodes | 16,374 | 10,324 |
+| BSP size in bytes | 5,223,704 | 3,513,808 |
+| Mean share of clusters potentially visible | 99.8% | 63.4% |
+| World triangles per view | 21,785 | 11,950 |
+| Model triangles per view | 11,173 | 8,076 |
+| Draw calls per view | 477 | 333 |
+
+The last three rows average the median GL1 counters at each of the 18
+Deathmatch starts. Both maps ran on the same software-rendered build at
+640 × 480 with one player, shadows off, `r_occluders 1` and
+`r_gl1_world_occlusion 1`.
 
 ## Deathmatch layout
 
-Standard Deathmatch starts players with the pistol and knife. The map has
-21 weapons, each with two matching ammo boxes within 80 units. Every map
-weapon appears twice except the mortar cannon in the blanket fort.
-Look for sniper rifles on the dollhouse balcony and on top of the ceiling
-light. The flamethrower is under the sofa and the shotgun is on the window seat.
-
-Both bookcases have pickups on all six shelves and on top. The bottom
-cubbies hold a double barrel in the north case and a Thunderhead in the
-south case. The upper TV shelf holds a grenade launcher. Proximity mines
-are tucked into the highest cubby of each bookcase and behind the linen box
-on the closet shelf. Nine mixed ammo caches and six pairs of grenades
-supply the routes between weapons.
-
-Climb the dollhouse stairs to the attic for body armor or reach the third
-shelf of the south bookcase for mega health. The four sprue packs sit on
-the entry door frame, the top café shelf, the upper edge of the TV and the
-curtain rod. Use Sticky Boots, grapple up or drop onto them from above.
-Loose sprues come in threes by the basket, jeans and drumstick.
-The room also has two helmets, three pairs of boots, 12 regular health
-packs and nine large ones, including the one on the train.
+The map has 21 weapon pickups. Each weapon appears twice except the
+mortar cannon. Look for a double barrel in the north bookcase, a sniper
+rifle on the south bookcase, a grenade launcher on the upper TV shelf and
+a rocket launcher on the train. Three loose sprues sit on the plank over
+the basket. Drop onto the ball to bounce back into the room.
 
 ## Place pickups on the train
 

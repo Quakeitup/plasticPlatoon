@@ -1,24 +1,17 @@
 #!/usr/bin/env python3
-"""Check Toy Room player starts, pickups, train decks and published files."""
+"""Compare the optimized Playroom with the original arena and check its portable pack."""
 
-from collections import Counter, defaultdict
-from math import dist
+from collections import Counter
+from copy import copy
+from math import cos, sin, tau
 from zipfile import ZipFile
 
 from build_endline import BASE, ROOT
 from map_inventory import bsp_inventory
-from verify_sandkeep import BSP, PLAYER_MASK, PLAYER_MAXS, PLAYER_MINS, SOLID, parse_entities, vec
-
-
-# Standard Deathmatch enables these map pickups. Pistol and knife are starting gear.
-AMMO = {
-    'weapon_smg': 'ammo_light_bullets', 'weapon_machinegun': 'ammo_bullets',
-    'weapon_shotgun': 'ammo_shells', 'weapon_supershotgun': 'ammo_shells',
-    'weapon_thunderhead': 'ammo_shells', 'weapon_chaingun': 'ammo_bullets',
-    'weapon_grenadelauncher': 'ammo_gl_rounds', 'weapon_rocketlauncher': 'ammo_rockets',
-    'weapon_hyperblaster': 'ammo_cells', 'weapon_railgun': 'ammo_slugs',
-    'weapon_bfg': 'ammo_mortar_rounds',
-}
+from toy_room_crossing import BELL
+from verify_sandkeep import BSP, PLAYER_MINS, SOLID, parse_entities, vec
+from verify_temple import Collision
+from verify_toy_room import opaque
 
 
 def placements(entities):
@@ -26,132 +19,129 @@ def placements(entities):
                    if k['classname'].startswith(('info_player_', 'weapon_', 'ammo_', 'item_')))
 
 
-def check_loadout(points, cargo):
-    positions = defaultdict(list)
-    for name, origin in points:
-        positions[name].append(origin)
-    counts = {'item_sprue_pack': 4, 'item_sprue': 9, 'item_armor_jacket': 3,
-              'item_armor_combat': 2, 'item_armor_body': 1, 'item_health_mega': 1}
-    for weapon in AMMO:
-        counts[weapon] = 1 if weapon == 'weapon_bfg' else 2
-    for name, expected in counts.items():
-        if len(positions[name]) != expected:
-            raise ValueError(f'Expected {expected} of {name}')
-    if len(positions['item_health']) < 10 or len(positions['item_health_large']) < 6:
-        raise ValueError('Expected at least ten regular and six large health packs')
-    if Counter(cargo) != Counter(weapon_rocketlauncher=1, ammo_rockets=2, item_health_large=1):
-        raise ValueError(f'Unexpected train cargo: {cargo}')
-
-    weapons = [p for name in AMMO for p in positions[name]]
-    for name, ammo in AMMO.items():
-        spots = positions[name]
-        # The balcony and ceiling light are separated mostly by height.
-        if len(spots) == 2 and dist(*spots) < 1000:
-            raise ValueError(f'Keep the two {name} pickups at least 1000 units apart')
-        for p in spots:
-            if sum(dist(p, q) <= 80 for q in positions[ammo]) != 2:
-                raise ValueError(f'{name} at {p} needs two nearby {ammo} boxes')
-    for ammo in set(AMMO.values()) | {'ammo_prox_mines'}:
-        if not any(all(dist(p, w) > 96 for w in weapons) for p in positions[ammo]):
-            raise ValueError(f'Missing independent supply of {ammo}')
-    for name, size in (('item_sprue', 3), ('ammo_grenades', 2)):
-        if not positions[name]:
-            raise ValueError(f'Missing {name}')
-        for p in positions[name]:
-            if sum(dist(p, q) <= 80 for q in positions[name]) != size:
-                raise ValueError(f'Expected a group of {size} {name} at {p}')
+def check_cover(bsp):
+    markers = 0
+    for entity, index, offset in bsp.bmodels:
+        if entity['keys']['classname'] != 'func_occluder':
+            continue
+        model = bsp.models[index]
+        bounds = tuple(v + offset[i % 3] for i, v in enumerate(model[:6]))
+        inset = tuple(v + (1 if i < 3 else -1) for i, v in enumerate(model[:6]))
+        if (model[-1] or not opaque(bsp, model[9], inset)
+                or not opaque(bsp, bsp.models[0][9], bounds)):
+            raise ValueError(f'Visible or unsupported occluder at {bounds}')
+        markers += 1
+    if markers != 52:
+        raise ValueError(f'Expected 52 authored occluders, got {markers}')
+    return markers
 
 
-def check_shelves(pickups):
-    """Check support surfaces after the drop, including both bookcase tops."""
-    def on_surface(x1, x2, y1, y2, height):
-        return Counter(name for name, x, y, floor in pickups
-                       if x1 <= x <= x2 and y1 <= y <= y2 and floor == height)
-
-    for label, x1, x2, y1, y2, levels in (
-        ('north case', 940, 1128, 388, 820, (54, 224, 394, 564, 734, 904, 1080)),
-        ('south case', 940, 1128, -820, -388, (54, 224, 394, 564, 734, 904, 1080)),
-        ('TV', 970, 1144, -360, 360, (141, 267)),
-        ('café', -434, 222, -960, -808, (565, 779)),
-        ('closet', 352, 1024, -1248, -1034, (701,)),
-    ):
-        for height in levels:
-            if not on_surface(x1, x2, y1, y2, height):
-                raise ValueError(f'Empty {label} shelf at Z {height}')
-    if any(floor < 700 for name, _, _, floor in pickups if name == 'ammo_prox_mines'):
-        raise ValueError('Keep proximity mines on the high shelves')
-    light = on_surface(-143, 143, -143, 143, 1066)
-    if light['weapon_railgun'] != 1 or light['ammo_slugs'] != 2:
-        raise ValueError('Expected a sniper rifle and two ammo boxes on the ceiling light')
+def gameplay_brushes(bsp):
+    result = []
+    for entity in bsp.entities:
+        keys = entity['keys']
+        if keys['classname'] in ('func_railcar', 'trigger_push', 'func_mortar_sky'):
+            model = bsp.models[int(keys['model'][1:])]
+            # Wheel bevels account for less than 1/32 unit in the old bounds.
+            settings = {k: v for k, v in keys.items() if not k.startswith('_tb_') and k != 'model'}
+            result.append((settings, tuple(round(v, 1) for v in model[:6])))
+    return result
 
 
-def main():
-    path = BASE / 'maps/pp_playroom.bsp'
-    bsp_inventory(path, require_release=True, require_full_vis=True)
-    bsp = BSP(path)
-    source = parse_entities((ROOT / 'maps/source/pp_playroom.map').read_text())
+def check_basket(original, current):
+    # Trace toward the ball at three heights. A folded wicker panel can
+    # stick out by tens of units while leaving the rim and trigger intact.
+    for z in (36, 76, 110):
+        for i in range(64):
+            angle = tau * i / 64
+            start = (-920 + 124 * cos(angle), -568 + 124 * sin(angle), z)
+            end = (-920, -568, z)
+            old, new = (level.ray(start, end) for level in (original, current))
+            if not old or not new or abs(old['fraction'] - new['fraction']) * 124 > 0.1:
+                raise ValueError(f'Basket wall changed along ray from {start}')
+
+
+def check_layout(original, bsp, source):
+    # Compare every loadout and shelf against the published pre-optimization
+    # map, including the later additions to the closet and the jump pads.
     points = placements(bsp.entities)
-    if points != placements(source):
-        raise ValueError('Rebuild the map to publish the current starts and pickups.')
-    cars = {index for entity, index, _ in bsp.bmodels
-            if entity['keys']['classname'] == 'func_railcar'}
-    if len(cars) != 3:
-        raise ValueError('Expected three railcar brush models.')
-    starts, pickups, cargo = 0, [], []
+    if points != placements(source) or points != placements(original.entities):
+        raise ValueError('Starts or pickups differ from the source or original Playroom')
+    if gameplay_brushes(original) != gameplay_brushes(bsp):
+        raise ValueError('Train, jump pad or mortar sky settings or bounds changed')
+
+    # Only the train contributes moving collision. Compare support directly
+    # with this Playroom revision, including items hanging above the floor.
+    original, bsp = copy(original), copy(bsp)
+    for level in (original, bsp):
+        level.bmodels = [m for m in level.bmodels if m[0]['keys']['classname'] == 'func_railcar']
+    baseline, collision = Collision(original), Collision(bsp)
+    check_basket(baseline, collision)
+    cargo = Counter()
     for (name, origin), count in points.items():
         if count != 1:
             raise ValueError(f'Duplicate {name} at {origin}')
         x, y, z = origin
         if name == 'info_player_intermission':
             if bsp.point_contents(origin) & SOLID:
-                raise ValueError(f'Camera in solid space at {origin}')
+                raise ValueError('Intermission camera inside a solid')
             continue
         if name.startswith('info_player_'):
-            starts += name == 'info_player_deathmatch'
-            # Include the spawn lift in the standing clearance check.
-            hit = bsp.collision(origin, PLAYER_MINS, (16, 16, 42), PLAYER_MASK)
+            hit = collision.hit(origin, PLAYER_MINS, (16, 16, 42))
         else:
             size = 6 if name == 'item_sprue' else 15
-            hit = bsp.collision(origin, (-size,) * 3, (size,) * 3, SOLID)
+            hit = collision.hit(origin, (-size,) * 3, (size,) * 3)
         if hit:
             raise ValueError(f'{name} at {origin} intersects {hit}')
-        floor = bsp.segment_hits(origin, (x, y, z - 128))
-        if not floor:
-            raise ValueError(f'{name} at {origin} has no support within 128 units')
-        if not name.startswith('info_player_'):
-            # A box can fit inside a cubby even when the player cannot stand there.
-            feet = z - 128 * floor[0]['fraction']
-            pickups.append((name, x, y, round(feet)))
-            top = PLAYER_MAXS
-            if name == 'item_sprue_pack':
-                # Check the actual support height and room to drop onto the pack.
-                if feet < 700:
-                    raise ValueError(f'Sprue pack at {origin} needs a high perch')
-                top = (*PLAYER_MAXS[:2], PLAYER_MAXS[2] + 48)
-            hit = bsp.collision((x, y, feet - PLAYER_MINS[2] + 0.1),
-                                PLAYER_MINS, top, PLAYER_MASK)
-            if hit:
-                raise ValueError(f'No player clearance at {name} {origin}: {hit}')
-        if floor[0]['model'] in cars:
-            cargo.append(name)
-    if not starts:
-        raise ValueError('No Deathmatch starts')
-    check_loadout(points, cargo)
-    check_shelves(pickups)
-    with ZipFile(BASE / 'operation-toy-room.pk3') as archive:
-        for member in ('maps/pp_playroom.bsp', 'maps/pp_toy_room.bsp', 'toy_room_dm.cfg'):
-            if archive.read(member) != (BASE / member).read_bytes():
-                raise ValueError(f'Stale package entry: {member}')
-        if b'map pp_playroom' not in archive.read('toy_room_dm.cfg').splitlines():
-            raise ValueError('Toy Room preset points at the wrong map')
-        for info in bsp.texinfo:
-            material = info[-2].split(b'\0')[0].decode('ascii')
-            archive.getinfo(f'textures/{material}.wal')
-        if archive.testzip():
-            raise ValueError('Damaged package')
-    print(f'{starts} Deathmatch starts, {len(pickups)} pickups, shelves, VIS, lighting and package OK')
-    print('Train cargo:', ', '.join(sorted(cargo)) or 'none')
+        floors = [level.segment_hits(origin, (x, y, -64)) for level in (original, bsp)]
+        if not all(floors):
+            raise ValueError(f'No floor under {name} at {origin}')
+        old, new = (hits[0] for hits in floors)
+        delta = abs(old['fraction'] - new['fraction']) * (z + 64)
+        if bool(old['model']) != bool(new['model']) or delta > 0.1:
+            raise ValueError(f'Support changed for {name} at {origin}')
+        # Several tight pickups are reached from the side in the original.
+        # Preserve standing room wherever the original has it.
+        feet = z - new['fraction'] * (z + 64)
+        standing = (x, y, feet - PLAYER_MINS[2] + 0.1)
+        if collision.hit(standing) and not baseline.hit(standing):
+            raise ValueError(f'Lost standing room for {name} at {origin}')
+        if new['model']:
+            cargo[name] += 1
+    if cargo != Counter(weapon_rocketlauncher=1, ammo_rockets=2, item_health_large=1):
+        raise ValueError(f'Unexpected railcar cargo {cargo}')
+
+
+def verify(map_id, package, config, archives=()):
+    member = f'maps/{map_id}.bsp'
+    path = BASE / member
+    original = BSP(BASE / 'maps/pp_playroom_backup.bsp')
+    stats = bsp_inventory(path, require_release=True, require_full_vis=True)
+    bsp = BSP(path)
+    if len(bsp.faces) >= len(original.faces) or len(bsp.nodes) >= len(original.nodes):
+        raise ValueError('Expected fewer faces and BSP nodes than the original Playroom')
+    markers = check_cover(bsp)
+    source = parse_entities((ROOT / 'maps/source' / f'{map_id}.map').read_text())
+    check_layout(original, bsp, source)
+    with ZipFile(BASE / package) as pack:
+        if pack.testzip():
+            raise ValueError('Damaged Playroom package')
+        for name in (member, config, 'sound/' + BELL, *archives):
+            if pack.read(name) != (BASE / name).read_bytes():
+                raise ValueError(f'Stale package entry: {name}')
+        if f'map {map_id}'.encode() not in pack.read(config).splitlines():
+            raise ValueError('Wrong map in Deathmatch preset')
+        for level in (bsp, *(BSP(BASE / name) for name in archives)):
+            for info in level.texinfo:
+                material = info[-2].split(b'\0')[0].decode('ascii')
+                pack.getinfo(f'textures/{material}.wal')
+        for side in ('bk', 'dn', 'ft', 'lf', 'rt', 'up'):
+            pack.getinfo(f'env/pp_window_yard{side}.png')
+    print(f'{map_id} layout, basket, train, {markers} occluders, lighting and package OK')
+    print(f"{len(bsp.faces)} faces, {stats['clusters']} clusters, "
+          f"{stats['pvs_visible_fraction_mean']:.1%} visible on average")
 
 
 if __name__ == '__main__':
-    main()
+    verify('pp_playroom', 'operation-toy-room.pk3', 'toy_room_dm.cfg',
+           ('maps/pp_toy_room.bsp', 'maps/pp_playroom_backup.bsp'))

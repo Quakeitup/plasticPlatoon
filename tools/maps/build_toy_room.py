@@ -8,9 +8,9 @@ from verify_sandkeep import BSP
 
 
 if __name__ == '__main__':
-    # Keep the original BSP playable by name without rebuilding the archived map.
-    classic = 'maps/pp_toy_room.bsp'
+    # Keep both archived levels playable without recompiling either BSP.
+    archives = ('maps/pp_toy_room.bsp', 'maps/pp_playroom_backup.bsp')
     materials = {info[-2].split(b'\0')[0].decode('ascii')
-                 for info in BSP(BASE / classic).texinfo}
+                 for path in archives for info in BSP(BASE / path).texinfo}
     build_arena('toy_room', 'pp_window_yard*.png', __doc__, map_id='pp_playroom',
-                rad_subdiv=128, extra_textures=materials, extra_files=(classic, 'sound/' + BELL))
+                rad_subdiv=128, extra_textures=materials, extra_files=(*archives, 'sound/' + BELL))
