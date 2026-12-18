@@ -58,7 +58,51 @@ Use WASD, mouse look, left mouse to fire, right mouse to aim, Space to jump,
 and tilde for the console. You start with a knife alongside the pistol. Cycle
 weapons or enter `use Knife` in the console to equip it, then use the attack
 button to slash. With VR controller aim, swing the hand holding the knife
-to attack. The usual recovery time applies. Use the console to launch a test mission.
+to attack. The usual recovery time applies.
+
+Press **F12** to save a numbered PNG. The console shows the full path.
+The portable build defaults to `release/baseq2/scrnshot`. To change it,
+open the console with **~** and enter `set screenshot_dir "~/Pictures/Plastic Platoon"`.
+The game creates missing folders on capture and saves your choice on exit.
+You can also use an absolute path or a folder relative to `baseq2`.
+Enter `set screenshot_dir "scrnshot"` to restore the default.
+
+### In-game playtest chat (desktop debug builds)
+
+Sign in to the Codex or Claude Code CLI, then run from the repository root.
+
+```sh
+make -j4 DEBUG=1 all
+python3 tools/playtest.py
+```
+
+The launcher defaults to Codex. Use `python3 tools/playtest.py --agent claude`
+for Claude Code. To continue a specific conversation, add `--session UUID`
+with its session ID. Leave that session idle while the game uses it. Otherwise
+the first send starts a new conversation and later sends continue it. Pass
+game arguments after `--`, for example `python3 tools/playtest.py -- +map pp_ant_test`.
+
+* Press **F7** in a game or menu to capture the screen before the panel opens.
+  Local single-player pauses while you type. Multiplayer keeps running.
+* Type a note or paste with **Ctrl+V**. Drag on the preview to mark an area.
+  Right-click to clear the box. **Esc** discards the current draft.
+* **Enter** sends the note, PNG and frame details (map, camera, time and
+  renderer) to the selected agent, which can edit this checkout. Review
+  the frame for sensitive information before sending.
+* **Tab** queues a note locally. Send up to four together with **Enter**.
+  An empty draft sends only the queued notes. Quitting leaves unsent notes local.
+* Keep playing while the agent works. Press **F7** to see the latest reply
+  and use **Up/Down** to scroll. Review the diff and rebuild to try code changes.
+
+The terminal shows the full reply and the run folder under `build/playtest/`.
+It contains saved frames, notes, short replies and `session.txt` after a
+successful turn. These files are ignored by Git and removed by `make clean`.
+The shortcut is inactive without the launcher and absent from release builds.
+**F1** still opens Help and **F12** still saves an ordinary screenshot.
+
+### Test missions
+
+Use the console to launch a test mission.
 
 | Console command | Mission |
 | --- | --- |

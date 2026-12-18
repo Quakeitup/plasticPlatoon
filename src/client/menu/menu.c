@@ -1015,7 +1015,8 @@ char *bindnames[][2] =
 	{"invdrop", "drop item"},
 	{"invprev", "prev item"},
 	{"invnext", "next item"},
-	{"cmd help", "help computer"}
+	{"cmd help", "help computer"},
+	{"screenshot", "screenshot"}
 };
 
 int keys_cursor;
@@ -8050,6 +8051,9 @@ static menuframework_s *pointer_menu;
 qboolean
 M_UsesPointer(void)
 {
+#ifdef PP_PLAYTEST
+	if (Playtest_Active()) return true;
+#endif
 	return cls.key_dest == key_menu && (m_active.draw == M_Main_Draw ||
 		m_active.draw == Multiplayer_MenuDraw || m_active.draw == StartServer_MenuDraw ||
 		m_active.draw == DMOptions_MenuDraw || m_active.draw == RulesEditor_Draw ||
@@ -8059,6 +8063,9 @@ M_UsesPointer(void)
 qboolean
 M_ShowPointer(void)
 {
+#ifdef PP_PLAYTEST
+	if (Playtest_Active()) return true;
+#endif
 	return pointer_moved && !menu_gamepad;
 }
 
@@ -8075,6 +8082,16 @@ M_PointerRow(menuframework_s *menu, int index, int x, int y, int width, int heig
 void
 M_PointerMove(float x, float y, int width, int height)
 {
+#ifdef PP_PLAYTEST
+	if (Playtest_Active())
+	{
+		if (width > 0 && height > 0)
+		{
+			Playtest_Pointer(x * viddef.width / width, y * viddef.height / height);
+		}
+		return;
+	}
+#endif
 	menu_gamepad = false;
 	pointer_moved = true;
 	pointer_menu = NULL;

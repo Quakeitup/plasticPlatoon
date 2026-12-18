@@ -12,7 +12,7 @@ from build_endline import BASE, ROOT
 from map_inventory import bsp_inventory
 from playroom_sounds import FILES as PLAYROOM_SOUNDS
 from toy_room_crossing import BELL
-from verify_sandkeep import BSP, PLAYER_MINS, SOLID, parse_entities, vec
+from verify_sandkeep import BSP, PLAYER_MAXS, PLAYER_MINS, SOLID, parse_entities, vec
 from verify_temple import Collision
 from verify_toy_room import opaque
 
@@ -22,7 +22,7 @@ def placements(entities):
                    if k['classname'].startswith(('info_player_', 'weapon_', 'ammo_', 'item_')))
 
 
-def check_cover(bsp):
+def check_cover(bsp, expected):
     markers = 0
     for entity, index, offset in bsp.bmodels:
         if entity['keys']['classname'] != 'func_occluder':
@@ -34,8 +34,8 @@ def check_cover(bsp):
                 or not opaque(bsp, bsp.models[0][9], bounds)):
             raise ValueError(f'Visible or unsupported occluder at {bounds}')
         markers += 1
-    if markers != 52:
-        raise ValueError(f'Expected 52 authored occluders, got {markers}')
+    if markers != expected:
+        raise ValueError(f'Expected {expected} authored occluders, got {markers}')
     return markers
 
 
@@ -174,7 +174,29 @@ def check_layout(original, bsp, source):
         raise ValueError(f'Unexpected railcar cargo {cargo}')
 
 
-def verify(map_id, package, config, archives=()):
+def check_routes(bsp):
+    # Sweep a standing player along the straight escape lanes beside the
+    # new books and blocks. Use the whole swept volume, including the ends.
+    lanes = (
+        ((900, 337, 25), (1112, 337, 25)),  # under TV, north opening
+        ((851, -332, 25), (1112, -332, 25)),  # south opening
+        ((1060, -350, 25), (1060, 332, 25)),  # through the shotgun
+        ((-1090, 508, 25), (-1090, 890, 25)),  # west wall at lamp
+        ((-1090, 676, 25), (-782, 676, 25)),  # lamp shotgun
+        ((413, -462, 31), (413, -243, 31)),  # between blocks and track
+        ((260, -449, 31), (412, -449, 31)),  # south of table
+        ((331, -234, 31), (414, -234, 31)),  # behind blocks
+    )
+    collision = Collision(bsp)
+    for start, end in lanes:
+        maximum = tuple(b - a + extent for a, b, extent in zip(start, end, PLAYER_MAXS))
+        hit = collision.hit(start, PLAYER_MINS, maximum, models=False)
+        if hit:
+            raise ValueError(f'Route {start} to {end} blocked by {hit}')
+    print(f'{len(lanes)} cover access lanes clear')
+
+
+def verify(map_id, package, config, archives=(), *, occluders=52):
     member = f'maps/{map_id}.bsp'
     path = BASE / member
     original = BSP(BASE / 'maps/pp_playroom_backup.bsp')
@@ -182,13 +204,14 @@ def verify(map_id, package, config, archives=()):
     bsp = BSP(path)
     if len(bsp.faces) >= len(original.faces) or len(bsp.nodes) >= len(original.nodes):
         raise ValueError('Expected fewer faces and BSP nodes than the original Playroom')
-    markers = check_cover(bsp)
+    markers = check_cover(bsp, occluders)
     source = parse_entities((ROOT / 'maps/source' / f'{map_id}.map').read_text())
     check_layout(original, bsp, source)
     with ZipFile(BASE / package) as pack:
         if pack.testzip():
             raise ValueError('Damaged Playroom package')
-        if map_id == 'pp_playroom':
+        if map_id in ('pp_playroom', 'pp_playroom_gb'):
+            check_routes(bsp)
             check_landings(bsp)
             check_playroom_sounds(bsp, pack)
         for name in (member, config, 'sound/' + BELL, *archives):
@@ -209,4 +232,4 @@ def verify(map_id, package, config, archives=()):
 
 if __name__ == '__main__':
     verify('pp_playroom', 'operation-toy-room.pk3', 'toy_room_dm.cfg',
-           ('maps/pp_toy_room.bsp', 'maps/pp_playroom_backup.bsp'))
+           ('maps/pp_toy_room.bsp', 'maps/pp_playroom_backup.bsp'), occluders=64)

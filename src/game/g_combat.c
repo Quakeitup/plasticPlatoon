@@ -626,7 +626,9 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 
 			if (friendly)
 			{
-				if (dm_match_mode == MATCH_ZOMBIES || ((int)(dmflags->value) & DF_NO_FRIENDLY_FIRE))
+				/* A moving hull also crushes teammates. Keep the teamkill penalty. */
+				if (mod != MOD_RUN_OVER &&
+					(dm_match_mode == MATCH_ZOMBIES || ((int)(dmflags->value) & DF_NO_FRIENDLY_FIRE)))
 				{
 					damage = 0;
 				}
@@ -655,7 +657,8 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 		}
 	}
 
-	if ((targ->flags & FL_FIRE_ONLY) && (mod & ~MOD_FRIENDLY_FIRE) != MOD_FLAME &&
+	if ((targ->flags & FL_FIRE_ONLY) && (mod & ~MOD_FRIENDLY_FIRE) != MOD_RUN_OVER &&
+		(mod & ~MOD_FRIENDLY_FIRE) != MOD_FLAME &&
 		(mod & ~MOD_FRIENDLY_FIRE) != MOD_FLAME_SPLASH &&
 		(mod & ~MOD_FRIENDLY_FIRE) != MOD_BURNING)
 	{

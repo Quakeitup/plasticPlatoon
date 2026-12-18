@@ -1022,6 +1022,9 @@ IN_Update(void)
 				break;
 
 			case SDL_EVENT_MOUSE_MOTION :
+#ifdef PP_PLAYTEST
+				if (Playtest_Active()) break;
+#endif
 				if (cls.key_dest == key_game && (int) cl_paused->value == 0)
 				{
 					ss_local_player_t *primary = SS_GetSlot(0);
@@ -1532,6 +1535,13 @@ IN_Update(void)
 void
 IN_Move(usercmd_t *cmd)
 {
+#ifdef PP_PLAYTEST
+	if (Playtest_Active())
+	{
+		mouse_x = mouse_y = 0;
+		return;
+	}
+#endif
 	static float old_mouse_x;
 	static float old_mouse_y;
 	vec3_t before_look;

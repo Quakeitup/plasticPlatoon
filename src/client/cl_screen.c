@@ -5306,6 +5306,10 @@ SCR_UpdateScreen(void)
 	}
 
 	SCR_Framecounter();
+#ifdef PP_PLAYTEST
+	/* Read the completed game frame before drawing any developer UI or swapping. */
+	Playtest_Draw();
+#endif
 	CL_PerfBeginPresent();
 	R_EndFrame();
 #ifdef PP_VR

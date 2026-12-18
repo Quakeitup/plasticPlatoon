@@ -39,7 +39,8 @@ class ControllerMigrationTest(unittest.TestCase):
             self.assertIn('"TRIG_LEFT" = "+ads"', output)
             self.assertIn('"SHOULDR_RIGHT" = "quickgrenade"', output)
             saved = config.read_text()
-            self.assertIn('set pp_controller_bindings "5"', saved)
+            self.assertIn('set pp_controller_bindings "6"', saved)
+            self.assertIn('bind F12 "screenshot"', saved)
             self.assertIn('bind TRIG_RIGHT "+attack"', saved)
             self.assertIn('bind h "cyclegrenade"', saved)
             self.assertIn('bind q "ultimate"', saved)
@@ -102,6 +103,13 @@ class ControllerMigrationTest(unittest.TestCase):
             config.write_text('unbindall\nset pp_controller_bindings "5"\n')
             launch()
             self.assertNotIn('bind q "ultimate"', config.read_text())
+            self.assertIn('bind F12 "screenshot"', config.read_text())
+            config.write_text(config.read_text().replace('bind F12 "screenshot"\n', ''))
+            launch()
+            self.assertNotIn('bind F12 ', config.read_text())
+            config.write_text('unbindall\nset pp_controller_bindings "5"\nbind F12 "help"\n')
+            launch()
+            self.assertIn('bind F12 "help"', config.read_text())
 
 
 if __name__ == '__main__':

@@ -161,6 +161,15 @@ static void test_session(void)
     keybindings['w'] = "+forward";
     event(-1, 'w', true); /* unassigned keyboard cannot move P1 */
     assert(commands == before);
+    keybindings[K_F12] = "screenshot";
+    event(-1, K_F12, true); /* screenshots still work with a pad host */
+    event(-1, K_F12, true);
+    event(-1, K_F12, false);
+    assert(commands == before + 1 && strstr(command_text, "screenshot\n"));
+    keybindings[K_F12] = "+attack";
+    event(-1, K_F12, true);
+    event(-1, K_F12, false);
+    assert(commands == before + 1);
 
     keybindings[K_BTN_SOUTH] = "+moveup";
     event(0, K_BTN_SOUTH, true);

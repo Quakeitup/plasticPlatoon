@@ -400,6 +400,10 @@ ClientObituary(edict_t *self, edict_t *inflictor /* unused */,
 			case MOD_CRUSH:
 				message = "was squished";
 				break;
+			case MOD_RUN_OVER:
+				if (!attacker || !attacker->client)
+					message = "was run over";
+				break;
 			case MOD_WATER:
 				message = "sank like a rock";
 				break;
@@ -624,6 +628,9 @@ ClientObituary(edict_t *self, edict_t *inflictor /* unused */,
 					message = "was swept away by";
 					message2 = "'s shockwave";
 					break;
+				case MOD_RUN_OVER:
+					message = "was run over by";
+					break;
 				case MOD_HELD_GRENADE:
 					message = "feels";
 					message2 = "'s pain";
@@ -816,11 +823,8 @@ player_die(edict_t *self, edict_t *inflictor, edict_t *attacker,
 	PP_HelicopterExit(self, true);
 	self->client->ps.pmove.pm_flags &= ~PMF_ON_LADDER;
 	int mod = meansOfDeath & ~MOD_FRIENDLY_FIRE;
-	if (mod != MOD_TANK_DESTROYED && mod != MOD_JEEP_DESTROYED && Coop_DownPlayer(self))
-	{
-		return;
-	}
-	if ((mod == MOD_TANK_DESTROYED || mod == MOD_JEEP_DESTROYED) && Coop_WaitPlayer(self))
+	qboolean instant = mod == MOD_TANK_DESTROYED || mod == MOD_JEEP_DESTROYED || mod == MOD_RUN_OVER;
+	if (instant ? Coop_WaitPlayer(self) : Coop_DownPlayer(self))
 	{
 		return;
 	}

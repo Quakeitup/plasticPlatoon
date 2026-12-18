@@ -556,6 +556,7 @@ extern int gibsthisframe;
 #define MOD_MORTAR 42
 #define MOD_AIR_SUPPORT 43
 #define MOD_SHOCKWAVE 44
+#define MOD_RUN_OVER 45
 #define MOD_FRIENDLY_FIRE 0x8000000
 
 /* Easier handling of AI skill levels */
@@ -730,6 +731,7 @@ qboolean PP_Ladder_Use(edict_t *ent, const usercmd_t *ucmd);
 qboolean PP_Ladder_NavFacing(edict_t *ent, const pmove_state_t *state, float view_yaw, float *facing);
 qboolean PP_Ladder_NavUse(edict_t *ent, pmove_t *pm);
 edict_t *PP_HelicopterForPilot(const edict_t *pilot);
+void PP_HelicopterThink(edict_t *self);
 edict_t *PP_HelicopterBoardingTarget(edict_t *pilot);
 qboolean PP_HelicopterTryBoard(edict_t *pilot);
 qboolean PP_HelicopterExit(edict_t *pilot, qboolean forced);

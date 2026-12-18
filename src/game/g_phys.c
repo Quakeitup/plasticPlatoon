@@ -206,6 +206,38 @@ ClipVelocity(vec3_t in, vec3_t normal, vec3_t out, float overbounce)
 	return blocked;
 }
 
+static qboolean
+SV_IsCrushingVehicle(const edict_t *ent)
+{
+	return ent->think == PP_Tank_Think || ent->think == PP_HelicopterThink;
+}
+
+static void
+SV_RailCrush(edict_t *car, edict_t *actor, qboolean forced)
+{
+	if (!actor->takedamage || !actor->die)
+		return;
+
+	T_Damage(actor, car, car, vec3_origin, actor->s.origin, vec3_origin,
+			forced ? Q_max(100000, actor->health) : car->dmg, 0,
+			forced ? DAMAGE_NO_ARMOR | DAMAGE_NO_PROTECTION : 0, MOD_CRUSH);
+}
+
+static qboolean
+SV_RunOver(edict_t *vehicle, edict_t *actor)
+{
+	edict_t *driver = vehicle->activator;
+	if (actor == driver || (!actor->client && !(actor->svflags & SVF_MONSTER)) ||
+		!actor->takedamage || !actor->die || actor->health <= 0)
+		return false;
+
+	/* Easy mode halves player damage. Credit the driver while occupied. */
+	T_Damage(actor, vehicle, driver && driver->inuse ? driver : vehicle,
+			vec3_origin, actor->s.origin, vec3_origin, 2 * (actor->health + 1), 0,
+			DAMAGE_NO_ARMOR | DAMAGE_NO_PROTECTION, MOD_RUN_OVER);
+	return !actor->inuse || actor->solid == SOLID_NOT || (actor->svflags & SVF_DEADMONSTER);
+}
+
 /*
  * The basic solid body movement clip
  * that slides along multiple planes
@@ -278,6 +310,26 @@ SV_FlyMove(edict_t *ent, float time, int mask)
 		}
 
 		hit = trace.ent;
+
+		/* Only the moving hull can run someone over. Boarding, ground
+		 * probes and actors walking into a parked vehicle are harmless. */
+		if (SV_IsCrushingVehicle(ent) && DotProduct(ent->velocity, trace.plane.normal) < 0)
+		{
+			if (G_IsRailcar(hit))
+			{
+				SV_RailCrush(hit, ent, true);
+				return blocked;
+			}
+			qboolean cleared = SV_RunOver(ent, hit);
+			if (!ent->inuse || ent->deadflag)
+				return blocked;
+			if (cleared)
+			{
+				/* Sweep the remaining distance without clipping speed. */
+				time_left -= time_left * trace.fraction;
+				continue;
+			}
+		}
 
 		if (trace.plane.normal[2] > 0.7)
 		{
@@ -453,7 +505,9 @@ SV_VehicleMove(edict_t *vehicle, float seconds, float step)
 			VectorCopy(tr.endpos, vehicle->s.origin);
 		}
 		else if (!tr.startsolid && !tr.allsolid && tr.plane.normal[2] < 0.7f &&
-			tr.ent && tr.ent->solid == SOLID_BSP && SV_VehicleStepUp(vehicle, end, step))
+			tr.ent && tr.ent->solid == SOLID_BSP &&
+			!(SV_IsCrushingVehicle(vehicle) && G_IsRailcar(tr.ent)) &&
+			SV_VehicleStepUp(vehicle, end, step))
 		{
 			/* StepUp already found a supporting floor. */
 			gi.linkentity(vehicle);
@@ -725,17 +779,6 @@ SV_RailNoseHit(edict_t *car, edict_t *actor, vec3_t destination)
 	return DotProduct(offset, forward) + actor->mins[0] >= car->maxs[0] - 16;
 }
 
-static void
-SV_RailCrush(edict_t *car, edict_t *actor, qboolean forced)
-{
-	if (!actor->takedamage || !actor->die)
-		return;
-
-	T_Damage(actor, car, car, vec3_origin, actor->s.origin, vec3_origin,
-			forced ? 100000 : car->dmg, 0,
-			forced ? DAMAGE_NO_ARMOR | DAMAGE_NO_PROTECTION : 0, MOD_CRUSH);
-}
-
 /*
  * Objects need to be moved back on a failed push,
  * otherwise riders would continue to slide.
@@ -806,11 +849,12 @@ SV_Push(edict_t *pusher, vec3_t move, vec3_t amove, qboolean rail, edict_t **obs
 
 		qboolean rail_actor = rail && !(check->s.effects & EF_GIB) &&
 			(check->client || (check->svflags & (SVF_MONSTER | SVF_DEADMONSTER)));
+		qboolean rail_vehicle = rail && SV_IsCrushingVehicle(check);
 		qboolean corpse = rail_actor && (check->health <= 0 || (check->svflags & SVF_DEADMONSTER));
 
 		if ((check->movetype == MOVETYPE_PUSH) ||
 			(check->movetype == MOVETYPE_STOP) ||
-			(check->movetype == MOVETYPE_NONE && !corpse && check->think != PP_Jeep_Think) ||
+			(check->movetype == MOVETYPE_NONE && !corpse && !rail_vehicle && check->think != PP_Jeep_Think) ||
 			(check->movetype == MOVETYPE_NOCLIP))
 		{
 			continue;
@@ -826,7 +870,7 @@ SV_Push(edict_t *pusher, vec3_t move, vec3_t amove, qboolean rail, edict_t **obs
 		if (check->groundentity != pusher)
 		{
 			/* Loose objects and existing gibs pass through the cars. */
-			if (rail && !rail_actor)
+			if (rail && !rail_actor && !rail_vehicle)
 				continue;
 
 			/* see if the ent needs to be tested */
@@ -847,12 +891,14 @@ SV_Push(edict_t *pusher, vec3_t move, vec3_t amove, qboolean rail, edict_t **obs
 			{
 				continue;
 			}
-			if (corpse)
-			{
-				check->groundentity = NULL;
-				SV_RailCrush(pusher, check, true);
-				continue;
-			}
+		}
+
+		/* Any car destroys a vehicle on contact, even an empty one. */
+		if (rail_vehicle || (corpse && check->groundentity != pusher))
+		{
+			check->groundentity = NULL;
+			SV_RailCrush(pusher, check, true);
+			continue;
 		}
 
 		if ((pusher->movetype == MOVETYPE_PUSH) ||

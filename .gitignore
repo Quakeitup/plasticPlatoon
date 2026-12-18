@@ -27,6 +27,7 @@ __pycache__/
 /baseq2/progression/
 /baseq2/dm_profiles/
 /baseq2/scrnshot/
+/screenshots/
 # Commercial game data must never be added to this TC repository.
 /baseq2/pak*.pak
 
@@ -64,3 +65,6 @@ __pycache__/
 /android/local.properties
 /android/*.keystore
 /android/*.apk
+
+# Machine-specific Sculta paths for asset authoring
+/SCULTA.local.md

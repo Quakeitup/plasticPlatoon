@@ -28,7 +28,8 @@ def main():
                            (ROOT/'packaging/gamebird/gamebird.cfg', base/'gamebird-test.cfg')):
         shutil.copy2(source, target)
     (base/'maps.lst').write_text('pp_ant_test "Ant test"\n')
-    (base/'autoexec.cfg').write_text('bind F12 "screenshot png 0"\n')
+    # Use the packaged F12 binding and exercise automatic folder creation.
+    (base/'autoexec.cfg').write_text('set screenshot_dir "captures/lobby shots"\n')
     symbols = subprocess.check_output(['nm', str(runtime/'quake2')], text=True)
     offsets = {name: re.search(r'^([0-9a-fA-F]+) [bdB] '+name+'$', symbols, re.M)[1]
                for name in ('ss_state', 'cl', 'cls', 'm_menudepth')}
@@ -57,11 +58,15 @@ def main():
         action('state', label)
         key('F12')
 
+    def open_coop():
+        for _ in range(4):
+            button(14)  # Deathmatch -> Hill -> Survival -> Zombies -> Co-op.
+        button(12); button(12); button(12); button(0)  # Match settings -> New Game.
+
     # Navigate exclusively with the physical pad into a two-player lobby.
     button(12); button(0)  # Main -> Multiplayer.
     button(12); button(0)
-    button(14); button(14)  # Mode -> Co-op.
-    button(12); button(12); button(12); button(0)  # Match settings -> New Game.
+    open_coop()
     snapshot('one-pad-lobby')
     button(0); snapshot('host-ready')
     button(1); snapshot('host-unready')
@@ -71,7 +76,7 @@ def main():
     button(0); button(0); button(6); snapshot('start-blocked')
     button(1); button(1); button(1); button(1); snapshot('main-menu')
     # Reenter and confirm an unassigned pad cannot back out the host.
-    button(0); button(0); button(14); button(14); button(12); button(12); button(12); button(0)
+    button(0); button(0); open_coop()
     snapshot('reopened-unassigned')
     # SDL debounces hotplug for 30 input updates; allow the 30-FPS Pi preset
     # to finish registration before pressing the new controller's button.
@@ -143,7 +148,7 @@ def main():
           'keyboard name edit did not use SDL text or stay within the host viewport')
     check(len(resumed) == 2 and not resumed[0]['menu_open'] and resumed[1]['options_open'],
           'closing the keyboard host options also affected the gamepad guest')
-    images = sorted((base/'scrnshot').glob('*.png'))
+    images = sorted((base/'captures/lobby shots').glob('*.png'))
     for label, image in zip(labels, images): shutil.copy2(image, output/(label+'.png'))
     check(len(images) == len(labels), 'missing screenshots')
     check(result.returncode == 0, 'engine exit '+str(result.returncode))

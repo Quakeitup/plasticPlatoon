@@ -210,6 +210,7 @@ endif
 # will likely break this crappy code.
 ifdef DEBUG
 CFLAGS ?= -O0 -g -Wall -pipe -DDEBUG
+override CFLAGS += -DPP_PLAYTEST
 ifdef ASAN
 override CFLAGS += -fsanitize=address -DUSE_SANITIZER
 endif
@@ -1166,6 +1167,10 @@ CLIENT_OBJS_ := \
 	src/server/sv_world.o \
 	src/common/pp_rules.o \
 	src/common/pp_json.o
+
+ifdef DEBUG
+CLIENT_OBJS_ += src/client/cl_playtest.o
+endif
 
 ifeq ($(WITH_SDL3),yes)
 CLIENT_OBJS_ += \

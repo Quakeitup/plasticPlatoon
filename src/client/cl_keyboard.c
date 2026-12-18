@@ -1225,6 +1225,9 @@ void
 Key_Init(void)
 {
 	int i;
+#ifdef PP_PLAYTEST
+	Playtest_Init();
+#endif
 	for (i = 0; i < NUM_KEY_LINES; i++)
 	{
 		key_lines[i][0] = '\0';
@@ -1318,6 +1321,13 @@ Key_Shutdown(void)
 void
 Char_Event(int key)
 {
+#ifdef PP_PLAYTEST
+	if (Playtest_Active())
+	{
+		Playtest_Char(key);
+		return;
+	}
+#endif
 	switch (cls.key_dest)
 	{
 		/* Chat */
@@ -1504,6 +1514,13 @@ Key_Event(int key, qboolean down, qboolean special)
 		return;
 	}
 
+#ifdef PP_PLAYTEST
+	if (Playtest_Key(key, down, key_event_gamepad_index >= 0))
+	{
+		return;
+	}
+#endif
+
 	/* A controller's held buttons belong to that controller, including virtual
 	 * arrow keys from its stick. Route local players before the legacy shared
 	 * keyboard repeat/binding state can swallow another player's press. */
@@ -1633,6 +1650,17 @@ Key_Event(int key, qboolean down, qboolean special)
 		if (down)
 		{
 			Con_ToggleConsole_f();
+		}
+		return;
+	}
+
+	/* Capture the whole display even when every local player uses a pad.
+	 * Keep custom F12 actions subject to normal player input routing. */
+	if (key == K_F12 && keybindings[key] && !strcmp(keybindings[key], "screenshot"))
+	{
+		if (down)
+		{
+			Cbuf_AddText("screenshot\n");
 		}
 		return;
 	}
@@ -1938,6 +1966,9 @@ Key_MarkAllUp(void)
 {
 	int key;
 
+#ifdef PP_PLAYTEST
+	Playtest_ClearKeys();
+#endif
 	CL_ReleaseGameBirdKeys();
 	memset(gamepad_keydown, 0, sizeof(gamepad_keydown));
 

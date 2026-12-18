@@ -16,7 +16,6 @@ void plastic_helicopter_rockets(edict_t *self);
 void plastic_helicopter_finish_attack(edict_t *self);
 void plastic_helicopter_crash_fall_think(edict_t *self);
 void plastic_helicopter_crash_burst_think(edict_t *self);
-void PP_HelicopterThink(edict_t *self);
 void PP_HelicopterDie(edict_t *self, edict_t *inflictor, edict_t *attacker,
 		int damage, vec3_t point);
 
@@ -739,7 +738,9 @@ PP_HelicopterLanded(edict_t *helicopter)
 	below[2] -= 3;
 	tr = gi.trace(helicopter->s.origin, helicopter->mins, helicopter->maxs,
 		below, helicopter, MASK_PLAYERSOLID);
-	return !tr.startsolid && tr.fraction < 1 && tr.plane.normal[2] > .7f;
+	/* Let the actual flight sweep reach people and passing train cars. */
+	return !tr.startsolid && tr.fraction < 1 && tr.plane.normal[2] > .7f &&
+		tr.ent && !tr.ent->client && !(tr.ent->svflags & SVF_MONSTER) && !G_IsRailcar(tr.ent);
 }
 
 edict_t *

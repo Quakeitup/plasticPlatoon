@@ -22,6 +22,10 @@ WASD moves, the mouse looks, left click fires, right click aims, Space jumps,
 and Esc opens the menu. F2 opens Save Game and F3 opens Load Game. See
 Options & controls in the game for gamepad settings and bindings.
 
+Press F12 to save a PNG in baseq2/scrnshot. To change the folder, open the
+console with ~ and enter set screenshot_dir "~/Pictures/Plastic Platoon"
+or use your own folder path in quotes. The game remembers it on exit.
+
 Send playtest feedback at https://github.com/suntank/plasticPlatoon/issues
 Include the build version, your operating system and graphics hardware, and
 what you were doing when the problem occurred.

@@ -308,6 +308,10 @@ sdl_result_t SDL_PollEvent(SDL_Event *event)
      * overdue actions before the engine has consumed the preceding input. */
     if (next_action < action_count && elapsed >= next_due) {
         action_t *action = &actions[next_action];
+        if (!strcmp(action->op, "wait_active") &&
+            (client_static->state != ca_active || !primary->refresh_prepped || !primary->frame.valid) &&
+            elapsed - next_due < 30000)
+            return 0;
         if (!strcmp(action->op, "wait_rescue") &&
             primary->frame.playerstate.stats[STAT_COOP_RESCUE] != atoi(action->a) &&
             elapsed - next_due < 25000)

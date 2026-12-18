@@ -330,6 +330,7 @@ bind F1 help
 bind F2 menu_savegame
 bind F3 menu_loadgame
 bind F10 menu_quit
+bind F12 screenshot
 bind 1 "use Pistol"
 bind 2 "use Shotgun"
 bind 3 "use Double Barrel Shotgun"

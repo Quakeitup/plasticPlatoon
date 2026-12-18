@@ -183,6 +183,7 @@ Clip(const box_t *box, const vec3_t start, const vec3_t mins, const vec3_t maxs,
 }
 
 static edict_t *crusher; /* a solid mover the traces see, or NULL */
+static edict_t *pedestrian;
 static const box_t *wall;
 
 static trace_t
@@ -197,6 +198,17 @@ Trace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, edict_t *pass, int mas
 			Clip(&boxes[i], start, mins ? mins : zero, maxs ? maxs : zero, end, &trace);
 	if (wall && (wall->contents & mask))
 		Clip(wall, start, mins ? mins : zero, maxs ? maxs : zero, end, &trace);
+	if (pedestrian && pedestrian != pass && (mask & CONTENTS_MONSTER) &&
+		!(pedestrian->svflags & SVF_DEADMONSTER) && pedestrian->solid == SOLID_BBOX)
+	{
+		box_t box = {{0}, {0}, CONTENTS_MONSTER};
+		VectorCopy(pedestrian->absmin, box.mins);
+		VectorCopy(pedestrian->absmax, box.maxs);
+		float old_fraction = trace.fraction;
+		Clip(&box, start, mins ? mins : zero, maxs ? maxs : zero, end, &trace);
+		if (trace.fraction < old_fraction)
+			trace.ent = pedestrian;
+	}
 	if (crusher && crusher->inuse && pass != crusher && (mask & CONTENTS_SOLID))
 	{
 		box_t box = {{0}, {0}, CONTENTS_SOLID};
@@ -241,6 +253,8 @@ Start(void)
 	strcpy(level.mapname, "pp_tickrate_test");
 	world->inuse = true;
 	world->classname = "worldspawn";
+	world->solid = SOLID_BSP;
+	InitBodyQue();
 	edict_t *start = G_Spawn();
 	start->classname = "info_player_start";
 	VectorSet(start->s.origin, 0, 0, 24.125f);
@@ -770,6 +784,137 @@ CheckRailJump(void)
 }
 
 static void
+CheckRunOver(qboolean helicopter, int direction, qboolean friendly)
+{
+	qboolean descend = direction == 0;
+	float saved_flags = dmflags->value;
+	Start();
+	Frame(0, 0);
+	player->client->pers.connected = true;
+	edict_t *vehicle = G_Spawn();
+	VectorSet(vehicle->s.origin, 96, 0, 31);
+	usercmd_t cmd = {.buttons = BUTTON_USE, .msec = frame_msec};
+	if (helicopter)
+	{
+		vehicle->classname = "vehicle_plastic_helicopter";
+		SP_vehicle_plastic_helicopter(vehicle);
+		assert(PP_HelicopterTryBoard(player));
+		vehicle->s.origin[2] = 48;
+	}
+	else
+	{
+		vehicle->classname = "pp_vehicle_tank";
+		SP_pp_vehicle_tank(vehicle);
+		assert(PP_Tank_ClientThink(player, &cmd));
+	}
+	assert(vehicle->activator == player);
+
+	edict_t *victim = &g_edicts[2];
+	G_InitEdict(victim);
+	victim->client = &game.clients[1];
+	InitClientPersistant(victim->client);
+	InitClientResp(victim->client);
+	PutClientInServer(victim);
+	victim->health = 250;
+	victim->flags |= FL_GODMODE;
+	victim->client->invincible_framenum = level.framenum + 100;
+	if (friendly)
+	{
+		dmflags->value = DF_SKINTEAMS | DF_NO_FRIENDLY_FIRE;
+		strcpy(player->client->pers.userinfo, "\\skin\\soldier/green");
+		strcpy(victim->client->pers.userinfo, "\\skin\\soldier/green");
+		assert(OnSameTeam(player, victim));
+	}
+	/* Start one unit away, inside the helicopter's landing probe. */
+	float gap = vehicle->maxs[0] + victim->maxs[0] + 1;
+	VectorSet(victim->s.origin, 96 + direction * gap, 0, 24.125f);
+	if (descend)
+		vehicle->s.origin[2] = victim->s.origin[2] + victim->maxs[2] - vehicle->mins[2] + 1;
+	Link(vehicle);
+	Link(victim);
+	pedestrian = victim;
+	float start_z = vehicle->s.origin[2];
+	if (helicopter)
+		assert(!PP_HelicopterLanded(vehicle));
+	else
+		assert(PP_Tank_ClientThink(player, &cmd));
+	assert(victim->health == 250);
+
+	cmd.buttons = 0;
+	cmd.forwardmove = 200 * direction;
+	cmd.upmove = descend ? -200 : 0;
+	for (int i = 0; i < 8 && victim->health > 0; ++i)
+	{
+		if (helicopter)
+		{
+			PP_HelicopterPilotCommand(vehicle, &cmd, vec3_origin);
+			PP_HelicopterThink(vehicle);
+		}
+		else
+			assert(PP_Tank_ClientThink(player, &cmd));
+	}
+	assert(victim->deadflag == DEAD_DEAD && victim->health <= 0);
+	assert(meansOfDeath == (MOD_RUN_OVER | (friendly ? MOD_FRIENDLY_FIRE : 0)));
+	assert(victim->enemy == player && player->client->resp.score == (friendly ? -1 : 1));
+	assert(descend ? start_z - vehicle->s.origin[2] > 1 : direction * (vehicle->s.origin[0] - 96) > 1);
+	pedestrian = NULL;
+	dmflags->value = saved_flags;
+}
+
+typedef enum { PARKED, OCCUPIED, RAMMING } rail_vehicle_test_t;
+
+static void
+CheckRailVehicle(qboolean helicopter, rail_vehicle_test_t scenario)
+{
+	Start();
+	Frame(0, 0);
+	crusher = RailCar(128, scenario == PARKED ? "*1" : "*2");
+	edict_t *vehicle = G_Spawn();
+	vehicle->health = 5000; /* More than the nose damage for players. */
+	VectorSet(vehicle->s.origin, 193 + (helicopter ? 66 : 56), -640, 31);
+	vehicle->classname = helicopter ? "vehicle_plastic_helicopter" : "pp_vehicle_tank";
+	if (helicopter)
+		SP_vehicle_plastic_helicopter(vehicle);
+	else
+		SP_pp_vehicle_tank(vehicle);
+	if (scenario != PARKED)
+	{
+		VectorSet(player->s.origin, vehicle->s.origin[0] + 96, -640, 24.125f);
+		Link(player);
+		usercmd_t cmd = {.buttons = BUTTON_USE, .msec = frame_msec};
+		assert(helicopter ? PP_HelicopterTryBoard(player) : PP_Tank_ClientThink(player, &cmd));
+		assert(vehicle->activator == player);
+	}
+	if (scenario == RAMMING)
+	{
+		/* The vehicle reaches the car before the train's next move. */
+		vehicle->velocity[0] = -100;
+		if (helicopter)
+			SV_FlyMove(vehicle, g_frametime, MASK_PLAYERSOLID);
+		else
+			SV_VehicleMove(vehicle, g_frametime, 24);
+	}
+	else
+	{
+		level.time = crusher->timestamp;
+		G_RunEntity(crusher);
+		assert(crusher->s.origin[0] > 128);
+	}
+	if (helicopter)
+	{
+		assert(vehicle->deadflag == DEAD_DEAD && !vehicle->takedamage);
+		assert(!vehicle->activator && !PP_HelicopterForPilot(player));
+		assert(player->solid == SOLID_BBOX && player->health > 0);
+	}
+	else
+	{
+		assert(!vehicle->inuse && !player->client->tank);
+		assert((player->health <= 0) == (scenario != PARKED));
+	}
+	crusher = NULL;
+}
+
+static void
 CheckRailCars(void)
 {
 	for (int ms = 100; ms >= 25; ms /= 2)
@@ -846,6 +991,17 @@ CheckRailCars(void)
 		CheckRailCorpse(true);
 		CheckPinnedRider();
 		CheckRailJump();
+		CheckRunOver(false, 1, false);
+		CheckRunOver(false, -1, false);
+		CheckRunOver(false, 1, true);
+		CheckRunOver(true, 1, false);
+		CheckRunOver(true, 0, false);
+		CheckRailVehicle(false, PARKED);
+		CheckRailVehicle(false, OCCUPIED);
+		CheckRailVehicle(false, RAMMING);
+		CheckRailVehicle(true, PARKED);
+		CheckRailVehicle(true, OCCUPIED);
+		CheckRailVehicle(true, RAMMING);
 	}
 	frame_msec = 100;
 }
@@ -943,7 +1099,7 @@ main(void)
 	setvbuf(stdout, NULL, _IONBF, 0);
 	ge = GetGameAPI(&imports);
 	/* the server's settings, before InitGame reads them */
-	Cvar("maxclients", "1", 0);
+	Cvar("maxclients", "2", 0);
 	Cvar("deathmatch", "1", 0);
 	Cvar("dmflags", "16", 0);
 	Cvar("maxentities", "256", 0);
@@ -962,6 +1118,7 @@ main(void)
 	CheckCrushRate();
 	puts("A blocked mover crushes as often at 10, 20 and 40 Hz");
 	CheckRailCars();
+	puts("Tank and helicopter run-overs and railcar destruction passed at 10/20/40 Hz");
 	puts("Railcars carry riders and pickups, preserve jump momentum and advance through collisions at 10/20/40 Hz");
 	CheckPlayroomSounds();
 	puts("Playroom launch sounds, hidden health respawn and locomotive audio passed");

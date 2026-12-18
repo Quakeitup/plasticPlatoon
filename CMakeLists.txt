@@ -811,6 +811,14 @@ else()
 	endif()
 endif()
 
+if(TARGET yquake2)
+	set(playtest_client yquake2)
+else()
+	set(playtest_client quake2)
+endif()
+target_sources(${playtest_client} PRIVATE $<$<CONFIG:Debug>:${CLIENT_SRC_DIR}/cl_playtest.c>)
+target_compile_definitions(${playtest_client} PRIVATE $<$<CONFIG:Debug>:PP_PLAYTEST>)
+
 # Quake 2 Dedicated Server
 add_executable(q2ded ${Server-Source} ${Server-Header} ${Platform-Specific-Source}
 		${Backends-Generic-Source})

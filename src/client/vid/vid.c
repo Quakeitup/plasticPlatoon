@@ -29,6 +29,12 @@
 
 #include "../../client/header/client.h"
 #include "../../client/header/keyboard.h"
+#include "../../common/header/pp_localfile.h"
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#include <sys/stat.h>
+#endif
 #ifdef PP_VR
 #include "../vr/vr.h"
 #endif
@@ -66,6 +72,135 @@ compress_for_stbiw(unsigned char *data, int data_len, int *out_len, int quality)
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "header/stb_image_write.h"
 
+static cvar_t *screenshot_dir;
+
+static qboolean
+VID_MakeScreenshotDir(const char *path)
+{
+#ifdef _WIN32
+	wchar_t wide[MAX_OSPATH];
+	if (!MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, MAX_OSPATH))
+	{
+		errno = EINVAL;
+		return false;
+	}
+	return !_wmkdir(wide) || errno == EEXIST;
+#else
+	return PP_MakeDir(path);
+#endif
+}
+
+/* FS_CreatePath uses fatal errors. A bad screenshot preference should only
+ * cost the player this capture. Return the offset for appending a filename. */
+static int
+VID_ScreenshotDirectory(char *path, size_t size)
+{
+	const char *dir = screenshot_dir->string;
+	const char *base = FS_Gamedir();
+	int length;
+
+	if (!dir[0])
+	{
+		dir = "scrnshot";
+	}
+	if (dir[0] == '~' && dir[1] == '/')
+	{
+#ifdef _WIN32
+		base = getenv("USERPROFILE");
+#else
+		base = getenv("HOME");
+#endif
+		if (!base || !*base)
+		{
+			Com_Printf("Screenshot: no home directory for %s\n", dir);
+			return 0;
+		}
+		dir += 2;
+	}
+	else if (dir[0] == '/'
+#ifdef _WIN32
+		|| dir[0] == '\\' || dir[1] == ':'
+#endif
+	)
+	{
+		base = NULL;
+	}
+
+	length = snprintf(path, size, "%s%s%s/", base ? base : "", base ? "/" : "", dir);
+	if (length < 0 || (size_t)length + sizeof("q2_0000.png") > size)
+	{
+		Com_Printf("Screenshot: path too long\n");
+		return 0;
+	}
+	char *p = path + 1;
+#ifdef _WIN32
+	Q_replacebackslash(path);
+	if (path[1] == ':' && path[2] == '/')
+	{
+		p = path + 3;
+	}
+#endif
+	for (; *p; ++p)
+	{
+		if (*p != '/' || p[-1] == '/')
+		{
+			continue;
+		}
+		*p = '\0';
+		if (!Sys_IsDir(path) && !VID_MakeScreenshotDir(path))
+		{
+			Com_Printf("Screenshot: couldn't create %s (%s)\n", path, strerror(errno));
+			return 0;
+		}
+		*p = '/';
+	}
+	return length;
+}
+
+/* Reserve the number before encoding so two clients can't overwrite a shot.
+ * MinGW's msvcrt doesn't support the C11 exclusive fopen mode. */
+static FILE *
+VID_CreateScreenshot(const char *path)
+{
+#ifdef _WIN32
+	wchar_t wide[MAX_OSPATH];
+	if (!MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, MAX_OSPATH))
+	{
+		errno = EINVAL;
+		return NULL;
+	}
+	int fd = _wopen(wide, _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY, _S_IREAD | _S_IWRITE);
+	if (fd < 0)
+	{
+		return NULL;
+	}
+	FILE *file = _fdopen(fd, "wb");
+	if (!file)
+	{
+		_close(fd);
+		_wremove(wide);
+	}
+	return file;
+#else
+	return fopen(path, "wbx");
+#endif
+}
+
+static void
+VID_WriteImageData(void *file, void *data, int size)
+{
+	fwrite(data, 1, size, file);
+}
+
+#ifdef PP_PLAYTEST
+qboolean
+VID_WritePlaytestPNG(FILE *file, int width, int height, int comp, const byte *data)
+{
+	stbi_write_png_compression_level = 1;
+	return stbi_write_png_to_func(VID_WriteImageData, file, width, height, comp, data, 0);
+}
+#endif
+
 /*
  * Writes a screenshot. This function is called with raw image data of
  * width*height pixels, each pixel has comp bytes. Must be 3 or 4, for
@@ -74,17 +209,21 @@ compress_for_stbiw(unsigned char *data, int data_len, int *out_len, int quality)
  */
 void VID_WriteScreenshot(int width, int height, int comp, const void* data)
 {
-	char picname[80];
 	char checkname[MAX_OSPATH];
+	FILE *file = NULL;
 	int i, success = 0;
 	static const char* supportedFormats[] = { "tga", "bmp", "png", "jpg" };
 	static const int numFormats = ARRLEN(supportedFormats);
-	int format = 0; // 0=tga, 1=bmp, 2=png, 3=jpg
+	int format = 2; // 0=tga, 1=bmp, 2=png, 3=jpg
 	int quality = 85;
 	int argc = Cmd_Argc();
-	const char* gameDir = FS_Gamedir();
 
-	// FS_InitFilesystem() made sure the screenshots dir exists./
+#ifdef PP_PLAYTEST
+	if (Playtest_Capture(width, height, comp, data))
+	{
+		return;
+	}
+#endif
 
 	if (argc > 1)
 	{
@@ -148,52 +287,59 @@ void VID_WriteScreenshot(int width, int height, int comp, const void* data)
 		}
 	}
 
-	/* find a file name to save it to */
-	for (i = 0; i <= 9999; i++)
+	int offset = VID_ScreenshotDirectory(checkname, sizeof(checkname));
+	if (!offset)
 	{
-		FILE *f;
-		Com_sprintf(checkname, sizeof(checkname), "%s/scrnshot/q2_%04d.%s", gameDir, i, supportedFormats[format]);
-		f = Q_fopen(checkname, "rb");
-
-		if (!f)
-		{
-			Com_sprintf(picname, sizeof(picname), "q2_%04d.%s", i, supportedFormats[format]);
-			break; /* file doesn't exist */
-		}
-
-		fclose(f);
+		return;
 	}
 
-	if (i == 10000)
+	for (i = 0; i <= 9999; i++)
 	{
-		Com_Printf("SCR_ScreenShot_f: Couldn't create a file\n");
+		Com_sprintf(checkname + offset, sizeof(checkname) - offset, "q2_%04d.%s", i, supportedFormats[format]);
+		file = VID_CreateScreenshot(checkname);
+		if (file)
+		{
+			break;
+		}
+		if (errno != EEXIST)
+		{
+			Com_Printf("Screenshot: couldn't create %s (%s)\n", checkname, strerror(errno));
+			return;
+		}
+	}
+
+	if (!file)
+	{
+		Com_Printf("Screenshot: all 10000 filenames in use. Change screenshot_dir.\n");
 		return;
 	}
 
 	switch (format) // 0=tga, 1=bmp, 2=png, 3=jpg
 	{
 		case 0:
-			success = stbi_write_tga(checkname, width, height, comp, data);
+			success = stbi_write_tga_to_func(VID_WriteImageData, file, width, height, comp, data);
 			break;
 		case 1:
-			success = stbi_write_bmp(checkname, width, height, comp, data);
+			success = stbi_write_bmp_to_func(VID_WriteImageData, file, width, height, comp, data);
 			break;
 		case 2:
 			stbi_write_png_compression_level = (quality < 10) ? quality : 7;
-			success = stbi_write_png(checkname, width, height, comp, data, 0);
+			success = stbi_write_png_to_func(VID_WriteImageData, file, width, height, comp, data, 0);
 			break;
 		case 3:
-			success = stbi_write_jpg(checkname, width, height, comp, data, quality);
+			success = stbi_write_jpg_to_func(VID_WriteImageData, file, width, height, comp, data, quality);
 			break;
 	}
 
-	if(success)
+	success = success && !ferror(file);
+	if (fclose(file) == 0 && success)
 	{
-		Com_Printf("Wrote %s\n", picname);
+		Com_Printf("Wrote %s\n", checkname);
 	}
 	else
 	{
-		Com_Printf("SCR_ScreenShot_f: Couldn't write %s\n", picname);
+		Sys_Remove(checkname);
+		Com_Printf("Screenshot: couldn't write %s\n", checkname);
 	}
 }
 
@@ -638,6 +784,7 @@ VID_Init(void)
 {
 	// Console variables
 	vid_gamma = Cvar_Get("vid_gamma", "1.0", CVAR_ARCHIVE);
+	screenshot_dir = Cvar_Get("screenshot_dir", "scrnshot", CVAR_ARCHIVE);
 #ifdef PP_VR
 	/* The SDL surface hosts the GL context. OpenXR sets the eye size and
 	 * pacing independently of any desktop video settings copied over. */

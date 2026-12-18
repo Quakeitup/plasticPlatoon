@@ -4,12 +4,14 @@ Select **Multiplayer → Deathmatch → Toy Room** or run `exec toy_room_dm.cfg`
 The preset uses 20 frags, 10 minutes and farthest-spawn selection.
 For a solo inspection, load `map pp_playroom` in single-player mode.
 
-The optimized layout is now the standard Playroom. Load
-`map pp_playroom_backup` to play the previous release. Its
-[editable source](source/pp_playroom_backup.map) and compiled BSP are
-preserved separately. The [standalone test copy](README-playroom-opt.md)
-also remains available. When switching from the backup to a new bot match,
-run `disconnect` first to avoid a local reconnect loop.
+The [GameBird layout](README-playroom-gb.md) is now the official
+`pp_playroom`. Its picture books and letter blocks provide cover at floor
+level. The earlier layout with interactive sounds is preserved in Git at
+`52fc7b6`. The [first optimization](README-playroom-opt.md) is playable as
+`pp_playroom_opt`. Load `map pp_playroom_backup` for the
+[pre-optimization layout](source/pp_playroom_backup.map).
+When switching from the backup to a new bot match, run `disconnect`
+first to avoid a local reconnect loop.
 
 ## Edit and rebuild
 
@@ -32,14 +34,14 @@ python3 tools/maps/verify_playroom.py
 ```
 
 Pass `--tool /path/to/q2tool` if the compiler is outside the default search path.
-The builder compiles the saved MAP with full visibility and baked lighting,
+The builder runs BSP, full VIS and RAD (four bounces with q2tools-220),
 updates `baseq2/operation-toy-room.pk3` and installs it into an existing
-portable release. It packages the previous Playroom and the
+portable release. It packages the pre-optimization Playroom and the
 [original Toy Room](README-toy-room.md) from their saved BSPs and keeps
 the textures needed by all three maps. The verifier compares spawn and
 pickup positions, support heights, train settings and the basket walls
-against the saved Playroom. It also checks landing surfaces, sound assignments
-and the packaged WAV files.
+against the saved Playroom. It also checks eight routes around the new
+cover, landing surfaces, sound assignments and the packaged WAV files.
 
 ## Soft landings and sounds
 
@@ -62,28 +64,31 @@ and trims the bounce to the single hit at 0.10–0.56 seconds.
 
 The bookcases, closet and window seat partition the room. The **Visibility |
 portal hints** layer guides cuts at the shelf fronts and under the seat.
-Small props and the dollhouse use detail brushes. Keep the 52 boxes in
+Small props and the dollhouse use detail brushes. Keep the 64 boxes in
 **Visibility | occluders** inside opaque solids when editing furniture.
 
-The track retains raised rails and uses a texture for the ties. The toy
-rings, wheels, books, curtains and dollhouse trim use fewer brushes.
+The picture books under the TV and beside the floor lamp and the two
+blocks under the activity table block long sightlines. Keep the passages
+around them open for players. The track uses painted rails and ties on
+a single surface at the original rail height. The wheels, curtains and
+dollhouse trim use fewer brushes.
 The wicker basket keeps its original 16 panels and rim. Its tapered sides
 must meet along shared edges from the base to the rim.
 
-| Metric | Previous Playroom | Current Playroom |
+| Metric | Playroom at `52fc7b6` | Current Playroom |
 | --- | ---: | ---: |
-| BSP faces | 25,082 | 15,796 |
-| BSP nodes | 16,374 | 10,324 |
-| BSP size in bytes | 5,223,704 | 3,515,408 |
-| Mean share of clusters potentially visible | 99.8% | 63.4% |
-| World triangles per view | 21,785 | 11,950 |
-| Model triangles per view | 11,173 | 8,076 |
-| Draw calls per view | 477 | 333 |
+| BSP faces | 15,796 | 14,301 |
+| BSP nodes | 10,324 | 9,464 |
+| BSP size in bytes | 3,515,408 | 3,289,064 |
+| Mean visible world faces per cluster | 12,981 | 11,902 |
+| World triangles per view | 10,427 | 7,952 |
+| Model triangles per view | 6,532 | 5,359 |
+| Draw calls per view | 292 | 246 |
 
 The last three rows average the median GL1 counters at each of the 18
-Deathmatch starts. Both maps ran on the same software-rendered build at
-640 × 480 with one player, shadows off, `r_occluders 1` and
-`r_gl1_world_occlusion 1`.
+Deathmatch starts in the [GameBird comparison](README-playroom-gb.md).
+Both layouts ran at 480 × 480 with one player and no bots. The promoted
+map has the same geometry, VIS and lighting as the tested copy.
 
 ## Deathmatch layout
 
@@ -112,7 +117,8 @@ the gap over the gold step. The roof of the locomotive is also solid.
 The train keeps moving through collisions. The locomotive's nose deals
 crush damage on direct hits, subject to normal damage protection. The sides
 and following cars push players aside when there is room. Any car crushes
-trapped players and breaks up bodies in its path.
+trapped players and breaks up bodies in its path. Contact with any car
+destroys a drivable tank or helicopter, even when unoccupied.
 
 Jumping adds the velocity of the deck under your feet to your own movement.
 On straight track a standing jump lands back in place. On bends you fly

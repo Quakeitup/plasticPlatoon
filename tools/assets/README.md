@@ -68,6 +68,29 @@ defeat track from the original stereo WAV, run
 
 ## Reproduce models and textures
 
+### Modeling with Sculta
+
+Agents should use [Sculta](https://github.com/wrong-nebula/sculta) for new
+3D models, including toy vehicles, props and equipment. Keep the editable
+`.sculta` file with the asset's source inputs and record the Sculta version
+and export command. Building the game from existing assets needs no Sculta
+installation.
+
+From the directory containing your model, replace `prop` with its name.
+Use the CLI path in the repository's ignored `SCULTA.local.md` if Sculta
+is outside your `PATH`.
+
+```sh
+sculta --version
+sculta eval --strict --scene --out prop.glb --render prop.png prop.sculta
+sculta inspect prop.glb
+```
+
+`--scene` includes every named part. Review the PNG and use the GLB for
+Blender work. For an in-game MD2, follow the asset's conversion workflow
+and check scale, pivot, triangle count and skin references before rebuilding
+the pack.
+
 ### Skyboxes
 
 Each skybox uses six 256×256 faces rendered from one fixed viewpoint.

@@ -1208,6 +1208,14 @@ CL_InitInput(void)
 		}
 		Cvar_Set("pp_controller_bindings", "5");
 	}
+	if (Cvar_Get("pp_controller_bindings", "0", CVAR_ARCHIVE)->value < 6)
+	{
+		if (!keybindings[K_F12] || !keybindings[K_F12][0])
+		{
+			Key_SetBinding(K_F12, "screenshot");
+		}
+		Cvar_Set("pp_controller_bindings", "6");
+	}
 }
 
 int
@@ -1217,12 +1225,21 @@ CL_UserCommandMsec(void)
 	return ms > 250 ? 100 : ms;
 }
 
+static qboolean
+CL_PrimaryInputBlocked(void)
+{
+#ifdef PP_PLAYTEST
+	/* Keep the current pose (including ADS) until the frame has been read. */
+	if (Playtest_IsOpen()) return true;
+#endif
+	return SS_IsSessionActive() && SS_GetSlot(0)->menu_open;
+}
+
 void
 CL_RefreshCmd(void)
 {
 	usercmd_t *cmd;
-	const ss_local_player_t *primary = SS_IsSessionActive() ? SS_GetSlot(0) : NULL;
-	qboolean menu_open = primary && primary->menu_open;
+	qboolean menu_open = CL_PrimaryInputBlocked();
 
 	CL_ADSToggleCheck();
 
@@ -1356,7 +1373,7 @@ CL_FinalizeCmd(void)
 		cmd->buttons |= BUTTON_ULTIMATE;
 		in_ultimate = false;
 	}
-	if (SS_IsSessionActive() && SS_GetSlot(0)->menu_open)
+	if (CL_PrimaryInputBlocked())
 	{
 		cmd->forwardmove = cmd->sidemove = cmd->upmove = 0;
 		cmd->buttons = cmd->impulse = 0;

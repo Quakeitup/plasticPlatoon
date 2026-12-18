@@ -64,6 +64,19 @@
 #include "weapon_model_ads.h"
 #include "../input/header/ladder_aim.h"
 
+#ifdef PP_PLAYTEST
+void Playtest_Init(void);
+qboolean Playtest_Active(void);
+qboolean Playtest_IsOpen(void);
+void Playtest_Pointer(int x, int y);
+qboolean Playtest_Key(int key, qboolean down, qboolean gamepad);
+void Playtest_ClearKeys(void);
+void Playtest_Char(int key);
+void Playtest_Draw(void);
+qboolean Playtest_Capture(int width, int height, int comp, const byte *data);
+qboolean VID_WritePlaytestPNG(FILE *file, int width, int height, int comp, const byte *data);
+#endif
+
 typedef struct
 {
 	qboolean		valid; /* cleared if delta parsing was invalid */

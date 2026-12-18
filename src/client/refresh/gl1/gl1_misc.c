@@ -129,6 +129,7 @@ R_ScreenShot(void)
 		return;
 	}
 
+	R_ApplyGLBuffer(); /* Include queued 2D text when capturing before EndFrame. */
 	glPixelStorei(GL_PACK_ALIGNMENT, 1);
 	glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, buffer);
 
