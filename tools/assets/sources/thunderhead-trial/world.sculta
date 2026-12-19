@@ -1,0 +1,29 @@
+# Thunderhead, +X along the bore, +Y left, +Z up.
+def body(p) = p | mat("Sprue green",color=(0.32,0.51,0.155),roughness=0.38)
+def deep(p) = p | mat("Forest",color=(0.13,0.245,0.09),roughness=0.41)
+def leaf(p) = p | mat("Olive",color=(0.245,0.4,0.11),roughness=0.38)
+def slab(path,w) = extrude2d(path,-w,w) | rot(90,0,0)
+def along(rows) = loft(rows,exact=true) | rot(0,90,0)
+def end(path,a,b) = extrude2d(path,a,b) | rot(90,0,90)
+# Open triangular stock with a raised comb and a deep heel.
+Pad = deep(slab([(2,-10.36),(5.9,-10.04),(6.32,0.77),(4.25,1.87),(2.26,0.35)],2.34))
+Stock = leaf(slab([(4.38,-2.86),(25.44,-2.39),(28.46,2.42),(11.35,2.53),(4.38,0.68)],2.03))
+Brace = leaf(slab([(4.63,-9.96),(27.11,-2.69),(27.56,-0.7),(4.68,-7.38)],1.41))
+def case(w,t,b) = [(-t,-w*0.68),(-t,w*0.68),(1.28-t,w),(b-1.18,w),(b,w*0.63),(b,-w*0.63),(b-1.18,-w),(1.28-t,-w)]
+Receiver = body(along([(24.78,case(3.04,4.33,3.57)),(29.88,case(3.85,4.94,4.58)),(54.72,case(3.85,4.94,4.58)),(58.77,case(2.9,3.41,3.33))]))
+Grip = leaf(slab([(30.26,-3.18),(36.01,-3.44),(34.45,-7.53),(33.66,-14.7),(30.4,-15.43),(26.04,-14.24)],1.8))
+Bow = leaf(slab([(33.41,-7.32),(40.72,-7.32),(42.28,-6.28),(42.49,-3.6),(43.54,-3.61),(43.48,-6.89),(41.19,-8.46),(33.38,-8.46)],0.72))
+Trigger = deep(slab([(38.34,-4.02),(40.44,-4.11),(39.2,-6.7),(38.13,-6.94)],0.45))
+# Both circular covers are perpendicular to X. The side profile is the ribbed belt.
+Neck = deep(slab([(44.91,-3.9),(54.62,-3.9),(53.64,-8.12),(45.22,-8.12)],2.95))
+def wheel(r) = [(13.05+r*cos(2*pi*(i+0.5)/12),r*sin(2*pi*(i+0.5)/12)) for i in range(12)]
+Drum = leaf(along([(44.08,wheel(7.23)),(45.31,wheel(8.12)),(53.6,wheel(8.12)),(54.84,wheel(7.23))]))
+# Short vented shroud and a flared, faceted barrel jacket.
+def gripcap(w,t,b) = [(-t,-w*0.68),(-t,w*0.68),(0.9,w),(b,w*0.63),(b,-w*0.63),(0.9,-w)]
+Fore = body(along([(55.22,gripcap(3.5,3.72,3.66)),(69.85,gripcap(3.28,3.46,3.31)),(74.62,gripcap(2.73,2.7,2.47))]))
+def crown(r) = [(r*cos(2*pi*(i+0.5)/8),r*sin(2*pi*(i+0.5)/8)) for i in range(8)]
+Barrel = deep(along([(73.6,crown(1.73)),(79.14,crown(1.73)),(80.12,crown(2.67)),(85.04,crown(2.67)),(86,crown(2.14))]))
+Rail = leaf(slab([(33.25,4.11),(53.65,4.34),(55.03,5.7),(33.25,5.72)],1.6))
+Rear = deep(end([(-2.13,4.53),(2.13,4.53),(1.66,7.41),(-1.66,7.41)],29.6,32.55))
+Ramp = deep(slab([(68.17,2.74),(77.13,1.16),(76.43,5.57),(72.42,5.57)],1.31))
+Bead = body(end([(-0.61,5.14),(0.61,5.14),(0.36,7),(-0.36,7)],73.7,74.9))

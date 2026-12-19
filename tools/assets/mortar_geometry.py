@@ -80,7 +80,8 @@ def build_mortar(detail='world'):
         support.loft('baseplate', loops, 'plastic', uv_axes=(0, 1))
         support.limb('baseplate_socket', (0.,0.,2.), (0.,0.,5.5), 2.6, 2.6, 'dark', 6)
     else:
-        support.tube('baseplate', [(18.,0.,-10.,14.,14.), (21.,0.,-10.,14.,14.)],
+        # Recess the plate from the tube's rear cap, visible on the VR attachment.
+        support.tube('baseplate', [(18.45,0.,-10.,14.,14.), (21.,0.,-10.,14.,14.)],
                      8, 'plastic', caps=(True, True))
         support.limb('baseplate_hinge', (20.,0.,-5.), (19.,0.,2.8),
                      2., 2.4, 'dark', 6)

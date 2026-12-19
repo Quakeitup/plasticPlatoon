@@ -1,0 +1,13 @@
+# Plastic Platoon / K-1 Scout. X along grip, Z toward the spine.
+def leaf(p) = p | mat("Leaf",color=(0.27,0.48,0.105),roughness=0.37)
+def dark(p) = p | mat("Forest",color=(0.11,0.235,0.06),roughness=0.42)
+def along(rows) = loft(rows,exact=true) | rot(0,90,0)
+# Four matching contours give the molded edge a narrow flat all the way to the tip.
+def rim() = [(3.85,-1.81),(5.82,-2.22),(10.32,-2.22),(13.34,-1.66),(15.62,-0.52),(17.1,0.92),(14.22,1.23),(12.36,2.17),(3.85,2.17)]
+def cheek() = [(3.85,-1.18),(5.9,-1.49),(10.1,-1.23),(13.1,-0.86),(14.62,-0.18),(15.94,0.66),(14.04,0.78),(12.15,1.8),(3.85,1.8)]
+Blade = leaf(loft([(-0.49,cheek()),(-0.135,rim()),(0.135,rim()),(0.49,cheek())],exact=true) | rot(90,0,0))
+# Faceted quillons, a thumb rest and a flared butt.
+def shield(w,t,b) = [(-t,-w*0.44),(-t,w*0.44),(-1.76,w),(1.37,w),(b,w*0.51),(b,-w*0.51),(1.37,-w),(-1.76,-w)]
+Guard = dark(along([(3.32,shield(1.32,2.81,2.97)),(3.73,shield(1.58,3.14,3.35)),(4.3,shield(1.45,2.88,3.13))]))
+def oct(w,h) = [(-h,-w*0.48),(-h,w*0.48),(-h*0.54,w),(h*0.54,w),(h,w*0.48),(h,-w*0.48),(h*0.54,-w),(-h*0.54,-w)]
+def handle(s) = along([(-4.7,oct(s*1.32,s*1.58)),(-4.28,oct(s*1.58,s*1.83)),(-3.45,oct(s*1.43,s*1.58)),(3.77,oct(s*1.42,s*1.53))])

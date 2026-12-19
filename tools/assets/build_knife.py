@@ -19,9 +19,13 @@ from build_pistol import placement
 from m16_geometry import Mesh, _triangulate
 from md2_assets import MD2
 from pistol_geometry import GRIP
+from knife_finish import atlas, projection
+from sculta_exports import export_scenes, verify, SOURCES
+from sculta_mesh import read_parts
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = ROOT / "baseq2"
+SOURCE = ROOT / "tools/assets/sources/knife-trial"
 VIEW = "models/weapons/v_knife"
 PICKUP = "models/weapons/g_knife"
 HELD = "players/soldier/w_knife.md2"
@@ -268,7 +272,7 @@ def sound_bytes(hit):
     return output.getvalue()
 
 
-def build_assets():
+def legacy_assets():
     atlas_image = Image.open(io.BytesIO(texture_bytes()))
     # Lift the glove pigment a little above the handle in dim rooms.
     tile = MATERIALS.index("hand")
@@ -311,10 +315,102 @@ def build_assets():
     }
 
 
+def sculta_model(directory, detail):
+    mesh = Mesh()
+    uv = []
+    for name, p, faces in read_parts(directory / f"{detail}.glb"):
+        mesh.part(name)
+        for face in faces:
+            a, b, c = p[face]
+            n = np.cross(b - a, c - a)
+            group, st = projection(name, p, face, n / np.linalg.norm(n))
+            mesh.poly(p[face], group=group)
+            uv.append(st / 256)
+    result = mesh.finish(detail)
+    uv = np.array(uv)
+    assert uv.shape == (len(mesh.faces), 3, 2) and uv.min() > 0 and uv.max() < 1
+    return (
+        np.array(mesh.vertices),
+        np.array(result["normals"]),
+        np.array(mesh.faces),
+        uv,
+    )
+
+
+def animate(role, vertices, normals):
+    if role == "pickup":
+        return (vertices * 0.88 + (-5.45, 0, 9))[None], normals[None], ["pickup"]
+    if role == "player":
+        originals = json.loads((ROOT / "tools/assets/platoon-originals.json").read_text())
+        source = MD2.read(
+            source_bytes(originals, "baseq2/players/soldier/w_blaster.md2"),
+            source_compat=True,
+        )
+        rots, shifts, _ = rigid_transforms(source)
+        matrix, offset, _ = placement("player")
+        grip = np.array(GRIP) @ matrix + offset
+        turn = rotation((65, 8, 12))
+        return (
+            (vertices @ turn * 0.68 + grip) @ rots + shifts[:, None],
+            normals @ turn @ rots,
+            source.names,
+        )
+    poses = {"ready": READY}
+    for name, frames in SWINGS.items():
+        poses.update({f"{name}{i}": pose for i, pose in enumerate(frames, 1)})
+    # Roll the edge outward 35 degrees from the first K-1 pose (roll -8).
+    basis = rotation((*GRIP_ANGLES[:2], -43))
+    rest = (vertices - (1.22, 0, 0)) @ basis + GRIP_ORIGIN + (0, 0, 0.95)
+    positions = []
+    lighting = []
+    for angles, travel in poses.values():
+        swing = rotation(angles)
+        positions.append(
+            (rest - SHOULDER) @ swing + SHOULDER + (0, travel, 0)
+        )
+        lighting.append(normals @ basis @ swing)
+    return np.array(positions), np.array(lighting), list(poses)
+
+
+MODELS = {
+    HELD: "player",
+    PICKUP + "/tris.md2": "pickup",
+    VIEW + "/tris.md2": "view",
+}
+
+
+def model_files(directory):
+    world = sculta_model(directory, "world")
+    view = sculta_model(directory, "view")
+    raw = io.BytesIO()
+    atlas().save(raw, format="PNG")
+    files = dict.fromkeys([PICKUP + "/skin.png", VIEW + "/skin.png"], raw.getvalue())
+    for path, role in MODELS.items():
+        vertices, normals, faces, uv = view if role == "view" else world
+        positions, lighting, names = animate(role, vertices, normals)
+        skin = (PICKUP if role == "pickup" else VIEW) + "/skin.png"
+        files[path], _ = encode_md2(positions, lighting, faces, uv, [skin], names)
+    return files
+
+
+def build_assets():
+    verify(SOURCE, SOURCES)
+    return {
+        **model_files(SOURCE),
+        "pics/w_knife.png": hud_icon(),
+        "sound/weapons/knife_swing.wav": sound_bytes(hit=False),
+        "sound/weapons/knife_hit.wav": sound_bytes(hit=True),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--verify", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--verify", action="store_true")
+    modes.add_argument("--export-sculta", action="store_true")
     args = parser.parse_args()
+    if args.export_sculta:
+        export_scenes(SOURCE, ROOT / "build/knife-export", SOURCES, pin=True, grip=True)
     for name, content in build_assets().items():
         path = BASE / name
         current = path.read_bytes() if path.is_file() else None

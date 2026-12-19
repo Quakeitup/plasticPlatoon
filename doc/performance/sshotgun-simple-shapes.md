@@ -1,18 +1,10 @@
 # Authored double-barrel shotgun
 
-The double-barrel shotgun uses original simple-shape twin barrels, receiver,
-stock, grip and sights. Its first-person molded mittens and arms follow the
-M16's established army-man style. The gun and hands share one model and one
-atlas, preserving a single weapon draw per camera. The world pickup and all
-198 player-held poses use the same gun silhouette without first-person hands.
+The [Sculta D-2](../../tools/assets/sources/sshotgun-trial/README.md)
+pairs two octagonal barrels with a raised center rib and a checkered fore-end.
+Its first-person mesh includes both M16 hands and sleeves on one shared
+atlas. The pickup and all 198 held poses use the same world mesh.
 This weapon has no enemy attachment model.
-
-The oval stock flows into a beveled receiver. Two barrels in the player's
-selected color rise from rounded shoulders above a checkered fore-end. The
-support mitten cups the fore-end farther back, and the lower hip pose
-exposes both barrels.
-When aiming, a brass-colored bead sits between two swept rear sight ears.
-The pickup and player-held models use simpler versions of the same contours.
 
 Aiming pulls the real model into a centered sight picture over the shared
 0.18-second transition. Each local split-screen player has independent aiming
@@ -29,9 +21,9 @@ through every pose.
 
 | Version | Previous triangles | Current triangles | Reduction | Frames |
 | --- | ---: | ---: | ---: | ---: |
-| First person, including hands and arms | 1,400 | 896 | 36.0% | 1 |
-| Pickup | 800 | 352 | 56.0% | 1 |
-| Player held | 1,510 | 352 | 76.7% | 198 |
+| First person, including hands and arms | 1,400 | 860 | 38.6% | 1 |
+| Pickup | 800 | 320 | 60.0% | 1 |
+| Player held | 1,510 | 320 | 78.8% | 198 |
 
 `tools/assets/sshotgun-manifest.json` records exact counts, hashes, bounds,
 sight anchors and all-pose validation.

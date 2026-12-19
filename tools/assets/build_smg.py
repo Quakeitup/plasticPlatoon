@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the original SMG meshes, authored first-person poses, and HUD icon."""
+"""Build the Kestrel-9 SMG meshes, authored first-person poses, and HUD icon."""
 
 import argparse
 import io
@@ -10,6 +10,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
+from automatic_sculta import export, meshes
+from smg_finish import atlas, project
 from asset_sources import source_bytes
 from build_m16 import atlas_uvs, encode_md2, rigid_transforms, texture_bytes
 from m16_geometry import Mesh, add_hands
@@ -17,6 +19,7 @@ from md2_assets import MD2
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = ROOT / 'baseq2'
+SOURCE = ROOT / 'tools/assets/sources/smg-trial'
 VIEW = 'models/weapons/v_smg'
 PICKUP = 'models/weapons/g_smg'
 HELD = 'players/soldier/w_smg.md2'
@@ -51,7 +54,8 @@ def geometry(view):
     mesh.tube('muzzle_collar', [(69.0, 0, 0, 1.55, 1.55), (71.5, 0, 0, 1.55, 1.55),
                               (MUZZLE_X, 0, 0, 1.27, 1.27)],
               material='edge', caps=(True, True), end_material='bore')
-    mesh.box('rear_sight', (29.8, -1.3, 3.1), (32.0, 1.3, 4.8), 'dark')
+    # Leave a ledge around the ears through recoil and in the VR held pose.
+    mesh.box('rear_sight', (29.4, -1.55, 3.1), (32.4, 1.55, 4.8), 'dark')
     mesh.box('front_sight', (61.0, -.35, 2.4), (62.2, .35, 5.7), 'edge')
     for side in (-1, 1):
         y = side * 1.07
@@ -102,24 +106,27 @@ def icon(mesh):
 
 
 def encode(mesh, positions, normals, skin, names):
-    return encode_md2(positions, normals, mesh['faces'], atlas_uvs(mesh), [skin], names)[0]
+    uv = mesh['atlas_uvs'] if 'atlas_uvs' in mesh else atlas_uvs(mesh)
+    return encode_md2(positions, normals, mesh['faces'], uv, [skin], names)[0]
+
+
+# (pitch up, rearward travel, vertical travel, bolt travel), in model units.
+POSES = [
+    ('raise1', -12, -2.0, -4.5, 0), ('raise2', -7, -1.2, -2.6, 0),
+    ('raise3', -3, -.5, -1.0, 0), ('raise4', 0, 0, 0, 0),
+    ('fire1', .6, -.12, 0, 0), ('fire2', 1.8, -.36, .06, 3.1),
+    ('recover', .4, -.08, 0, .7),
+    ('idle1', 0, 0, 0, 0), ('idle2', .15, 0, .07, 0),
+    ('idle3', .2, 0, .11, 0), ('idle4', .15, 0, .07, 0),
+    ('idle5', 0, 0, 0, 0), ('idle6', -.12, 0, -.06, 0),
+    ('idle7', -.14, 0, -.09, 0), ('idle8', -.1, 0, -.06, 0),
+    ('lower1', -2, -.4, -.7, 0), ('lower2', -6, -.85, -2, 0),
+    ('lower3', -10, -1.4, -3.4, 0), ('lower4', -15, -2.1, -5, 0),
+]
 
 
 def view_model(mesh):
-    # (pitch up, rearward travel, vertical travel, bolt travel), in model units.
-    poses = [
-        ('raise1', -12, -2.0, -4.5, 0), ('raise2', -7, -1.2, -2.6, 0),
-        ('raise3', -3, -.5, -1.0, 0), ('raise4', 0, 0, 0, 0),
-        ('fire1', .6, -.12, 0, 0), ('fire2', 1.8, -.36, .06, 3.1),
-        ('recover', .4, -.08, 0, .7),
-        ('idle1', 0, 0, 0, 0), ('idle2', .15, 0, .07, 0),
-        ('idle3', .2, 0, .11, 0), ('idle4', .15, 0, .07, 0),
-        ('idle5', 0, 0, 0, 0), ('idle6', -.12, 0, -.06, 0),
-        ('idle7', -.14, 0, -.09, 0), ('idle8', -.1, 0, -.06, 0),
-        ('lower1', -2, -.4, -.7, 0), ('lower2', -6, -.85, -2, 0),
-        ('lower3', -10, -1.4, -3.4, 0), ('lower4', -15, -2.1, -5, 0),
-    ]
-    return animated_model(mesh, poses, VIEW_SCALE, VIEW_OFFSET, (10, -7, -13), VIEW + '/skin.png')
+    return animated_model(mesh, POSES, VIEW_SCALE, VIEW_OFFSET, (10, -7, -13), VIEW + '/skin.png')
 
 
 def animated_model(mesh, poses, scale, offset, pivot, skin):
@@ -170,34 +177,39 @@ def alignment_header(frames):
             f'{defines}#define PP_SMG_VIEW_FRAMES {frames}\n#endif\n').encode()
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--verify', action='store_true')
-    verify = parser.parse_args().verify
-    world = geometry(view=False)
-    view, frames = view_model(geometry(view=True))
-    atlas = plastic_atlas()
+def model_files(world, first_person, atlas):
+    view, frames = view_model(first_person)
     pickup_rotation = np.diag((-1, -1, 1))
     positions = np.asarray(world['vertices']) @ pickup_rotation * .49 + (19, 0, 19)
     normals = np.asarray(world['normals']) @ pickup_rotation
     pickup = encode(world, [positions], [normals], PICKUP + '/skin.png', ['idle'])
-    outputs = {
-        BASE / (VIEW + '/tris.md2'): view,
-        BASE / (PICKUP + '/tris.md2'): pickup,
-        BASE / (VIEW + '/skin.png'): atlas,
-        BASE / (PICKUP + '/skin.png'): atlas,
-        BASE / HELD: held_model(world),
-        BASE / 'pics/w_smg.png': icon(world),
-        ROOT / 'src/client/header/smg_model_ads.h': alignment_header(frames),
-    }
+    return {
+        VIEW + '/tris.md2': view, PICKUP + '/tris.md2': pickup,
+        VIEW + '/skin.png': atlas, PICKUP + '/skin.png': atlas,
+        HELD: held_model(world),
+    }, frames
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--verify', action='store_true')
+    modes.add_argument('--export-sculta', action='store_true')
+    args = parser.parse_args()
+    if args.export_sculta:
+        export(SOURCE, ROOT / 'build/smg-export', pin=True)
+    files, frames = model_files(*meshes(SOURCE, project, pinned=True), png_bytes(atlas()))
+    outputs = {BASE / name: data for name, data in files.items()}
+    outputs[BASE / 'pics/w_smg.png'] = icon(geometry(view=False))
+    outputs[ROOT / 'src/client/header/smg_model_ads.h'] = alignment_header(frames)
     for path, data in outputs.items():
         if path.is_file() and path.read_bytes() == data:
             continue
-        if verify:
+        if args.verify:
             raise ValueError(f'Stale SMG output: {path}')
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
-    print('Verified SMG assets' if verify else 'Built SMG assets')
+    print('Verified SMG assets' if args.verify else 'Built SMG assets')
 
 
 if __name__ == '__main__':

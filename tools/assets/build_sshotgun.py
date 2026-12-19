@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the side-by-side double-barrel shotgun, existing mittens, and every existing held pose."""
+"""Build the side-by-side double-barrel shotgun, shared M16 hands, and every existing held pose."""
 from __future__ import annotations
 import argparse
 import hashlib
@@ -11,12 +11,19 @@ import numpy as np
 from PIL import Image, ImageDraw
 from asset_sources import source_bytes
 from md2_assets import MD2
-from build_m16 import (atlas_uvs, encode_md2, rigid_transforms,
+from build_m16 import (encode_md2, rigid_transforms,
                        texture_bytes as shared_texture_bytes)
-from sshotgun_geometry import build_sshotgun, GRIP
+from sshotgun_geometry import GRIP, MUZZLE, MUZZLE_LEFT, MUZZLE_RIGHT, FRONT_SIGHT, REAR_SIGHT
+from sculta_exports import export_scenes, verify, HANDS, SOURCES
+from sculta_mesh import read_parts
+from sshotgun_finish import atlas, project
+from m16_geometry import Mesh
+from m16_sculta import add_grip
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = ROOT / 'baseq2'
+SOURCE = ROOT / 'tools/assets/sources/sshotgun-trial'
+INPUTS = (*SOURCES, HANDS)
 MANIFEST = ROOT / 'tools/assets/sshotgun-manifest.json'
 ADS_HEADER = ROOT / 'src/client/header/sshotgun_model_ads.h'
 MODELS = {'models/weapons/g_shotg2/tris.md2':'pickup',
@@ -26,7 +33,10 @@ TEXTURES = ('models/weapons/g_shotg2/skin.png','models/weapons/v_shotg2/skin.png
 BASELINES = {'view':{'triangles':1400,'position_vertices':697,'frames':1,'file_bytes':56816},
              'pickup':{'triangles':800,'position_vertices':397,'frames':1,'file_bytes':33968},
              'player':{'triangles':1510,'position_vertices':752,'frames':198,'file_bytes':662144}}
-DEPENDENCIES = ('build_sshotgun.py','sshotgun_geometry.py','build_m16.py','m16_geometry.py','shotgun_parts.py')
+DEPENDENCIES = ('build_sshotgun.py','sshotgun_geometry.py','build_m16.py','m16_geometry.py','shotgun_parts.py',
+                'sculta_mesh.py', 'sculta_exports.py', 'm16_sculta.py', 'm16_finish.py',
+                'shotgun_finish.py', 'sshotgun_finish.py', 'sources/m16-trial/hands.sculta',
+                *(f'sources/sshotgun-trial/{name}' for name in (*SOURCES, 'world.glb', 'view.glb', 'exports.json')))
 
 
 def sha(data):
@@ -114,15 +124,58 @@ def ads_header(anchors):
 ''' % tuple(f'{v:.8f}' for v in (9.5-rear[0],rear[1],-rear[2],muzzle[0],-muzzle[1],muzzle[2]))).encode()
 
 
-def build_assets():
+def build_sshotgun(detail, directory=SOURCE):
+    mesh = Mesh()
+    hands = []
+    uv = []
+    for name, points, faces in read_parts(directory / f"{detail}.glb"):
+        if (
+            name.startswith(("Left", "Right"))
+            and name not in ("LeftTube", "RightTube")
+            or name in ("Middle", "Ring", "Little", "Pointer", "Index")
+        ):
+            # Fit the curled fingers slightly forward on the wider grip so the
+            # three knuckle points stay distinct on this model’s MD2 grid.
+            if name == "RightFingers":
+                points[:, 0] += 0.18
+            hands.append((name, points, faces))
+            continue
+        mesh.part(name)
+        lo, span = points.min(0), np.ptp(points, axis=0)
+        for tri in points[faces]:
+            a, b, c = tri
+            n = np.cross(b - a, c - a)
+            n /= np.linalg.norm(n)
+            cap = (
+                name in ("Receiver", "Fore", "LeftTube", "RightTube", "Notch", "Bead")
+                and abs(n[0]) > 0.999
+            )
+            mesh.poly(tri, group="cap" if cap else "side")
+            uv.append(project(name, tri, n, lo, span))
+    if hands:
+        add_grip(mesh, uv, hands, match_bounds=False)
+    result = mesh.finish(detail)
+    uv = np.array(uv)
+    assert uv.shape == (len(mesh.faces), 3, 2) and uv.min() > 0 and uv.max() < 1
+    result['atlas_uvs'] = uv
+    result['anchors'] = dict(muzzle=MUZZLE, muzzle_left=MUZZLE_LEFT, muzzle_right=MUZZLE_RIGHT,
+                             rear_sight=REAR_SIGHT, front_sight=FRONT_SIGHT, grip=GRIP,
+                             support=(60., 0., -2.))
+    return result
+
+
+def build_assets(directory=SOURCE):
+    if directory == SOURCE:
+        verify(SOURCE, INPUTS)
     originals = json.loads((ROOT/'tools/assets/platoon-originals.json').read_text())
-    meshes = {kind:build_sshotgun(kind) for kind in ('world','view')}
-    atlas = texture_bytes()
-    assets = {path:atlas for path in TEXTURES}
+    meshes = {kind:build_sshotgun(kind, directory) for kind in ('world','view')}
+    raw = io.BytesIO()
+    atlas().save(raw, format="PNG")
+    assets = dict.fromkeys(TEXTURES, raw.getvalue())
     manifest = dict(schema=1, generator='tools/assets/build_sshotgun.py',
         dependencies_sha256={p:sha((ROOT/'tools/assets'/p).read_bytes()) for p in DEPENDENCIES},
-        source_archive=originals['source_archive'], method='authored closed primitives; archived rigid poses',
-        hand='Shared right grip hand and a cupped support mitten fitted to the fore-end',
+        source_archive=originals['source_archive'], method='Sculta meshes with archived rigid poses',
+        hand='Shared right grip hand and a cupped support hand fitted to the fore-end',
         palette='Army-man plastic with player-colored barrels, checkered fore-end and brass-colored bead', models=[])
     for path, role in MODELS.items():
         source = None if role == 'pickup' else MD2.read(source_bytes(originals,'baseq2/'+path),source_compat=True)
@@ -141,7 +194,7 @@ def build_assets():
             positions, normal_poses = posed[None], directions[None]
             names = ['frame_1'] if source is None else [source.names[0]]
         skin = TEXTURES[0] if role == 'pickup' else TEXTURES[1]
-        raw, validation = encode_md2(positions, normal_poses, mesh['faces'],atlas_uvs(mesh),[skin],names)
+        raw, validation = encode_md2(positions, normal_poses, mesh['faces'],mesh['atlas_uvs'],[skin],names)
         assets[path] = raw
         stats = MD2.read(raw).stats();stats.pop('frame_names')
         anchors = {name:(np.asarray(value) @ matrix + offset).tolist() for name,value in mesh['anchors'].items()}
@@ -156,8 +209,12 @@ def build_assets():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--verify',action='store_true')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--verify', action='store_true')
+    modes.add_argument('--export-sculta', action='store_true')
     args = parser.parse_args()
+    if args.export_sculta:
+        export_scenes(SOURCE, ROOT / 'build/sshotgun-export', INPUTS, pin=True)
     assets, manifest, header = build_assets()
     outputs = {BASE/p:raw for p,raw in assets.items()}
     outputs[MANIFEST] = (json.dumps(manifest,indent=2)+'\n').encode()

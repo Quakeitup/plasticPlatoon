@@ -1,0 +1,18 @@
+# Omit the heel and brace behind the camera and the trigger inside the fist.
+del("Pad")
+del("Brace")
+del("Trigger")
+del("Rear")
+Notch = deep(end([(-1.92,3.23),(1.92,3.23),(1.72,6.07),(0.86,6.07),(0.57,4.93),(-0.57,4.93),(-0.86,6.07),(-1.72,6.07)],29.6,32.42))
+Bolt = leaf(slab([(46.03,0.33),(51.8,0.33),(51.8,2.33),(46.03,2.33)],0.44) | move(0,-2.88,0))
+Tab = deep(slab([(47.45,0.71),(49.87,0.71),(49.36,1.86),(47.45,1.86)],0.74) | move(0,-3.79,0))
+# Move the full left arm back together, keeping the soft cuff intact.
+LeftSleeve = LeftSleeve | move(-3.5,0,0)
+LeftPalm = LeftPalm | move(-3.5,0,0)
+LeftThumb = LeftThumb | move(-3.5,0,0)
+Little = Little | move(-3.5,0,0)
+Ring = Ring | move(-3.5,0,0)
+Middle = Middle | move(-3.5,0,0)
+Pointer = Pointer | move(-3.5,0,0)
+# Seat the curl against the compact grip throughout recoil.
+RightFingers = RightFingers | move(-0.15,0,0)

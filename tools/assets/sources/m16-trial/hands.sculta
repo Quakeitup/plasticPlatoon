@@ -1,0 +1,31 @@
+# M16 hand study. Same art coordinates as world.sculta.
+def skin(p) = p | mat("Molded hands",color=(0.42,0.62,0.21),roughness=0.36)
+def uniform(p) = p | mat("Fatigues",color=(0.25,0.4,0.11),roughness=0.41)
+def oval(n,a,b,w,h) = [(a+w*cos((i+0.5)*2*pi/n),b+h*sin((i+0.5)*2*pi/n)) for i in range(n)]
+def ring(y,z,w,h) = oval(6,-z,y,h,w)
+def digit(y,z,w,h) = oval(5,-z,y,h,w)
+def forward(rows) = loft(rows,exact=true) | rot(0,90,0)
+
+# Sleeve, flared cuff, return lip and wrist in one closed surface per arm.
+LeftSleeve = uniform(forward([(0,ring(12.15,-0.1,3.7,4.05)),(12,ring(12.1,0.6,4.35,4.65)),(36,ring(8.08,0.28,3.36,3.43)),(38,ring(7.53,0.15,3.79,4.0)),(42,ring(6.61,0.12,3.52,3.73)),(42.9,ring(6.33,0,2.57,2.64)),(48.8,ring(3.32,0.3,2.69,2.78))]) | rot(0,-25,0) | move(13,0,-26))
+RightSleeve = uniform(forward([(0,ring(-9.4,0,3.68,4.0)),(7.3,ring(-9.25,0.25,4.24,4.7)),(18.2,ring(-6.7,0.24,3.24,3.6)),(19.8,ring(-6.45,0.1,3.64,4.08)),(23.05,ring(-5.6,0.1,3.55,3.82)),(23.95,ring(-5.35,0.13,2.49,2.7)),(28,ring(-3.06,0.3,2.64,2.83))]) | rot(0,-41,0) | move(8,0,-28.32))
+
+# The heel bridges the exposed wrist into the cup under the tapered fore-end.
+LeftPalm = skin(forward([(55.35,ring(4.12,-5.93,2.18,2.08)),(58.5,ring(1.57,-4.65,3.95,2.6)),(62.64,ring(0.73,-4.02,3.73,2.5)),(66.25,ring(0.16,-3.62,2.51,1.45))]))
+LeftThumb = skin(forward([(56.25,digit(4.05,-4.62,1.7,1.85)),(58.24,digit(4.7,-2.03,1.92,2.39)),(61.36,digit(3.61,0.66,1.44,1.94)),(64.05,digit(2.42,1.34,0.95,1.15))]))
+
+# Fused at the roots, separate rounded lobes at the knuckles. The fingers
+# get longer from little to middle, and follow the changing fore-end width.
+def curl(x,y,top) = skin(loft([(-4.95+0.15*(x-63),oval(5,x-0.67,-1.17,1.36,1.38)),(-1.97,oval(5,x,y,1.42,1.51)),(top,oval(5,x+0.29,y+0.56,0.93,1.01))],exact=true))
+Little = curl(59.43,-3.55,0.38)
+Ring = curl(61.64,-3.56,1.17)
+Middle = curl(63.86,-3.47,1.61)
+Pointer = curl(66.01,-3.18,1.25)
+
+# The shooting hand wraps the sloped grip. Its thumb crosses on the left.
+RightPalm = skin(loft([(-13.64,oval(5,28.39,-1.05,2.86,2.48)),(-11.43,oval(5,28.78,-1,4.19,3.59)),(-7.84,oval(5,30.84,-1,4.71,3.81)),(-5.09,oval(5,31.64,-0.86,3.38,2.67))],exact=true))
+RightThumb = skin(forward([(27.02,digit(0.53,-8.62,1.68,1.82)),(29.48,digit(2.46,-6.96,1.98,2.05)),(32.37,digit(3.42,-6.03,1.44,1.48)),(35.77,digit(2.4,-6.17,0.94,1.05))]))
+# Three fingers share a scalloped outer edge below the guard.
+def knuckles(x) = [(x-2.62,-8.22),(x+1.06,-8.41),(x+1.35,-9.45),(x+0.92,-10.26),(x+1.02,-11.08),(x+0.42,-11.97),(x+0.34,-12.94),(x-3.65,-13.54)]
+RightFingers = skin(loft([(-3.18,knuckles(33.01)),(0.39,knuckles(35.3)),(2.86,knuckles(33.38))],exact=true) | rot(90,0,0))
+Index = skin(forward([(-0.6,digit(0.72,-0.23,1.1,1.2)),(3.92,digit(-1.37,0.62,1.39,1.12)),(7.06,digit(-1.55,0.76,1.18,1.21)),(8.86,digit(0.85,0.45,0.97,0.88))]) | rot(0,0,26) | move(31.24,-3.12,-6.86))

@@ -1,4 +1,18 @@
-# M16 simple-shape experiment
+# M16 model history
+
+## Current Sculta model
+
+The [editable scenes and rebuild instructions](../../tools/assets/sources/m16-trial/README.md)
+cover the production rifle. The pickup, player, fallback and both soldier
+heights use 340 triangles, down from 364. The first-person model uses 956,
+up from 892, including 496 for the hands and arms. Its single frame now
+has 726 position vertices and 919 render vertices, down from 750 and 1,151.
+World and view each use one 256 by 256 texture. The view includes a separate
+painted hand row shared with the VR gloves. No new hardware timings were taken.
+
+The measurements and procedural geometry below describe the previous version.
+
+## Original simple-shape experiment
 
 ## What changed
 

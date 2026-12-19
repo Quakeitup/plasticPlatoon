@@ -3,9 +3,9 @@
   "generator": "tools/assets/build_mortar.py",
   "dependencies_sha256": {
     "build_mortar.py": "36376a63a753e482eaf9895ef5be199bdb4946f1c8ef7c02e2e863e635713d99",
-    "mortar_geometry.py": "8d2b73416e081080bf497d2a3fee49861f9501280240acc9ac52125f40cfd328",
-    "build_m16.py": "3f90819146186a316a6eb11cdf387923158b34bea43cc41eae211d2ef4a69717",
-    "m16_geometry.py": "730286d3b6e18f99727689d9b0f9107524d0930cba2b43a45483d051641d578d"
+    "mortar_geometry.py": "9528784eadc19e6ae4df724bcae534436b20c4e179edcea84099ea8e3b2c4dc8",
+    "build_m16.py": "fece385194a13aab83120d3c8c483651e58612a224bbd59044190da4e6a46687",
+    "m16_geometry.py": "d42618e8e44456a2e48cb78f1114fc0833311392524a43c9ac0c986eb7b3ead4"
   },
   "source_archive": {
     "path": "tools/assets/sources/platoon-originals.pk3",
@@ -205,7 +205,7 @@
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
         "file_bytes": 28480,
-        "sha256": "437873cb4cbe46f27c9fdb6ae56090c2d4b751c9ae90fe63091a98ae9a9722ce",
+        "sha256": "3ca54005ac41424d7a12552cb22d32e911820605da114373920a56d0e92e854a",
         "bounds": [
           [
             3.024773120880127,
@@ -417,7 +417,7 @@
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
         "file_bytes": 333328,
-        "sha256": "6c4d7e19bf3fc5b04b04ef9a9dfbac16e49e5d603354897cb14f4aa5238708d9",
+        "sha256": "f4a7e01e38b2e6a1ead305d17455ef71d84cd339023a05094390c0ce43e59150",
         "bounds": [
           [
             -51.995452880859375,
@@ -425,9 +425,9 @@
             -28.064104080200195
           ],
           [
-            54.27342624217272,
-            37.684186816215515,
-            37.41950713098049
+            54.273425340652466,
+            37.68418798595667,
+            37.41950774937868
           ]
         ]
       },
@@ -436,8 +436,8 @@
         "frames": 198
       },
       "validation": {
-        "max_vertex_quantization_error": 0.0544084738892,
-        "minimum_quantized_double_triangle_area": 0.0569450530761,
+        "max_vertex_quantization_error": 0.0528989730159,
+        "minimum_quantized_double_triangle_area": 0.0700904393766,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
@@ -575,12 +575,12 @@
     {
       "path": "models/weapons/v_bfg/tris.md2",
       "bytes": 28480,
-      "sha256": "437873cb4cbe46f27c9fdb6ae56090c2d4b751c9ae90fe63091a98ae9a9722ce"
+      "sha256": "3ca54005ac41424d7a12552cb22d32e911820605da114373920a56d0e92e854a"
     },
     {
       "path": "players/soldier/w_bfg.md2",
       "bytes": 333328,
-      "sha256": "6c4d7e19bf3fc5b04b04ef9a9dfbac16e49e5d603354897cb14f4aa5238708d9"
+      "sha256": "f4a7e01e38b2e6a1ead305d17455ef71d84cd339023a05094390c0ce43e59150"
     }
   ]
 }

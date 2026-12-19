@@ -4,8 +4,8 @@
   "dependencies_sha256": {
     "build_flamethrower.py": "2118f7eea690eafef87949bf0232dda839080566ce87570b316021d7d79b08f6",
     "flamethrower_geometry.py": "9df6fab20d8e410306effbc52188f95c56a002e42c06138e7d180c1bc193fa01",
-    "build_m16.py": "3f90819146186a316a6eb11cdf387923158b34bea43cc41eae211d2ef4a69717",
-    "m16_geometry.py": "730286d3b6e18f99727689d9b0f9107524d0930cba2b43a45483d051641d578d",
+    "build_m16.py": "fece385194a13aab83120d3c8c483651e58612a224bbd59044190da4e6a46687",
+    "m16_geometry.py": "d42618e8e44456a2e48cb78f1114fc0833311392524a43c9ac0c986eb7b3ead4",
     "md2_animation.py": "ded6af2787240ac7f2fd5b26edc7a33228699725c22e515f4187ec6485aaec90",
     "flamethrower_tanks.py": "8ccee6c0556f9a81fc2f7c58f5c88f18bf8942a322120ef6e30793feb980c5c8"
   },
@@ -271,7 +271,7 @@
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
         "file_bytes": 32708,
-        "sha256": "b69292e18bbda3b83ed21375ed660a3ba623c866473e365ac47cc51f02c25913",
+        "sha256": "1524098f866b871b6fde26dc6752b7a1c644af3c1ef49386c707d9b60de1178e",
         "bounds": [
           [
             -7.471540451049805,
@@ -716,7 +716,7 @@
     {
       "path": "models/weapons/v_hyperb/tris.md2",
       "bytes": 32708,
-      "sha256": "b69292e18bbda3b83ed21375ed660a3ba623c866473e365ac47cc51f02c25913"
+      "sha256": "1524098f866b871b6fde26dc6752b7a1c644af3c1ef49386c707d9b60de1178e"
     },
     {
       "path": "players/soldier/w_hyperblaster.md2",

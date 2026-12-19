@@ -14,8 +14,9 @@ from md2_assets import MD2
 from build_m16 import (atlas_uvs, encode_md2, rigid_transforms,
                        texture_bytes as shared_texture_bytes, COLORS, ALBEDO_SCALE)
 from build_soldier_height import transform_model, CONFIG as HEIGHT_CONFIG
-from pistol_geometry import build_pistol, GRIP
-from pistol_skin import view_texture_bytes
+from pistol_geometry import GRIP
+from pistol_sculta import build_pistol, export, DEPENDENCIES as SCULTA_INPUTS
+from pistol_finish import atlas as sculta_atlas
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = ROOT / 'baseq2'
@@ -30,7 +31,7 @@ VIEW_SKIN = 'models/weapons/v_blast/sidearm.png'
 BASELINES = {'view':{'triangles':1400,'position_vertices':700,'frames':1,'file_bytes':56768},
              'player':{'triangles':1580,'position_vertices':790,'frames':198,'file_bytes':694880},
              'enemy':{'triangles':1616,'position_vertices':808,'frames':475,'file_bytes':1616844}}
-DEPENDENCIES = ('build_pistol.py','pistol_geometry.py','pistol_skin.py','build_m16.py','m16_geometry.py')
+DEPENDENCIES = ('build_pistol.py','pistol_geometry.py','build_m16.py','m16_geometry.py',*SCULTA_INPUTS)
 
 
 def sha(data):
@@ -139,13 +140,13 @@ def ads_header(anchors):
 def build_assets():
     originals = json.loads((ROOT/'tools/assets/platoon-originals.json').read_text())
     meshes = {kind:build_pistol(kind) for kind in ('world','view')}
-    atlas = texture_bytes()
-    assets = {path:atlas for path in TEXTURES}
-    assets[VIEW_SKIN] = view_texture_bytes()
+    atlas = io.BytesIO()
+    sculta_atlas().save(atlas, format="PNG")
+    assets = dict.fromkeys((*TEXTURES, VIEW_SKIN), atlas.getvalue())
     manifest = dict(schema=1, generator='tools/assets/build_pistol.py',
         dependencies_sha256={p:sha((ROOT/'tools/assets'/p).read_bytes()) for p in DEPENDENCIES},
-        source_archive=originals['source_archive'], method='authored closed primitives; archived rigid poses',
-        hand='pistol_geometry.add_pistol_hand; sculpted right hand and uniform cuff',
+        source_archive=originals['source_archive'], method='Sculta 0.4.8-dev scenes; archived rigid poses',
+        hand='sources/pistol-trial/hand.sculta with the M16 cuff unwrap',
         palette='Molded soldier green throughout the first-person pistol, sight studs and hand; full player-color coverage', models=[])
     for path, role in MODELS.items():
         source = None if role == 'pickup' else MD2.read(source_bytes(originals,'baseq2/'+path),source_compat=True)
@@ -165,9 +166,8 @@ def build_assets():
             names = ['frame_1'] if source is None else [source.names[0]]
         skin = TEXTURES[0] if role == 'pickup' else TEXTURES[1]
         if role == 'view':
-            skin, uv = VIEW_SKIN, view_atlas_uvs(mesh)
-        else:
-            uv = atlas_uvs(mesh)
+            skin = VIEW_SKIN
+        uv = mesh['uvs']
         raw, validation = encode_md2(positions, normal_poses, mesh['faces'],uv,[skin],names)
         assets[path] = raw
         stats = MD2.read(raw).stats();stats.pop('frame_names')
@@ -189,8 +189,12 @@ def build_assets():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--verify',action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--verify',action='store_true')
+    mode.add_argument('--export-sculta',action='store_true',help='Rebuild checked GLBs and previews')
     args = parser.parse_args()
+    if args.export_sculta:
+        export()
     assets, manifest, header = build_assets()
     outputs = {BASE/p:raw for p,raw in assets.items()}
     outputs[MANIFEST] = (json.dumps(manifest,indent=2)+'\n').encode()

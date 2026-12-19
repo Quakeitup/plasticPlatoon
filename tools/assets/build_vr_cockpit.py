@@ -96,49 +96,53 @@ def cockpit():
     m = Mesh()
     # A wraparound chin window continues underneath the pilot. Keep the
     # centre clear from the horizon through a near-vertical look down.
-    m.box("rear floor", (-15, -20, -37), (-7, 20, -35), "dark", "seal")
+    m.box("rear floor", (-15, -19.6, -37), (-7, 19.6, -35), "dark", "seal")
     m.limb("rear trim", (-7, -19, -35), (-7, 19, -35), .65, .65, "shell", 8)
     m.box("bulkhead", (-16, -20, -36), (-14, 20, 15), "shell")
-    m.box("canopy", (-15, -17, 13.4), (17, 17, 16), "dark")
-    m.limb("brow", (16, -17, 13), (16, 17, 13), 1.15, 1.15, "shell", 8)
+    m.box("canopy", (-15, -17, 13.4), (17.45, 17, 16), "dark")
+    m.limb("brow", (16, -16.5, 13), (16, 16.5, 13), 1.15, 1.15, "shell", 8)
     m.limb("visor trim", (15, -16, 12.8), (15, 16, 12.8), .48, .48, "seal")
-    m.box("overhead", (13, -4.2, 11.8), (17, 4.2, 14.5), "panel")
-    placard(m, 12.8, 0, 13.1, 3.7, .95, "vent")
+    m.box("overhead", (13, -4.2, 11.5), (16.6, 4.2, 14.5), "panel")
+    placard(m, 12.7, 0, 13.1, 3.7, .95, "vent")
     for side in (-1, 1):
         y = side * 19
         m.box("door", (-14, y - 1, -36), (27, y + 1, -12), "dark", "lip")
-        m.limb("sill", (-14, y, -11.7), (26, y, -11.7), 1.4, 1.4, "shell", 8)
+        m.limb("sill", (-14.5, y, -11.7), (26, y, -11.7), 1.4, 1.4, "shell", 8)
         m.limb("window", (-14, y, -12), (-13, side * 16, 14), 1.7, 1.4, "shell")
         m.limb("rail", (-14, side * 16, 13), (16, side * 16, 13), 1.4, 1.4, "shell")
         # Sloping windshield mullions leave the centre and the chin windows clear.
-        foot = np.array([25, y, -12.5])
+        foot = np.array([25, y, -12.9])
         top = np.array([16, side * 15, 13])
         m.limb("pillar", foot, top, 1.15, .85, "shell", 8)
         m.limb("gasket", foot - [0, side, 0], top - [0, side * .75, 0], .4, .32, "seal")
         for t in (.12, .83):
             p = foot + t * (top - foot)
-            m.limb("collar", p, p + .06 * (top - foot), 1.35, 1.35, "dark", 8)
-            m.limb("band", p, p + .023 * (top - foot), 1.41, 1.41, "gold", 8)
+            # Share a ring at the color change to avoid overlapping sleeves.
+            seam = p + .023 * (top - foot)
+            m.limb("band", p, seam, 1.4, 1.4, "gold", 8, caps=(True, False))
+            m.limb("collar", seam, p + .06 * (top - foot), 1.4, 1.4, "dark", 8,
+                   caps=(False, True))
         m.box("grip console", (-7, side * 15 - 2.5, -35), (15, side * 15 + 2.5, -21), "panel")
         m.limb("lever", (7, side * 15, -21), (12, side * 14, -15), .7, .7, "rim")
         m.limb("grip", (12, side * 14, -16), (12, side * 14, -12), 1.2, 1.2, "seal", 8)
         m.limb("button", (12, side * 14, -12), (12, side * 14, -11.4), .7, .6, "red")
-        m.box("footwell", (-7, side * 15 - 5, -37), (26, side * 15 + 5, -35), "dark", "seal")
-        m.limb("floor trim", (-7, side * 10, -35), (25, side * 10, -35), .65, .65, "shell", 8)
+        m.box("footwell", (-7, side * 14.8 - 4.8, -37), (26, side * 14.8 + 4.8, -35), "dark", "seal")
+        m.limb("floor trim", (-6.7, side * 10, -35), (25, side * 10, -35), .5, .5, "shell", 8)
         m.limb("chin trim", (25, side * 10, -35), (24, side * 9, -19), .65, .65, "shell", 8)
 
         # Separate instrument pods leave a wide central gap between the gauges.
         y = side * 13
         m.box("dash", (22.5, y - 5.8, -22), (25, y + 5.8, -8), "shell", "lip")
         m.box("fascia", (22, y - 5.2, -21.5), (22.7, y + 5.2, -8.4), "panel")
-        m.box("shade", (21, y - 5.8, -8.5), (25, y + 5.8, -7.6), "seal", "dark")
-        m.limb("padded edge", (21, y - 5.8, -8), (21, y + 5.8, -8), .48, .48, "shell", 8)
+        m.box("shade", (21, y - 6.1, -8.5), (25.4, y + 6.1, -7.6), "seal", "dark")
+        m.limb("padded edge", (21, y - 5.8, -8), (21, y + 5.8, -8), .78, .78, "shell", 8)
         instrument(m, y, 3.7, "speed" if side > 0 else "climb")
-        placard(m, 21.9, y, -20.5, 4.7, .45, "bands")
-        placard(m, 21.9, y - side * 3.4, -18, 1.3, 1.3, "star")
+        # X rounds in ~0.17-unit steps. Keep the graphics ahead of the fascia.
+        placard(m, 21.75, y, -20.5, 4.7, .45, "bands")
+        placard(m, 21.75, y - side * 3.4, -18, 1.3, 1.3, "star")
         for i, color in enumerate(("mint", "gold", "red")):
             switch = y + side * (-1 + 2 * i)
-            m.box("switch", (21.7, switch - .8, -19.5), (22.6, switch + .8, -16.6), "seal")
+            m.box("switch", (21.7, switch - .8, -19.5), (22.35, switch + .8, -16.6), "seal")
             z = -18.5 if i == 2 else -17.5
             m.box("rocker", (21.1, switch - .55, z - .6), (21.8, switch + .55, z + .6), color)
     return m

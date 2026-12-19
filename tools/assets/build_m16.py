@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Build the simple-shape M16 and preserve the project's authored weapon poses.
+"""Build the Sculta M16 and preserve the project's authored weapon poses.
 
-Geometry is authored by m16_geometry.py. Existing archived weapons supply only
+Geometry is imported by m16_sculta.py. Existing archived weapons supply only
 coordinate-system/animation references, never replacement topology. All new
 models share one small diffuse atlas and keep the runtime's existing asset paths.
 """
@@ -257,21 +257,27 @@ def encode_md2(positions, normals, ccw_faces, uvs, skins, names):
 
 
 def build_assets():
-    from m16_geometry import build_m16
+    from m16_sculta import build_m16, DEPENDENCIES
+    from m16_finish import atlas, paint, TILES
     from build_soldier_height import transform_model, CONFIG as HEIGHT_CONFIG
 
     originals = json.loads(ORIGINALS.read_text())
     meshes = {detail: build_m16(detail=detail) for detail in ("world", "view")}
-    atlas = rifle_texture_bytes()
-    outputs = {path: atlas for path in TEXTURES}
+    outputs = {}
+    for path, image in zip(TEXTURES, (atlas(), atlas(), paint())):
+        raw = io.BytesIO()
+        image.save(raw, format="PNG")
+        outputs[path] = raw.getvalue()
     manifest = {"schema": 1, "generator": "tools/assets/build_m16.py",
                 "generator_sha256": sha(Path(__file__).read_bytes()),
                 "geometry_sha256": sha((ROOT / "tools/assets/m16_geometry.py").read_bytes()),
                 "source_archive": originals["source_archive"],
-                "method": "authored primitives; archived rigid animation poses; no decimation",
+                "method": "Sculta 0.4.8-dev scenes; archived rigid animation poses; no decimation",
+                "dependencies_sha256": {p: sha((MANIFEST.parent / p).read_bytes())
+                                        for p in (*DEPENDENCIES,"sources/m16-trial/exports.json")},
                 "comparison_baseline": "reviewed shipped outputs at 7b30465800c9aa479d4e231010772e49a4358559",
-                "atlas": {"size": [ATLAS_SIZE, ATLAS_SIZE], "tiles": list(MATERIALS), "inset_pixels": 4,
-                          "albedo_scale": ALBEDO_SCALE,
+                "atlas": {"size": [ATLAS_SIZE, ATLAS_SIZE], "tiles": {k: list(v) for k,v in TILES.items()},
+                          "hand_row": [128, 192], "view_sha256": sha(outputs[TEXTURES[2]]),
                           "sha256": sha(outputs[TEXTURES[0]])}, "models": [], "textures": list(TEXTURES)}
     for path, role in MODELS.items():
         source = MD2.read(source_bytes(originals, "baseq2/" + path), source_compat=True)
@@ -298,7 +304,7 @@ def build_assets():
             names = [source.names[0]] * frames
         skin = TEXTURES[2] if role == "view" else TEXTURES[1] if role == "pickup" else TEXTURES[0]
         try:
-            raw, validation = encode_md2(positions, normal_poses, faces, atlas_uvs(mesh), [skin], names)
+            raw, validation = encode_md2(positions, normal_poses, faces, mesh["uvs"], [skin], names)
         except ValueError as exc:
             raise ValueError(f"{path}: {exc}") from exc
         outputs[path] = raw
@@ -338,7 +344,13 @@ def main():
     parser.add_argument("--verify", action="store_true", help="rebuild and compare without writing")
     parser.add_argument("--output", type=Path, default=BASE, help="baseq2 output directory")
     parser.add_argument("--manifest", type=Path, default=MANIFEST)
+    parser.add_argument("--export-sculta", action="store_true", help="refresh checked GLBs after editing Sculta sources")
     args = parser.parse_args()
+    if args.export_sculta:
+        if args.verify:
+            parser.error("--export-sculta writes inputs and cannot be used with --verify")
+        from m16_sculta import export
+        export()
     assets, manifest = build_assets()
     outputs = {args.output / path: raw for path, raw in assets.items()}
     outputs[args.manifest] = (json.dumps(manifest, indent=2) + "\n").encode()

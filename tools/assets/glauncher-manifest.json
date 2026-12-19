@@ -3,9 +3,9 @@
   "generator": "tools/assets/build_glauncher.py",
   "dependencies_sha256": {
     "build_glauncher.py": "7204ebd9e9a1e4e5cd8eb5bf77a4448fb66fdba4bccac863ea69f0fc3ff8b89d",
-    "glauncher_geometry.py": "1411e5c0df235561bb8fed10e1f98d7b6b37dd76fc0493fb613a04042c2d0deb",
-    "build_m16.py": "3f90819146186a316a6eb11cdf387923158b34bea43cc41eae211d2ef4a69717",
-    "m16_geometry.py": "730286d3b6e18f99727689d9b0f9107524d0930cba2b43a45483d051641d578d"
+    "glauncher_geometry.py": "658ec416063e81e1bb94b676795918e2e15e5555851d625a58d64ffa2ad545f8",
+    "build_m16.py": "fece385194a13aab83120d3c8c483651e58612a224bbd59044190da4e6a46687",
+    "m16_geometry.py": "d42618e8e44456a2e48cb78f1114fc0833311392524a43c9ac0c986eb7b3ead4"
   },
   "source_archive": {
     "path": "tools/assets/sources/platoon-originals.pk3",
@@ -58,7 +58,7 @@
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
         "file_bytes": 13936,
-        "sha256": "028b472db39e27cbd4722e37bd1badd55a560a3257758e05e82d50188c40a832",
+        "sha256": "5f4148bbd6c028b436b43962033a5e1cd39e169ce440775271fe6f03d034a4b5",
         "bounds": [
           [
             -24.639999389648438,
@@ -74,8 +74,8 @@
       },
       "pose_transfer": null,
       "validation": {
-        "max_vertex_quantization_error": 0.0992749956788,
-        "minimum_quantized_double_triangle_area": 0.159434553571,
+        "max_vertex_quantization_error": 0.0970421054847,
+        "minimum_quantized_double_triangle_area": 0.139505234375,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
@@ -205,7 +205,7 @@
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
         "file_bytes": 40184,
-        "sha256": "55ef9e76dbde0a48eca07589c94e5b1cb94a84fef1e22984ffdfd3d73ec6a797",
+        "sha256": "45f5c576a18451b739713b69713217e6cd86a21fbdb9bee0b3c2ebf59c2d54a2",
         "bounds": [
           [
             -5.75,
@@ -407,7 +407,7 @@
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
         "file_bytes": 330712,
-        "sha256": "0a9646eaab40303fe096cb84a0c6e4e0d14548d7e755d5c8b32b105a006e7ba1",
+        "sha256": "1f92c0e62c8b0980df7c5629070237ba90999f370dbd7a7afe6b64e7fe4a544a",
         "bounds": [
           [
             -50.21302795410156,
@@ -427,7 +427,7 @@
       },
       "validation": {
         "max_vertex_quantization_error": 0.0437777497403,
-        "minimum_quantized_double_triangle_area": 0.0165274427754,
+        "minimum_quantized_double_triangle_area": 0.0148651934721,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
@@ -545,7 +545,7 @@
     {
       "path": "models/weapons/g_launch/tris.md2",
       "bytes": 13936,
-      "sha256": "028b472db39e27cbd4722e37bd1badd55a560a3257758e05e82d50188c40a832"
+      "sha256": "5f4148bbd6c028b436b43962033a5e1cd39e169ce440775271fe6f03d034a4b5"
     },
     {
       "path": "models/weapons/v_launch/skin.png",
@@ -555,12 +555,12 @@
     {
       "path": "models/weapons/v_launch/tris.md2",
       "bytes": 40184,
-      "sha256": "55ef9e76dbde0a48eca07589c94e5b1cb94a84fef1e22984ffdfd3d73ec6a797"
+      "sha256": "45f5c576a18451b739713b69713217e6cd86a21fbdb9bee0b3c2ebf59c2d54a2"
     },
     {
       "path": "players/soldier/w_glauncher.md2",
       "bytes": 330712,
-      "sha256": "0a9646eaab40303fe096cb84a0c6e4e0d14548d7e755d5c8b32b105a006e7ba1"
+      "sha256": "1f92c0e62c8b0980df7c5629070237ba90999f370dbd7a7afe6b64e7fe4a544a"
     }
   ]
 }

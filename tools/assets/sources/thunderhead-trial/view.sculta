@@ -1,0 +1,19 @@
+# Replace the distant sight block with a clear channel at Z = 7.
+del("Rear")
+Notch = deep(end([(-2.25,4.41),(2.25,4.41),(1.92,7.12),(1.61,7.48),(0.96,7.48),(0.58,6.01),(-0.58,6.01),(-0.96,7.48),(-1.61,7.48),(-1.92,7.12)],29.6,32.55))
+# Bolt and charging tab travel together in the right-side recess.
+Port = deep(slab([(40.9,0.16),(53.53,0.16),(53.53,2.94),(40.9,2.94)],0.42) | move(0,-3.79,0))
+Bolt = leaf(slab([(46.32,0.46),(52.94,0.46),(52.94,2.59),(46.32,2.59)],0.52) | move(0,-4.21,0))
+Tab = body(slab([(48.21,1.01),(50.78,1.01),(50.23,2.07),(48.21,2.07)],0.88) | move(0,-5.12,0))
+# Bring the sleeve around the outside of the drum. The wrist turns inward
+# only after the cuff is past the front cover.
+del("LeftSleeve")
+LeftSleeve = uniform(forward([(0,ring(14.8,-0.1,3.7,4.05)),(12,ring(15.1,0.6,4.35,4.65)),(36,ring(13.24,0.28,3.36,3.43)),(38,ring(13.02,0.15,3.79,4.0)),(42,ring(11.81,0.12,3.52,3.73)),(44.6,ring(9.42,0,2.57,2.64)),(49.8,ring(3.16,0.3,2.69,2.78))]) | rot(0,-25,0) | move(16,0,-26.5))
+LeftPalm = LeftPalm | move(2.4,0,0)
+LeftThumb = LeftThumb | move(2.4,0,0)
+Little = Little | move(2.4,0,0)
+Ring = Ring | move(2.4,0,0)
+Middle = Middle | move(2.4,0,0)
+Pointer = Pointer | move(2.4,0,0)
+# Seat the finger curl slightly forward to keep knuckles distinct in packed frames.
+RightFingers = RightFingers | move(0.18,0,0)

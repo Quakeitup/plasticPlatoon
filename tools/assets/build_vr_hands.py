@@ -36,8 +36,8 @@ def sleeve(mesh):
         (-3.34, .81, 1.00), (-3.25, .97, 1.14),
         (-2.40, .94, 1.10), (-2.30, .84, 1.00))], "cuff")
     mesh.loft("rim", [section(x, -.34, -.12, ry, rz) for x, ry, rz in (
-        (-2.53, .92, 1.09), (-2.48, .99, 1.15),
-        (-2.34, .99, 1.15), (-2.28, .86, 1.01))], "plastic")
+        (-2.50, .92, 1.09), (-2.45, .99, 1.15),
+        (-2.34, .99, 1.15), (-2.24, .86, 1.01))], "plastic")
     mesh.loft("palm", [section(*row) for row in (
         (-2.54, -.34, -.12, .82, .96), (-2.04, -.35, -.11, .80, .96),
         (-1.52, -.40, -.06, .88, 1.16, .92), (-.74, -.61, -.02, .83, 1.37, .74),
@@ -109,7 +109,14 @@ def models():
         raise ValueError("Grip motion changed glove topology")
     positions = np.array([pose["vertices"] for pose in poses])
     normals = np.array([pose["normals"] for pose in poses])
-    faces, uvs = np.array(poses[0]["faces"]), atlas_uvs(poses[0])
+    # VR shares the first-person M16 pigment override. Use the smooth palm
+    # swatch and plain plastic strips so no rifle graphics land on a glove.
+    faces = np.array(poses[0]["faces"])
+    from m16_finish import TILES
+    swatches = {"hand": (128, 128, 64, 64), "plastic": TILES["shell"],
+                "cuff": TILES["shade"], "edge": TILES["glint"]}
+    rects = np.asarray([swatches[key] for key in poses[0]["materials"]])[:, None, :]
+    uvs = (rects[:, :, :2] + 2.5 + np.asarray(poses[0]["uvs"]) * (rects[:, :, 2:] - 5)) / 256
     for hand, scale, winding in (("r", (1, 1, 1), [0, 1, 2]), ("l", (1, -1, 1), [0, 2, 1])):
         data, _ = encode_md2(positions * scale, normals * scale, faces[:, winding],
                              uvs[:, winding], [SKIN], ["relaxed", "grip"])

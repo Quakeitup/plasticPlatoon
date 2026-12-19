@@ -2,11 +2,22 @@
   "schema": 1,
   "generator": "tools/assets/build_shotgun.py",
   "dependencies_sha256": {
-    "build_shotgun.py": "1cc1d73a998ccc920a3d6fc80d893288e7b8a61954a3c035a92e27f6d95733c6",
-    "shotgun_geometry.py": "4c906360977f76400dd31a331911903ebffb39207b27739690af8b0018f88a19",
-    "build_m16.py": "3f90819146186a316a6eb11cdf387923158b34bea43cc41eae211d2ef4a69717",
-    "m16_geometry.py": "730286d3b6e18f99727689d9b0f9107524d0930cba2b43a45483d051641d578d",
-    "shotgun_parts.py": "6d9c2c352c15ef7afb25cccc6896bb15c2886c3aeb097caee6b804a2dd4715e0"
+    "build_shotgun.py": "4b0e5232472360227a945c7c81e7e6a0ae76c5154afcf80792f83cf8ace8dc63",
+    "shotgun_geometry.py": "f0924d66ad3a15e7fa9be24eda87c2f045a0a324117f54db342c22c97312a7a1",
+    "build_m16.py": "fece385194a13aab83120d3c8c483651e58612a224bbd59044190da4e6a46687",
+    "m16_geometry.py": "d42618e8e44456a2e48cb78f1114fc0833311392524a43c9ac0c986eb7b3ead4",
+    "shotgun_parts.py": "6d9c2c352c15ef7afb25cccc6896bb15c2886c3aeb097caee6b804a2dd4715e0",
+    "shotgun_sculta.py": "e3eb17bc69ab6b46dfdaa5659249c23a6e8cde978e107ad0e42002643629d566",
+    "shotgun_finish.py": "d4794b343a78b9421d741a8e7781abfacc16da6ec2810256b9eca28cd89f6093",
+    "sculta_mesh.py": "588158058cd7aa90c7a8abf2f126d486da7743ccefca9a2c765158808f80a67d",
+    "m16_sculta.py": "f4c86a5e999f7f3c69fd8eb46d43ae9d38bc8176b3d1fe147711223705b2c36e",
+    "m16_finish.py": "1661c57bc987b7aea6a7b28a876c8dfd26eaf4cfb01aef9d23f1ec51b691dfee",
+    "sources/m16-trial/hands.sculta": "544e2c8fe21cee8e2454157f6cf44ea9709d1cf9a85d60643044534924ff2eab",
+    "sources/shotgun-trial/world.sculta": "d585efa82519ee632ccfec83d46486c9b3d732a1e5b6db031be2bc1ada7f627d",
+    "sources/shotgun-trial/view.sculta": "967d9eedd1c465d079c5240663f592e06fd3c35c23e375d5b6cdc313eb47a683",
+    "sources/shotgun-trial/world.glb": "46f55fec5bbc6749025892a54fdd2ade177436385da2da8083645befe6692355",
+    "sources/shotgun-trial/view.glb": "1d87b49c04a765e4f62382c2ee4fde3a3f0681d3f9825a8591e4e8514e95cd35",
+    "sources/shotgun-trial/exports.json": "c8f56291b367aa59ad75503eb89dfb980c3cb0809d5eb369d75b5e391d9fd637"
   },
   "source_archive": {
     "path": "tools/assets/sources/platoon-originals.pk3",
@@ -19,7 +30,7 @@
       "Inherited soldier portrait PCXs"
     ]
   },
-  "method": "authored closed primitives; archived rigid poses",
+  "method": "Sculta 0.4.8-dev scenes; archived rigid poses",
   "hand": "Molded grip hand and cupped support hand; the wrist follows the pump around an anchored elbow",
   "palette": "Player-colored molded plastic with soft barrel highlights, pump grooves and molded receiver details",
   "models": [
@@ -33,9 +44,9 @@
         "file_bytes": 33004
       },
       "after": {
-        "triangles": 388,
-        "position_vertices": 358,
-        "render_vertices": 512,
+        "triangles": 324,
+        "position_vertices": 260,
+        "render_vertices": 384,
         "frames": 1,
         "skin_references": [
           "models/weapons/g_shotg/skin.png"
@@ -44,29 +55,29 @@
           256,
           256
         ],
-        "gl_command_primitives": 123,
-        "gl_command_triangles": 388,
+        "gl_command_primitives": 114,
+        "gl_command_triangles": 324,
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
-        "file_bytes": 15140,
-        "sha256": "4aca4ce0e313f14af07e8f3e65e3dba0a260c3f438cada5f03b3c7bb17f7ba3f",
+        "file_bytes": 12568,
+        "sha256": "f2bf749f46024ec554b63c58a51993441d71bf2142a3f417a779aa3266492642",
         "bounds": [
           [
             -29.0,
-            -1.5325313806533813,
-            8.026000022888184
+            -1.8907999992370605,
+            8.037599563598633
           ],
           [
             29.261000737547874,
-            1.5325313992798328,
-            21.51679991185665
+            1.8908000690862536,
+            21.574799712747335
           ]
         ]
       },
       "pose_transfer": null,
       "validation": {
-        "max_vertex_quantization_error": 0.112894302772,
-        "minimum_quantized_double_triangle_area": 0.0966997311534,
+        "max_vertex_quantization_error": 0.11398146131,
+        "minimum_quantized_double_triangle_area": 0.255075705512,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
@@ -102,74 +113,74 @@
       ],
       "parts": [
         {
-          "name": "stock",
+          "name": "band",
           "first_triangle": 0,
-          "triangle_count": 44
-        },
-        {
-          "name": "butt_plate",
-          "first_triangle": 44,
-          "triangle_count": 20
-        },
-        {
-          "name": "receiver",
-          "first_triangle": 64,
-          "triangle_count": 60
-        },
-        {
-          "name": "pistol_grip",
-          "first_triangle": 124,
-          "triangle_count": 20
-        },
-        {
-          "name": "trigger_guard",
-          "first_triangle": 144,
-          "triangle_count": 40
+          "triangle_count": 12
         },
         {
           "name": "barrel",
-          "first_triangle": 184,
+          "first_triangle": 12,
           "triangle_count": 32
         },
         {
-          "name": "magazine_tube",
-          "first_triangle": 216,
+          "name": "front_sight",
+          "first_triangle": 44,
+          "triangle_count": 12
+        },
+        {
+          "name": "trigger_guard",
+          "first_triangle": 56,
+          "triangle_count": 28
+        },
+        {
+          "name": "grip",
+          "first_triangle": 84,
+          "triangle_count": 16
+        },
+        {
+          "name": "leftbar",
+          "first_triangle": 100,
+          "triangle_count": 12
+        },
+        {
+          "name": "pad",
+          "first_triangle": 112,
           "triangle_count": 20
         },
         {
-          "name": "barrel_band",
-          "first_triangle": 236,
-          "triangle_count": 12
-        },
-        {
           "name": "pump",
+          "first_triangle": 132,
+          "triangle_count": 44
+        },
+        {
+          "name": "rear",
+          "first_triangle": 176,
+          "triangle_count": 12
+        },
+        {
+          "name": "receiver",
+          "first_triangle": 188,
+          "triangle_count": 60
+        },
+        {
+          "name": "rightbar",
           "first_triangle": 248,
-          "triangle_count": 76
-        },
-        {
-          "name": "action_bar_-1",
-          "first_triangle": 324,
           "triangle_count": 12
         },
         {
-          "name": "action_bar_1",
-          "first_triangle": 336,
+          "name": "stock",
+          "first_triangle": 260,
+          "triangle_count": 32
+        },
+        {
+          "name": "trigger",
+          "first_triangle": 292,
           "triangle_count": 12
         },
         {
-          "name": "rear_sight_right",
-          "first_triangle": 348,
-          "triangle_count": 12
-        },
-        {
-          "name": "rear_sight_left",
-          "first_triangle": 360,
-          "triangle_count": 12
-        },
-        {
-          "name": "front_sight",
-          "first_triangle": 372,
-          "triangle_count": 16
+          "name": "tube",
+          "first_triangle": 304,
+          "triangle_count": 20
         }
       ]
     },
@@ -183,9 +194,9 @@
         "file_bytes": 55136
       },
       "after": {
-        "triangles": 844,
-        "position_vertices": 646,
-        "render_vertices": 963,
+        "triangles": 836,
+        "position_vertices": 556,
+        "render_vertices": 706,
         "frames": 40,
         "skin_references": [
           "models/weapons/v_shotg/skin.png"
@@ -194,29 +205,29 @@
           256,
           256
         ],
-        "gl_command_primitives": 225,
-        "gl_command_triangles": 844,
+        "gl_command_primitives": 228,
+        "gl_command_triangles": 836,
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
-        "file_bytes": 133232,
-        "sha256": "9da4b20a37e896cc9efa58d43e60179bf748ae09eee8e3ed5470a6c799866f09",
+        "file_bytes": 118224,
+        "sha256": "34faf2bcde41e371064b7e53f86467b29381fab007a3bd9b5761cc53912b4c7d",
         "bounds": [
           [
             -7.095017910003662,
-            -16.244497299194336,
-            -31.384227752685547
+            -16.243988037109375,
+            -31.380456924438477
           ],
           [
             58.75958275794983,
-            10.491797141730785,
-            -5.881457321345806
+            3.384550303220749,
+            -5.750338226556778
           ]
         ]
       },
       "pose_transfer": null,
       "validation": {
-        "max_vertex_quantization_error": 0.141894722717,
-        "minimum_quantized_double_triangle_area": 0.125831525594,
+        "max_vertex_quantization_error": 0.141143086212,
+        "minimum_quantized_double_triangle_area": 0.025957112371,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
@@ -291,124 +302,134 @@
       ],
       "parts": [
         {
-          "name": "stock",
+          "name": "band",
           "first_triangle": 0,
-          "triangle_count": 44
-        },
-        {
-          "name": "butt_plate",
-          "first_triangle": 44,
-          "triangle_count": 20
-        },
-        {
-          "name": "receiver",
-          "first_triangle": 64,
-          "triangle_count": 60
-        },
-        {
-          "name": "pistol_grip",
-          "first_triangle": 124,
-          "triangle_count": 20
-        },
-        {
-          "name": "trigger_guard",
-          "first_triangle": 144,
-          "triangle_count": 40
+          "triangle_count": 12
         },
         {
           "name": "barrel",
-          "first_triangle": 184,
-          "triangle_count": 44
-        },
-        {
-          "name": "magazine_tube",
-          "first_triangle": 228,
-          "triangle_count": 20
-        },
-        {
-          "name": "barrel_band",
-          "first_triangle": 248,
-          "triangle_count": 12
-        },
-        {
-          "name": "pump",
-          "first_triangle": 260,
-          "triangle_count": 76
-        },
-        {
-          "name": "action_bar_-1",
-          "first_triangle": 336,
-          "triangle_count": 12
-        },
-        {
-          "name": "action_bar_1",
-          "first_triangle": 348,
-          "triangle_count": 12
-        },
-        {
-          "name": "rear_sight_right",
-          "first_triangle": 360,
-          "triangle_count": 12
-        },
-        {
-          "name": "rear_sight_left",
-          "first_triangle": 372,
-          "triangle_count": 12
+          "first_triangle": 12,
+          "triangle_count": 32
         },
         {
           "name": "front_sight",
-          "first_triangle": 384,
+          "first_triangle": 44,
+          "triangle_count": 12
+        },
+        {
+          "name": "trigger_guard",
+          "first_triangle": 56,
+          "triangle_count": 28
+        },
+        {
+          "name": "grip",
+          "first_triangle": 84,
           "triangle_count": 16
         },
         {
-          "name": "arm_right",
-          "first_triangle": 400,
+          "name": "leftbar",
+          "first_triangle": 100,
+          "triangle_count": 12
+        },
+        {
+          "name": "rear_sight",
+          "first_triangle": 112,
+          "triangle_count": 28
+        },
+        {
+          "name": "pad",
+          "first_triangle": 140,
           "triangle_count": 20
         },
         {
-          "name": "cuff_right",
-          "first_triangle": 420,
-          "triangle_count": 20
-        },
-        {
-          "name": "hand_right_wrist",
-          "first_triangle": 440,
-          "triangle_count": 20
-        },
-        {
-          "name": "hand_right_palm",
-          "first_triangle": 460,
-          "triangle_count": 76
-        },
-        {
-          "name": "hand_right_thumb",
-          "first_triangle": 536,
+          "name": "pump",
+          "first_triangle": 160,
           "triangle_count": 44
         },
         {
-          "name": "hand_right_fingers",
-          "first_triangle": 580,
+          "name": "receiver",
+          "first_triangle": 204,
           "triangle_count": 60
         },
         {
-          "name": "arm_left",
-          "first_triangle": 640,
-          "triangle_count": 56
+          "name": "rightbar",
+          "first_triangle": 264,
+          "triangle_count": 12
+        },
+        {
+          "name": "stock",
+          "first_triangle": 276,
+          "triangle_count": 32
+        },
+        {
+          "name": "trigger",
+          "first_triangle": 308,
+          "triangle_count": 12
+        },
+        {
+          "name": "tube",
+          "first_triangle": 320,
+          "triangle_count": 20
+        },
+        {
+          "name": "hand_index",
+          "first_triangle": 340,
+          "triangle_count": 36
         },
         {
           "name": "hand_left_palm",
-          "first_triangle": 696,
-          "triangle_count": 60
+          "first_triangle": 376,
+          "triangle_count": 44
         },
         {
-          "name": "hand_left_fingers",
-          "first_triangle": 756,
-          "triangle_count": 44
+          "name": "arm_left",
+          "first_triangle": 420,
+          "triangle_count": 80
         },
         {
           "name": "hand_left_thumb",
-          "first_triangle": 800,
+          "first_triangle": 500,
+          "triangle_count": 36
+        },
+        {
+          "name": "hand_little",
+          "first_triangle": 536,
+          "triangle_count": 26
+        },
+        {
+          "name": "hand_middle",
+          "first_triangle": 562,
+          "triangle_count": 26
+        },
+        {
+          "name": "hand_pointer",
+          "first_triangle": 588,
+          "triangle_count": 26
+        },
+        {
+          "name": "hand_rightfingers",
+          "first_triangle": 614,
           "triangle_count": 44
+        },
+        {
+          "name": "hand_right_palm",
+          "first_triangle": 658,
+          "triangle_count": 36
+        },
+        {
+          "name": "arm_right",
+          "first_triangle": 694,
+          "triangle_count": 80
+        },
+        {
+          "name": "hand_right_thumb",
+          "first_triangle": 774,
+          "triangle_count": 36
+        },
+        {
+          "name": "hand_ring",
+          "first_triangle": 810,
+          "triangle_count": 26
         }
       ]
     },
@@ -422,9 +443,9 @@
         "file_bytes": 615336
       },
       "after": {
-        "triangles": 388,
-        "position_vertices": 358,
-        "render_vertices": 512,
+        "triangles": 324,
+        "position_vertices": 260,
+        "render_vertices": 384,
         "frames": 198,
         "skin_references": [
           "models/weapons/v_shotg/skin.png"
@@ -433,22 +454,22 @@
           256,
           256
         ],
-        "gl_command_primitives": 123,
-        "gl_command_triangles": 388,
+        "gl_command_primitives": 114,
+        "gl_command_triangles": 324,
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
-        "file_bytes": 305124,
-        "sha256": "1424a627371431e7e1a8d96d5c3e8514b1b71a9c59b454d3f1fecca93eee8503",
+        "file_bytes": 225328,
+        "sha256": "c687af855705510b248e39ac298755d11c55a7dc68cfbe183977ee84b2a1e8b0",
         "bounds": [
           [
-            -53.32327651977539,
-            -32.396766662597656,
-            -24.362205505371094
+            -53.328880310058594,
+            -32.45904541015625,
+            -24.421993255615234
           ],
           [
-            56.204753667116165,
-            39.611215360462666,
-            38.294736571609974
+            56.218471959233284,
+            39.61740633845329,
+            38.354809403419495
           ]
         ]
       },
@@ -457,8 +478,8 @@
         "frames": 198
       },
       "validation": {
-        "max_vertex_quantization_error": 0.0510905374596,
-        "minimum_quantized_double_triangle_area": 0.00478584577131,
+        "max_vertex_quantization_error": 0.0519965999515,
+        "minimum_quantized_double_triangle_area": 0.0304021402441,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
@@ -691,74 +712,74 @@
       ],
       "parts": [
         {
-          "name": "stock",
+          "name": "band",
           "first_triangle": 0,
-          "triangle_count": 44
-        },
-        {
-          "name": "butt_plate",
-          "first_triangle": 44,
-          "triangle_count": 20
-        },
-        {
-          "name": "receiver",
-          "first_triangle": 64,
-          "triangle_count": 60
-        },
-        {
-          "name": "pistol_grip",
-          "first_triangle": 124,
-          "triangle_count": 20
-        },
-        {
-          "name": "trigger_guard",
-          "first_triangle": 144,
-          "triangle_count": 40
+          "triangle_count": 12
         },
         {
           "name": "barrel",
-          "first_triangle": 184,
+          "first_triangle": 12,
           "triangle_count": 32
         },
         {
-          "name": "magazine_tube",
-          "first_triangle": 216,
+          "name": "front_sight",
+          "first_triangle": 44,
+          "triangle_count": 12
+        },
+        {
+          "name": "trigger_guard",
+          "first_triangle": 56,
+          "triangle_count": 28
+        },
+        {
+          "name": "grip",
+          "first_triangle": 84,
+          "triangle_count": 16
+        },
+        {
+          "name": "leftbar",
+          "first_triangle": 100,
+          "triangle_count": 12
+        },
+        {
+          "name": "pad",
+          "first_triangle": 112,
           "triangle_count": 20
         },
         {
-          "name": "barrel_band",
-          "first_triangle": 236,
-          "triangle_count": 12
-        },
-        {
           "name": "pump",
+          "first_triangle": 132,
+          "triangle_count": 44
+        },
+        {
+          "name": "rear",
+          "first_triangle": 176,
+          "triangle_count": 12
+        },
+        {
+          "name": "receiver",
+          "first_triangle": 188,
+          "triangle_count": 60
+        },
+        {
+          "name": "rightbar",
           "first_triangle": 248,
-          "triangle_count": 76
-        },
-        {
-          "name": "action_bar_-1",
-          "first_triangle": 324,
           "triangle_count": 12
         },
         {
-          "name": "action_bar_1",
-          "first_triangle": 336,
+          "name": "stock",
+          "first_triangle": 260,
+          "triangle_count": 32
+        },
+        {
+          "name": "trigger",
+          "first_triangle": 292,
           "triangle_count": 12
         },
         {
-          "name": "rear_sight_right",
-          "first_triangle": 348,
-          "triangle_count": 12
-        },
-        {
-          "name": "rear_sight_left",
-          "first_triangle": 360,
-          "triangle_count": 12
-        },
-        {
-          "name": "front_sight",
-          "first_triangle": 372,
-          "triangle_count": 16
+          "name": "tube",
+          "first_triangle": 304,
+          "triangle_count": 20
         }
       ]
     },
@@ -772,9 +793,9 @@
         "file_bytes": 1401944
       },
       "after": {
-        "triangles": 388,
-        "position_vertices": 358,
-        "render_vertices": 512,
+        "triangles": 324,
+        "position_vertices": 260,
+        "render_vertices": 384,
         "frames": 475,
         "skin_references": [
           "models/weapons/v_shotg/skin.png"
@@ -783,22 +804,22 @@
           256,
           256
         ],
-        "gl_command_primitives": 123,
-        "gl_command_triangles": 388,
+        "gl_command_primitives": 114,
+        "gl_command_triangles": 324,
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
-        "file_bytes": 712868,
-        "sha256": "63cf3ba720d987617f02cd59a20364b83105fe5ba2f0be88df235cad7b4e7da1",
+        "file_bytes": 524488,
+        "sha256": "2fa270f707fe0ead7e466f92428e08aac5c7b26bcbe081018b75a20b39b8c4e1",
         "bounds": [
           [
-            -41.212364196777344,
-            -40.247066497802734,
-            -24.515464782714844
+            -41.20669174194336,
+            -40.289669036865234,
+            -24.55425453186035
           ],
           [
-            61.61216936260462,
-            39.640331000089645,
-            43.55883118510246
+            61.61379227042198,
+            39.65555976331234,
+            43.6414639800787
           ]
         ]
       },
@@ -807,8 +828,8 @@
         "frames": 475
       },
       "validation": {
-        "max_vertex_quantization_error": 0.0515574990354,
-        "minimum_quantized_double_triangle_area": 0.00431513994122,
+        "max_vertex_quantization_error": 0.0518124323326,
+        "minimum_quantized_double_triangle_area": 0.0254772906523,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
@@ -1318,74 +1339,74 @@
       ],
       "parts": [
         {
-          "name": "stock",
+          "name": "band",
           "first_triangle": 0,
-          "triangle_count": 44
-        },
-        {
-          "name": "butt_plate",
-          "first_triangle": 44,
-          "triangle_count": 20
-        },
-        {
-          "name": "receiver",
-          "first_triangle": 64,
-          "triangle_count": 60
-        },
-        {
-          "name": "pistol_grip",
-          "first_triangle": 124,
-          "triangle_count": 20
-        },
-        {
-          "name": "trigger_guard",
-          "first_triangle": 144,
-          "triangle_count": 40
+          "triangle_count": 12
         },
         {
           "name": "barrel",
-          "first_triangle": 184,
+          "first_triangle": 12,
           "triangle_count": 32
         },
         {
-          "name": "magazine_tube",
-          "first_triangle": 216,
+          "name": "front_sight",
+          "first_triangle": 44,
+          "triangle_count": 12
+        },
+        {
+          "name": "trigger_guard",
+          "first_triangle": 56,
+          "triangle_count": 28
+        },
+        {
+          "name": "grip",
+          "first_triangle": 84,
+          "triangle_count": 16
+        },
+        {
+          "name": "leftbar",
+          "first_triangle": 100,
+          "triangle_count": 12
+        },
+        {
+          "name": "pad",
+          "first_triangle": 112,
           "triangle_count": 20
         },
         {
-          "name": "barrel_band",
-          "first_triangle": 236,
-          "triangle_count": 12
-        },
-        {
           "name": "pump",
+          "first_triangle": 132,
+          "triangle_count": 44
+        },
+        {
+          "name": "rear",
+          "first_triangle": 176,
+          "triangle_count": 12
+        },
+        {
+          "name": "receiver",
+          "first_triangle": 188,
+          "triangle_count": 60
+        },
+        {
+          "name": "rightbar",
           "first_triangle": 248,
-          "triangle_count": 76
-        },
-        {
-          "name": "action_bar_-1",
-          "first_triangle": 324,
           "triangle_count": 12
         },
         {
-          "name": "action_bar_1",
-          "first_triangle": 336,
+          "name": "stock",
+          "first_triangle": 260,
+          "triangle_count": 32
+        },
+        {
+          "name": "trigger",
+          "first_triangle": 292,
           "triangle_count": 12
         },
         {
-          "name": "rear_sight_right",
-          "first_triangle": 348,
-          "triangle_count": 12
-        },
-        {
-          "name": "rear_sight_left",
-          "first_triangle": 360,
-          "triangle_count": 12
-        },
-        {
-          "name": "front_sight",
-          "first_triangle": 372,
-          "triangle_count": 16
+          "name": "tube",
+          "first_triangle": 304,
+          "triangle_count": 20
         }
       ]
     },
@@ -1399,9 +1420,9 @@
         "file_bytes": 1401944
       },
       "after": {
-        "triangles": 388,
-        "position_vertices": 358,
-        "render_vertices": 512,
+        "triangles": 324,
+        "position_vertices": 260,
+        "render_vertices": 384,
         "frames": 475,
         "skin_references": [
           "models/weapons/v_shotg/skin.png"
@@ -1410,22 +1431,22 @@
           256,
           256
         ],
-        "gl_command_primitives": 123,
-        "gl_command_triangles": 388,
+        "gl_command_primitives": 114,
+        "gl_command_triangles": 324,
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
-        "file_bytes": 712868,
-        "sha256": "31dc3551ed7fa036db4e406ebd7f04eb5ef0c733b5b111de5eb38cf94b3b3c61",
+        "file_bytes": 524488,
+        "sha256": "7ca79069178c0bc3410912a2852f8451427accd5c911590a9769fa6051a1ac30",
         "bounds": [
           [
-            -49.454837799072266,
-            -48.296478271484375,
-            -24.61855697631836
+            -49.448028564453125,
+            -48.34760284423828,
+            -24.66510581970215
           ],
           [
-            73.93460246920586,
-            47.5683975815773,
-            57.07059856504202
+            73.93654958158731,
+            47.58667133748531,
+            57.16975525021553
           ]
         ]
       }
@@ -1485,38 +1506,38 @@
   "files": [
     {
       "path": "models/monsters/soldier/tall/weapon_shotgun.md2",
-      "bytes": 712868,
-      "sha256": "31dc3551ed7fa036db4e406ebd7f04eb5ef0c733b5b111de5eb38cf94b3b3c61"
+      "bytes": 524488,
+      "sha256": "7ca79069178c0bc3410912a2852f8451427accd5c911590a9769fa6051a1ac30"
     },
     {
       "path": "models/monsters/soldier/weapon_shotgun.md2",
-      "bytes": 712868,
-      "sha256": "63cf3ba720d987617f02cd59a20364b83105fe5ba2f0be88df235cad7b4e7da1"
+      "bytes": 524488,
+      "sha256": "2fa270f707fe0ead7e466f92428e08aac5c7b26bcbe081018b75a20b39b8c4e1"
     },
     {
       "path": "models/weapons/g_shotg/skin.png",
-      "bytes": 5431,
-      "sha256": "1f7a234a39cb76a05b7b55063cc3813b422901a3e0248d3de74264089a8d2d8b"
+      "bytes": 5858,
+      "sha256": "32b26dad30b9df7d74995f6913ce038d9cc37e51451dc40d681ec6ccdf1febc3"
     },
     {
       "path": "models/weapons/g_shotg/tris.md2",
-      "bytes": 15140,
-      "sha256": "4aca4ce0e313f14af07e8f3e65e3dba0a260c3f438cada5f03b3c7bb17f7ba3f"
+      "bytes": 12568,
+      "sha256": "f2bf749f46024ec554b63c58a51993441d71bf2142a3f417a779aa3266492642"
     },
     {
       "path": "models/weapons/v_shotg/skin.png",
-      "bytes": 5431,
-      "sha256": "1f7a234a39cb76a05b7b55063cc3813b422901a3e0248d3de74264089a8d2d8b"
+      "bytes": 5858,
+      "sha256": "32b26dad30b9df7d74995f6913ce038d9cc37e51451dc40d681ec6ccdf1febc3"
     },
     {
       "path": "models/weapons/v_shotg/tris.md2",
-      "bytes": 133232,
-      "sha256": "9da4b20a37e896cc9efa58d43e60179bf748ae09eee8e3ed5470a6c799866f09"
+      "bytes": 118224,
+      "sha256": "34faf2bcde41e371064b7e53f86467b29381fab007a3bd9b5761cc53912b4c7d"
     },
     {
       "path": "players/soldier/w_shotgun.md2",
-      "bytes": 305124,
-      "sha256": "1424a627371431e7e1a8d96d5c3e8514b1b71a9c59b454d3f1fecca93eee8503"
+      "bytes": 225328,
+      "sha256": "c687af855705510b248e39ac298755d11c55a7dc68cfbe183977ee84b2a1e8b0"
     }
   ]
 }

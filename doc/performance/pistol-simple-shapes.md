@@ -1,5 +1,18 @@
 # Pistol and first-person hand
 
+## Current P-7
+
+The [Sculta sources and rebuild guide](../../tools/assets/sources/pistol-trial/README.md)
+cover the installed model. The pickup and held versions use 196 triangles
+and 236 render vertices, previously 200 and 276. The first-person version
+uses 622 triangles and 525 render vertices, previously 624 and 706.
+All roles share the same 256 by 256 artwork. A molded palm covers the
+backstrap, with a separate thumb tip, three curled fingers, an index finger
+and a seven-ring sleeve. The hand overlaps the grip internally. The two
+rear dots and front bead retain the existing sight alignment.
+
+## Previous procedural P-7
+
 The first-person P-7 has broad slide bevels, a recessed shoulder, a swept rear
 tang and a tapered nose. The real front blade sits between two sloped rear
 sight ears. The hip pose shows the gripping fingers, palm and rolled cuff.

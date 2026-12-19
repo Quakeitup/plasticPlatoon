@@ -13,8 +13,8 @@ sys.path.insert(0,str(ROOT/'tools/assets'))
 import build_pistol as builder
 from asset_sources import source_bytes
 from md2_assets import MD2
-from m16_geometry import build_m16
-from pistol_geometry import build_pistol
+from m16_sculta import build_m16
+from pistol_sculta import build_pistol
 from build_m16 import rigid_transforms
 
 
@@ -96,50 +96,38 @@ class PistolTests(unittest.TestCase):
         hand_parts={p['name'] for p in pistol['parts']
                     if p['name'].startswith(('arm_','cuff_','hand_'))}
         self.assertEqual(hand_parts, {'arm_right', 'hand_right_palm', 'hand_right_little',
-                                     'hand_right_ring', 'hand_right_middle', 'hand_right_index'})
+                                     'hand_right_ring', 'hand_right_thumb', 'hand_right_middle', 'hand_right_index'})
         from build_m16 import placement
         np.testing.assert_array_equal(builder.placement('view')[0],placement('view')[0])
         # A new fit may move and reshape the mitten, while its width/height
         # should still belong to the same soldier as the rifle's hand.
         palm=self.part_vertices(pistol,'hand_right_palm')
-        rifle_palm=self.part_vertices(rifle,'hand_right_palm')
+        rifle_palm=self.part_vertices(rifle,'hand_RightPalm')
         ratios=np.ptp(palm,axis=0)/np.ptp(rifle_palm,axis=0)
         self.assertTrue(np.all((ratios>.65)&(ratios<1.35)))
         self.assertFalse(any(p['name'].startswith(('arm_','hand_','cuff_')) for p in self.meshes['world']['parts']))
 
-    def test_thumb_and_palm_share_exported_shading_vertices(self):
-        mesh = self.meshes['view']
-        palm = next(p for p in mesh['parts'] if p['name'] == 'hand_right_palm')
+    def test_molded_thumb_mound_keeps_continuous_shading(self):
         model = MD2.read(self.assets['models/weapons/v_blast/tris.md2'])
         table = np.frombuffer(model.data, dtype='<u2', count=model.header[8]*6,
                               offset=model.header[13]).reshape(-1, 6)
-        start = palm['first_triangle']
-        stop = start + palm['triangle_count']
-        neighbors = {}
-        for a,b,c in table[start:stop,:3]:
-            neighbors.setdefault(a, set()).update((b,c))
-            neighbors.setdefault(b, set()).update((c,a))
-            neighbors.setdefault(c, set()).update((a,b))
-        nail = [i for i in range(start,stop) if mesh['materials'][i] == 'thumbnail']
-        self.assertTrue(nail)
-        reached = set()
-        pending = [table[nail[0],0]]
-        while pending:
-            vertex = pending.pop()
-            if vertex not in reached:
-                reached.add(vertex)
-                pending.extend(neighbors[vertex] - reached)
-        # MD2 stores a single lighting normal for each position index. A cap
-        # pushed into the palm (or coincident vertices split at the join)
-        # would leave the nail disconnected from the heel in this graph.
-        self.assertEqual(reached, set(neighbors))
-        palm_uv = {}
-        for i in range(start,stop):
-            if mesh['materials'][i] == 'palm':
-                for vertex,uv in zip(table[i,:3], table[i,3:]):
-                    # A single atlas position per shared shading vertex keeps
-                    # the highlight continuous across the thumb mound.
-                    self.assertEqual(uv, palm_uv.setdefault(vertex, uv))
+        # The Sculta palm includes the mound, with a separate rounded thumb tip.
+        for name in ('hand_right_palm', 'hand_right_thumb'):
+            part = next(p for p in self.meshes['view']['parts'] if p['name'] == name)
+            start = part['first_triangle']
+            neighbors, uvs = {}, {}
+            for row in table[start:start + part['triangle_count']]:
+                for vertex, uv in zip(row[:3], row[3:]):
+                    neighbors.setdefault(vertex, set()).update(row[:3])
+                    self.assertEqual(uv, uvs.setdefault(vertex, uv))
+            reached = set()
+            pending = [next(iter(neighbors))]
+            while pending:
+                vertex = pending.pop()
+                if vertex not in reached:
+                    reached.add(vertex)
+                    pending.extend(neighbors[vertex] - reached)
+            self.assertEqual(reached, set(neighbors))
 
     def test_long_beveled_slide_and_shallow_rear_frame(self):
         mesh=self.meshes['world']
@@ -187,16 +175,21 @@ class PistolTests(unittest.TestCase):
             depths = np.unique(np.round(hits[np.isfinite(hits)],6))
             self.assertEqual(len(depths),2,'thumb web must form one thickness of skin')
 
-    def test_exported_hand_wrap_stays_outside_the_pistol(self):
+    def test_exported_hand_only_touches_the_expected_pistol_parts(self):
         triangles,names = self.exported_view_triangles()
         matrix,offset,_ = builder.placement('view')
         triangles = (triangles-offset) @ np.linalg.inv(matrix)
-        hand = np.array([name.startswith(('hand_','arm_','cuff_')) for name in names])
-        # A tenth of an authored unit permits contact across the MD2 byte
-        # lattice. Sample whole faces so a buried bridge between outside
-        # corners cannot slip through a test which only checks vertices.
+        # The approved molded hand uses buried contacts on the grip, heel
+        # and lower frame. Only the index may enter the trigger and only
+        # the middle finger and palm may meet the bottom of the guard.
+        allowed = {'trigger': ('hand_right_index',),
+                   'trigger_guard': ('hand_right_middle','hand_right_palm'),
+                   'frame': ('hand_right_palm',),
+                   'heel': ('arm_right','hand_right_little','hand_right_palm')}
         clearance = .12
-        for name in ('grip','frame','slide','trigger_guard','trigger'):
+        all_hand = np.char.startswith(names,'hand_') | np.char.startswith(names,'arm_')
+        for name in set(names[~all_hand]) - {'grip'}:
+            hand = all_hand & ~np.isin(names, allowed.get(name, ()))
             solid = triangles[names==name]
             # Check edge crossings in both directions at the exported vertex
             # precision, including a shallow crossing at the end of the wrist.
@@ -219,7 +212,7 @@ class PistolTests(unittest.TestCase):
                 if len(bad):
                     self.fail(f'{names[idx]} face {idx} enters {name} at {bad[0].tolist()}')
 
-    def test_rear_grip_is_visible_in_a_saddle_between_thumb_and_index(self):
+    def test_palm_covers_grip_from_both_playable_camera_positions(self):
         triangles,names = self.exported_view_triangles()
         grip = triangles[names=='grip']
         low,high = grip.min(axis=(0,1)),grip.max(axis=(0,1))
@@ -243,13 +236,7 @@ class PistolTests(unittest.TestCase):
                 origins = np.broadcast_to(eye,samples.shape)
                 nearest = np.argmin(ray_depths(triangles,origins,samples-eye),axis=1)
                 surface = names[nearest].reshape(len(zs),len(ys))
-                depth = np.max(np.where(surface=='grip',high[2]-zs[:,None],0),axis=0)
-                middle = np.median(depth[5:10])
-                self.assertGreater(middle, .4*width, 'palm hides the upper backstrap')
-                self.assertLess(middle, .8*width, 'web sits too low beneath the slide')
-                for edge in (depth[:3],depth[-3:]):
-                    self.assertGreater(middle-np.median(edge), .18*width,
-                                       'hand must rise around both sides of the grip')
+                self.assertFalse(np.any(surface == 'grip'), 'handle pokes through the web')
                 self.assertTrue(np.all(surface[-1,5:10]=='hand_right_palm'),
                                 'palm must close around the lower backstrap')
 
@@ -270,11 +257,14 @@ class PistolTests(unittest.TestCase):
             directions = np.broadcast_to(side,origins.shape)
             exits = ray_depths(grip,origins,directions)
             inside = np.count_nonzero(np.isfinite(exits),axis=1)%2 == 1
-            skin = ray_depths(hand,origins[inside],directions[inside]).min(axis=1)
-            gap = skin - exits[inside].min(axis=1)
+            # Sample from outside. A closed palm overlaps the handle,
+            # so it should be the first surface reached from each side.
+            exterior = origins[inside] + directions[inside] * (2 * extent.max())
+            skin = ray_depths(hand,exterior,-directions[inside]).min(axis=1)
+            handle = ray_depths(grip,exterior,-directions[inside]).min(axis=1)
             with self.subTest(side=side):
-                self.assertGreaterEqual(np.count_nonzero(np.abs(gap)<extent[1]/8),2,
-                                        'hand must hug the handle on this side')
+                self.assertGreater(np.count_nonzero(skin < handle), len(handle)//2)
+                self.assertLess(np.max(handle - skin), extent[1])
 
     def test_every_solid_part_including_hand_arm_and_cuff_is_closed(self):
         for detail,mesh in self.meshes.items():
@@ -292,13 +282,14 @@ class PistolTests(unittest.TestCase):
         mesh=self.meshes['view'];rear=np.array(mesh['anchors']['rear_sight']);front=np.array(mesh['anchors']['front_sight'])
         np.testing.assert_array_equal(rear[1:],front[1:])
         self.assertGreater(front[0]-rear[0],20)
-        # The slide is below the sight ray and the rear wings straddle it.
-        for part in mesh['parts']:
-            if part['name'] not in ('slide','rear_sight_left','rear_sight_right'):continue
-            a=part['first_triangle'];b=a+part['triangle_count']
-            pts=np.asarray(mesh['vertices'])[np.asarray(mesh['faces'][a:b])].reshape(-1,3)
-            if part['name']=='slide':self.assertLess(pts[:,2].max(),rear[2])
-            else:self.assertTrue(pts[:,1].min()>0 or pts[:,1].max()<0)
+        self.assertLess(self.part_vertices(mesh,'slide')[:,2].max(),rear[2])
+        tris,names = self.exported_view_triangles()
+        matrix,offset,_ = builder.placement('view')
+        sight = (tris[names=='rear_sight'] - offset) @ np.linalg.inv(matrix)
+        self.assertGreater(len(sight),0)
+        rays = np.array([[24,y,rear[2]] for y in (-1.1,0.,1.1)])
+        hits = ray_depths(sight,rays,np.broadcast_to((1.,0.,0.),rays.shape))
+        np.testing.assert_array_equal(np.isfinite(hits).any(axis=1),[True,False,True])
 
     def test_all_held_poses_follow_original_rigid_motion_without_collapses(self):
         originals=json.loads((ROOT/'tools/assets/platoon-originals.json').read_text())
@@ -324,20 +315,10 @@ class PistolTests(unittest.TestCase):
         expected=a.positions*1.2;expected[:,:,2]+=4.8
         np.testing.assert_allclose(b.positions,expected,atol=8e-6)
         pistol=np.asarray(Image.open(io.BytesIO(self.assets[builder.TEXTURES[1]])).convert('RGB'))
-        from build_m16 import texture_bytes as shared_texture_bytes
-        rifle=np.asarray(Image.open(io.BytesIO(shared_texture_bytes())).convert('RGB'))
+        rifle = np.asarray(Image.open(ROOT/'baseq2/models/weapons/v_machn/skin.png').convert('RGB'))
         self.assertEqual(pistol.shape,rifle.shape)
-        # Local serrations, rear stamp and creases may change. Other hand and
-        # cuff tiles retain the existing soldier's material values exactly.
-        for index in range(16):
-            row,col=divmod(index,4)
-            a=pistol[row*64:(row+1)*64,col*64:(col+1)*64]
-            b=rifle[row*64:(row+1)*64,col*64:(col+1)*64]
-            with self.subTest(atlas_tile=index):
-                if index not in (4,5,10,11):np.testing.assert_array_equal(a,b)
-                else:
-                    np.testing.assert_allclose(np.median(a,axis=(0,1)),
-                                               np.median(b,axis=(0,1)),atol=1)
+        np.testing.assert_array_equal(pistol[128:192], rifle[128:192])
+        self.assertEqual(self.assets[builder.VIEW_SKIN],self.assets[builder.TEXTURES[1]])
         self.assertEqual(self.assets[builder.TEXTURES[0]],self.assets[builder.TEXTURES[1]])
 
     def test_entire_first_person_skin_accepts_the_selected_player_pigment(self):

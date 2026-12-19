@@ -20,24 +20,26 @@ REVIEW = ROOT / 'tools/assets/review/player-muzzle-points.png'
 # Reviewed front-rim vertex identities, pinned to the current optimized mesh.
 # The <=0.13-unit X slab covers the quantized barrel lip, not the rear sights.
 # Double-barrel shotgun intentionally uses the center of the paired openings.
-SELECTORS = {'w_bfg.md2': {'sha256': '6c4d7e19bf3fc5b04b04ef9a9dfbac16e49e5d603354897cb14f4aa5238708d9', 'vertices': [16, 17, 18, 19, 20, 21, 22, 23, 32, 33, 36, 38, 40, 42, 44, 46]},
- 'w_blaster.md2': {'sha256': '91fe5079d1c38aba9552d01886d8f7ba4ac3ada04b8d1dc28b8c8f4cb0af4675',
-                   'vertices': [108, 109, 111, 113, 115, 117, 124, 125, 126, 127, 128, 129]},
+SELECTORS = {'w_bfg.md2': {'sha256': 'f4a7e01e38b2e6a1ead305d17455ef71d84cd339023a05094390c0ce43e59150', 'vertices': [16, 17, 18, 19, 20, 21, 22, 23, 32, 33, 36, 38, 40, 42, 44, 46]},
+ 'w_blaster.md2': {'sha256': 'c0e2cc1ec45728d7637a2681c191bfb8216937dfdcf98bf8230e47acc7f3f492',
+                   'vertices': [162, 163, 165, 167, 169, 171, 178, 179, 180, 181, 182, 183]},
  'w_chaingun.md2': {'sha256': '401eee1cef39c2bdbffe36dfff61c27dcd68652487a59fa04a54e4ee235b43df', 'vertices': [228, 229, 231, 233, 235, 237, 244, 245, 246, 247, 248, 249]},
- 'w_glauncher.md2': {'sha256': '0a9646eaab40303fe096cb84a0c6e4e0d14548d7e755d5c8b32b105a006e7ba1', 'vertices': [202, 203, 205, 207, 209, 211, 213, 215, 224, 225, 228, 230, 232, 234, 236, 238]},
+ 'w_glauncher.md2': {'sha256': '1f92c0e62c8b0980df7c5629070237ba90999f370dbd7a7afe6b64e7fe4a544a', 'vertices': [202, 203, 205, 207, 209, 211, 213, 215, 224, 225, 228, 230, 232, 234, 236, 238]},
  'w_hyperblaster.md2': {'sha256': '15e33b7a99c9f80c6f817ec744b123710c5d255fa5e00d753e6334f9defd4f53', 'vertices': [200, 201, 202, 203, 204, 205, 206, 207, 218, 219, 225, 229, 233, 237, 241, 245]},
- 'w_machinegun.md2': {'sha256': 'f75554cf4ec5bd68be7662845f2a01406cf5cde581a976a05c46664efcde1e99',
-                      'vertices': [254, 255, 257, 259, 261, 263, 270, 271, 272, 273, 274, 275]},
+ 'w_machinegun.md2': {'sha256': 'e0d0911f0cd8815aca89433504b84114903207a4964f31aba03c57eafeadf85e',
+                      'vertices': [248, 249, 251, 253, 255, 257, 264, 265, 266, 267, 268, 269]},
  'w_railgun.md2': {'sha256': 'ca195b07424b8c4a65e3aea3b0fdc8fa729e0f29457734edc958f1e358d288fe', 'vertices': [202, 203, 205, 207, 209, 211, 213, 215, 224, 225, 228, 230, 232, 234, 236, 238]},
  'w_rlauncher.md2': {'sha256': 'b1e65e3cfeae5c1be0562406493df5c4343f23031d9d9c0ce8d133d187ecbfe2', 'vertices': [56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 76, 82, 88, 94, 100, 106]},
- 'w_shotgun.md2': {'sha256': '1424a627371431e7e1a8d96d5c3e8514b1b71a9c59b454d3f1fecca93eee8503', 'vertices': [144, 145, 146, 147, 148, 149, 156, 157, 158, 159, 160, 161]},
- 'w_smg.md2': {'sha256': '93095b76f95fc580c258a474a4d183c519b36d8b545c88954bbf7ba3c607366e',
-              'vertices': [292, 293, 294, 295, 296, 297, 298, 299, 308, 309, 310, 311, 312, 313, 314, 315]},
- 'w_sshotgun.md2': {'sha256': 'd990276a9254ca58c5b907e929fce7c1b7bfff5367751b506114043d08035fbb', 'vertices': [144, 145, 146, 147, 148, 149, 156, 157, 158, 159, 160, 161, 174, 175, 176, 177, 178, 179, 186, 187, 188, 189, 190, 191]},
- 'w_thunderhead.md2': {'sha256': 'c85787ae8cb971426215e0f65ff39f5fcf26ba7f81420d1359590acd85a0826a',
-                      'vertices': [428, 429, 430, 431, 432, 433, 434, 435, 444, 445, 446, 447, 448, 449, 450, 451]},
- 'weapon.md2': {'sha256': 'f75554cf4ec5bd68be7662845f2a01406cf5cde581a976a05c46664efcde1e99',
-                      'vertices': [254, 255, 257, 259, 261, 263, 270, 271, 272, 273, 274, 275]}}
+ 'w_shotgun.md2': {'sha256': 'c687af855705510b248e39ac298755d11c55a7dc68cfbe183977ee84b2a1e8b0', 'vertices': [20, 21, 22, 23, 24, 25, 32, 33, 34, 35, 36, 37]},
+ 'w_smg.md2': {'sha256': '02b373cb38d3a4bfad97263ec66573447600bd6419febde9149b68b33e9d054e',
+               'vertices': [18, 19, 20, 21, 22, 23, 30, 31, 32, 33, 34, 35]},
+ 'w_sshotgun.md2': {'sha256': 'cf1b8b554813d1be71ef426c17a2a668a468fef7e58eee53b98395ed5fb3d9ab',
+                    'vertices': [82, 83, 85, 87, 89, 91, 93, 95, 104, 105, 106, 107, 108, 109, 110, 111,
+                                 190, 191, 193, 195, 197, 199, 201, 203, 212, 213, 214, 215, 216, 217, 218, 219]},
+ 'w_thunderhead.md2': {'sha256': 'b21f06b33d14a76388865dc934c027e184de4556dd632fab2bc8e7bd0cdb927a',
+                      'vertices': [32, 33, 34, 35, 36, 37, 38, 39, 48, 49, 50, 51, 52, 53, 54, 55]},
+ 'weapon.md2': {'sha256': 'e0d0911f0cd8815aca89433504b84114903207a4964f31aba03c57eafeadf85e',
+                      'vertices': [248, 249, 251, 253, 255, 257, 264, 265, 266, 267, 268, 269]}}
 
 
 def load_model(path: Path, expected_hash: str):

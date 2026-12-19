@@ -1,0 +1,27 @@
+# Plastic Platoon pump shotgun. Shared game coordinates with +X forward and +Z up.
+def body(p) = p | mat("Sprue green",color=(0.32,0.51,0.155),roughness=0.38)
+def deep(p) = p | mat("Forest",color=(0.13,0.245,0.09),roughness=0.41)
+def leaf(p) = p | mat("Olive",color=(0.245,0.4,0.11),roughness=0.38)
+def slab(path,w) = extrude2d(path,-w,w) | rot(90,0,0)
+def along(rows) = loft(rows,exact=true) | rot(0,90,0)
+def end(path,a,b) = extrude2d(path,a,b) | rot(90,0,90)
+def comb(w,h,b) = [(-h,-0.65*w),(-h,0.65*w),(1,w),(b,0.71*w),(b,-0.71*w),(1,-w)]
+Stock = leaf(along([(0.72,comb(2.43,2.7,10.14)),(20,comb(1.99,2.42,4.1)),(31.45,comb(1.55,1.45,2.7))]))
+Pad = deep(along([(-0.45,comb(2.4,2.8,10.23)),(1.65,comb(2.55,2.83,10.39))]))
+# A broad flat back carries the star. Two chamfers on top catch the light.
+def casing(w,h,b) = [(-h,-w*0.55),(-h,w*0.55),(1.26-h,w),(b-0.8,w),(b,w*0.7),(b,-w*0.7),(b-0.8,-w),(1.26-h,-w)]
+Receiver = body(along([(28.47,casing(1.99,5.83,2.85)),(32.52,casing(2.54,6.56,4.5)),(47.97,casing(2.54,6.56,4.5)),(51.62,casing(2.03,6.31,2.23))]))
+Grip = deep(slab([(30.15,-3.28),(36.4,-3.93),(34.62,-7.63),(32.3,-15.28),(26.19,-14.46)],1.8))
+Bow = leaf(slab([(33.46,-7.47),(40.65,-7.47),(41.89,-6.18),(42.02,-4.05),(43.42,-4.07),(43.11,-6.68),(41.24,-8.55),(33.16,-8.55)],0.82))
+Trigger = deep(slab([(37.62,-4.08),(39.24,-4.16),(39.07,-5.97),(37.39,-7.04)],0.43))
+# Twin tubes and a stepped band frame the sliding fore-end.
+def channel6(z,r) = [(-z+r*cos(2*pi*i/6),r*sin(2*pi*i/6)) for i in range(6)]
+Barrel = leaf(along([(48.54,channel6(4.8,1.84)),(97.3,channel6(4.8,1.84)),(100,channel6(4.8,2.04))]))
+Tube = deep(cyl(1.34,47.28,segs=6,axis=x) | move(68.74,0,-0.28))
+Band = body(slab([(86.49,-1.83),(89.42,-1.83),(88.92,5.6),(86.26,5.6)],1.98))
+def shellgrip(w,h) = [(-h,-0.65*w),(-h,0.65*w),(0.03,w),(h+0.55,w*0.71),(h+0.55,-w*0.71),(0.03,-w)]
+Pump = body(along([(52.86,shellgrip(2.29,1.95)),(55.38,shellgrip(3.26,2.72)),(69.85,shellgrip(3.22,2.72)),(73.77,shellgrip(2.06,1.89))]))
+LeftBar = deep(box(12.5,0.68,1.12) | move(49.62,2.55,-1.47))
+RightBar = deep(box(12.5,0.68,1.12) | move(49.62,-2.55,-1.47))
+Rear = deep(end([(-1.64,5.54),(1.64,5.54),(1.28,8.06),(-1.28,8.06)],31.56,34.32))
+Bead = body(end([(-0.64,6.16),(0.64,6.16),(0.31,7.78),(-0.31,7.78)],94.68,96.91))

@@ -2,7 +2,7 @@
   "schema": 1,
   "generator": "tools/assets/build_dropship_overlays.py",
   "config_sha256": "c238797ca408c1ed76e42c53c0d2f49fd77868d0150fc14acdd7d05f007d7d93",
-  "dropship_manifest_sha256": "658c1519cce1df4c357ed93675e4e6546b13b5c7602f36e6c38c4b2d24922be7",
+  "dropship_manifest_sha256": "1f7e642e32057cee770772d156ba318c8ee302f357c43e5656bda398186652da",
   "archives": [
     {
       "path": "baseq2/operation-endline.pk3",

@@ -23,8 +23,8 @@ from qa_controls import FileControls
 
 ROOT = Path(__file__).resolve().parents[2]
 
-WEAPON_MODELS = {'Rifle': 'v_machn/', 'Pistol': 'v_blast/',
-                 'Shotgun': 'v_shotg/', 'Double Barrel Shotgun': 'v_shotg2/',
+WEAPON_MODELS = {'Knife': 'v_knife/', 'Rifle': 'v_machn/', 'Pistol': 'v_blast/',
+                 'SMG': 'v_smg/', 'Thunderhead': 'v_thunderhead/', 'Shotgun': 'v_shotg/', 'Double Barrel Shotgun': 'v_shotg2/',
                  'Heavy Machinegun': 'v_chain/', 'Grenade Launcher': 'v_launch/',
                  'Rocket Launcher': 'v_rocket/', 'Sniper Rifle': 'v_rail/',
                  'M1 Flamethrower': 'v_hyperb/', 'Mortar Cannon': 'v_bfg/'}
@@ -242,7 +242,11 @@ def main():
         capture_start = logpath.stat().st_size
         action(f'captureframe {slot} {frame} {model} {name}')
         action(f'attack {slot} 1')
-        path = wait(lambda: next(iter(set((base / 'scrnshot').glob('*.png')) - before), None), name)
+        # Knife attacks pick one of three directions at random. Allow for repeats
+        # on slow offscreen renderers before the requested frame comes around.
+        timeout = 90 if slot_weapons[slot] == 'Knife' else None
+        path = wait(lambda: next(iter(set((base / 'scrnshot').glob('*.png')) - before), None),
+                    name, timeout=timeout)
         action(f'attack {slot} 0')
         wait(lambda: path.read_bytes().endswith(b'IEND\xaeB`\x82'), 'PNG complete')
         dest = shots / (name + '.png')
@@ -316,9 +320,15 @@ def main():
                     for slot in range(4): action(f'attack {slot} 0')
             else:
                 if a.target:
-                    action('clientcmd 0 spawnentity ' + ({'Pistol':'monster_soldier_light', 'Rifle':'monster_soldier_ss', 'Shotgun':'monster_soldier', 'Double Barrel Shotgun':'monster_soldier', 'Heavy Machinegun':'monster_soldier_heavy', 'Grenade Launcher':'monster_soldier', 'Rocket Launcher':'monster_soldier_rocket', 'Sniper Rifle':'monster_soldier_ss', 'M1 Flamethrower':'monster_soldier', 'Mortar Cannon':'monster_soldier'}[a.weapon]) + ' -500 -1080 24 0 270 0')
+                    action('clientcmd 0 spawnentity ' + ({'Knife':'monster_soldier_light', 'Pistol':'monster_soldier_light', 'Rifle':'monster_soldier_ss', 'SMG':'monster_soldier_ss', 'Thunderhead':'monster_soldier', 'Shotgun':'monster_soldier', 'Double Barrel Shotgun':'monster_soldier', 'Heavy Machinegun':'monster_soldier_heavy', 'Grenade Launcher':'monster_soldier', 'Rocket Launcher':'monster_soldier_rocket', 'Sniper Rifle':'monster_soldier_ss', 'M1 Flamethrower':'monster_soldier', 'Mortar Cannon':'monster_soldier'}[a.weapon]) + ' -500 -1080 24 0 270 0')
                 time.sleep(.7)
                 shot('fps', view='first-person')
+                if a.weapon in ('Thunderhead', 'SMG'):
+                    frame_shot('fps-fire', 5, 'bolt retracted')
+                if a.weapon == 'Knife':
+                    frame_shot('fps-down', 3, 'downward swing at impact')
+                    frame_shot('fps-left', 9, 'left swing at impact')
+                    frame_shot('fps-right', 15, 'right swing at impact')
                 if a.weapon in ('Rocket Launcher', 'Sniper Rifle', 'Mortar Cannon') and not a.ads:
                     recoil_shot('fps-fire')
                 if a.weapon == 'Shotgun':
@@ -334,7 +344,9 @@ def main():
                     if a.weapon == 'Shotgun':
                         frame_shot('ads-pump-back', 13, 'aimed pump fully retracted')
                         shot('ads-pump-return', view='aimed pump returned to battery')
-                    if a.weapon == 'Grenade Launcher':
+                    if a.weapon in ('Thunderhead', 'SMG'):
+                        frame_shot('ads-fire', 5, 'aimed with bolt retracted')
+                    elif a.weapon == 'Grenade Launcher':
                         frame_shot('ads-fire', 10, 'drum indexing while aimed')
                     elif a.weapon in ('Rocket Launcher', 'Sniper Rifle', 'Mortar Cannon'):
                         recoil_shot('ads-fire')
@@ -395,7 +407,7 @@ def main():
                     rcon('set cl_mflash_tune_cam_back 28')
                 rcon('set cl_mflash_tune_mode 0')
                 rcon('set cl_gun 0')
-                action('clientcmd 0 spawnentity ' + ({'Pistol':'weapon_blaster', 'Rifle':'weapon_machinegun', 'Shotgun':'weapon_shotgun', 'Double Barrel Shotgun':'weapon_supershotgun', 'Heavy Machinegun':'weapon_chaingun', 'Grenade Launcher':'weapon_grenadelauncher', 'Rocket Launcher':'weapon_rocketlauncher', 'Sniper Rifle':'weapon_railgun', 'M1 Flamethrower':'weapon_hyperblaster', 'Mortar Cannon':'weapon_bfg'}[a.weapon]) + ' -500 -1342 40 0 0 0')
+                action('clientcmd 0 spawnentity ' + ({'Knife':'weapon_knife', 'Pistol':'weapon_blaster', 'Rifle':'weapon_machinegun', 'SMG':'weapon_smg', 'Thunderhead':'weapon_thunderhead', 'Shotgun':'weapon_shotgun', 'Double Barrel Shotgun':'weapon_supershotgun', 'Heavy Machinegun':'weapon_chaingun', 'Grenade Launcher':'weapon_grenadelauncher', 'Rocket Launcher':'weapon_rocketlauncher', 'Sniper Rifle':'weapon_railgun', 'M1 Flamethrower':'weapon_hyperblaster', 'Mortar Cannon':'weapon_bfg'}[a.weapon]) + ' -500 -1342 40 0 0 0')
                 action('clientcmd 0 noclip')
                 if a.weapon == 'Mortar Cannon':
                     # The deployed mortar is much taller than carried guns;

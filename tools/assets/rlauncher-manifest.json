@@ -4,8 +4,8 @@
   "dependencies_sha256": {
     "build_rlauncher.py": "ee21c25026b8064f0c9b2df644a59e6edc47c053130339243a90ddeb25c68dc6",
     "rlauncher_geometry.py": "1889cc2304ae7c4f0dac29db87a0ab82dfb1ac3d5e0f423d5bf8fe5d68953205",
-    "build_m16.py": "3f90819146186a316a6eb11cdf387923158b34bea43cc41eae211d2ef4a69717",
-    "m16_geometry.py": "730286d3b6e18f99727689d9b0f9107524d0930cba2b43a45483d051641d578d",
+    "build_m16.py": "fece385194a13aab83120d3c8c483651e58612a224bbd59044190da4e6a46687",
+    "m16_geometry.py": "d42618e8e44456a2e48cb78f1114fc0833311392524a43c9ac0c986eb7b3ead4",
     "shotgun_parts.py": "6d9c2c352c15ef7afb25cccc6896bb15c2886c3aeb097caee6b804a2dd4715e0"
   },
   "source_archive": {
@@ -181,7 +181,7 @@
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
         "file_bytes": 33848,
-        "sha256": "19805a0d8975982ea7d01a1d4a639212bb82800fced2545dfb13269de98c3225",
+        "sha256": "a6d49353137e0ee2f9c58867653e3158758fb84aab3c6d347865876eaa61942b",
         "bounds": [
           [
             -8.399999618530273,
@@ -707,7 +707,7 @@
     {
       "path": "models/weapons/v_rocket/tris.md2",
       "bytes": 33848,
-      "sha256": "19805a0d8975982ea7d01a1d4a639212bb82800fced2545dfb13269de98c3225"
+      "sha256": "a6d49353137e0ee2f9c58867653e3158758fb84aab3c6d347865876eaa61942b"
     },
     {
       "path": "players/soldier/w_rlauncher.md2",

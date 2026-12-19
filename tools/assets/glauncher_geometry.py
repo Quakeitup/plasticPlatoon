@@ -86,7 +86,7 @@ def build_glauncher(detail='world'):
         m.box('rear_sight_'+('left' if side>0 else 'right'),
               (31,y-.42,6.2),(33,y+.42,9.8),'dark')
     m.box('front_sight',(82.4,-.46,6.6),(83.6,.46,8.7),'dark')
-    m.box('front_sight_insert',(82.65,-.34,8.66),(83.35,.34,9.4),SIGHT_INSERT_MATERIAL)
+    m.box('front_sight_insert',(82.65,-.34,8.7),(83.35,.34,9.4),SIGHT_INSERT_MATERIAL)
     if detail=='view':
         add_hands(m)
     result=m.finish(detail)

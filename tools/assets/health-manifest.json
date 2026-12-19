@@ -5,8 +5,8 @@
     "build_health.py": "21a741200fa124c46b8420cf2d8c0afc64b0bb72d25b79d5b99000d5cfe1ed60",
     "health_geometry.py": "a4df0569df91d667fafed97a7ca0a1d18fa73c2ca3bef83929775e5e4e7d68b9",
     "pickup_normals.py": "9a573f8fac16d815c3ec8e28f8fd9f27183c016335e05642e5507905d2f48e3d",
-    "build_m16.py": "3f90819146186a316a6eb11cdf387923158b34bea43cc41eae211d2ef4a69717",
-    "m16_geometry.py": "730286d3b6e18f99727689d9b0f9107524d0930cba2b43a45483d051641d578d"
+    "build_m16.py": "fece385194a13aab83120d3c8c483651e58612a224bbd59044190da4e6a46687",
+    "m16_geometry.py": "d42618e8e44456a2e48cb78f1114fc0833311392524a43c9ac0c986eb7b3ead4"
   },
   "source_archive": {
     "path": "tools/assets/sources/pickups-local.pk3",

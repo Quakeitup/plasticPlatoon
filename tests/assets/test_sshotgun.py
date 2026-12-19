@@ -15,9 +15,9 @@ sys.path.insert(0, str(ROOT / 'tools/assets'))
 import build_sshotgun as builder
 from asset_sources import source_bytes
 from build_m16 import rigid_transforms
-from m16_geometry import build_m16
+from m16_sculta import build_m16
 from md2_assets import MD2, normal_table
-from sshotgun_geometry import build_sshotgun
+from build_sshotgun import build_sshotgun
 
 
 class DoubleBarrelTests(unittest.TestCase):
@@ -65,8 +65,8 @@ class DoubleBarrelTests(unittest.TestCase):
     def test_separate_parallel_barrels_and_two_muzzle_centers(self):
         for kind, mesh in self.meshes.items():
             with self.subTest(kind=kind):
-                left = self.part_vertices(mesh, 'barrel_left')
-                right = self.part_vertices(mesh, 'barrel_right')
+                left = self.part_vertices(mesh, 'LeftTube')
+                right = self.part_vertices(mesh, 'RightTube')
                 self.assertGreater(left[:, 1].min(), 0.)
                 self.assertLess(right[:, 1].max(), 0.)
                 np.testing.assert_allclose(left[:, [0, 2]].min(axis=0), right[:, [0, 2]].min(axis=0))
@@ -84,7 +84,7 @@ class DoubleBarrelTests(unittest.TestCase):
     def test_existing_two_hand_style_and_scale_are_retained(self):
         mesh = self.meshes['view']
         rifle = build_m16('view')
-        for name in ('hand_left_palm', 'hand_right_palm', 'arm_left', 'arm_right'):
+        for name in ('hand_LeftPalm', 'hand_RightPalm', 'arm_LeftSleeve', 'arm_RightSleeve'):
             a, b = self.part_vertices(mesh, name), self.part_vertices(rifle, name)
             ratio = np.ptp(a, axis=0) / np.ptp(b, axis=0)
             with self.subTest(part=name):
@@ -129,7 +129,7 @@ class DoubleBarrelTests(unittest.TestCase):
         distance = inverse * np.einsum('ij,ij->i', e2, q)
         blocked = valid & (u >= 0) & (v >= 0) & (u + v <= 1) & (distance > .15) & (distance < front[0] - rear[0] - .15)
         for part in mesh['parts']:
-            if part['name'].startswith('front_sight'):
+            if part['name'] == 'Bead':
                 a = part['first_triangle']; b = a + part['triangle_count']
                 blocked[a:b] = False
         self.assertFalse(np.any(blocked), 'geometry blocks the centered real sight ray')

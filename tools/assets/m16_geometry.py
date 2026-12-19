@@ -299,7 +299,8 @@ def build_m16(detail='world'):
             m.profile(f'front_sight_ear_{side}',[(81.2,6.2),(82.7,6.2),(82.4,9.4),(81.5,9.0)],
                       .32,'plastic','edge',y=y)
         # A U-notch instead of a solid slab keeps ADS clear without an alpha card.
-        m.box('rear_sight_base',(30.9,-1.3,6.6),(33.2,1.3,7.4),'dark','edge')
+        # Step the base out past the handle and wings on the packed MD2 grid.
+        m.box('rear_sight_base',(30.4,-1.55,6.6),(33.7,1.55,7.4),'dark','edge')
         for side in (-1,1):
             m.profile(f'rear_sight_wing_{side}',
                       [(30.9,7.3),(33.2,7.3),(33.2,9.0),(31.5,9.25),(30.9,9.0)],
@@ -368,14 +369,14 @@ def add_hands(m):
                                 (65.8,.0,-4.1,3.2,1.4),
                                 (67.2,.0,-3.9,2.4,1.1))])
     # The supporting mitten is a cupped flipper with an opposing thumb.
-    # Its fused fingers rise around the handguard's far side.
+    # Stop the finger cap short of the palm cap even after MD2 rounding.
     m.loft('hand_left_fingers',
            [[(x,y+ry*math.cos(i*math.tau/6),z+rz*math.sin(i*math.tau/6))
              for i in range(6)]
             for x,y,z,ry,rz in ((58.8,-2.2,-3.1,1.2,1.65),
                                 (60.5,-2.6,-2.4,1.7,2.6),
                                 (65.2,-2.6,-2.1,1.7,2.7),
-                                (67.2,-2.0,-2.6,.95,1.85))],
+                                (66.6,-2.0,-2.6,.95,1.85))],
            'fingers',uv_axes=(2,0))
     m.finger('hand_left_thumb',
              [(59.3,2.7,-4.2),(60.5,3.9,-2.4),(63.1,3.2,-.4),(65.0,2.3,-.1)],

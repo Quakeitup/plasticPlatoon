@@ -1,5 +1,17 @@
 # Authored pump shotgun
 
+## Current S-12
+
+The [Sculta sources and rebuild guide](../../tools/assets/sources/shotgun-trial/README.md)
+cover the installed pump shotgun. Pickup and held models use 324 triangles
+and 384 render vertices, down from 388 and 512. The view uses 836 triangles
+and 706 render vertices, down from 844 and 963. The sleeve and finger
+geometry comes from the M16 hand scene. The pump follows the original
+40-frame schedule, with 198 player and 475 enemy poses. The following
+historical measurements refer to earlier builds.
+
+## Previous procedural shotgun
+
 The pump shotgun has a rounded stock, swept receiver and ribbed sliding
 fore-end. The support forearm reaches diagonally in from the player's left.
 The barrel, sights and molded details pick up the selected player color.

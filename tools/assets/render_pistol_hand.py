@@ -20,7 +20,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from build_pistol import placement
 from md2_assets import MD2
-from pistol_geometry import build_pistol
+from pistol_sculta import build_pistol
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_MODEL = ROOT / 'baseq2/models/weapons/v_blast/tris.md2'
@@ -238,7 +238,8 @@ def main():
                                triangles=len(faces), hand_triangles=int(hand.sum()),
                                position_vertices=len(positions)),
                     source_sha256={name:digest(ROOT/'tools/assets'/name) for name in
-                                   ('pistol_geometry.py', 'build_pistol.py', 'm16_geometry.py',
+                                   ('pistol_geometry.py', 'pistol_sculta.py', 'sources/pistol-trial/view.glb',
+                                    'build_pistol.py', 'm16_geometry.py',
                                     'render_pistol_hand.py')},
                     triangle_order='Raw MD2 triangle table, exterior winding reversed to CCW',
                     colors=dict(gun=GUN_COLOR, hand=HAND_COLOR, cuff=CUFF_COLOR, silhouette=SILHOUETTE),

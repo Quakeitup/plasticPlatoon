@@ -16,7 +16,7 @@ import build_m16 as builder
 from asset_sources import source_bytes
 from build_color_variants import material_mask
 from md2_assets import MD2, normal_table
-from m16_geometry import build_m16
+from m16_sculta import build_m16
 
 
 class M16Tests(unittest.TestCase):
@@ -53,9 +53,9 @@ class M16Tests(unittest.TestCase):
             with self.subTest(path=entry["path"]):
                 model = MD2.read(self.assets[entry["path"]])
                 self.assertEqual(model.header[10], expected_frames[entry["role"]])
-                # The view budget includes two sculpted mitten silhouettes.
+                # The approved Sculta view includes 496 arm and hand triangles.
                 # World meshes retain the original, stricter reduction target.
-                self.assertLess(len(model.faces), 900 if entry["role"] == "view"
+                self.assertLess(len(model.faces), 960 if entry["role"] == "view"
                                 else entry["baseline"]["triangles"] * .5)
                 self.assertLess(model.header[6], 1024 if entry["role"] == "view"
                                 else entry["baseline"]["position_vertices"])
@@ -177,11 +177,15 @@ class M16Tests(unittest.TestCase):
         path = builder.TEXTURES[2]
         with Image.open(io.BytesIO(self.assets[path])) as image:
             mask, _ = material_mask(image, path, "player")
-        for name in sorted(set(self.meshes["view"]["materials"])):
-            row, column = divmod(builder.MATERIALS.index(name), 4)
-            x, y = column * 64, row * 64
-            with self.subTest(material=name):
-                self.assertEqual(mask.crop((x, y, x+64, y+64)).getextrema(), (255, 255))
+        self.assertEqual(mask.getextrema(), (255, 255))
+
+    def test_approved_sculta_topology(self):
+        self.assertEqual(self.meshes['view']['uvs'].shape, (956, 3, 2))
+        for path, role in builder.MODELS.items():
+            expected = 956 if role == "view" else 340
+            model = MD2.read(self.assets[path])
+            self.assertEqual(len(model.faces), expected)
+            self.assertEqual(model.command_triangles, expected)
 
 
 if __name__ == "__main__":

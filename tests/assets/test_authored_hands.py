@@ -10,8 +10,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/'tools/assets'))
 from md2_assets import MD2
-from m16_geometry import build_m16
-from pistol_geometry import build_pistol
+from m16_sculta import build_m16
+from pistol_sculta import build_pistol
 
 
 class HandSurfaceTests(unittest.TestCase):

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the pump shotgun, fitted mittens, and every existing held pose."""
+"""Build the Sculta S-12, posed hands, and every existing held pose."""
 from __future__ import annotations
 import argparse
 import hashlib
@@ -11,10 +11,12 @@ import numpy as np
 from PIL import Image, ImageDraw
 from asset_sources import source_bytes
 from md2_assets import MD2
-from build_m16 import (atlas_uvs, encode_md2, rigid_transforms,
+from build_m16 import (encode_md2, rigid_transforms,
                        texture_bytes as shared_texture_bytes)
 from build_soldier_height import transform_model, CONFIG as HEIGHT_CONFIG
-from shotgun_geometry import build_shotgun, GRIP, pump_fractions, PUMP_TRAVEL
+from shotgun_geometry import GRIP, pump_fractions, PUMP_TRAVEL
+from shotgun_sculta import build_shotgun, export, DEPENDENCIES as SCULTA_INPUTS
+from shotgun_finish import atlas as sculta_atlas
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = ROOT / 'baseq2'
@@ -29,14 +31,14 @@ BASELINES = {'view':{'triangles':1399,'position_vertices':700,'frames':1,'file_b
              'pickup':{'triangles':799,'position_vertices':400,'frames':1,'file_bytes':33004},
              'player':{'triangles':1399,'position_vertices':700,'frames':198,'file_bytes':615336},
              'enemy':{'triangles':1399,'position_vertices':700,'frames':475,'file_bytes':1401944}}
-DEPENDENCIES = ('build_shotgun.py','shotgun_geometry.py','build_m16.py','m16_geometry.py','shotgun_parts.py')
+DEPENDENCIES = ('build_shotgun.py','shotgun_geometry.py','build_m16.py','m16_geometry.py','shotgun_parts.py',*SCULTA_INPUTS)
 
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def texture_bytes():
+def legacy_texture_bytes():
     """Bake soft highlights and molded details into the player-colored atlas."""
     atlas = Image.open(io.BytesIO(shared_texture_bytes())).convert('RGB')
     for tile_id in (4,5,6,7):
@@ -65,6 +67,12 @@ def texture_bytes():
         atlas.paste(tile,(tile_id%4*64,tile_id//4*64))
     output = io.BytesIO()
     atlas.save(output,format='PNG',compress_level=9)
+    return output.getvalue()
+
+
+def texture_bytes():
+    output = io.BytesIO()
+    sculta_atlas().save(output, format="PNG")
     return output.getvalue()
 
 
@@ -112,7 +120,7 @@ def build_assets():
     assets = {path:atlas for path in TEXTURES}
     manifest = dict(schema=1, generator='tools/assets/build_shotgun.py',
         dependencies_sha256={p:sha((ROOT/'tools/assets'/p).read_bytes()) for p in DEPENDENCIES},
-        source_archive=originals['source_archive'], method='authored closed primitives; archived rigid poses',
+        source_archive=originals['source_archive'], method='Sculta 0.4.8-dev scenes; archived rigid poses',
         hand='Molded grip hand and cupped support hand; the wrist follows the pump around an anchored elbow',
         palette='Player-colored molded plastic with soft barrel highlights, pump grooves and molded receiver details', models=[],
         view_animation=dict(fire_frame=8, pump_fractions=pump_fractions('view',40),
@@ -140,7 +148,7 @@ def build_assets():
             normal_poses = np.asarray([np.asarray(p['normals']) @ rotation for p in poses])
             names = [f'shotgun_{i:02}' for i in range(40)] if role=='view' else ['frame_1']
         skin = TEXTURES[0] if role == 'pickup' else TEXTURES[1]
-        raw, validation = encode_md2(positions, normal_poses, mesh['faces'],atlas_uvs(mesh),[skin],names)
+        raw, validation = encode_md2(positions, normal_poses, mesh['faces'],mesh['uvs'],[skin],names)
         assets[path] = raw
         stats = MD2.read(raw).stats();stats.pop('frame_names')
         anchors = {name:(np.asarray(value) @ matrix + offset).tolist() for name,value in mesh['anchors'].items()}
@@ -162,8 +170,12 @@ def build_assets():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--verify',action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--verify',action='store_true')
+    mode.add_argument('--export-sculta',action='store_true',help='Refresh checked GLBs and previews')
     args = parser.parse_args()
+    if args.export_sculta:
+        export()
     assets, manifest, header = build_assets()
     outputs = {BASE/p:raw for p,raw in assets.items()}
     outputs[MANIFEST] = (json.dumps(manifest,indent=2)+'\n').encode()

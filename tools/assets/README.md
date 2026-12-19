@@ -132,30 +132,42 @@ blender -b -t 8 --python-exit-code 1 --python tools/assets/render_window_yard_sk
 
 ### Models and other textures
 
-The M16 is an original simple-shape replacement, with first-person mitten
-hands and model-based ADS. It uses 892 first-person triangles including both
-arms and hands, and 364 triangles for pickup and held versions.
+The [Sculta M16](sources/m16-trial/README.md) uses 340 triangles for the
+pickup and held versions and 956 in first person. The latter includes 496
+triangles for both arms, the flared cuffs and posed hands. The first-person
+sights retain the existing model-based ADS alignment.
 See [the M16 experiment](../../doc/performance/m16-simple-shapes.md) for
 rebuilding, visual review, validation and performance limits. Its dedicated
 generator and manifest own these paths; the old decimation records remain
 under `superseded_*` only for historical comparison.
 
-The P-7 pistol uses 624 first-person triangles with a sculpted hand that
-wraps around the backstrap, a continuous thumb and palm, and a rolled cuff.
-Its 256 by 256 atlas follows the selected player's pigment across the entire model. The world
-and held versions use 200 triangles each. Single-player and split-screen
-use the model's sights. See [the pistol notes](../../doc/performance/pistol-simple-shapes.md).
+The [Sculta P-7](sources/pistol-trial/README.md) uses 622 first-person
+triangles including the molded hand and cuff. Its pickup and held versions
+use 196 triangles. The shared 256 by 256 atlas accepts every player pigment.
+Single-player and split-screen use the model's sights.
+See [the pistol notes](../../doc/performance/pistol-simple-shapes.md).
 
-The pump shotgun uses 752 first-person triangles including the M16-style
-molded hands, and 300 triangles in each world/held version, with actual model
-sights. Its support hand follows the sliding fore-end through a complete pump
-cycle after each shot. First-person, pickup, player-held and
-enemy-held versions share the new design. See [the shotgun notes](../../doc/performance/shotgun-simple-shapes.md).
+The [Sculta S-12](sources/shotgun-trial/README.md) uses 836 first-person
+triangles including both hands and sleeves, and 324 for each pickup and
+held model. The cuff, hand and fore-end move together through the 40-frame
+pump animation. See [the shotgun notes](../../doc/performance/shotgun-simple-shapes.md).
 
-The double-barrel shotgun uses 748 first-person triangles with M16-style
-hands, and 296 triangles for its pickup and all player-held poses. Its original
-twin-barrel design uses actual model sights in single-player and split-screen. See
-[the double-barrel shotgun notes](../../doc/performance/sshotgun-simple-shapes.md).
+The [Sculta Thunderhead](sources/thunderhead-trial/README.md) uses 424 triangles
+for the pickup and soldier versions and 980 in first person. The drum faces
+forward and back. The view includes both arms and the moving bolt.
+
+The [Sculta D-2 double-barrel shotgun](sources/sshotgun-trial/README.md)
+uses 860 first-person triangles with the shared M16 hands and 320 triangles
+for the pickup and held models. Its two barrels share a central muzzle marker.
+See [the double-barrel shotgun notes](../../doc/performance/sshotgun-simple-shapes.md).
+
+The [Sculta K-1 Scout knife](sources/knife-trial/README.md) uses 172 triangles
+for the world model and 516 in first person. The right hand holds the blade
+with its cutting edge angled away from the camera through all three swings.
+
+The [Sculta Kestrel-9 SMG](sources/smg-trial/README.md) uses 320 triangles
+for the pickup and held models and 820 in first person. The octagonal
+front sight and moving bolt share a mesh with both hands and sleeves.
 
 The M60 uses 816 first-person triangles including M16-style molded mittens,
 and 380 triangles for each world/held version, with actual model sights in
@@ -479,7 +491,7 @@ Rebuild the Pi pack after integrating replacements; an older installed PKZ can
 override the main PK3.
 Player bodies use 1,012/994 triangles instead of
 1,766/1,768; normal and taller soldier bodies use 1,028 instead of 1,784.
-The M16 uses 256 triangles when carried and 800 in first person, including
+The M16 uses 340 triangles when carried and 956 in first person, including
 hands. The authored sniper rifle also comes from the main package, including
 its held model, which the legacy Pi recipe did not cover.
 Yamagi loads PKZ archives after PK3 archives, placing them earlier in the search

@@ -312,7 +312,7 @@
       "skins": [
         "models/weapons/v_blast/skin.png"
       ],
-      "model_sha256": "567433dff6c0104f5b67a5da51793e7dde3c4e7e57707d7ca73e592ab68210c9",
+      "model_sha256": "fd6c6c1b070bfd2f87089d3153df5f6e005e9a599535eefce8c0970d085172d6",
       "variants": {
         "red": [
           "models/monsters/soldier/colors/weapon_blaster_red.png"
@@ -338,7 +338,7 @@
       "skins": [
         "models/weapons/g_machn/skin.png"
       ],
-      "model_sha256": "54a5b4106d9139641fe534a44f404dd9ec3d66d51b85e87fb2f9a254adc40ab6",
+      "model_sha256": "d23cfa3bad39e6ba7d1b6919f94b2aec6ba363ea75fc3f7e04179b4ded58fb5e",
       "variants": {
         "red": [
           "models/monsters/soldier/colors/weapon_machinegun_red.png"
@@ -364,7 +364,7 @@
       "skins": [
         "models/weapons/v_shotg/skin.png"
       ],
-      "model_sha256": "31dc3551ed7fa036db4e406ebd7f04eb5ef0c733b5b111de5eb38cf94b3b3c61",
+      "model_sha256": "7ca79069178c0bc3410912a2852f8451427accd5c911590a9769fa6051a1ac30",
       "variants": {
         "red": [
           "models/monsters/soldier/colors/weapon_shotgun_red.png"
@@ -390,7 +390,7 @@
       "skins": [
         "models/weapons/v_blast/skin.png"
       ],
-      "model_sha256": "5db85d7a184d62bd53cab878dc15d20e20fcde6b69d5380ab81ed80dc3e70777",
+      "model_sha256": "36e2196bef56e31c576a0806f703c043d85f71b432a754fd805b83ed73eea680",
       "variants": {
         "red": [
           "models/monsters/soldier/colors/weapon_blaster_red.png"
@@ -416,7 +416,7 @@
       "skins": [
         "models/weapons/g_machn/skin.png"
       ],
-      "model_sha256": "4d0bdbb6f95a005246883a2aeef465c11348e698c8d739b9b8819f7981445cb6",
+      "model_sha256": "4636e689c765662c086b6780c93979bc7ed836a981e2be3a4ddb7b3c12396fa1",
       "variants": {
         "red": [
           "models/monsters/soldier/colors/weapon_machinegun_red.png"
@@ -442,7 +442,7 @@
       "skins": [
         "models/weapons/v_shotg/skin.png"
       ],
-      "model_sha256": "63cf3ba720d987617f02cd59a20364b83105fe5ba2f0be88df235cad7b4e7da1",
+      "model_sha256": "2fa270f707fe0ead7e466f92428e08aac5c7b26bcbe081018b75a20b39b8c4e1",
       "variants": {
         "red": [
           "models/monsters/soldier/colors/weapon_shotgun_red.png"
@@ -689,7 +689,7 @@
       "skins": [
         "models/weapons/v_bfg/skin.png"
       ],
-      "model_sha256": "6c4d7e19bf3fc5b04b04ef9a9dfbac16e49e5d603354897cb14f4aa5238708d9",
+      "model_sha256": "f4a7e01e38b2e6a1ead305d17455ef71d84cd339023a05094390c0ce43e59150",
       "variants": {
         "blue": [
           "players/soldier/colors/w_bfg_blue.png"
@@ -729,7 +729,7 @@
       "skins": [
         "models/weapons/v_blast/skin.png"
       ],
-      "model_sha256": "91fe5079d1c38aba9552d01886d8f7ba4ac3ada04b8d1dc28b8c8f4cb0af4675",
+      "model_sha256": "c0e2cc1ec45728d7637a2681c191bfb8216937dfdcf98bf8230e47acc7f3f492",
       "variants": {
         "blue": [
           "players/soldier/colors/w_blaster_blue.png"
@@ -809,7 +809,7 @@
       "skins": [
         "models/weapons/v_launch/skin.png"
       ],
-      "model_sha256": "0a9646eaab40303fe096cb84a0c6e4e0d14548d7e755d5c8b32b105a006e7ba1",
+      "model_sha256": "1f92c0e62c8b0980df7c5629070237ba90999f370dbd7a7afe6b64e7fe4a544a",
       "variants": {
         "blue": [
           "players/soldier/colors/w_glauncher_blue.png"
@@ -889,7 +889,7 @@
       "skins": [
         "models/weapons/v_knife/skin.png"
       ],
-      "model_sha256": "1a3d3fdd695d641cecc28a7571551e189655594b37be3f23f2dd68f630b8a86a",
+      "model_sha256": "d4c33536e3a3f295801c352733c298dd2dc7b44f47a81ede5507a1088132f0a2",
       "variants": {
         "blue": [
           "players/soldier/colors/w_knife_blue.png"
@@ -929,7 +929,7 @@
       "skins": [
         "models/weapons/g_machn/skin.png"
       ],
-      "model_sha256": "f75554cf4ec5bd68be7662845f2a01406cf5cde581a976a05c46664efcde1e99",
+      "model_sha256": "e0d0911f0cd8815aca89433504b84114903207a4964f31aba03c57eafeadf85e",
       "variants": {
         "blue": [
           "players/soldier/colors/w_machinegun_blue.png"
@@ -1049,7 +1049,7 @@
       "skins": [
         "models/weapons/v_shotg/skin.png"
       ],
-      "model_sha256": "1424a627371431e7e1a8d96d5c3e8514b1b71a9c59b454d3f1fecca93eee8503",
+      "model_sha256": "c687af855705510b248e39ac298755d11c55a7dc68cfbe183977ee84b2a1e8b0",
       "variants": {
         "blue": [
           "players/soldier/colors/w_shotgun_blue.png"
@@ -1089,7 +1089,7 @@
       "skins": [
         "models/weapons/v_smg/skin.png"
       ],
-      "model_sha256": "93095b76f95fc580c258a474a4d183c519b36d8b545c88954bbf7ba3c607366e",
+      "model_sha256": "02b373cb38d3a4bfad97263ec66573447600bd6419febde9149b68b33e9d054e",
       "variants": {
         "blue": [
           "players/soldier/colors/w_smg_blue.png"
@@ -1129,7 +1129,7 @@
       "skins": [
         "models/weapons/v_shotg2/skin.png"
       ],
-      "model_sha256": "d990276a9254ca58c5b907e929fce7c1b7bfff5367751b506114043d08035fbb",
+      "model_sha256": "cf1b8b554813d1be71ef426c17a2a668a468fef7e58eee53b98395ed5fb3d9ab",
       "variants": {
         "blue": [
           "players/soldier/colors/w_sshotgun_blue.png"
@@ -1169,7 +1169,7 @@
       "skins": [
         "models/weapons/v_thunderhead/skin.png"
       ],
-      "model_sha256": "c85787ae8cb971426215e0f65ff39f5fcf26ba7f81420d1359590acd85a0826a",
+      "model_sha256": "b21f06b33d14a76388865dc934c027e184de4556dd632fab2bc8e7bd0cdb927a",
       "variants": {
         "blue": [
           "players/soldier/colors/w_thunderhead_blue.png"
@@ -1209,7 +1209,7 @@
       "skins": [
         "models/weapons/g_machn/skin.png"
       ],
-      "model_sha256": "f75554cf4ec5bd68be7662845f2a01406cf5cde581a976a05c46664efcde1e99",
+      "model_sha256": "e0d0911f0cd8815aca89433504b84114903207a4964f31aba03c57eafeadf85e",
       "variants": {
         "blue": [
           "players/soldier/colors/weapon_blue.png"
@@ -1249,7 +1249,7 @@
       "skins": [
         "models/weapons/v_bfg/skin.png"
       ],
-      "model_sha256": "437873cb4cbe46f27c9fdb6ae56090c2d4b751c9ae90fe63091a98ae9a9722ce",
+      "model_sha256": "3ca54005ac41424d7a12552cb22d32e911820605da114373920a56d0e92e854a",
       "variants": {
         "blue": [
           "models/weapons/v_bfg/colors/tris_blue.png"
@@ -1289,7 +1289,7 @@
       "skins": [
         "models/weapons/v_blast/sidearm.png"
       ],
-      "model_sha256": "997f2eeaf95e9dd63768109d4b7558d7675cde5d70af237c256ab982ddbd4f85",
+      "model_sha256": "c39a06be68be5d1c8e80ad695b2480338039c29377d7ec4cc1e50871d4f9a9c7",
       "variants": {
         "blue": [
           "models/weapons/v_blast/colors/tris_blue.png"
@@ -1329,7 +1329,7 @@
       "skins": [
         "models/weapons/v_chain/skin.png"
       ],
-      "model_sha256": "33c0eca97ce168127b19d990ede0186ae83239995f64bdf4820175d72401b3d6",
+      "model_sha256": "0bc96bb90a78701aaf88afabca9f409b408b2d54098661ff508823e803160faf",
       "variants": {
         "blue": [
           "models/weapons/v_chain/colors/tris_blue.png"
@@ -1409,7 +1409,7 @@
       "skins": [
         "models/weapons/v_hyperb/skin.png"
       ],
-      "model_sha256": "b69292e18bbda3b83ed21375ed660a3ba623c866473e365ac47cc51f02c25913",
+      "model_sha256": "1524098f866b871b6fde26dc6752b7a1c644af3c1ef49386c707d9b60de1178e",
       "variants": {
         "blue": [
           "models/weapons/v_hyperb/colors/tris_blue.png"
@@ -1449,7 +1449,7 @@
       "skins": [
         "models/weapons/v_knife/skin.png"
       ],
-      "model_sha256": "6297568e9d747f55a0dd8ceefeedca4e5294d94a43953aa17914c126b18e475e",
+      "model_sha256": "0182a0e4d51190c296c7591e7f34712ac39b878abc311e79c9e031fbce7ad30b",
       "variants": {
         "blue": [
           "models/weapons/v_knife/colors/tris_blue.png"
@@ -1489,7 +1489,7 @@
       "skins": [
         "models/weapons/v_launch/skin.png"
       ],
-      "model_sha256": "55ef9e76dbde0a48eca07589c94e5b1cb94a84fef1e22984ffdfd3d73ec6a797",
+      "model_sha256": "45f5c576a18451b739713b69713217e6cd86a21fbdb9bee0b3c2ebf59c2d54a2",
       "variants": {
         "blue": [
           "models/weapons/v_launch/colors/tris_blue.png"
@@ -1529,7 +1529,7 @@
       "skins": [
         "models/weapons/v_machn/skin.png"
       ],
-      "model_sha256": "3b2ee0fec13c68f17c3e0adfe14edeed530f18b2f2dc409461d9b43ea04d667c",
+      "model_sha256": "7c570ef1f6dbeb4147d9529d71f2bec42378baffb9d05608925b1db568986f95",
       "variants": {
         "blue": [
           "models/weapons/v_machn/colors/tris_blue.png"
@@ -1569,7 +1569,7 @@
       "skins": [
         "models/weapons/v_rail/skin.png"
       ],
-      "model_sha256": "ebb88bdb6968cbc3ae563e581648a010f90d0cf1ce23b8c81d4ccb9cd85dcea7",
+      "model_sha256": "205a5f28ab1303c2172911ab187e7b025a914488808c9541c03079f29b03a205",
       "variants": {
         "blue": [
           "models/weapons/v_rail/colors/tris_blue.png"
@@ -1609,7 +1609,7 @@
       "skins": [
         "models/weapons/v_rocket/skin.png"
       ],
-      "model_sha256": "19805a0d8975982ea7d01a1d4a639212bb82800fced2545dfb13269de98c3225",
+      "model_sha256": "a6d49353137e0ee2f9c58867653e3158758fb84aab3c6d347865876eaa61942b",
       "variants": {
         "blue": [
           "models/weapons/v_rocket/colors/tris_blue.png"
@@ -1649,7 +1649,7 @@
       "skins": [
         "models/weapons/v_shotg/skin.png"
       ],
-      "model_sha256": "9da4b20a37e896cc9efa58d43e60179bf748ae09eee8e3ed5470a6c799866f09",
+      "model_sha256": "34faf2bcde41e371064b7e53f86467b29381fab007a3bd9b5761cc53912b4c7d",
       "variants": {
         "blue": [
           "models/weapons/v_shotg/colors/tris_blue.png"
@@ -1689,7 +1689,7 @@
       "skins": [
         "models/weapons/v_shotg2/skin.png"
       ],
-      "model_sha256": "6048aae64d397629afc5912737c70f0a393f8c607239e405c456e5418fa28c9d",
+      "model_sha256": "9b844bad4f1e5e3bb645c1a02aba0a480109c7cac830de7ad408042a8b955c68",
       "variants": {
         "blue": [
           "models/weapons/v_shotg2/colors/tris_blue.png"
@@ -1729,7 +1729,7 @@
       "skins": [
         "models/weapons/v_smg/skin.png"
       ],
-      "model_sha256": "fc8698530e9338af92a24c773a668e9e7759ac45fee5550c27999ffb09e175d4",
+      "model_sha256": "be70da5379437633bc46e4f84d2b74f8624f5afde3a77e28eebfe72896b68172",
       "variants": {
         "blue": [
           "models/weapons/v_smg/colors/tris_blue.png"
@@ -1769,7 +1769,7 @@
       "skins": [
         "models/weapons/v_thunderhead/skin.png"
       ],
-      "model_sha256": "5ffaf9070943f2326ce22583c1ea5bb630ae9609bb2ddb6e1b86e0b4a765fa03",
+      "model_sha256": "bee2c4e62e8c0ac39bfe8af2ae53d96bac36f4ab41096867114ae1fcfeb83cbb",
       "variants": {
         "blue": [
           "models/weapons/v_thunderhead/colors/tris_blue.png"
@@ -2646,18 +2646,18 @@
     },
     {
       "source": "models/weapons/v_blast/skin.png",
-      "source_sha256": "7f8a652af4e353636c908efbf38a93e18ab8ed6b6399f16af859e175ebf0179d",
+      "source_sha256": "caf71e07781dfcbb6aad7be3465b2e04d2acda9038cf1631e47d9f793403c4ec",
       "role": "enemy",
       "color": "red",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "33d1c1f00c99f755692d7c872fa34b6f59103144ce5d41bbd09c274f3b477af1",
-      "bytes": 4831,
+      "sha256": "8262893e168742e91c2bbd46b2408ece0ed7042fc4d6cdb9bf82870dfa5eede0",
+      "bytes": 5067,
       "path": "models/monsters/soldier/colors/weapon_blaster_red.png"
     },
     {
@@ -2678,7 +2678,7 @@
     },
     {
       "source": "models/weapons/g_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "be0a8b1d658f34b04cdaa2adfeee2bb041400ba56f053663b09ed30158a7d1ad",
       "role": "enemy",
       "color": "red",
       "size": [
@@ -2688,8 +2688,8 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "c55ef8267c730f7961f598e6e8efdc89c280797edd1d21fd58f9b82970a65b98",
-      "bytes": 3881,
+      "sha256": "4f4b079df8963c7b5c4104678af94ee2430f82e9eb48a448aa10cb2ad8a7af80",
+      "bytes": 4624,
       "path": "models/monsters/soldier/colors/weapon_machinegun_red.png"
     },
     {
@@ -2710,7 +2710,7 @@
     },
     {
       "source": "models/weapons/v_shotg/skin.png",
-      "source_sha256": "1f7a234a39cb76a05b7b55063cc3813b422901a3e0248d3de74264089a8d2d8b",
+      "source_sha256": "32b26dad30b9df7d74995f6913ce038d9cc37e51451dc40d681ec6ccdf1febc3",
       "role": "enemy",
       "color": "red",
       "size": [
@@ -2720,8 +2720,8 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "1a2f0e10e4f4cef1e063c6314b91d03ae40ff5e94f37968dd71e7f7615dadbf5",
-      "bytes": 3368,
+      "sha256": "272b3f692837756f282635ff6efea6f8245e31f1095149bc22fe20b4f8753dbd",
+      "bytes": 4555,
       "path": "models/monsters/soldier/colors/weapon_shotgun_red.png"
     },
     {
@@ -3174,7 +3174,7 @@
     },
     {
       "source": "models/weapons/v_blast/sidearm.png",
-      "source_sha256": "6a596763b34f72c03fab52e0e02ca04a1b3d2c39227b6061add3ab0c19562f6d",
+      "source_sha256": "caf71e07781dfcbb6aad7be3465b2e04d2acda9038cf1631e47d9f793403c4ec",
       "role": "player",
       "color": "blue",
       "size": [
@@ -3184,13 +3184,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "fa548d77d2d6bcceb1f950d716a56a3816c24f1c060a0951e2d057d421f5fca1",
-      "bytes": 15183,
+      "sha256": "98f7bab23349b030545d55a8df09a127ac104fd345bed377f42d046c867cac77",
+      "bytes": 5537,
       "path": "models/weapons/v_blast/colors/tris_blue.png"
     },
     {
       "source": "models/weapons/v_blast/sidearm.png",
-      "source_sha256": "6a596763b34f72c03fab52e0e02ca04a1b3d2c39227b6061add3ab0c19562f6d",
+      "source_sha256": "caf71e07781dfcbb6aad7be3465b2e04d2acda9038cf1631e47d9f793403c4ec",
       "role": "player",
       "color": "gray",
       "size": [
@@ -3200,13 +3200,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "222480c3afa388e5da50b6c360c59df602041200981d2ec89a04abae04562600",
-      "bytes": 15020,
+      "sha256": "25acd309f0b7395a0db7e9a803f600de7702a52a92a5cd6c0b1ddd4290976a31",
+      "bytes": 6114,
       "path": "models/weapons/v_blast/colors/tris_gray.png"
     },
     {
       "source": "models/weapons/v_blast/sidearm.png",
-      "source_sha256": "6a596763b34f72c03fab52e0e02ca04a1b3d2c39227b6061add3ab0c19562f6d",
+      "source_sha256": "caf71e07781dfcbb6aad7be3465b2e04d2acda9038cf1631e47d9f793403c4ec",
       "role": "player",
       "color": "green",
       "size": [
@@ -3216,13 +3216,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "5236220bea81e541c1dffa08409bf6e0b8b23d5dd1a338fe93d5c68b83762c3d",
-      "bytes": 13515,
+      "sha256": "31e6237b5e9d9907034f7d5c48a9ef351c219fed63b7286518949484b0ee094c",
+      "bytes": 5059,
       "path": "models/weapons/v_blast/colors/tris_green.png"
     },
     {
       "source": "models/weapons/v_blast/sidearm.png",
-      "source_sha256": "6a596763b34f72c03fab52e0e02ca04a1b3d2c39227b6061add3ab0c19562f6d",
+      "source_sha256": "caf71e07781dfcbb6aad7be3465b2e04d2acda9038cf1631e47d9f793403c4ec",
       "role": "player",
       "color": "orange",
       "size": [
@@ -3232,13 +3232,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "4f55399735ea4408ddc26474ad06c0ee9fe15ab5da1abecd5f07f78bbd62b6d5",
-      "bytes": 17404,
+      "sha256": "a75ebd35a4e5bd25f1ead3b91b65ee7bca7e723f3e44106880eb5cbc17263c10",
+      "bytes": 5965,
       "path": "models/weapons/v_blast/colors/tris_orange.png"
     },
     {
       "source": "models/weapons/v_blast/sidearm.png",
-      "source_sha256": "6a596763b34f72c03fab52e0e02ca04a1b3d2c39227b6061add3ab0c19562f6d",
+      "source_sha256": "caf71e07781dfcbb6aad7be3465b2e04d2acda9038cf1631e47d9f793403c4ec",
       "role": "player",
       "color": "pink",
       "size": [
@@ -3248,13 +3248,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "f6014ff193c81e7cbad41ae6fe636421487534267cd22d7e0ac01d552f71f0b6",
-      "bytes": 19401,
+      "sha256": "816eda19b49aeea52edf0bd48bf8f96ee7098f94d05b3ba33bbc5a3725e689d5",
+      "bytes": 6610,
       "path": "models/weapons/v_blast/colors/tris_pink.png"
     },
     {
       "source": "models/weapons/v_blast/sidearm.png",
-      "source_sha256": "6a596763b34f72c03fab52e0e02ca04a1b3d2c39227b6061add3ab0c19562f6d",
+      "source_sha256": "caf71e07781dfcbb6aad7be3465b2e04d2acda9038cf1631e47d9f793403c4ec",
       "role": "player",
       "color": "purple",
       "size": [
@@ -3264,13 +3264,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "868a9ca478a9d16620f1efa53c6756e554b2a18f5945f37f6c36bce189548e68",
-      "bytes": 17808,
+      "sha256": "6c565ecec32f9566bb5b83b0866d77b583fb6f744d7f910f8823177afebd74f9",
+      "bytes": 6184,
       "path": "models/weapons/v_blast/colors/tris_purple.png"
     },
     {
       "source": "models/weapons/v_blast/sidearm.png",
-      "source_sha256": "6a596763b34f72c03fab52e0e02ca04a1b3d2c39227b6061add3ab0c19562f6d",
+      "source_sha256": "caf71e07781dfcbb6aad7be3465b2e04d2acda9038cf1631e47d9f793403c4ec",
       "role": "player",
       "color": "red",
       "size": [
@@ -3280,13 +3280,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "99c5da73be454f09bd833499b7c893a7e877256674e5aa5c8ed144fcff7fa80a",
-      "bytes": 14447,
+      "sha256": "acebe24a68e0a386c56b7b4ac31ca2d78311957aca937e4668ea4f7765a94831",
+      "bytes": 5129,
       "path": "models/weapons/v_blast/colors/tris_red.png"
     },
     {
       "source": "models/weapons/v_blast/sidearm.png",
-      "source_sha256": "6a596763b34f72c03fab52e0e02ca04a1b3d2c39227b6061add3ab0c19562f6d",
+      "source_sha256": "caf71e07781dfcbb6aad7be3465b2e04d2acda9038cf1631e47d9f793403c4ec",
       "role": "player",
       "color": "skin",
       "size": [
@@ -3296,13 +3296,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "e4985ffab08933b78e967e959061e9d8d2197ff19429a7ce6c149f6b0c6f0d99",
-      "bytes": 19619,
+      "sha256": "2c403c0cc7e5c58fb15c49c7f82e217bedcbef7a878c34e02684f201c52a8c99",
+      "bytes": 6624,
       "path": "models/weapons/v_blast/colors/tris_skin.png"
     },
     {
       "source": "models/weapons/v_blast/sidearm.png",
-      "source_sha256": "6a596763b34f72c03fab52e0e02ca04a1b3d2c39227b6061add3ab0c19562f6d",
+      "source_sha256": "caf71e07781dfcbb6aad7be3465b2e04d2acda9038cf1631e47d9f793403c4ec",
       "role": "player",
       "color": "tan",
       "size": [
@@ -3312,13 +3312,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "712f03d28be809e3d57a5021c140af077f4bd086639bf0595576cd44b74f8621",
-      "bytes": 19307,
+      "sha256": "0263da2a04da81bc04f882c9741b274d3f0e1a35f30e9afd3af67fee66f366c1",
+      "bytes": 6530,
       "path": "models/weapons/v_blast/colors/tris_tan.png"
     },
     {
       "source": "models/weapons/v_blast/sidearm.png",
-      "source_sha256": "6a596763b34f72c03fab52e0e02ca04a1b3d2c39227b6061add3ab0c19562f6d",
+      "source_sha256": "caf71e07781dfcbb6aad7be3465b2e04d2acda9038cf1631e47d9f793403c4ec",
       "role": "player",
       "color": "white",
       "size": [
@@ -3328,8 +3328,8 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "bec9957d544519db13722b33e05c0abf395f4b051873944f6c365de4d311a21b",
-      "bytes": 16513,
+      "sha256": "3b6f610f33c6a8dab187dbcfe5868263d9e2e7fa305bac551360a8b0cbf41a49",
+      "bytes": 6274,
       "path": "models/weapons/v_blast/colors/tris_white.png"
     },
     {
@@ -3814,162 +3814,162 @@
     },
     {
       "source": "models/weapons/v_knife/skin.png",
-      "source_sha256": "e43ec7d3285d801937bd4438b71bba09a7dd489310cb5e239efbb8b98cc96f7c",
+      "source_sha256": "3a3bc4a9991ed2c48de506a1b7083d57af92101a7bf71ccac8c0a02119da4777",
       "role": "player",
       "color": "blue",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "66777bdea4f7575171f926c8a020f7b70f280a3c6c8850125a07cfda3e872e57",
-      "bytes": 3926,
+      "sha256": "724bedf5142332d3379c05b5949b34f6bd06a52d4faf0830b6f0f39323699219",
+      "bytes": 3845,
       "path": "models/weapons/v_knife/colors/tris_blue.png"
     },
     {
       "source": "models/weapons/v_knife/skin.png",
-      "source_sha256": "e43ec7d3285d801937bd4438b71bba09a7dd489310cb5e239efbb8b98cc96f7c",
+      "source_sha256": "3a3bc4a9991ed2c48de506a1b7083d57af92101a7bf71ccac8c0a02119da4777",
       "role": "player",
       "color": "gray",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "a5093c636dc32bae4f3ed264f64be398bc6c8bc4e4fc990eb6b9dbbe688d038a",
-      "bytes": 4061,
+      "sha256": "87041802977bdf16e734daa4ab9d7bad31415ec84aa1f2c18c7f6770765e26fb",
+      "bytes": 4072,
       "path": "models/weapons/v_knife/colors/tris_gray.png"
     },
     {
       "source": "models/weapons/v_knife/skin.png",
-      "source_sha256": "e43ec7d3285d801937bd4438b71bba09a7dd489310cb5e239efbb8b98cc96f7c",
+      "source_sha256": "3a3bc4a9991ed2c48de506a1b7083d57af92101a7bf71ccac8c0a02119da4777",
       "role": "player",
       "color": "green",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "96b1da0f61e581d115eb3a648b9db48c6dae4fa188baa195121ec48129c860e9",
-      "bytes": 3788,
+      "sha256": "bb7124374b1c7dead4330de72467bc4b016538d30e734d95240b64d454c319d4",
+      "bytes": 3540,
       "path": "models/weapons/v_knife/colors/tris_green.png"
     },
     {
       "source": "models/weapons/v_knife/skin.png",
-      "source_sha256": "e43ec7d3285d801937bd4438b71bba09a7dd489310cb5e239efbb8b98cc96f7c",
+      "source_sha256": "3a3bc4a9991ed2c48de506a1b7083d57af92101a7bf71ccac8c0a02119da4777",
       "role": "player",
       "color": "orange",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "70ebf147db33a03782b6359529e71f4719ba42766d2de6f45015784f29cd5e73",
-      "bytes": 4555,
+      "sha256": "e1af5ce1d74f643b67509f49f494b1930c158efbe57401ca0da3cec2d19dfe2d",
+      "bytes": 4055,
       "path": "models/weapons/v_knife/colors/tris_orange.png"
     },
     {
       "source": "models/weapons/v_knife/skin.png",
-      "source_sha256": "e43ec7d3285d801937bd4438b71bba09a7dd489310cb5e239efbb8b98cc96f7c",
+      "source_sha256": "3a3bc4a9991ed2c48de506a1b7083d57af92101a7bf71ccac8c0a02119da4777",
       "role": "player",
       "color": "pink",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "be32f90bc0a63a4b74cb35204ff8a7107c2db80292e4ffb0b40ab0a6444bf09f",
-      "bytes": 4881,
+      "sha256": "e35d076a6eaca73f2cd22c271b4f66a10645adb8e3f52d1aa059c688da300338",
+      "bytes": 4374,
       "path": "models/weapons/v_knife/colors/tris_pink.png"
     },
     {
       "source": "models/weapons/v_knife/skin.png",
-      "source_sha256": "e43ec7d3285d801937bd4438b71bba09a7dd489310cb5e239efbb8b98cc96f7c",
+      "source_sha256": "3a3bc4a9991ed2c48de506a1b7083d57af92101a7bf71ccac8c0a02119da4777",
       "role": "player",
       "color": "purple",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "7465eada2f13a58deee22bed8de17aaf85c698fab42c249a1e2bf227b6c17263",
-      "bytes": 4548,
+      "sha256": "0cca20b16342e869c3cbda68783034c4a45c39b66766a283bea897ab5d293bb2",
+      "bytes": 4170,
       "path": "models/weapons/v_knife/colors/tris_purple.png"
     },
     {
       "source": "models/weapons/v_knife/skin.png",
-      "source_sha256": "e43ec7d3285d801937bd4438b71bba09a7dd489310cb5e239efbb8b98cc96f7c",
+      "source_sha256": "3a3bc4a9991ed2c48de506a1b7083d57af92101a7bf71ccac8c0a02119da4777",
       "role": "player",
       "color": "red",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "f3f976b3483498877acd2d3655160b12cbd6decf761fbbaab5cf46594d7fb14c",
-      "bytes": 3873,
+      "sha256": "3e3cd7ea262fe96440a49178c6e5da15061be70fbf540e44b9b3e65d4db06f9d",
+      "bytes": 3945,
       "path": "models/weapons/v_knife/colors/tris_red.png"
     },
     {
       "source": "models/weapons/v_knife/skin.png",
-      "source_sha256": "e43ec7d3285d801937bd4438b71bba09a7dd489310cb5e239efbb8b98cc96f7c",
+      "source_sha256": "3a3bc4a9991ed2c48de506a1b7083d57af92101a7bf71ccac8c0a02119da4777",
       "role": "player",
       "color": "skin",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "7842878747267676819e8cbfa4641c3a0d160eb3daa895e55f343bf0c0fd3d58",
-      "bytes": 4738,
+      "sha256": "fe66c802680d0ba1ea1e450b032f645e0a48fb971c0e3f4716bdaad681896695",
+      "bytes": 4338,
       "path": "models/weapons/v_knife/colors/tris_skin.png"
     },
     {
       "source": "models/weapons/v_knife/skin.png",
-      "source_sha256": "e43ec7d3285d801937bd4438b71bba09a7dd489310cb5e239efbb8b98cc96f7c",
+      "source_sha256": "3a3bc4a9991ed2c48de506a1b7083d57af92101a7bf71ccac8c0a02119da4777",
       "role": "player",
       "color": "tan",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "05a171e67471c82e42ba1cee214d1def3df4825397a9b04dd736a75f8b2bd117",
-      "bytes": 4792,
+      "sha256": "a20f3075161c25dfc9a2a503ee98b9fc352728d342b8e48b32214d4afbad0025",
+      "bytes": 4364,
       "path": "models/weapons/v_knife/colors/tris_tan.png"
     },
     {
       "source": "models/weapons/v_knife/skin.png",
-      "source_sha256": "e43ec7d3285d801937bd4438b71bba09a7dd489310cb5e239efbb8b98cc96f7c",
+      "source_sha256": "3a3bc4a9991ed2c48de506a1b7083d57af92101a7bf71ccac8c0a02119da4777",
       "role": "player",
       "color": "white",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "8a8791e6b616d62285954830b8e0d78251aeb989fc42a6c9f2eae21727910b01",
-      "bytes": 4329,
+      "sha256": "d95aadf94139f485ed3ff9b4ad2b3776e05581d92f1d1b9fe01b2f7e2637d9d1",
+      "bytes": 4171,
       "path": "models/weapons/v_knife/colors/tris_white.png"
     },
     {
@@ -4134,7 +4134,7 @@
     },
     {
       "source": "models/weapons/v_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "f244409bbdc1d820bad574f1b4e4941765f87a987d54bf9a0b0b66ecd4253efe",
       "role": "player",
       "color": "blue",
       "size": [
@@ -4144,13 +4144,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "a8ccabffc0b0b97a998f76ea1aa096676655140cf2beb760a95e0a5d24a2bc29",
-      "bytes": 4147,
+      "sha256": "c208c42bab77ef88858bd40e7d047b9c0044f1c13f17f4a0817e32305c4f0493",
+      "bytes": 4293,
       "path": "models/weapons/v_machn/colors/tris_blue.png"
     },
     {
       "source": "models/weapons/v_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "f244409bbdc1d820bad574f1b4e4941765f87a987d54bf9a0b0b66ecd4253efe",
       "role": "player",
       "color": "gray",
       "size": [
@@ -4160,13 +4160,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "70d7a5f27351065971db25f6105961f4f69321686593d30bd05cbfcd44963521",
-      "bytes": 4226,
+      "sha256": "54497086884216f9238d93556992d223cb9920d1c12c313b17ae27f71d852416",
+      "bytes": 4673,
       "path": "models/weapons/v_machn/colors/tris_gray.png"
     },
     {
       "source": "models/weapons/v_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "f244409bbdc1d820bad574f1b4e4941765f87a987d54bf9a0b0b66ecd4253efe",
       "role": "player",
       "color": "green",
       "size": [
@@ -4176,13 +4176,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "300258120f5c5ea17c35d8cf05b59fb5366754a3fdea224349b344826ac3229c",
-      "bytes": 3889,
+      "sha256": "6798af0212737bb49672f9d80b7233cfd3e48059f9ee783c1f627d5704154375",
+      "bytes": 3878,
       "path": "models/weapons/v_machn/colors/tris_green.png"
     },
     {
       "source": "models/weapons/v_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "f244409bbdc1d820bad574f1b4e4941765f87a987d54bf9a0b0b66ecd4253efe",
       "role": "player",
       "color": "orange",
       "size": [
@@ -4192,13 +4192,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "f54ddd5445638a77ce1f143307169823ac320e432079effced3144ec6b9adbf7",
-      "bytes": 4721,
+      "sha256": "ee329ad58e0c7f0eee43702a48338b06d1ba973f70af0cd5d3408cbecc5bc445",
+      "bytes": 4629,
       "path": "models/weapons/v_machn/colors/tris_orange.png"
     },
     {
       "source": "models/weapons/v_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "f244409bbdc1d820bad574f1b4e4941765f87a987d54bf9a0b0b66ecd4253efe",
       "role": "player",
       "color": "pink",
       "size": [
@@ -4208,13 +4208,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "ed0d3860a878ecd97177e2f3da5318bb4878a737daf150f69e37e7211b5b52e5",
-      "bytes": 5003,
+      "sha256": "f650b41a89b393d43e39cc6e726418b344e1e951362a517c6f0bc5d0b687fbcc",
+      "bytes": 5095,
       "path": "models/weapons/v_machn/colors/tris_pink.png"
     },
     {
       "source": "models/weapons/v_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "f244409bbdc1d820bad574f1b4e4941765f87a987d54bf9a0b0b66ecd4253efe",
       "role": "player",
       "color": "purple",
       "size": [
@@ -4224,13 +4224,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "1caa7f8b4558ad29827b61c39c11eb789104df0c1f627dadb05c42c03e240502",
-      "bytes": 4759,
+      "sha256": "9c82abb6ae52c20cabe54441b0910b33535c5f7d88bcbdc2d0d392f54c62659a",
+      "bytes": 4776,
       "path": "models/weapons/v_machn/colors/tris_purple.png"
     },
     {
       "source": "models/weapons/v_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "f244409bbdc1d820bad574f1b4e4941765f87a987d54bf9a0b0b66ecd4253efe",
       "role": "player",
       "color": "red",
       "size": [
@@ -4240,13 +4240,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "3cfc257bf088dd98e7f8f565777dc347c40ec48baca5ba3482896437781b8977",
-      "bytes": 4035,
+      "sha256": "cbe96b9586a8c90f464e06f3ab96131ee1cf296cdcfef593d7de13fde70d44b2",
+      "bytes": 3958,
       "path": "models/weapons/v_machn/colors/tris_red.png"
     },
     {
       "source": "models/weapons/v_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "f244409bbdc1d820bad574f1b4e4941765f87a987d54bf9a0b0b66ecd4253efe",
       "role": "player",
       "color": "skin",
       "size": [
@@ -4256,13 +4256,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "77e5b66d8d5950e944bff17f92b774301e4d6b6e869f4623c78f1a2bb1057d55",
-      "bytes": 4891,
+      "sha256": "76f0ba5eff0694fd5de44df28948358581ccd02d06c60dd10e3af50544205eb4",
+      "bytes": 5062,
       "path": "models/weapons/v_machn/colors/tris_skin.png"
     },
     {
       "source": "models/weapons/v_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "f244409bbdc1d820bad574f1b4e4941765f87a987d54bf9a0b0b66ecd4253efe",
       "role": "player",
       "color": "tan",
       "size": [
@@ -4272,13 +4272,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "98276790dcba42b73177eece387ed98cbd92a3fe6c3d56ae8a196e0e17299a7b",
-      "bytes": 4962,
+      "sha256": "3515b1f234d23ec81d4319233978af964dcd7aedf3b4ea6ef4e6c1a9d07cb9df",
+      "bytes": 5077,
       "path": "models/weapons/v_machn/colors/tris_tan.png"
     },
     {
       "source": "models/weapons/v_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "f244409bbdc1d820bad574f1b4e4941765f87a987d54bf9a0b0b66ecd4253efe",
       "role": "player",
       "color": "white",
       "size": [
@@ -4288,8 +4288,8 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "e6a513a143f31ee922d645cd44f0f11668d7ac6631cf823a712352a80ce51b53",
-      "bytes": 4529,
+      "sha256": "e47885187e4660f0686d4a3c70c5392534946a43130aac9538e2189c530123a8",
+      "bytes": 4799,
       "path": "models/weapons/v_machn/colors/tris_white.png"
     },
     {
@@ -4614,7 +4614,7 @@
     },
     {
       "source": "models/weapons/v_shotg/skin.png",
-      "source_sha256": "1f7a234a39cb76a05b7b55063cc3813b422901a3e0248d3de74264089a8d2d8b",
+      "source_sha256": "32b26dad30b9df7d74995f6913ce038d9cc37e51451dc40d681ec6ccdf1febc3",
       "role": "player",
       "color": "blue",
       "size": [
@@ -4624,13 +4624,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "611d7793ddc74b70ad6c2b729fc450351271745866ed5e490779dcae95022a79",
-      "bytes": 3780,
+      "sha256": "c250142eaf328d918efa85b1f9f717fdf82eca1620e393373334038c2cc50da5",
+      "bytes": 5056,
       "path": "models/weapons/v_shotg/colors/tris_blue.png"
     },
     {
       "source": "models/weapons/v_shotg/skin.png",
-      "source_sha256": "1f7a234a39cb76a05b7b55063cc3813b422901a3e0248d3de74264089a8d2d8b",
+      "source_sha256": "32b26dad30b9df7d74995f6913ce038d9cc37e51451dc40d681ec6ccdf1febc3",
       "role": "player",
       "color": "gray",
       "size": [
@@ -4640,13 +4640,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "12f2054ddbeb25ab1fe42a1814121f06cbd54fd3143dac1d1764b7f16ad357ee",
-      "bytes": 3690,
+      "sha256": "c6371c6398ca379247b53e9cb16ce61ed6994f976c46f4fd520f0359ccf72fde",
+      "bytes": 5413,
       "path": "models/weapons/v_shotg/colors/tris_gray.png"
     },
     {
       "source": "models/weapons/v_shotg/skin.png",
-      "source_sha256": "1f7a234a39cb76a05b7b55063cc3813b422901a3e0248d3de74264089a8d2d8b",
+      "source_sha256": "32b26dad30b9df7d74995f6913ce038d9cc37e51451dc40d681ec6ccdf1febc3",
       "role": "player",
       "color": "green",
       "size": [
@@ -4656,13 +4656,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "c6446470e3505163fa86740e5968fd607e22073034a6d79f6663f087ae8b636b",
-      "bytes": 3368,
+      "sha256": "bd807cf9acaee9913a18930b347ef61a6f2315d51a134c6d0c5ec67c36fb0101",
+      "bytes": 4552,
       "path": "models/weapons/v_shotg/colors/tris_green.png"
     },
     {
       "source": "models/weapons/v_shotg/skin.png",
-      "source_sha256": "1f7a234a39cb76a05b7b55063cc3813b422901a3e0248d3de74264089a8d2d8b",
+      "source_sha256": "32b26dad30b9df7d74995f6913ce038d9cc37e51451dc40d681ec6ccdf1febc3",
       "role": "player",
       "color": "orange",
       "size": [
@@ -4672,13 +4672,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "f4b94e3481f44865c40df7f3cd8b41512bc6de0824c439712f5b2f2e238fb4b6",
-      "bytes": 4402,
+      "sha256": "118f22b221d176d7ab1eb6c04bbf4c860a87de185114b21fa480f196fbabbe59",
+      "bytes": 5549,
       "path": "models/weapons/v_shotg/colors/tris_orange.png"
     },
     {
       "source": "models/weapons/v_shotg/skin.png",
-      "source_sha256": "1f7a234a39cb76a05b7b55063cc3813b422901a3e0248d3de74264089a8d2d8b",
+      "source_sha256": "32b26dad30b9df7d74995f6913ce038d9cc37e51451dc40d681ec6ccdf1febc3",
       "role": "player",
       "color": "pink",
       "size": [
@@ -4688,13 +4688,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "91d889925f512f20b29719edcb25d32daf03f3907bb339e83d18474894660e22",
-      "bytes": 4696,
+      "sha256": "e17519dfc8099732d2a0cbc990e183558fc9394d953219d3ff71af7064e4ffab",
+      "bytes": 6056,
       "path": "models/weapons/v_shotg/colors/tris_pink.png"
     },
     {
       "source": "models/weapons/v_shotg/skin.png",
-      "source_sha256": "1f7a234a39cb76a05b7b55063cc3813b422901a3e0248d3de74264089a8d2d8b",
+      "source_sha256": "32b26dad30b9df7d74995f6913ce038d9cc37e51451dc40d681ec6ccdf1febc3",
       "role": "player",
       "color": "purple",
       "size": [
@@ -4704,13 +4704,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "267e9dc18aff50e7ba9cd6cda60219eb0d7a96d8c018eff182d96b5d25ee3621",
-      "bytes": 4423,
+      "sha256": "7aadadc97468574229ecb698c14c1f991f42ca9d89c7df3a8284713e70908574",
+      "bytes": 5658,
       "path": "models/weapons/v_shotg/colors/tris_purple.png"
     },
     {
       "source": "models/weapons/v_shotg/skin.png",
-      "source_sha256": "1f7a234a39cb76a05b7b55063cc3813b422901a3e0248d3de74264089a8d2d8b",
+      "source_sha256": "32b26dad30b9df7d74995f6913ce038d9cc37e51451dc40d681ec6ccdf1febc3",
       "role": "player",
       "color": "red",
       "size": [
@@ -4720,13 +4720,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "3c430b19cda9aa261c7f66309340a21cd8fd50b337ecc8f04361a32f129fa237",
-      "bytes": 3614,
+      "sha256": "76e1fc561508b0ff932cf836a0e3ddc7850e912fdc45c2f8dcd5f91d4fd12273",
+      "bytes": 4690,
       "path": "models/weapons/v_shotg/colors/tris_red.png"
     },
     {
       "source": "models/weapons/v_shotg/skin.png",
-      "source_sha256": "1f7a234a39cb76a05b7b55063cc3813b422901a3e0248d3de74264089a8d2d8b",
+      "source_sha256": "32b26dad30b9df7d74995f6913ce038d9cc37e51451dc40d681ec6ccdf1febc3",
       "role": "player",
       "color": "skin",
       "size": [
@@ -4736,13 +4736,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "69619b6b6c6507bfbd0f4d5d8a1e7340ea73a6102093ab2a02710e2db89d4ec8",
-      "bytes": 4635,
+      "sha256": "fb356599bc96a52953d34544f8d3021c7d3b7ab677f41d4202ad380247067ebe",
+      "bytes": 6010,
       "path": "models/weapons/v_shotg/colors/tris_skin.png"
     },
     {
       "source": "models/weapons/v_shotg/skin.png",
-      "source_sha256": "1f7a234a39cb76a05b7b55063cc3813b422901a3e0248d3de74264089a8d2d8b",
+      "source_sha256": "32b26dad30b9df7d74995f6913ce038d9cc37e51451dc40d681ec6ccdf1febc3",
       "role": "player",
       "color": "tan",
       "size": [
@@ -4752,13 +4752,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "1db403da7301e6d958a2b7426ed35dc3ddd6d7671cf4a3863136f074b1163772",
-      "bytes": 4684,
+      "sha256": "4d4b92cb29a75bc0383f02dc3430b1350c3d984042c036522011e2a11eb1e620",
+      "bytes": 6042,
       "path": "models/weapons/v_shotg/colors/tris_tan.png"
     },
     {
       "source": "models/weapons/v_shotg/skin.png",
-      "source_sha256": "1f7a234a39cb76a05b7b55063cc3813b422901a3e0248d3de74264089a8d2d8b",
+      "source_sha256": "32b26dad30b9df7d74995f6913ce038d9cc37e51451dc40d681ec6ccdf1febc3",
       "role": "player",
       "color": "white",
       "size": [
@@ -4768,488 +4768,488 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "e663b344478a5962f79e7b38a7adc8d9ed77e5de75b08a4ce9a1a0fbb5432172",
-      "bytes": 4094,
+      "sha256": "716dcb4d85c56567ada0075c1735d3b43acba28d98e80122dd25e7ddbe071123",
+      "bytes": 5669,
       "path": "models/weapons/v_shotg/colors/tris_white.png"
     },
     {
       "source": "models/weapons/v_shotg2/skin.png",
-      "source_sha256": "40945af7ae49cc931f7bd215a37388551d4ae6cf6c0bcf1510c625b70f9eb2bd",
+      "source_sha256": "69ca03dec48d277f28c54a2177d464080f4eef7c8b062c100bfd19694f2f4309",
       "role": "player",
       "color": "blue",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "fefb76ec9320836626494e614b13a309d1e6e874cc15518493208d1d3378a4b2",
-      "plastic_pixels": 57344,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "31a7f50486ec613fd2304359eb750cdc1dd9ea3f399f415b83bd58e6c67a187c",
-      "bytes": 3883,
+      "sha256": "89887a118404d50e436b43eafeded07af08d7ba3543295dda4fdbbde5b66f64c",
+      "bytes": 6930,
       "path": "models/weapons/v_shotg2/colors/tris_blue.png"
     },
     {
       "source": "models/weapons/v_shotg2/skin.png",
-      "source_sha256": "40945af7ae49cc931f7bd215a37388551d4ae6cf6c0bcf1510c625b70f9eb2bd",
+      "source_sha256": "69ca03dec48d277f28c54a2177d464080f4eef7c8b062c100bfd19694f2f4309",
       "role": "player",
       "color": "gray",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "fefb76ec9320836626494e614b13a309d1e6e874cc15518493208d1d3378a4b2",
-      "plastic_pixels": 57344,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "8c575d4413f17c16bb119567fa1a6337fb1999113f273d5bac7bf5e3cb9e2836",
-      "bytes": 3898,
+      "sha256": "913def67b1b643dc032926ba89969bd6b73f85dca15a489dfe7a84f52b646f26",
+      "bytes": 7539,
       "path": "models/weapons/v_shotg2/colors/tris_gray.png"
     },
     {
       "source": "models/weapons/v_shotg2/skin.png",
-      "source_sha256": "40945af7ae49cc931f7bd215a37388551d4ae6cf6c0bcf1510c625b70f9eb2bd",
+      "source_sha256": "69ca03dec48d277f28c54a2177d464080f4eef7c8b062c100bfd19694f2f4309",
       "role": "player",
       "color": "green",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "fefb76ec9320836626494e614b13a309d1e6e874cc15518493208d1d3378a4b2",
-      "plastic_pixels": 57344,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "be18eb8c5e630013d1d9260d4a6b562c03b489b6624fabd815b4c936eee0c11a",
-      "bytes": 3596,
+      "sha256": "9a1fd50ee6b5e9e00d3c37e5273ddf24fb5368368c9eecaafc983bf45e9aa311",
+      "bytes": 6327,
       "path": "models/weapons/v_shotg2/colors/tris_green.png"
     },
     {
       "source": "models/weapons/v_shotg2/skin.png",
-      "source_sha256": "40945af7ae49cc931f7bd215a37388551d4ae6cf6c0bcf1510c625b70f9eb2bd",
+      "source_sha256": "69ca03dec48d277f28c54a2177d464080f4eef7c8b062c100bfd19694f2f4309",
       "role": "player",
       "color": "orange",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "fefb76ec9320836626494e614b13a309d1e6e874cc15518493208d1d3378a4b2",
-      "plastic_pixels": 57344,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "6989a885295958fffae5d4b894619fa9f4b0e1c4fef417a51bc200786bb61ab1",
-      "bytes": 4409,
+      "sha256": "541138dc85fffd461656ec4069ac7259285cb56b430c5600df03a1651d5525a2",
+      "bytes": 7342,
       "path": "models/weapons/v_shotg2/colors/tris_orange.png"
     },
     {
       "source": "models/weapons/v_shotg2/skin.png",
-      "source_sha256": "40945af7ae49cc931f7bd215a37388551d4ae6cf6c0bcf1510c625b70f9eb2bd",
+      "source_sha256": "69ca03dec48d277f28c54a2177d464080f4eef7c8b062c100bfd19694f2f4309",
       "role": "player",
       "color": "pink",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "fefb76ec9320836626494e614b13a309d1e6e874cc15518493208d1d3378a4b2",
-      "plastic_pixels": 57344,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "d4079753ccde781fa5901ee2373bdf96f9a56523c98dad1337812b26f6fb05bb",
-      "bytes": 4687,
+      "sha256": "5999e80dfeec1451429c58f966a3c94b97592175aa132fa28f068b0bed4467fe",
+      "bytes": 8030,
       "path": "models/weapons/v_shotg2/colors/tris_pink.png"
     },
     {
       "source": "models/weapons/v_shotg2/skin.png",
-      "source_sha256": "40945af7ae49cc931f7bd215a37388551d4ae6cf6c0bcf1510c625b70f9eb2bd",
+      "source_sha256": "69ca03dec48d277f28c54a2177d464080f4eef7c8b062c100bfd19694f2f4309",
       "role": "player",
       "color": "purple",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "fefb76ec9320836626494e614b13a309d1e6e874cc15518493208d1d3378a4b2",
-      "plastic_pixels": 57344,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "91c000bd99d32d06b7c81ca60e82563f75b36b00e475326099eebddeaf0d34d8",
-      "bytes": 4396,
+      "sha256": "5b22ae9f77426a271f8e5190eacf4496d23e610e5d12cafa5283b799802320f8",
+      "bytes": 7546,
       "path": "models/weapons/v_shotg2/colors/tris_purple.png"
     },
     {
       "source": "models/weapons/v_shotg2/skin.png",
-      "source_sha256": "40945af7ae49cc931f7bd215a37388551d4ae6cf6c0bcf1510c625b70f9eb2bd",
+      "source_sha256": "69ca03dec48d277f28c54a2177d464080f4eef7c8b062c100bfd19694f2f4309",
       "role": "player",
       "color": "red",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "fefb76ec9320836626494e614b13a309d1e6e874cc15518493208d1d3378a4b2",
-      "plastic_pixels": 57344,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "48972fb22e65b3a5b2cfe5bd056b77540bf8c9539ac774e061278ff9aaa8246d",
-      "bytes": 3771,
+      "sha256": "c31e04f64f8ff9017e5244343bd25a7725343f6d6fcd6322b469a228c67d2ef7",
+      "bytes": 6381,
       "path": "models/weapons/v_shotg2/colors/tris_red.png"
     },
     {
       "source": "models/weapons/v_shotg2/skin.png",
-      "source_sha256": "40945af7ae49cc931f7bd215a37388551d4ae6cf6c0bcf1510c625b70f9eb2bd",
+      "source_sha256": "69ca03dec48d277f28c54a2177d464080f4eef7c8b062c100bfd19694f2f4309",
       "role": "player",
       "color": "skin",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "fefb76ec9320836626494e614b13a309d1e6e874cc15518493208d1d3378a4b2",
-      "plastic_pixels": 57344,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "e6c19e70b36abbd76fbeacb9c2cfd63a343f0f4e170d1869e9f7830b3460c9a1",
-      "bytes": 4574,
+      "sha256": "9975ab150126d1519bf871515a0171c016dbeba514e1c7fb85105a2a2b122395",
+      "bytes": 7907,
       "path": "models/weapons/v_shotg2/colors/tris_skin.png"
     },
     {
       "source": "models/weapons/v_shotg2/skin.png",
-      "source_sha256": "40945af7ae49cc931f7bd215a37388551d4ae6cf6c0bcf1510c625b70f9eb2bd",
+      "source_sha256": "69ca03dec48d277f28c54a2177d464080f4eef7c8b062c100bfd19694f2f4309",
       "role": "player",
       "color": "tan",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "fefb76ec9320836626494e614b13a309d1e6e874cc15518493208d1d3378a4b2",
-      "plastic_pixels": 57344,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "c1836ac7abe841c4acc55d7a9532344ca6ede53d5eaaf856b7dcbe83fe9a6b87",
-      "bytes": 4621,
+      "sha256": "0a894038120a7dae1500969adfdcfb6c231b6a7e543ce36f43acbfdb21754288",
+      "bytes": 7995,
       "path": "models/weapons/v_shotg2/colors/tris_tan.png"
     },
     {
       "source": "models/weapons/v_shotg2/skin.png",
-      "source_sha256": "40945af7ae49cc931f7bd215a37388551d4ae6cf6c0bcf1510c625b70f9eb2bd",
+      "source_sha256": "69ca03dec48d277f28c54a2177d464080f4eef7c8b062c100bfd19694f2f4309",
       "role": "player",
       "color": "white",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "fefb76ec9320836626494e614b13a309d1e6e874cc15518493208d1d3378a4b2",
-      "plastic_pixels": 57344,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "f0d617f2904e01cd81ef7b9bf11421345d8bbe8a8a23cb2db86a9487669c1694",
-      "bytes": 4251,
+      "sha256": "8d6d17f9642ae2caa414df359776c9160ca8f966c749ab4eae51fa139343f8eb",
+      "bytes": 7584,
       "path": "models/weapons/v_shotg2/colors/tris_white.png"
     },
     {
       "source": "models/weapons/v_smg/skin.png",
-      "source_sha256": "8afe7e455f2fbeeca2ef841c3b1079c22ef5cbbf9ca52fd1ea4f59d233baaf7c",
+      "source_sha256": "5121685dde53fc6e8021cd5382fc658c24c9740988b835bd08a47f0d63df5eee",
       "role": "player",
       "color": "blue",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "c72aaf95a8eced904e24570212fbad8e4f4330faa563b86b7dc08a73c8536db2",
-      "bytes": 4472,
+      "sha256": "fb08d9bd7f223381db45bf9f52866fcc466dfcca65746056e5991472d4ed9a4a",
+      "bytes": 6157,
       "path": "models/weapons/v_smg/colors/tris_blue.png"
     },
     {
       "source": "models/weapons/v_smg/skin.png",
-      "source_sha256": "8afe7e455f2fbeeca2ef841c3b1079c22ef5cbbf9ca52fd1ea4f59d233baaf7c",
+      "source_sha256": "5121685dde53fc6e8021cd5382fc658c24c9740988b835bd08a47f0d63df5eee",
       "role": "player",
       "color": "gray",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "014610333c1acf8e7549c28d357f7a7da32f8abf8326469679774719b15ddefc",
-      "bytes": 4662,
+      "sha256": "6ed7349f92c8fc5fd1ca6458db4a3a1ca646c3d95e4ccd746044a2b0f73507f6",
+      "bytes": 6707,
       "path": "models/weapons/v_smg/colors/tris_gray.png"
     },
     {
       "source": "models/weapons/v_smg/skin.png",
-      "source_sha256": "8afe7e455f2fbeeca2ef841c3b1079c22ef5cbbf9ca52fd1ea4f59d233baaf7c",
+      "source_sha256": "5121685dde53fc6e8021cd5382fc658c24c9740988b835bd08a47f0d63df5eee",
       "role": "player",
       "color": "green",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "b5c2d28f477471133cf782e664e29694009ba2073bf8691699e7dfdcbc51e137",
-      "bytes": 4167,
+      "sha256": "02d2956b4e1d8628bb9fb751a6d4250497a6eb4abf7d13a7175d2070d34b2b62",
+      "bytes": 5571,
       "path": "models/weapons/v_smg/colors/tris_green.png"
     },
     {
       "source": "models/weapons/v_smg/skin.png",
-      "source_sha256": "8afe7e455f2fbeeca2ef841c3b1079c22ef5cbbf9ca52fd1ea4f59d233baaf7c",
+      "source_sha256": "5121685dde53fc6e8021cd5382fc658c24c9740988b835bd08a47f0d63df5eee",
       "role": "player",
       "color": "orange",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "5e52423aaa9211656cb04998d08b8dbf4c1244ec583e833007ec5027f1ef3e43",
-      "bytes": 5105,
+      "sha256": "3ccc474705018f6fbc8f82a0a09788e6127c46ae79bc8f72e19092267113c7ae",
+      "bytes": 6733,
       "path": "models/weapons/v_smg/colors/tris_orange.png"
     },
     {
       "source": "models/weapons/v_smg/skin.png",
-      "source_sha256": "8afe7e455f2fbeeca2ef841c3b1079c22ef5cbbf9ca52fd1ea4f59d233baaf7c",
+      "source_sha256": "5121685dde53fc6e8021cd5382fc658c24c9740988b835bd08a47f0d63df5eee",
       "role": "player",
       "color": "pink",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "7827d199cb3e6204adc9e141d61959a1d6f7b108473fabdce5fcd71e4b88e6f8",
-      "bytes": 5493,
+      "sha256": "369d373a60675799c74037b8ac775b94fb604c686e2499fa461b50295157df64",
+      "bytes": 7465,
       "path": "models/weapons/v_smg/colors/tris_pink.png"
     },
     {
       "source": "models/weapons/v_smg/skin.png",
-      "source_sha256": "8afe7e455f2fbeeca2ef841c3b1079c22ef5cbbf9ca52fd1ea4f59d233baaf7c",
+      "source_sha256": "5121685dde53fc6e8021cd5382fc658c24c9740988b835bd08a47f0d63df5eee",
       "role": "player",
       "color": "purple",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "6eded2ecab79c23644175553c4dfb90c5db243615f25a14d94446f21cedf3ccd",
-      "bytes": 5103,
+      "sha256": "f562b672d10609ddddd26dbecb632ef40025bcc3f3b0585c0d52783d0218a06c",
+      "bytes": 6951,
       "path": "models/weapons/v_smg/colors/tris_purple.png"
     },
     {
       "source": "models/weapons/v_smg/skin.png",
-      "source_sha256": "8afe7e455f2fbeeca2ef841c3b1079c22ef5cbbf9ca52fd1ea4f59d233baaf7c",
+      "source_sha256": "5121685dde53fc6e8021cd5382fc658c24c9740988b835bd08a47f0d63df5eee",
       "role": "player",
       "color": "red",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "685c451be373193c8f38e4e497f59de4af7476df902313788dce00402f50d690",
-      "bytes": 4313,
+      "sha256": "cba58408107d6e9a92f0b194d1da8231324465641836c2a4042c3596a8240729",
+      "bytes": 5722,
       "path": "models/weapons/v_smg/colors/tris_red.png"
     },
     {
       "source": "models/weapons/v_smg/skin.png",
-      "source_sha256": "8afe7e455f2fbeeca2ef841c3b1079c22ef5cbbf9ca52fd1ea4f59d233baaf7c",
+      "source_sha256": "5121685dde53fc6e8021cd5382fc658c24c9740988b835bd08a47f0d63df5eee",
       "role": "player",
       "color": "skin",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "f1fbd96bea593bc124300d570ece03ca0fff225086a2fbe3d79e2b6759f81ee7",
-      "bytes": 5340,
+      "sha256": "bab73e7a34b29b76c2fb03532a6887706d80ce83a05713dbbd7b70dc2fc7c2b8",
+      "bytes": 7377,
       "path": "models/weapons/v_smg/colors/tris_skin.png"
     },
     {
       "source": "models/weapons/v_smg/skin.png",
-      "source_sha256": "8afe7e455f2fbeeca2ef841c3b1079c22ef5cbbf9ca52fd1ea4f59d233baaf7c",
+      "source_sha256": "5121685dde53fc6e8021cd5382fc658c24c9740988b835bd08a47f0d63df5eee",
       "role": "player",
       "color": "tan",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "b0d4a7f6f9656d6d7d1982fbf9101398c8029e1d1f40b1d5e35d9829a1d364f4",
-      "bytes": 5450,
+      "sha256": "353f9281e7ef31fce11c808128837541f54850ab6a3766781080f99a1401ede2",
+      "bytes": 7432,
       "path": "models/weapons/v_smg/colors/tris_tan.png"
     },
     {
       "source": "models/weapons/v_smg/skin.png",
-      "source_sha256": "8afe7e455f2fbeeca2ef841c3b1079c22ef5cbbf9ca52fd1ea4f59d233baaf7c",
+      "source_sha256": "5121685dde53fc6e8021cd5382fc658c24c9740988b835bd08a47f0d63df5eee",
       "role": "player",
       "color": "white",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "49bfff07fd8ce00265bbf1523560300eca3a1e91da2ab96844d714c35aa287d2",
-      "bytes": 5017,
+      "sha256": "ecddccab0a29887d25bb43f36376634256067fb3c71766f5d01e8c529165bbbd",
+      "bytes": 6952,
       "path": "models/weapons/v_smg/colors/tris_white.png"
     },
     {
       "source": "models/weapons/v_thunderhead/skin.png",
-      "source_sha256": "1339ebf1e9d5f44d1693454ce788013b71c1c4a7c0d792a57a19ff5c14434136",
+      "source_sha256": "c87871646e456f69a94848e125d4f419bed8e29cd9bbc7fba6afe0a4f8a024d1",
       "role": "player",
       "color": "blue",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "007da897e84e34a7d5cf4d8c6cb39c44378ecec9f7c7adec1fa6790b93043be9",
-      "bytes": 4053,
+      "sha256": "b262fd09ce992765e484d62b3e288a68222a169cdf8e332a902fb1615a6e4b36",
+      "bytes": 8408,
       "path": "models/weapons/v_thunderhead/colors/tris_blue.png"
     },
     {
       "source": "models/weapons/v_thunderhead/skin.png",
-      "source_sha256": "1339ebf1e9d5f44d1693454ce788013b71c1c4a7c0d792a57a19ff5c14434136",
+      "source_sha256": "c87871646e456f69a94848e125d4f419bed8e29cd9bbc7fba6afe0a4f8a024d1",
       "role": "player",
       "color": "gray",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "79e612f6e42cd9b85fae488f011d06cd71d63150cac1f6d16c802a72a8843b14",
-      "bytes": 4081,
+      "sha256": "287f1891e791eac16ab35e0a63916b7793ea8e83726dcb2c0ca115107804578d",
+      "bytes": 9061,
       "path": "models/weapons/v_thunderhead/colors/tris_gray.png"
     },
     {
       "source": "models/weapons/v_thunderhead/skin.png",
-      "source_sha256": "1339ebf1e9d5f44d1693454ce788013b71c1c4a7c0d792a57a19ff5c14434136",
+      "source_sha256": "c87871646e456f69a94848e125d4f419bed8e29cd9bbc7fba6afe0a4f8a024d1",
       "role": "player",
       "color": "green",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "0bae2c34cfd76b5331de166dcc79b31762a8cb577c35f1c6597124af13dc51a8",
-      "bytes": 3784,
+      "sha256": "55c90505bf7b1c273f1ad8550470d49e622b631cdd4183060f73614a4957a467",
+      "bytes": 7631,
       "path": "models/weapons/v_thunderhead/colors/tris_green.png"
     },
     {
       "source": "models/weapons/v_thunderhead/skin.png",
-      "source_sha256": "1339ebf1e9d5f44d1693454ce788013b71c1c4a7c0d792a57a19ff5c14434136",
+      "source_sha256": "c87871646e456f69a94848e125d4f419bed8e29cd9bbc7fba6afe0a4f8a024d1",
       "role": "player",
       "color": "orange",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "641e528609548d0a5ae88d531a524b854f4586150024137442bf39c4afd2e3dc",
-      "bytes": 4621,
+      "sha256": "7218335ba7975811e767bd79a1a91163d6ad19c3e586503583e2c72fd9be9553",
+      "bytes": 8986,
       "path": "models/weapons/v_thunderhead/colors/tris_orange.png"
     },
     {
       "source": "models/weapons/v_thunderhead/skin.png",
-      "source_sha256": "1339ebf1e9d5f44d1693454ce788013b71c1c4a7c0d792a57a19ff5c14434136",
+      "source_sha256": "c87871646e456f69a94848e125d4f419bed8e29cd9bbc7fba6afe0a4f8a024d1",
       "role": "player",
       "color": "pink",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "26d51bbbae921d074e34348cc8ada4d5b2e8853d5dd3357cf46a357cea92fcb4",
-      "bytes": 4912,
+      "sha256": "86dcce041f040da7e10e68734aa0a0e49451155c8734a02331696968544d6de5",
+      "bytes": 9845,
       "path": "models/weapons/v_thunderhead/colors/tris_pink.png"
     },
     {
       "source": "models/weapons/v_thunderhead/skin.png",
-      "source_sha256": "1339ebf1e9d5f44d1693454ce788013b71c1c4a7c0d792a57a19ff5c14434136",
+      "source_sha256": "c87871646e456f69a94848e125d4f419bed8e29cd9bbc7fba6afe0a4f8a024d1",
       "role": "player",
       "color": "purple",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "d1dfdc962fa6eda961f3ddeeee690f88ca9dce4b648392aafd6e4ff833da12ee",
-      "bytes": 4627,
+      "sha256": "d2fc347b452422dfb65cb4e61ceb508e86efc9dd82238ce0496f00ea0638385b",
+      "bytes": 9199,
       "path": "models/weapons/v_thunderhead/colors/tris_purple.png"
     },
     {
       "source": "models/weapons/v_thunderhead/skin.png",
-      "source_sha256": "1339ebf1e9d5f44d1693454ce788013b71c1c4a7c0d792a57a19ff5c14434136",
+      "source_sha256": "c87871646e456f69a94848e125d4f419bed8e29cd9bbc7fba6afe0a4f8a024d1",
       "role": "player",
       "color": "red",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "57fb75afc225def62ce5647a4674acc71f512c59b8990c8ff2cb4434fe3614f3",
-      "bytes": 3924,
+      "sha256": "b8414a4ea18b5cbb8461fbd94c76fdf8b4355c50536e2967c34fa37b4cc08f37",
+      "bytes": 7787,
       "path": "models/weapons/v_thunderhead/colors/tris_red.png"
     },
     {
       "source": "models/weapons/v_thunderhead/skin.png",
-      "source_sha256": "1339ebf1e9d5f44d1693454ce788013b71c1c4a7c0d792a57a19ff5c14434136",
+      "source_sha256": "c87871646e456f69a94848e125d4f419bed8e29cd9bbc7fba6afe0a4f8a024d1",
       "role": "player",
       "color": "skin",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "2f33a4a6064aa7d6209e3f31f165a935bac3520fd12ed47bcf02be5023efb69e",
-      "bytes": 4763,
+      "sha256": "b788ab3dd4c88eaf160d633973176becb2ab3e8b7218410ef90397586be6f148",
+      "bytes": 9717,
       "path": "models/weapons/v_thunderhead/colors/tris_skin.png"
     },
     {
       "source": "models/weapons/v_thunderhead/skin.png",
-      "source_sha256": "1339ebf1e9d5f44d1693454ce788013b71c1c4a7c0d792a57a19ff5c14434136",
+      "source_sha256": "c87871646e456f69a94848e125d4f419bed8e29cd9bbc7fba6afe0a4f8a024d1",
       "role": "player",
       "color": "tan",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "8d1d07fdd220d019725eed3d78dd212500f5224575faf3b7b4c3eb2cddae4d32",
-      "bytes": 4867,
+      "sha256": "def2a62b5963785ae58bca0b92bb417a2d17c228a2b53e232ee55bf7d5534cdf",
+      "bytes": 9811,
       "path": "models/weapons/v_thunderhead/colors/tris_tan.png"
     },
     {
       "source": "models/weapons/v_thunderhead/skin.png",
-      "source_sha256": "1339ebf1e9d5f44d1693454ce788013b71c1c4a7c0d792a57a19ff5c14434136",
+      "source_sha256": "c87871646e456f69a94848e125d4f419bed8e29cd9bbc7fba6afe0a4f8a024d1",
       "role": "player",
       "color": "white",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "9d2a82c67f70bb81531dbd6533bab0ef6e6788dfa150cf8c14c0b620418d8688",
-      "bytes": 4401,
+      "sha256": "bf9008191729f39ad9fbaffb28e08d6e344b590c4f1e082c004ebcbd6548d7db",
+      "bytes": 9297,
       "path": "models/weapons/v_thunderhead/colors/tris_white.png"
     },
     {
@@ -7334,162 +7334,162 @@
     },
     {
       "source": "models/weapons/v_blast/skin.png",
-      "source_sha256": "7f8a652af4e353636c908efbf38a93e18ab8ed6b6399f16af859e175ebf0179d",
+      "source_sha256": "caf71e07781dfcbb6aad7be3465b2e04d2acda9038cf1631e47d9f793403c4ec",
       "role": "player",
       "color": "blue",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "d399f45c30ba26d7c8768bd920d98d0536624233dd13f516bbee8f2774d7dc45",
-      "bytes": 5297,
+      "sha256": "98f7bab23349b030545d55a8df09a127ac104fd345bed377f42d046c867cac77",
+      "bytes": 5537,
       "path": "players/soldier/colors/w_blaster_blue.png"
     },
     {
       "source": "models/weapons/v_blast/skin.png",
-      "source_sha256": "7f8a652af4e353636c908efbf38a93e18ab8ed6b6399f16af859e175ebf0179d",
+      "source_sha256": "caf71e07781dfcbb6aad7be3465b2e04d2acda9038cf1631e47d9f793403c4ec",
       "role": "player",
       "color": "gray",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "156106705d8349e6eaf886779f8ed924efc64b400a3f727c2a97382b703a55d3",
-      "bytes": 5200,
+      "sha256": "25acd309f0b7395a0db7e9a803f600de7702a52a92a5cd6c0b1ddd4290976a31",
+      "bytes": 6114,
       "path": "players/soldier/colors/w_blaster_gray.png"
     },
     {
       "source": "models/weapons/v_blast/skin.png",
-      "source_sha256": "7f8a652af4e353636c908efbf38a93e18ab8ed6b6399f16af859e175ebf0179d",
+      "source_sha256": "caf71e07781dfcbb6aad7be3465b2e04d2acda9038cf1631e47d9f793403c4ec",
       "role": "player",
       "color": "green",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "92cbc49b75ba2b4824850c21aa095c0d380fdfb4cdbf7e9bd7fc97d5b053351f",
-      "bytes": 4830,
+      "sha256": "31e6237b5e9d9907034f7d5c48a9ef351c219fed63b7286518949484b0ee094c",
+      "bytes": 5059,
       "path": "players/soldier/colors/w_blaster_green.png"
     },
     {
       "source": "models/weapons/v_blast/skin.png",
-      "source_sha256": "7f8a652af4e353636c908efbf38a93e18ab8ed6b6399f16af859e175ebf0179d",
+      "source_sha256": "caf71e07781dfcbb6aad7be3465b2e04d2acda9038cf1631e47d9f793403c4ec",
       "role": "player",
       "color": "orange",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "1a9a3228ab2136ad0d3425e0e04e1fde4d47445f6461cae6feab8bda3446a525",
-      "bytes": 6019,
+      "sha256": "a75ebd35a4e5bd25f1ead3b91b65ee7bca7e723f3e44106880eb5cbc17263c10",
+      "bytes": 5965,
       "path": "players/soldier/colors/w_blaster_orange.png"
     },
     {
       "source": "models/weapons/v_blast/skin.png",
-      "source_sha256": "7f8a652af4e353636c908efbf38a93e18ab8ed6b6399f16af859e175ebf0179d",
+      "source_sha256": "caf71e07781dfcbb6aad7be3465b2e04d2acda9038cf1631e47d9f793403c4ec",
       "role": "player",
       "color": "pink",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "578ab7343cdc1f32e31953a51f5169f4f18bbaff0fdee7e174410f00d6af22be",
-      "bytes": 6435,
+      "sha256": "816eda19b49aeea52edf0bd48bf8f96ee7098f94d05b3ba33bbc5a3725e689d5",
+      "bytes": 6610,
       "path": "players/soldier/colors/w_blaster_pink.png"
     },
     {
       "source": "models/weapons/v_blast/skin.png",
-      "source_sha256": "7f8a652af4e353636c908efbf38a93e18ab8ed6b6399f16af859e175ebf0179d",
+      "source_sha256": "caf71e07781dfcbb6aad7be3465b2e04d2acda9038cf1631e47d9f793403c4ec",
       "role": "player",
       "color": "purple",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "2c6fd1a73d8c6901608ecc5132459183161918d5ea8a448dcfd57357193ba9f0",
-      "bytes": 6014,
+      "sha256": "6c565ecec32f9566bb5b83b0866d77b583fb6f744d7f910f8823177afebd74f9",
+      "bytes": 6184,
       "path": "players/soldier/colors/w_blaster_purple.png"
     },
     {
       "source": "models/weapons/v_blast/skin.png",
-      "source_sha256": "7f8a652af4e353636c908efbf38a93e18ab8ed6b6399f16af859e175ebf0179d",
+      "source_sha256": "caf71e07781dfcbb6aad7be3465b2e04d2acda9038cf1631e47d9f793403c4ec",
       "role": "player",
       "color": "red",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "98c9e47fcdcf8677fd40eec22f00218940be3322217f619e93859cb0dc6a6fc8",
-      "bytes": 5116,
+      "sha256": "acebe24a68e0a386c56b7b4ac31ca2d78311957aca937e4668ea4f7765a94831",
+      "bytes": 5129,
       "path": "players/soldier/colors/w_blaster_red.png"
     },
     {
       "source": "models/weapons/v_blast/skin.png",
-      "source_sha256": "7f8a652af4e353636c908efbf38a93e18ab8ed6b6399f16af859e175ebf0179d",
+      "source_sha256": "caf71e07781dfcbb6aad7be3465b2e04d2acda9038cf1631e47d9f793403c4ec",
       "role": "player",
       "color": "skin",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "062ef7a953a3e0f4669486ab51841a201eff97547f70ffa88f53f7c8bbb9e3af",
-      "bytes": 6301,
+      "sha256": "2c403c0cc7e5c58fb15c49c7f82e217bedcbef7a878c34e02684f201c52a8c99",
+      "bytes": 6624,
       "path": "players/soldier/colors/w_blaster_skin.png"
     },
     {
       "source": "models/weapons/v_blast/skin.png",
-      "source_sha256": "7f8a652af4e353636c908efbf38a93e18ab8ed6b6399f16af859e175ebf0179d",
+      "source_sha256": "caf71e07781dfcbb6aad7be3465b2e04d2acda9038cf1631e47d9f793403c4ec",
       "role": "player",
       "color": "tan",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "ef9c9f614bffe0ef03867823e6c97a55ee96b320772665fa933c41f41232493e",
-      "bytes": 6360,
+      "sha256": "0263da2a04da81bc04f882c9741b274d3f0e1a35f30e9afd3af67fee66f366c1",
+      "bytes": 6530,
       "path": "players/soldier/colors/w_blaster_tan.png"
     },
     {
       "source": "models/weapons/v_blast/skin.png",
-      "source_sha256": "7f8a652af4e353636c908efbf38a93e18ab8ed6b6399f16af859e175ebf0179d",
+      "source_sha256": "caf71e07781dfcbb6aad7be3465b2e04d2acda9038cf1631e47d9f793403c4ec",
       "role": "player",
       "color": "white",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "f95b1c5e316cab80e356e519f492aa4c6a0262dccedca498c5b564146116d080",
-      "bytes": 5732,
+      "sha256": "3b6f610f33c6a8dab187dbcfe5868263d9e2e7fa305bac551360a8b0cbf41a49",
+      "bytes": 6274,
       "path": "players/soldier/colors/w_blaster_white.png"
     },
     {
@@ -7974,167 +7974,167 @@
     },
     {
       "source": "models/weapons/v_knife/skin.png",
-      "source_sha256": "e43ec7d3285d801937bd4438b71bba09a7dd489310cb5e239efbb8b98cc96f7c",
+      "source_sha256": "3a3bc4a9991ed2c48de506a1b7083d57af92101a7bf71ccac8c0a02119da4777",
       "role": "player",
       "color": "blue",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "66777bdea4f7575171f926c8a020f7b70f280a3c6c8850125a07cfda3e872e57",
-      "bytes": 3926,
+      "sha256": "724bedf5142332d3379c05b5949b34f6bd06a52d4faf0830b6f0f39323699219",
+      "bytes": 3845,
       "path": "players/soldier/colors/w_knife_blue.png"
     },
     {
       "source": "models/weapons/v_knife/skin.png",
-      "source_sha256": "e43ec7d3285d801937bd4438b71bba09a7dd489310cb5e239efbb8b98cc96f7c",
+      "source_sha256": "3a3bc4a9991ed2c48de506a1b7083d57af92101a7bf71ccac8c0a02119da4777",
       "role": "player",
       "color": "gray",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "a5093c636dc32bae4f3ed264f64be398bc6c8bc4e4fc990eb6b9dbbe688d038a",
-      "bytes": 4061,
+      "sha256": "87041802977bdf16e734daa4ab9d7bad31415ec84aa1f2c18c7f6770765e26fb",
+      "bytes": 4072,
       "path": "players/soldier/colors/w_knife_gray.png"
     },
     {
       "source": "models/weapons/v_knife/skin.png",
-      "source_sha256": "e43ec7d3285d801937bd4438b71bba09a7dd489310cb5e239efbb8b98cc96f7c",
+      "source_sha256": "3a3bc4a9991ed2c48de506a1b7083d57af92101a7bf71ccac8c0a02119da4777",
       "role": "player",
       "color": "green",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "96b1da0f61e581d115eb3a648b9db48c6dae4fa188baa195121ec48129c860e9",
-      "bytes": 3788,
+      "sha256": "bb7124374b1c7dead4330de72467bc4b016538d30e734d95240b64d454c319d4",
+      "bytes": 3540,
       "path": "players/soldier/colors/w_knife_green.png"
     },
     {
       "source": "models/weapons/v_knife/skin.png",
-      "source_sha256": "e43ec7d3285d801937bd4438b71bba09a7dd489310cb5e239efbb8b98cc96f7c",
+      "source_sha256": "3a3bc4a9991ed2c48de506a1b7083d57af92101a7bf71ccac8c0a02119da4777",
       "role": "player",
       "color": "orange",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "70ebf147db33a03782b6359529e71f4719ba42766d2de6f45015784f29cd5e73",
-      "bytes": 4555,
+      "sha256": "e1af5ce1d74f643b67509f49f494b1930c158efbe57401ca0da3cec2d19dfe2d",
+      "bytes": 4055,
       "path": "players/soldier/colors/w_knife_orange.png"
     },
     {
       "source": "models/weapons/v_knife/skin.png",
-      "source_sha256": "e43ec7d3285d801937bd4438b71bba09a7dd489310cb5e239efbb8b98cc96f7c",
+      "source_sha256": "3a3bc4a9991ed2c48de506a1b7083d57af92101a7bf71ccac8c0a02119da4777",
       "role": "player",
       "color": "pink",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "be32f90bc0a63a4b74cb35204ff8a7107c2db80292e4ffb0b40ab0a6444bf09f",
-      "bytes": 4881,
+      "sha256": "e35d076a6eaca73f2cd22c271b4f66a10645adb8e3f52d1aa059c688da300338",
+      "bytes": 4374,
       "path": "players/soldier/colors/w_knife_pink.png"
     },
     {
       "source": "models/weapons/v_knife/skin.png",
-      "source_sha256": "e43ec7d3285d801937bd4438b71bba09a7dd489310cb5e239efbb8b98cc96f7c",
+      "source_sha256": "3a3bc4a9991ed2c48de506a1b7083d57af92101a7bf71ccac8c0a02119da4777",
       "role": "player",
       "color": "purple",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "7465eada2f13a58deee22bed8de17aaf85c698fab42c249a1e2bf227b6c17263",
-      "bytes": 4548,
+      "sha256": "0cca20b16342e869c3cbda68783034c4a45c39b66766a283bea897ab5d293bb2",
+      "bytes": 4170,
       "path": "players/soldier/colors/w_knife_purple.png"
     },
     {
       "source": "models/weapons/v_knife/skin.png",
-      "source_sha256": "e43ec7d3285d801937bd4438b71bba09a7dd489310cb5e239efbb8b98cc96f7c",
+      "source_sha256": "3a3bc4a9991ed2c48de506a1b7083d57af92101a7bf71ccac8c0a02119da4777",
       "role": "player",
       "color": "red",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "f3f976b3483498877acd2d3655160b12cbd6decf761fbbaab5cf46594d7fb14c",
-      "bytes": 3873,
+      "sha256": "3e3cd7ea262fe96440a49178c6e5da15061be70fbf540e44b9b3e65d4db06f9d",
+      "bytes": 3945,
       "path": "players/soldier/colors/w_knife_red.png"
     },
     {
       "source": "models/weapons/v_knife/skin.png",
-      "source_sha256": "e43ec7d3285d801937bd4438b71bba09a7dd489310cb5e239efbb8b98cc96f7c",
+      "source_sha256": "3a3bc4a9991ed2c48de506a1b7083d57af92101a7bf71ccac8c0a02119da4777",
       "role": "player",
       "color": "skin",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "7842878747267676819e8cbfa4641c3a0d160eb3daa895e55f343bf0c0fd3d58",
-      "bytes": 4738,
+      "sha256": "fe66c802680d0ba1ea1e450b032f645e0a48fb971c0e3f4716bdaad681896695",
+      "bytes": 4338,
       "path": "players/soldier/colors/w_knife_skin.png"
     },
     {
       "source": "models/weapons/v_knife/skin.png",
-      "source_sha256": "e43ec7d3285d801937bd4438b71bba09a7dd489310cb5e239efbb8b98cc96f7c",
+      "source_sha256": "3a3bc4a9991ed2c48de506a1b7083d57af92101a7bf71ccac8c0a02119da4777",
       "role": "player",
       "color": "tan",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "05a171e67471c82e42ba1cee214d1def3df4825397a9b04dd736a75f8b2bd117",
-      "bytes": 4792,
+      "sha256": "a20f3075161c25dfc9a2a503ee98b9fc352728d342b8e48b32214d4afbad0025",
+      "bytes": 4364,
       "path": "players/soldier/colors/w_knife_tan.png"
     },
     {
       "source": "models/weapons/v_knife/skin.png",
-      "source_sha256": "e43ec7d3285d801937bd4438b71bba09a7dd489310cb5e239efbb8b98cc96f7c",
+      "source_sha256": "3a3bc4a9991ed2c48de506a1b7083d57af92101a7bf71ccac8c0a02119da4777",
       "role": "player",
       "color": "white",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "8a8791e6b616d62285954830b8e0d78251aeb989fc42a6c9f2eae21727910b01",
-      "bytes": 4329,
+      "sha256": "d95aadf94139f485ed3ff9b4ad2b3776e05581d92f1d1b9fe01b2f7e2637d9d1",
+      "bytes": 4171,
       "path": "players/soldier/colors/w_knife_white.png"
     },
     {
       "source": "models/weapons/g_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "be0a8b1d658f34b04cdaa2adfeee2bb041400ba56f053663b09ed30158a7d1ad",
       "role": "player",
       "color": "blue",
       "size": [
@@ -8144,13 +8144,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "a8ccabffc0b0b97a998f76ea1aa096676655140cf2beb760a95e0a5d24a2bc29",
-      "bytes": 4147,
+      "sha256": "0e539c2a8995d0bd9eb2e9ae9c9ecee4c745f799232d97dc48b9910c99a649c5",
+      "bytes": 5103,
       "path": "players/soldier/colors/w_machinegun_blue.png"
     },
     {
       "source": "models/weapons/g_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "be0a8b1d658f34b04cdaa2adfeee2bb041400ba56f053663b09ed30158a7d1ad",
       "role": "player",
       "color": "gray",
       "size": [
@@ -8160,13 +8160,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "70d7a5f27351065971db25f6105961f4f69321686593d30bd05cbfcd44963521",
-      "bytes": 4226,
+      "sha256": "f697bbc9e330ba27dd3727ff67aafdefb648e7d0f396a8a4f7851b596f0d6d0c",
+      "bytes": 5489,
       "path": "players/soldier/colors/w_machinegun_gray.png"
     },
     {
       "source": "models/weapons/g_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "be0a8b1d658f34b04cdaa2adfeee2bb041400ba56f053663b09ed30158a7d1ad",
       "role": "player",
       "color": "green",
       "size": [
@@ -8176,13 +8176,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "300258120f5c5ea17c35d8cf05b59fb5366754a3fdea224349b344826ac3229c",
-      "bytes": 3889,
+      "sha256": "e36a2aebd2c0752068989b420347b756a622dadf4c0528154cfa7ebac9296b9d",
+      "bytes": 4628,
       "path": "players/soldier/colors/w_machinegun_green.png"
     },
     {
       "source": "models/weapons/g_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "be0a8b1d658f34b04cdaa2adfeee2bb041400ba56f053663b09ed30158a7d1ad",
       "role": "player",
       "color": "orange",
       "size": [
@@ -8192,13 +8192,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "f54ddd5445638a77ce1f143307169823ac320e432079effced3144ec6b9adbf7",
-      "bytes": 4721,
+      "sha256": "75ddd5b1a98977862c529c7ffcc020f5b1c9e5f294e432188692d759dd92accb",
+      "bytes": 5599,
       "path": "players/soldier/colors/w_machinegun_orange.png"
     },
     {
       "source": "models/weapons/g_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "be0a8b1d658f34b04cdaa2adfeee2bb041400ba56f053663b09ed30158a7d1ad",
       "role": "player",
       "color": "pink",
       "size": [
@@ -8208,13 +8208,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "ed0d3860a878ecd97177e2f3da5318bb4878a737daf150f69e37e7211b5b52e5",
-      "bytes": 5003,
+      "sha256": "67c56a0d944f71c41b3003871510783f62c6b8e00c87422a5cf962eb9afb6575",
+      "bytes": 6109,
       "path": "players/soldier/colors/w_machinegun_pink.png"
     },
     {
       "source": "models/weapons/g_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "be0a8b1d658f34b04cdaa2adfeee2bb041400ba56f053663b09ed30158a7d1ad",
       "role": "player",
       "color": "purple",
       "size": [
@@ -8224,13 +8224,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "1caa7f8b4558ad29827b61c39c11eb789104df0c1f627dadb05c42c03e240502",
-      "bytes": 4759,
+      "sha256": "029f3067d3dc7df41db780ff006307c1f529e0c10afa59dfe8e687d733ade9cc",
+      "bytes": 5759,
       "path": "players/soldier/colors/w_machinegun_purple.png"
     },
     {
       "source": "models/weapons/g_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "be0a8b1d658f34b04cdaa2adfeee2bb041400ba56f053663b09ed30158a7d1ad",
       "role": "player",
       "color": "red",
       "size": [
@@ -8240,13 +8240,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "3cfc257bf088dd98e7f8f565777dc347c40ec48baca5ba3482896437781b8977",
-      "bytes": 4035,
+      "sha256": "db3aed2b29028b940e31097e37424656b611104e3e5d44b0d811a3554d864ee2",
+      "bytes": 4759,
       "path": "players/soldier/colors/w_machinegun_red.png"
     },
     {
       "source": "models/weapons/g_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "be0a8b1d658f34b04cdaa2adfeee2bb041400ba56f053663b09ed30158a7d1ad",
       "role": "player",
       "color": "skin",
       "size": [
@@ -8256,13 +8256,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "77e5b66d8d5950e944bff17f92b774301e4d6b6e869f4623c78f1a2bb1057d55",
-      "bytes": 4891,
+      "sha256": "0db6e6ec094c40b7c8a4fd6fefd7e775ef0aa165c95c67b69b704408329ecc08",
+      "bytes": 6036,
       "path": "players/soldier/colors/w_machinegun_skin.png"
     },
     {
       "source": "models/weapons/g_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "be0a8b1d658f34b04cdaa2adfeee2bb041400ba56f053663b09ed30158a7d1ad",
       "role": "player",
       "color": "tan",
       "size": [
@@ -8272,13 +8272,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "98276790dcba42b73177eece387ed98cbd92a3fe6c3d56ae8a196e0e17299a7b",
-      "bytes": 4962,
+      "sha256": "2a5d1d471924254f2dc06664dc318fbd7c60e869cdbae3d2972730a9e7e8e15d",
+      "bytes": 6084,
       "path": "players/soldier/colors/w_machinegun_tan.png"
     },
     {
       "source": "models/weapons/g_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "be0a8b1d658f34b04cdaa2adfeee2bb041400ba56f053663b09ed30158a7d1ad",
       "role": "player",
       "color": "white",
       "size": [
@@ -8288,8 +8288,8 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "e6a513a143f31ee922d645cd44f0f11668d7ac6631cf823a712352a80ce51b53",
-      "bytes": 4529,
+      "sha256": "7477dbe0e4bb0311f2fe50aefbc6803ea9b0cb685437bec301920ddbec976823",
+      "bytes": 5686,
       "path": "players/soldier/colors/w_machinegun_white.png"
     },
     {
@@ -8614,7 +8614,7 @@
     },
     {
       "source": "models/weapons/v_shotg/skin.png",
-      "source_sha256": "1f7a234a39cb76a05b7b55063cc3813b422901a3e0248d3de74264089a8d2d8b",
+      "source_sha256": "32b26dad30b9df7d74995f6913ce038d9cc37e51451dc40d681ec6ccdf1febc3",
       "role": "player",
       "color": "blue",
       "size": [
@@ -8624,13 +8624,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "611d7793ddc74b70ad6c2b729fc450351271745866ed5e490779dcae95022a79",
-      "bytes": 3780,
+      "sha256": "c250142eaf328d918efa85b1f9f717fdf82eca1620e393373334038c2cc50da5",
+      "bytes": 5056,
       "path": "players/soldier/colors/w_shotgun_blue.png"
     },
     {
       "source": "models/weapons/v_shotg/skin.png",
-      "source_sha256": "1f7a234a39cb76a05b7b55063cc3813b422901a3e0248d3de74264089a8d2d8b",
+      "source_sha256": "32b26dad30b9df7d74995f6913ce038d9cc37e51451dc40d681ec6ccdf1febc3",
       "role": "player",
       "color": "gray",
       "size": [
@@ -8640,13 +8640,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "12f2054ddbeb25ab1fe42a1814121f06cbd54fd3143dac1d1764b7f16ad357ee",
-      "bytes": 3690,
+      "sha256": "c6371c6398ca379247b53e9cb16ce61ed6994f976c46f4fd520f0359ccf72fde",
+      "bytes": 5413,
       "path": "players/soldier/colors/w_shotgun_gray.png"
     },
     {
       "source": "models/weapons/v_shotg/skin.png",
-      "source_sha256": "1f7a234a39cb76a05b7b55063cc3813b422901a3e0248d3de74264089a8d2d8b",
+      "source_sha256": "32b26dad30b9df7d74995f6913ce038d9cc37e51451dc40d681ec6ccdf1febc3",
       "role": "player",
       "color": "green",
       "size": [
@@ -8656,13 +8656,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "c6446470e3505163fa86740e5968fd607e22073034a6d79f6663f087ae8b636b",
-      "bytes": 3368,
+      "sha256": "bd807cf9acaee9913a18930b347ef61a6f2315d51a134c6d0c5ec67c36fb0101",
+      "bytes": 4552,
       "path": "players/soldier/colors/w_shotgun_green.png"
     },
     {
       "source": "models/weapons/v_shotg/skin.png",
-      "source_sha256": "1f7a234a39cb76a05b7b55063cc3813b422901a3e0248d3de74264089a8d2d8b",
+      "source_sha256": "32b26dad30b9df7d74995f6913ce038d9cc37e51451dc40d681ec6ccdf1febc3",
       "role": "player",
       "color": "orange",
       "size": [
@@ -8672,13 +8672,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "f4b94e3481f44865c40df7f3cd8b41512bc6de0824c439712f5b2f2e238fb4b6",
-      "bytes": 4402,
+      "sha256": "118f22b221d176d7ab1eb6c04bbf4c860a87de185114b21fa480f196fbabbe59",
+      "bytes": 5549,
       "path": "players/soldier/colors/w_shotgun_orange.png"
     },
     {
       "source": "models/weapons/v_shotg/skin.png",
-      "source_sha256": "1f7a234a39cb76a05b7b55063cc3813b422901a3e0248d3de74264089a8d2d8b",
+      "source_sha256": "32b26dad30b9df7d74995f6913ce038d9cc37e51451dc40d681ec6ccdf1febc3",
       "role": "player",
       "color": "pink",
       "size": [
@@ -8688,13 +8688,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "91d889925f512f20b29719edcb25d32daf03f3907bb339e83d18474894660e22",
-      "bytes": 4696,
+      "sha256": "e17519dfc8099732d2a0cbc990e183558fc9394d953219d3ff71af7064e4ffab",
+      "bytes": 6056,
       "path": "players/soldier/colors/w_shotgun_pink.png"
     },
     {
       "source": "models/weapons/v_shotg/skin.png",
-      "source_sha256": "1f7a234a39cb76a05b7b55063cc3813b422901a3e0248d3de74264089a8d2d8b",
+      "source_sha256": "32b26dad30b9df7d74995f6913ce038d9cc37e51451dc40d681ec6ccdf1febc3",
       "role": "player",
       "color": "purple",
       "size": [
@@ -8704,13 +8704,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "267e9dc18aff50e7ba9cd6cda60219eb0d7a96d8c018eff182d96b5d25ee3621",
-      "bytes": 4423,
+      "sha256": "7aadadc97468574229ecb698c14c1f991f42ca9d89c7df3a8284713e70908574",
+      "bytes": 5658,
       "path": "players/soldier/colors/w_shotgun_purple.png"
     },
     {
       "source": "models/weapons/v_shotg/skin.png",
-      "source_sha256": "1f7a234a39cb76a05b7b55063cc3813b422901a3e0248d3de74264089a8d2d8b",
+      "source_sha256": "32b26dad30b9df7d74995f6913ce038d9cc37e51451dc40d681ec6ccdf1febc3",
       "role": "player",
       "color": "red",
       "size": [
@@ -8720,13 +8720,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "3c430b19cda9aa261c7f66309340a21cd8fd50b337ecc8f04361a32f129fa237",
-      "bytes": 3614,
+      "sha256": "76e1fc561508b0ff932cf836a0e3ddc7850e912fdc45c2f8dcd5f91d4fd12273",
+      "bytes": 4690,
       "path": "players/soldier/colors/w_shotgun_red.png"
     },
     {
       "source": "models/weapons/v_shotg/skin.png",
-      "source_sha256": "1f7a234a39cb76a05b7b55063cc3813b422901a3e0248d3de74264089a8d2d8b",
+      "source_sha256": "32b26dad30b9df7d74995f6913ce038d9cc37e51451dc40d681ec6ccdf1febc3",
       "role": "player",
       "color": "skin",
       "size": [
@@ -8736,13 +8736,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "69619b6b6c6507bfbd0f4d5d8a1e7340ea73a6102093ab2a02710e2db89d4ec8",
-      "bytes": 4635,
+      "sha256": "fb356599bc96a52953d34544f8d3021c7d3b7ab677f41d4202ad380247067ebe",
+      "bytes": 6010,
       "path": "players/soldier/colors/w_shotgun_skin.png"
     },
     {
       "source": "models/weapons/v_shotg/skin.png",
-      "source_sha256": "1f7a234a39cb76a05b7b55063cc3813b422901a3e0248d3de74264089a8d2d8b",
+      "source_sha256": "32b26dad30b9df7d74995f6913ce038d9cc37e51451dc40d681ec6ccdf1febc3",
       "role": "player",
       "color": "tan",
       "size": [
@@ -8752,13 +8752,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "1db403da7301e6d958a2b7426ed35dc3ddd6d7671cf4a3863136f074b1163772",
-      "bytes": 4684,
+      "sha256": "4d4b92cb29a75bc0383f02dc3430b1350c3d984042c036522011e2a11eb1e620",
+      "bytes": 6042,
       "path": "players/soldier/colors/w_shotgun_tan.png"
     },
     {
       "source": "models/weapons/v_shotg/skin.png",
-      "source_sha256": "1f7a234a39cb76a05b7b55063cc3813b422901a3e0248d3de74264089a8d2d8b",
+      "source_sha256": "32b26dad30b9df7d74995f6913ce038d9cc37e51451dc40d681ec6ccdf1febc3",
       "role": "player",
       "color": "white",
       "size": [
@@ -8768,493 +8768,493 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "e663b344478a5962f79e7b38a7adc8d9ed77e5de75b08a4ce9a1a0fbb5432172",
-      "bytes": 4094,
+      "sha256": "716dcb4d85c56567ada0075c1735d3b43acba28d98e80122dd25e7ddbe071123",
+      "bytes": 5669,
       "path": "players/soldier/colors/w_shotgun_white.png"
     },
     {
       "source": "models/weapons/v_smg/skin.png",
-      "source_sha256": "8afe7e455f2fbeeca2ef841c3b1079c22ef5cbbf9ca52fd1ea4f59d233baaf7c",
+      "source_sha256": "5121685dde53fc6e8021cd5382fc658c24c9740988b835bd08a47f0d63df5eee",
       "role": "player",
       "color": "blue",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "c72aaf95a8eced904e24570212fbad8e4f4330faa563b86b7dc08a73c8536db2",
-      "bytes": 4472,
+      "sha256": "fb08d9bd7f223381db45bf9f52866fcc466dfcca65746056e5991472d4ed9a4a",
+      "bytes": 6157,
       "path": "players/soldier/colors/w_smg_blue.png"
     },
     {
       "source": "models/weapons/v_smg/skin.png",
-      "source_sha256": "8afe7e455f2fbeeca2ef841c3b1079c22ef5cbbf9ca52fd1ea4f59d233baaf7c",
+      "source_sha256": "5121685dde53fc6e8021cd5382fc658c24c9740988b835bd08a47f0d63df5eee",
       "role": "player",
       "color": "gray",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "014610333c1acf8e7549c28d357f7a7da32f8abf8326469679774719b15ddefc",
-      "bytes": 4662,
+      "sha256": "6ed7349f92c8fc5fd1ca6458db4a3a1ca646c3d95e4ccd746044a2b0f73507f6",
+      "bytes": 6707,
       "path": "players/soldier/colors/w_smg_gray.png"
     },
     {
       "source": "models/weapons/v_smg/skin.png",
-      "source_sha256": "8afe7e455f2fbeeca2ef841c3b1079c22ef5cbbf9ca52fd1ea4f59d233baaf7c",
+      "source_sha256": "5121685dde53fc6e8021cd5382fc658c24c9740988b835bd08a47f0d63df5eee",
       "role": "player",
       "color": "green",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "b5c2d28f477471133cf782e664e29694009ba2073bf8691699e7dfdcbc51e137",
-      "bytes": 4167,
+      "sha256": "02d2956b4e1d8628bb9fb751a6d4250497a6eb4abf7d13a7175d2070d34b2b62",
+      "bytes": 5571,
       "path": "players/soldier/colors/w_smg_green.png"
     },
     {
       "source": "models/weapons/v_smg/skin.png",
-      "source_sha256": "8afe7e455f2fbeeca2ef841c3b1079c22ef5cbbf9ca52fd1ea4f59d233baaf7c",
+      "source_sha256": "5121685dde53fc6e8021cd5382fc658c24c9740988b835bd08a47f0d63df5eee",
       "role": "player",
       "color": "orange",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "5e52423aaa9211656cb04998d08b8dbf4c1244ec583e833007ec5027f1ef3e43",
-      "bytes": 5105,
+      "sha256": "3ccc474705018f6fbc8f82a0a09788e6127c46ae79bc8f72e19092267113c7ae",
+      "bytes": 6733,
       "path": "players/soldier/colors/w_smg_orange.png"
     },
     {
       "source": "models/weapons/v_smg/skin.png",
-      "source_sha256": "8afe7e455f2fbeeca2ef841c3b1079c22ef5cbbf9ca52fd1ea4f59d233baaf7c",
+      "source_sha256": "5121685dde53fc6e8021cd5382fc658c24c9740988b835bd08a47f0d63df5eee",
       "role": "player",
       "color": "pink",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "7827d199cb3e6204adc9e141d61959a1d6f7b108473fabdce5fcd71e4b88e6f8",
-      "bytes": 5493,
+      "sha256": "369d373a60675799c74037b8ac775b94fb604c686e2499fa461b50295157df64",
+      "bytes": 7465,
       "path": "players/soldier/colors/w_smg_pink.png"
     },
     {
       "source": "models/weapons/v_smg/skin.png",
-      "source_sha256": "8afe7e455f2fbeeca2ef841c3b1079c22ef5cbbf9ca52fd1ea4f59d233baaf7c",
+      "source_sha256": "5121685dde53fc6e8021cd5382fc658c24c9740988b835bd08a47f0d63df5eee",
       "role": "player",
       "color": "purple",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "6eded2ecab79c23644175553c4dfb90c5db243615f25a14d94446f21cedf3ccd",
-      "bytes": 5103,
+      "sha256": "f562b672d10609ddddd26dbecb632ef40025bcc3f3b0585c0d52783d0218a06c",
+      "bytes": 6951,
       "path": "players/soldier/colors/w_smg_purple.png"
     },
     {
       "source": "models/weapons/v_smg/skin.png",
-      "source_sha256": "8afe7e455f2fbeeca2ef841c3b1079c22ef5cbbf9ca52fd1ea4f59d233baaf7c",
+      "source_sha256": "5121685dde53fc6e8021cd5382fc658c24c9740988b835bd08a47f0d63df5eee",
       "role": "player",
       "color": "red",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "685c451be373193c8f38e4e497f59de4af7476df902313788dce00402f50d690",
-      "bytes": 4313,
+      "sha256": "cba58408107d6e9a92f0b194d1da8231324465641836c2a4042c3596a8240729",
+      "bytes": 5722,
       "path": "players/soldier/colors/w_smg_red.png"
     },
     {
       "source": "models/weapons/v_smg/skin.png",
-      "source_sha256": "8afe7e455f2fbeeca2ef841c3b1079c22ef5cbbf9ca52fd1ea4f59d233baaf7c",
+      "source_sha256": "5121685dde53fc6e8021cd5382fc658c24c9740988b835bd08a47f0d63df5eee",
       "role": "player",
       "color": "skin",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "f1fbd96bea593bc124300d570ece03ca0fff225086a2fbe3d79e2b6759f81ee7",
-      "bytes": 5340,
+      "sha256": "bab73e7a34b29b76c2fb03532a6887706d80ce83a05713dbbd7b70dc2fc7c2b8",
+      "bytes": 7377,
       "path": "players/soldier/colors/w_smg_skin.png"
     },
     {
       "source": "models/weapons/v_smg/skin.png",
-      "source_sha256": "8afe7e455f2fbeeca2ef841c3b1079c22ef5cbbf9ca52fd1ea4f59d233baaf7c",
+      "source_sha256": "5121685dde53fc6e8021cd5382fc658c24c9740988b835bd08a47f0d63df5eee",
       "role": "player",
       "color": "tan",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "b0d4a7f6f9656d6d7d1982fbf9101398c8029e1d1f40b1d5e35d9829a1d364f4",
-      "bytes": 5450,
+      "sha256": "353f9281e7ef31fce11c808128837541f54850ab6a3766781080f99a1401ede2",
+      "bytes": 7432,
       "path": "players/soldier/colors/w_smg_tan.png"
     },
     {
       "source": "models/weapons/v_smg/skin.png",
-      "source_sha256": "8afe7e455f2fbeeca2ef841c3b1079c22ef5cbbf9ca52fd1ea4f59d233baaf7c",
+      "source_sha256": "5121685dde53fc6e8021cd5382fc658c24c9740988b835bd08a47f0d63df5eee",
       "role": "player",
       "color": "white",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "49bfff07fd8ce00265bbf1523560300eca3a1e91da2ab96844d714c35aa287d2",
-      "bytes": 5017,
+      "sha256": "ecddccab0a29887d25bb43f36376634256067fb3c71766f5d01e8c529165bbbd",
+      "bytes": 6952,
       "path": "players/soldier/colors/w_smg_white.png"
     },
     {
       "source": "models/weapons/v_shotg2/skin.png",
-      "source_sha256": "40945af7ae49cc931f7bd215a37388551d4ae6cf6c0bcf1510c625b70f9eb2bd",
+      "source_sha256": "69ca03dec48d277f28c54a2177d464080f4eef7c8b062c100bfd19694f2f4309",
       "role": "player",
       "color": "blue",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "fefb76ec9320836626494e614b13a309d1e6e874cc15518493208d1d3378a4b2",
-      "plastic_pixels": 57344,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "31a7f50486ec613fd2304359eb750cdc1dd9ea3f399f415b83bd58e6c67a187c",
-      "bytes": 3883,
+      "sha256": "89887a118404d50e436b43eafeded07af08d7ba3543295dda4fdbbde5b66f64c",
+      "bytes": 6930,
       "path": "players/soldier/colors/w_sshotgun_blue.png"
     },
     {
       "source": "models/weapons/v_shotg2/skin.png",
-      "source_sha256": "40945af7ae49cc931f7bd215a37388551d4ae6cf6c0bcf1510c625b70f9eb2bd",
+      "source_sha256": "69ca03dec48d277f28c54a2177d464080f4eef7c8b062c100bfd19694f2f4309",
       "role": "player",
       "color": "gray",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "fefb76ec9320836626494e614b13a309d1e6e874cc15518493208d1d3378a4b2",
-      "plastic_pixels": 57344,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "8c575d4413f17c16bb119567fa1a6337fb1999113f273d5bac7bf5e3cb9e2836",
-      "bytes": 3898,
+      "sha256": "913def67b1b643dc032926ba89969bd6b73f85dca15a489dfe7a84f52b646f26",
+      "bytes": 7539,
       "path": "players/soldier/colors/w_sshotgun_gray.png"
     },
     {
       "source": "models/weapons/v_shotg2/skin.png",
-      "source_sha256": "40945af7ae49cc931f7bd215a37388551d4ae6cf6c0bcf1510c625b70f9eb2bd",
+      "source_sha256": "69ca03dec48d277f28c54a2177d464080f4eef7c8b062c100bfd19694f2f4309",
       "role": "player",
       "color": "green",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "fefb76ec9320836626494e614b13a309d1e6e874cc15518493208d1d3378a4b2",
-      "plastic_pixels": 57344,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "be18eb8c5e630013d1d9260d4a6b562c03b489b6624fabd815b4c936eee0c11a",
-      "bytes": 3596,
+      "sha256": "9a1fd50ee6b5e9e00d3c37e5273ddf24fb5368368c9eecaafc983bf45e9aa311",
+      "bytes": 6327,
       "path": "players/soldier/colors/w_sshotgun_green.png"
     },
     {
       "source": "models/weapons/v_shotg2/skin.png",
-      "source_sha256": "40945af7ae49cc931f7bd215a37388551d4ae6cf6c0bcf1510c625b70f9eb2bd",
+      "source_sha256": "69ca03dec48d277f28c54a2177d464080f4eef7c8b062c100bfd19694f2f4309",
       "role": "player",
       "color": "orange",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "fefb76ec9320836626494e614b13a309d1e6e874cc15518493208d1d3378a4b2",
-      "plastic_pixels": 57344,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "6989a885295958fffae5d4b894619fa9f4b0e1c4fef417a51bc200786bb61ab1",
-      "bytes": 4409,
+      "sha256": "541138dc85fffd461656ec4069ac7259285cb56b430c5600df03a1651d5525a2",
+      "bytes": 7342,
       "path": "players/soldier/colors/w_sshotgun_orange.png"
     },
     {
       "source": "models/weapons/v_shotg2/skin.png",
-      "source_sha256": "40945af7ae49cc931f7bd215a37388551d4ae6cf6c0bcf1510c625b70f9eb2bd",
+      "source_sha256": "69ca03dec48d277f28c54a2177d464080f4eef7c8b062c100bfd19694f2f4309",
       "role": "player",
       "color": "pink",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "fefb76ec9320836626494e614b13a309d1e6e874cc15518493208d1d3378a4b2",
-      "plastic_pixels": 57344,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "d4079753ccde781fa5901ee2373bdf96f9a56523c98dad1337812b26f6fb05bb",
-      "bytes": 4687,
+      "sha256": "5999e80dfeec1451429c58f966a3c94b97592175aa132fa28f068b0bed4467fe",
+      "bytes": 8030,
       "path": "players/soldier/colors/w_sshotgun_pink.png"
     },
     {
       "source": "models/weapons/v_shotg2/skin.png",
-      "source_sha256": "40945af7ae49cc931f7bd215a37388551d4ae6cf6c0bcf1510c625b70f9eb2bd",
+      "source_sha256": "69ca03dec48d277f28c54a2177d464080f4eef7c8b062c100bfd19694f2f4309",
       "role": "player",
       "color": "purple",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "fefb76ec9320836626494e614b13a309d1e6e874cc15518493208d1d3378a4b2",
-      "plastic_pixels": 57344,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "91c000bd99d32d06b7c81ca60e82563f75b36b00e475326099eebddeaf0d34d8",
-      "bytes": 4396,
+      "sha256": "5b22ae9f77426a271f8e5190eacf4496d23e610e5d12cafa5283b799802320f8",
+      "bytes": 7546,
       "path": "players/soldier/colors/w_sshotgun_purple.png"
     },
     {
       "source": "models/weapons/v_shotg2/skin.png",
-      "source_sha256": "40945af7ae49cc931f7bd215a37388551d4ae6cf6c0bcf1510c625b70f9eb2bd",
+      "source_sha256": "69ca03dec48d277f28c54a2177d464080f4eef7c8b062c100bfd19694f2f4309",
       "role": "player",
       "color": "red",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "fefb76ec9320836626494e614b13a309d1e6e874cc15518493208d1d3378a4b2",
-      "plastic_pixels": 57344,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "48972fb22e65b3a5b2cfe5bd056b77540bf8c9539ac774e061278ff9aaa8246d",
-      "bytes": 3771,
+      "sha256": "c31e04f64f8ff9017e5244343bd25a7725343f6d6fcd6322b469a228c67d2ef7",
+      "bytes": 6381,
       "path": "players/soldier/colors/w_sshotgun_red.png"
     },
     {
       "source": "models/weapons/v_shotg2/skin.png",
-      "source_sha256": "40945af7ae49cc931f7bd215a37388551d4ae6cf6c0bcf1510c625b70f9eb2bd",
+      "source_sha256": "69ca03dec48d277f28c54a2177d464080f4eef7c8b062c100bfd19694f2f4309",
       "role": "player",
       "color": "skin",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "fefb76ec9320836626494e614b13a309d1e6e874cc15518493208d1d3378a4b2",
-      "plastic_pixels": 57344,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "e6c19e70b36abbd76fbeacb9c2cfd63a343f0f4e170d1869e9f7830b3460c9a1",
-      "bytes": 4574,
+      "sha256": "9975ab150126d1519bf871515a0171c016dbeba514e1c7fb85105a2a2b122395",
+      "bytes": 7907,
       "path": "players/soldier/colors/w_sshotgun_skin.png"
     },
     {
       "source": "models/weapons/v_shotg2/skin.png",
-      "source_sha256": "40945af7ae49cc931f7bd215a37388551d4ae6cf6c0bcf1510c625b70f9eb2bd",
+      "source_sha256": "69ca03dec48d277f28c54a2177d464080f4eef7c8b062c100bfd19694f2f4309",
       "role": "player",
       "color": "tan",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "fefb76ec9320836626494e614b13a309d1e6e874cc15518493208d1d3378a4b2",
-      "plastic_pixels": 57344,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "c1836ac7abe841c4acc55d7a9532344ca6ede53d5eaaf856b7dcbe83fe9a6b87",
-      "bytes": 4621,
+      "sha256": "0a894038120a7dae1500969adfdcfb6c231b6a7e543ce36f43acbfdb21754288",
+      "bytes": 7995,
       "path": "players/soldier/colors/w_sshotgun_tan.png"
     },
     {
       "source": "models/weapons/v_shotg2/skin.png",
-      "source_sha256": "40945af7ae49cc931f7bd215a37388551d4ae6cf6c0bcf1510c625b70f9eb2bd",
+      "source_sha256": "69ca03dec48d277f28c54a2177d464080f4eef7c8b062c100bfd19694f2f4309",
       "role": "player",
       "color": "white",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "fefb76ec9320836626494e614b13a309d1e6e874cc15518493208d1d3378a4b2",
-      "plastic_pixels": 57344,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "f0d617f2904e01cd81ef7b9bf11421345d8bbe8a8a23cb2db86a9487669c1694",
-      "bytes": 4251,
+      "sha256": "8d6d17f9642ae2caa414df359776c9160ca8f966c749ab4eae51fa139343f8eb",
+      "bytes": 7584,
       "path": "players/soldier/colors/w_sshotgun_white.png"
     },
     {
       "source": "models/weapons/v_thunderhead/skin.png",
-      "source_sha256": "1339ebf1e9d5f44d1693454ce788013b71c1c4a7c0d792a57a19ff5c14434136",
+      "source_sha256": "c87871646e456f69a94848e125d4f419bed8e29cd9bbc7fba6afe0a4f8a024d1",
       "role": "player",
       "color": "blue",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "007da897e84e34a7d5cf4d8c6cb39c44378ecec9f7c7adec1fa6790b93043be9",
-      "bytes": 4053,
+      "sha256": "b262fd09ce992765e484d62b3e288a68222a169cdf8e332a902fb1615a6e4b36",
+      "bytes": 8408,
       "path": "players/soldier/colors/w_thunderhead_blue.png"
     },
     {
       "source": "models/weapons/v_thunderhead/skin.png",
-      "source_sha256": "1339ebf1e9d5f44d1693454ce788013b71c1c4a7c0d792a57a19ff5c14434136",
+      "source_sha256": "c87871646e456f69a94848e125d4f419bed8e29cd9bbc7fba6afe0a4f8a024d1",
       "role": "player",
       "color": "gray",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "79e612f6e42cd9b85fae488f011d06cd71d63150cac1f6d16c802a72a8843b14",
-      "bytes": 4081,
+      "sha256": "287f1891e791eac16ab35e0a63916b7793ea8e83726dcb2c0ca115107804578d",
+      "bytes": 9061,
       "path": "players/soldier/colors/w_thunderhead_gray.png"
     },
     {
       "source": "models/weapons/v_thunderhead/skin.png",
-      "source_sha256": "1339ebf1e9d5f44d1693454ce788013b71c1c4a7c0d792a57a19ff5c14434136",
+      "source_sha256": "c87871646e456f69a94848e125d4f419bed8e29cd9bbc7fba6afe0a4f8a024d1",
       "role": "player",
       "color": "green",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "0bae2c34cfd76b5331de166dcc79b31762a8cb577c35f1c6597124af13dc51a8",
-      "bytes": 3784,
+      "sha256": "55c90505bf7b1c273f1ad8550470d49e622b631cdd4183060f73614a4957a467",
+      "bytes": 7631,
       "path": "players/soldier/colors/w_thunderhead_green.png"
     },
     {
       "source": "models/weapons/v_thunderhead/skin.png",
-      "source_sha256": "1339ebf1e9d5f44d1693454ce788013b71c1c4a7c0d792a57a19ff5c14434136",
+      "source_sha256": "c87871646e456f69a94848e125d4f419bed8e29cd9bbc7fba6afe0a4f8a024d1",
       "role": "player",
       "color": "orange",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "641e528609548d0a5ae88d531a524b854f4586150024137442bf39c4afd2e3dc",
-      "bytes": 4621,
+      "sha256": "7218335ba7975811e767bd79a1a91163d6ad19c3e586503583e2c72fd9be9553",
+      "bytes": 8986,
       "path": "players/soldier/colors/w_thunderhead_orange.png"
     },
     {
       "source": "models/weapons/v_thunderhead/skin.png",
-      "source_sha256": "1339ebf1e9d5f44d1693454ce788013b71c1c4a7c0d792a57a19ff5c14434136",
+      "source_sha256": "c87871646e456f69a94848e125d4f419bed8e29cd9bbc7fba6afe0a4f8a024d1",
       "role": "player",
       "color": "pink",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "26d51bbbae921d074e34348cc8ada4d5b2e8853d5dd3357cf46a357cea92fcb4",
-      "bytes": 4912,
+      "sha256": "86dcce041f040da7e10e68734aa0a0e49451155c8734a02331696968544d6de5",
+      "bytes": 9845,
       "path": "players/soldier/colors/w_thunderhead_pink.png"
     },
     {
       "source": "models/weapons/v_thunderhead/skin.png",
-      "source_sha256": "1339ebf1e9d5f44d1693454ce788013b71c1c4a7c0d792a57a19ff5c14434136",
+      "source_sha256": "c87871646e456f69a94848e125d4f419bed8e29cd9bbc7fba6afe0a4f8a024d1",
       "role": "player",
       "color": "purple",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "d1dfdc962fa6eda961f3ddeeee690f88ca9dce4b648392aafd6e4ff833da12ee",
-      "bytes": 4627,
+      "sha256": "d2fc347b452422dfb65cb4e61ceb508e86efc9dd82238ce0496f00ea0638385b",
+      "bytes": 9199,
       "path": "players/soldier/colors/w_thunderhead_purple.png"
     },
     {
       "source": "models/weapons/v_thunderhead/skin.png",
-      "source_sha256": "1339ebf1e9d5f44d1693454ce788013b71c1c4a7c0d792a57a19ff5c14434136",
+      "source_sha256": "c87871646e456f69a94848e125d4f419bed8e29cd9bbc7fba6afe0a4f8a024d1",
       "role": "player",
       "color": "red",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "57fb75afc225def62ce5647a4674acc71f512c59b8990c8ff2cb4434fe3614f3",
-      "bytes": 3924,
+      "sha256": "b8414a4ea18b5cbb8461fbd94c76fdf8b4355c50536e2967c34fa37b4cc08f37",
+      "bytes": 7787,
       "path": "players/soldier/colors/w_thunderhead_red.png"
     },
     {
       "source": "models/weapons/v_thunderhead/skin.png",
-      "source_sha256": "1339ebf1e9d5f44d1693454ce788013b71c1c4a7c0d792a57a19ff5c14434136",
+      "source_sha256": "c87871646e456f69a94848e125d4f419bed8e29cd9bbc7fba6afe0a4f8a024d1",
       "role": "player",
       "color": "skin",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "2f33a4a6064aa7d6209e3f31f165a935bac3520fd12ed47bcf02be5023efb69e",
-      "bytes": 4763,
+      "sha256": "b788ab3dd4c88eaf160d633973176becb2ab3e8b7218410ef90397586be6f148",
+      "bytes": 9717,
       "path": "players/soldier/colors/w_thunderhead_skin.png"
     },
     {
       "source": "models/weapons/v_thunderhead/skin.png",
-      "source_sha256": "1339ebf1e9d5f44d1693454ce788013b71c1c4a7c0d792a57a19ff5c14434136",
+      "source_sha256": "c87871646e456f69a94848e125d4f419bed8e29cd9bbc7fba6afe0a4f8a024d1",
       "role": "player",
       "color": "tan",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "8d1d07fdd220d019725eed3d78dd212500f5224575faf3b7b4c3eb2cddae4d32",
-      "bytes": 4867,
+      "sha256": "def2a62b5963785ae58bca0b92bb417a2d17c228a2b53e232ee55bf7d5534cdf",
+      "bytes": 9811,
       "path": "players/soldier/colors/w_thunderhead_tan.png"
     },
     {
       "source": "models/weapons/v_thunderhead/skin.png",
-      "source_sha256": "1339ebf1e9d5f44d1693454ce788013b71c1c4a7c0d792a57a19ff5c14434136",
+      "source_sha256": "c87871646e456f69a94848e125d4f419bed8e29cd9bbc7fba6afe0a4f8a024d1",
       "role": "player",
       "color": "white",
       "size": [
         256,
         256
       ],
-      "mask_sha256": "a864de8aabd937517ecb5fbef548fb728a67fb1c94c7d74f4e9b2b944d09a8c3",
-      "plastic_pixels": 61440,
+      "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
+      "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "9d2a82c67f70bb81531dbd6533bab0ef6e6788dfa150cf8c14c0b620418d8688",
-      "bytes": 4401,
+      "sha256": "bf9008191729f39ad9fbaffb28e08d6e344b590c4f1e082c004ebcbd6548d7db",
+      "bytes": 9297,
       "path": "players/soldier/colors/w_thunderhead_white.png"
     },
     {
       "source": "models/weapons/g_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "be0a8b1d658f34b04cdaa2adfeee2bb041400ba56f053663b09ed30158a7d1ad",
       "role": "player",
       "color": "blue",
       "size": [
@@ -9264,13 +9264,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "a8ccabffc0b0b97a998f76ea1aa096676655140cf2beb760a95e0a5d24a2bc29",
-      "bytes": 4147,
+      "sha256": "0e539c2a8995d0bd9eb2e9ae9c9ecee4c745f799232d97dc48b9910c99a649c5",
+      "bytes": 5103,
       "path": "players/soldier/colors/weapon_blue.png"
     },
     {
       "source": "models/weapons/g_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "be0a8b1d658f34b04cdaa2adfeee2bb041400ba56f053663b09ed30158a7d1ad",
       "role": "player",
       "color": "gray",
       "size": [
@@ -9280,13 +9280,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "70d7a5f27351065971db25f6105961f4f69321686593d30bd05cbfcd44963521",
-      "bytes": 4226,
+      "sha256": "f697bbc9e330ba27dd3727ff67aafdefb648e7d0f396a8a4f7851b596f0d6d0c",
+      "bytes": 5489,
       "path": "players/soldier/colors/weapon_gray.png"
     },
     {
       "source": "models/weapons/g_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "be0a8b1d658f34b04cdaa2adfeee2bb041400ba56f053663b09ed30158a7d1ad",
       "role": "player",
       "color": "green",
       "size": [
@@ -9296,13 +9296,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "300258120f5c5ea17c35d8cf05b59fb5366754a3fdea224349b344826ac3229c",
-      "bytes": 3889,
+      "sha256": "e36a2aebd2c0752068989b420347b756a622dadf4c0528154cfa7ebac9296b9d",
+      "bytes": 4628,
       "path": "players/soldier/colors/weapon_green.png"
     },
     {
       "source": "models/weapons/g_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "be0a8b1d658f34b04cdaa2adfeee2bb041400ba56f053663b09ed30158a7d1ad",
       "role": "player",
       "color": "orange",
       "size": [
@@ -9312,13 +9312,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "f54ddd5445638a77ce1f143307169823ac320e432079effced3144ec6b9adbf7",
-      "bytes": 4721,
+      "sha256": "75ddd5b1a98977862c529c7ffcc020f5b1c9e5f294e432188692d759dd92accb",
+      "bytes": 5599,
       "path": "players/soldier/colors/weapon_orange.png"
     },
     {
       "source": "models/weapons/g_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "be0a8b1d658f34b04cdaa2adfeee2bb041400ba56f053663b09ed30158a7d1ad",
       "role": "player",
       "color": "pink",
       "size": [
@@ -9328,13 +9328,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "ed0d3860a878ecd97177e2f3da5318bb4878a737daf150f69e37e7211b5b52e5",
-      "bytes": 5003,
+      "sha256": "67c56a0d944f71c41b3003871510783f62c6b8e00c87422a5cf962eb9afb6575",
+      "bytes": 6109,
       "path": "players/soldier/colors/weapon_pink.png"
     },
     {
       "source": "models/weapons/g_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "be0a8b1d658f34b04cdaa2adfeee2bb041400ba56f053663b09ed30158a7d1ad",
       "role": "player",
       "color": "purple",
       "size": [
@@ -9344,13 +9344,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "1caa7f8b4558ad29827b61c39c11eb789104df0c1f627dadb05c42c03e240502",
-      "bytes": 4759,
+      "sha256": "029f3067d3dc7df41db780ff006307c1f529e0c10afa59dfe8e687d733ade9cc",
+      "bytes": 5759,
       "path": "players/soldier/colors/weapon_purple.png"
     },
     {
       "source": "models/weapons/g_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "be0a8b1d658f34b04cdaa2adfeee2bb041400ba56f053663b09ed30158a7d1ad",
       "role": "player",
       "color": "red",
       "size": [
@@ -9360,13 +9360,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "3cfc257bf088dd98e7f8f565777dc347c40ec48baca5ba3482896437781b8977",
-      "bytes": 4035,
+      "sha256": "db3aed2b29028b940e31097e37424656b611104e3e5d44b0d811a3554d864ee2",
+      "bytes": 4759,
       "path": "players/soldier/colors/weapon_red.png"
     },
     {
       "source": "models/weapons/g_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "be0a8b1d658f34b04cdaa2adfeee2bb041400ba56f053663b09ed30158a7d1ad",
       "role": "player",
       "color": "skin",
       "size": [
@@ -9376,13 +9376,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "77e5b66d8d5950e944bff17f92b774301e4d6b6e869f4623c78f1a2bb1057d55",
-      "bytes": 4891,
+      "sha256": "0db6e6ec094c40b7c8a4fd6fefd7e775ef0aa165c95c67b69b704408329ecc08",
+      "bytes": 6036,
       "path": "players/soldier/colors/weapon_skin.png"
     },
     {
       "source": "models/weapons/g_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "be0a8b1d658f34b04cdaa2adfeee2bb041400ba56f053663b09ed30158a7d1ad",
       "role": "player",
       "color": "tan",
       "size": [
@@ -9392,13 +9392,13 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "98276790dcba42b73177eece387ed98cbd92a3fe6c3d56ae8a196e0e17299a7b",
-      "bytes": 4962,
+      "sha256": "2a5d1d471924254f2dc06664dc318fbd7c60e869cdbae3d2972730a9e7e8e15d",
+      "bytes": 6084,
       "path": "players/soldier/colors/weapon_tan.png"
     },
     {
       "source": "models/weapons/g_machn/skin.png",
-      "source_sha256": "ec2c622346b822c795ee9ab3e74722dcf151fa6d0f088af184654280b7509e9b",
+      "source_sha256": "be0a8b1d658f34b04cdaa2adfeee2bb041400ba56f053663b09ed30158a7d1ad",
       "role": "player",
       "color": "white",
       "size": [
@@ -9408,8 +9408,8 @@
       "mask_sha256": "71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063",
       "plastic_pixels": 65536,
       "mask_rule": "green plastic; preserve neutral mechanics and black shadows",
-      "sha256": "e6a513a143f31ee922d645cd44f0f11668d7ac6631cf823a712352a80ce51b53",
-      "bytes": 4529,
+      "sha256": "7477dbe0e4bb0311f2fe50aefbc6803ea9b0cb685437bec301920ddbec976823",
+      "bytes": 5686,
       "path": "players/soldier/colors/weapon_white.png"
     }
   ],

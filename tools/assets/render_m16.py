@@ -176,10 +176,11 @@ def stage_fps(args):
 def stage_source(args,detail):
     """Keep the generated primitives separate for direct Blender editing."""
     sys.path.insert(0,str(args.repo/'tools/assets'))
-    from m16_geometry import build_m16, MATERIALS
+    from m16_sculta import build_m16
     data=build_m16(detail)
     s,c=setup_scene('Editable primitives | '+detail,args,1600,900)
-    atlas=args.source_atlas or args.repo/'baseq2/models/weapons/g_machn/skin.png'
+    model_dir = "v_machn" if detail == "view" else "g_machn"
+    atlas=args.source_atlas or args.repo/f'baseq2/models/weapons/{model_dir}/skin.png'
     mat=material('Original M16 atlas | '+detail,(1,1,1))
     nt=mat.node_tree;tex=nt.nodes.new('ShaderNodeTexImage')
     tex.image=bpy.data.images.load(str(atlas),check_existing=True)
@@ -193,16 +194,14 @@ def stage_source(args,detail):
         mesh.from_pydata([data['vertices'][i] for i in ids],[],
                          [[mapping[v] for v in face] for face in faces])
         mesh.update();layer=mesh.uv_layers.new(name='Original M16 atlas')
-        for polygon,uvs,semantic in zip(mesh.polygons,data['uvs'][start:stop],data['materials'][start:stop]):
-            tile=MATERIALS.index(semantic)
+        for polygon,uvs in zip(mesh.polygons,data['uvs'][start:stop]):
             for loop,(u,v) in zip(polygon.loop_indices,uvs):
-                layer.data[loop].uv=((tile%4*64+4.5+u*55)/256,
-                                     1-(tile//4*64+4.5+v*55)/256)
+                layer.data[loop].uv=(u,1-v)
             polygon.use_smooth=True
         mesh.normals_split_custom_set_from_vertices([data['normals'][i] for i in ids])
         obj=bpy.data.objects.new(part['name'],mesh);s.collection.objects.link(obj)
         obj.data.materials.append(mat);obj['triangle_count']=part['triangle_count']
-        obj['source']='tools/assets/m16_geometry.py';obj['detail']=detail
+        obj['source']='tools/assets/sources/m16-trial';obj['detail']=detail
     center=Vector((50,0,-7 if detail=='view' else -4))
     c.location=center+Vector((55,-180,65));look_at(c,center);c.data.type='ORTHO';c.data.ortho_scale=122
     ground(s,-33 if detail=='view' else -21)

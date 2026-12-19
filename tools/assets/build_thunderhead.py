@@ -8,12 +8,18 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
+from automatic_sculta import export, meshes
+from thunderhead_finish import atlas as paint, project
 from build_m16 import texture_bytes
 from build_smg import animated_model, encode, encode_held_model, png_bytes
 from m16_geometry import Mesh, add_hands
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = ROOT / 'baseq2'
+SOURCE = ROOT / 'tools/assets/sources/thunderhead-trial'
+VIEW_PIVOT = (10, -7.6, -14)
+HELD_GRIP = (33, 0, -8)
+ATTACHMENT = (10.2, -4.75, 13.3)
 PICKUP = 'models/weapons/g_thunderhead'
 VIEW = 'models/weapons/v_thunderhead'
 VIEW_SCALE = .62
@@ -118,36 +124,45 @@ def ads_header(frames):
             f'{defines}#define PP_THUNDERHEAD_VIEW_FRAMES {frames}\n#endif\n').encode()
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--verify', action='store_true')
-    verify = parser.parse_args().verify
-    world = geometry(view=False)
-    view, frames = animated_model(geometry(view=True), POSES, VIEW_SCALE, VIEW_OFFSET,
-                                  (10, -7.6, -14), VIEW + '/skin.png')
-    atlas = skin_bytes()
+def model_files(world, first_person):
+    view, frames = animated_model(first_person, POSES, VIEW_SCALE, VIEW_OFFSET,
+                                  VIEW_PIVOT, VIEW + '/skin.png')
+    image = io.BytesIO()
+    paint().save(image, format='PNG')
+    atlas = image.getvalue()
     pickup_rotation = np.diag((-1, -1, 1))
     poses = np.asarray(world['vertices']) @ pickup_rotation * .46 + (20, 0, 18)
     normals = np.asarray(world['normals']) @ pickup_rotation
     pickup = encode(world, [poses], [normals], PICKUP + '/skin.png', ['idle'])
-    held = encode_held_model(world, .28, (33, 0, -8), (10.2, -4.75, 13.3), VIEW + '/skin.png')
-    outputs = {
-        BASE / (VIEW + '/tris.md2'): view,
-        BASE / (VIEW + '/skin.png'): atlas,
-        BASE / (PICKUP + '/tris.md2'): pickup,
-        BASE / (PICKUP + '/skin.png'): atlas,
-        BASE / 'players/soldier/w_thunderhead.md2': held,
-        BASE / 'pics/w_thunderhead.png': hud_icon(world),
-        ROOT / 'src/client/header/thunderhead_model_ads.h': ads_header(frames),
-    }
+    held = encode_held_model(world, .28, HELD_GRIP, ATTACHMENT, VIEW + '/skin.png')
+    return {
+        VIEW + '/tris.md2': view, VIEW + '/skin.png': atlas,
+        PICKUP + '/tris.md2': pickup, PICKUP + '/skin.png': atlas,
+        'players/soldier/w_thunderhead.md2': held,
+    }, frames
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--verify', action='store_true')
+    modes.add_argument('--export-sculta', action='store_true', help='refresh the pinned Sculta scenes')
+    args = parser.parse_args()
+    if args.export_sculta:
+        export(SOURCE, ROOT / 'build/thunderhead-export', pin=True)
+    files, frames = model_files(*meshes(SOURCE, project, pinned=True))
+    outputs = {BASE / name: data for name, data in files.items()}
+    # Retain the original HUD silhouette and its procedural source.
+    outputs[BASE / 'pics/w_thunderhead.png'] = hud_icon(geometry(view=False))
+    outputs[ROOT / 'src/client/header/thunderhead_model_ads.h'] = ads_header(frames)
     for path, data in outputs.items():
         if path.is_file() and path.read_bytes() == data:
             continue
-        if verify:
+        if args.verify:
             raise ValueError(f'Stale Thunderhead output: {path}')
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
-    print('Verified Thunderhead assets' if verify else 'Built Thunderhead assets')
+    print('Verified Thunderhead assets' if args.verify else 'Built Thunderhead assets')
 
 
 if __name__ == '__main__':

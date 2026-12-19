@@ -4,8 +4,8 @@
   "dependencies_sha256": {
     "build_m60.py": "58d15a6b30be438573d07ab393c4dc5ea55930e7bd10cb2ec19bdab19c226ba8",
     "m60_geometry.py": "ce9cf5ca0f22b91cb31a291129620dda39592833cf91c62eb4646b59980a481c",
-    "build_m16.py": "3f90819146186a316a6eb11cdf387923158b34bea43cc41eae211d2ef4a69717",
-    "m16_geometry.py": "730286d3b6e18f99727689d9b0f9107524d0930cba2b43a45483d051641d578d",
+    "build_m16.py": "fece385194a13aab83120d3c8c483651e58612a224bbd59044190da4e6a46687",
+    "m16_geometry.py": "d42618e8e44456a2e48cb78f1114fc0833311392524a43c9ac0c986eb7b3ead4",
     "shotgun_parts.py": "6d9c2c352c15ef7afb25cccc6896bb15c2886c3aeb097caee6b804a2dd4715e0"
   },
   "source_archive": {
@@ -221,7 +221,7 @@
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
         "file_bytes": 35096,
-        "sha256": "33c0eca97ce168127b19d990ede0186ae83239995f64bdf4820175d72401b3d6",
+        "sha256": "0bc96bb90a78701aaf88afabca9f409b408b2d54098661ff508823e803160faf",
         "bounds": [
           [
             -7.829458713531494,
@@ -867,7 +867,7 @@
     {
       "path": "models/weapons/v_chain/tris.md2",
       "bytes": 35096,
-      "sha256": "33c0eca97ce168127b19d990ede0186ae83239995f64bdf4820175d72401b3d6"
+      "sha256": "0bc96bb90a78701aaf88afabca9f409b408b2d54098661ff508823e803160faf"
     },
     {
       "path": "players/soldier/w_chaingun.md2",

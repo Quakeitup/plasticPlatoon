@@ -2,7 +2,7 @@
   "schema": 1,
   "generator": "tools/assets/build_projectile_overlays.py",
   "config_sha256": "79c3b0098a4618177002b78d13801e88951ff79cd2cbe90e3d8a992136c52c27",
-  "projectile_manifest_sha256": "c252e0dd97a22e2fcbcca98d86d388f03f6ce2a57706dd08dba7c41b0c6bfcbc",
+  "projectile_manifest_sha256": "9905a9bbf507a2ea98d326475a9bc743254eca953509b391213c4e119e0a349d",
   "archives": [
     {
       "path": "baseq2/operation-tank-test.pk3",

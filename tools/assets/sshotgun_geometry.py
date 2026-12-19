@@ -64,7 +64,8 @@ def build_sshotgun(detail='world'):
     else:
         m.profile('front_sight',[(94.2,5.75),(95.8,5.75),(95.5,6.72),(94.6,6.72)],
                   .48,'palm','palm')
-    m.profile('bead_base',[(94,4.9),(96,4.9),(95.5,6.0),(94.55,6.0)],.30,'dark','dark')
+    m.profile('bead_base',[(94,4.9),(96,4.9),(95.5,6.0),(94.55,6.0)],
+              .50 if close else .30,'dark','dark')
     if close:
         add_right_hand(m)
         add_support_hand(m)

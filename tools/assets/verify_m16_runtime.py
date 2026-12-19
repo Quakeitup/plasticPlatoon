@@ -23,6 +23,9 @@ def verify(root=ROOT):
                       ('m16_geometry.py', 'geometry_sha256')):
         if digest(root / 'tools/assets' / name) != manifest[key]:
             raise ValueError('M16 generator changed; rebuild with tools/assets/build_m16.py')
+    for name, expected in manifest["dependencies_sha256"].items():
+        if digest(root / "tools/assets" / name) != expected:
+            raise ValueError("Stale M16 source or conversion input: " + name)
     config = json.loads((root / 'tools/assets/platoon.json').read_text())
     ownership = config['procedural_replacements']['m16']
     required = set(ownership['models'] + ownership['textures'])

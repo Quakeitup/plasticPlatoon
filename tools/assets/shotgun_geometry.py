@@ -67,7 +67,9 @@ def build_shotgun(detail='world', pump=0.):
     m.tube('barrel',[(46,0,4.8,1.58,1.56),(99,0,4.8,1.65,1.65),
                      (100,0,4.8,1.85,1.85)],8 if detail=='view' else 6,
            'magazine',caps=(True,True),end_material='bore',phase=0.)
-    m.tube('magazine_tube',[(48,0,-.1,1.25,1.25),(92,0,-.1,1.25,1.25)],
+    # Keep the rear cap inside the receiver behind the pump's full stroke.
+    tube_start = 45 if detail == 'view' else 48
+    m.tube('magazine_tube',[(tube_start,0,-.1,1.25,1.25),(92,0,-.1,1.25,1.25)],
            6,'edge',caps=(True,True))
     m.profile('barrel_band',[(86.2,-.4),(88.5,-.4),(88.5,4.35),(86.85,4.9)],
               .95,'plastic','edge')
@@ -85,10 +87,12 @@ def build_shotgun(detail='world', pump=0.):
                        for index, (_,v) in zip(m.faces[face],m.uvs[face])]
     m.materials[-12:] = ['grip']*12
     # Visible side rails make the short stroke read as a mechanical action.
+    # End the close-up bars in the taper before the flat pump side panels.
+    bar_end = 55.2 if detail == 'view' else 60
     for side in (-1,1):
         y = side*2.25
         m.box('action_bar_'+str(side),(44-shift,y-.3,-1.8),
-              (60-shift,y+.3,-.9),'dark')
+              (bar_end-shift,y+.3,-.9),'dark')
     # A low, swept notch leads the eye to a rounded plastic front bead.
     for side in (-1,1):
         m.profile('rear_sight_'+('left' if side>0 else 'right'),
