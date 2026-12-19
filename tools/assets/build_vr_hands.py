@@ -14,8 +14,9 @@ from pathlib import Path
 import numpy as np
 
 from ammo_geometry import atlas_uvs as ammo_uvs, build_ammo
-from build_m16 import atlas_uvs, encode_md2
-from flamethrower_geometry import GRIP, build_flamethrower
+from build_m16 import encode_md2
+from flamethrower_geometry import GRIP
+from flamethrower_sculta import build_flamethrower
 from m16_geometry import Mesh
 from md2_assets import MD2, normal_table
 
@@ -127,7 +128,7 @@ def models():
     wand = build_flamethrower("world")
     grenade = build_ammo("grenades")
     for name, mesh, pivot, scale, uvs, skin in (
-        ("wand", wand, GRIP, .30, atlas_uvs(wand), "models/weapons/v_hyperb/skin.png"),
+        ("wand", wand, GRIP, .30, wand["uvs"], "models/weapons/v_hyperb/skin.png"),
         ("grenade", grenade, (0, 0, -7.5), .28, ammo_uvs(grenade),
          "models/items/ammo/grenades/medium/skin.png"),
     ):

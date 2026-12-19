@@ -1,0 +1,5 @@
+# Nested pressure discs. Top and bottom markings align with the octagon.
+def can(x,y,z) = loft([(0,ring(9.98,8)),(0.91,ring(11.82,8)),(4.09,ring(11.82,8)),(5.8,ring(9.27,8)),(6.3,ring(7.48,8))],exact=true) | move(x,y,z)
+lower = olive(can(-1.53,1.13,-14.5))
+upper = olive(can(1.56,-1.12,-8.41))
+sensor = brass(loft([(-2.27,ring(4.3,8)),(-0.95,ring(4.3,8)),(-0.4,ring(3.65,8)),(0.34,ring(2.46,8))],exact=true) | move(1.56,-1.12,0))

@@ -1,0 +1,17 @@
+# Comet R-4. Coordinates in toy art units, long axis +X.
+def body(p) = p | mat("Olive",color=(0.33,0.52,0.15),roughness=0.38)
+def leaf(p) = p | mat("Jade",color=(0.245,0.39,0.11),roughness=0.37)
+def deep(p) = p | mat("Pine",color=(0.13,0.22,0.075),roughness=0.42)
+def slab(path,w) = extrude2d(path,-w,w) | rot(90,0,0)
+def end(path,a,b) = extrude2d(path,a,b) | rot(90,0,90)
+def shroud(path) = revolve(path,segs=8) | rot(0,0,22.5) | rot(0,90,0) | move(0,0,3.6)
+# A hollow flared bell at either end. One continuous interior.
+Tube = body(shroud([(3.3,0),(6.22,0),(6.22,3.8),(4.49,12.85),(4.49,90.5),(6.15,96.6),(6.15,100),(3.3,100),(3.3,0)]))
+Saddle = leaf(slab([(14.4,-0.1),(19.2,-4.4),(26.6,-5.34),(43.3,-4.26),(48.64,-0.15)],2.72))
+Grip = deep(slab([(26.16,-14.2),(32.9,-15.25),(36.48,-3.73),(30.36,-3.91)],1.76))
+Guard = leaf(slab([(33.41,-8.6),(42.8,-8.6),(44.4,-3.7),(42.8,-3.7),(41.45,-7.34),(33.4,-7.34)],0.73))
+Trigger = deep(slab([(37.44,-3.7),(39.44,-3.72),(38.22,-6.76),(37.15,-6.65)],0.43))
+Fore = leaf(slab([(54.43,-0.14),(56.32,-5.31),(69.73,-5.25),(74.28,-0.12)],2.9))
+Handle = deep(slab([(60.05,-2.06),(61.16,-11.05),(65.84,-10.45),(65.45,-2.28)],1.57))
+Rear = deep(end([(-2.26,7.16),(2.26,7.16),(1.94,11.22),(-1.94,11.22)],30.37,33.91))
+Post = deep(end([(-0.94,7.58),(0.94,7.58),(0.38,10.8),(-0.38,10.8)],87.92,90.03))

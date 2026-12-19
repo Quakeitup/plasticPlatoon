@@ -1,10 +1,10 @@
 # Authored M1 Flamethrower
 
-The M1 Flamethrower has a contoured wand, a flared nozzle with a recessed
-opening, and swept sights. The lower hip pose shows the ribbed foregrip and
-support hand. The whole assembly takes the selected player color, including its
-nozzle, twin tanks and hose. Hands and forearms share the first-person model
-and atlas with the wand.
+The [Sculta M1 Ember](../../tools/assets/sources/flamethrower/README.md)
+has a fluted bell with a recessed opening and a pressure dial facing the
+operator. The ribbed shield widens just beyond the support hand. The
+wand, twin tanks, hose and shared M16 hands use one player-colored atlas.
+The 292-triangle wand also serves as the grip-centered VR model.
 
 The player-held version includes rounded fuel tanks, molded retaining bands, a
 central pressure bottle and a flexible hose attached to the soldier's back.
@@ -32,9 +32,9 @@ retain their existing behavior.
 
 | Version | Previous triangles | Current triangles | Reduction | Frames |
 | --- | ---: | ---: | ---: | ---: |
-| First person, including hands, arms and hose | 1,799 | 888 | 50.6% | 1 |
-| Pickup, including tanks and hose | 1,199 | 736 | 38.6% | 1 |
-| Player held, including tanks and hose | 2,493 | 736 | 70.5% | 198 |
+| First person, including hands, arms and hose | 1,799 | 884 | 50.9% | 1 |
+| Pickup, including tanks and hose | 1,199 | 688 | 42.6% | 1 |
+| Player held, including tanks and hose | 2,493 | 688 | 72.4% | 198 |
 
 `tools/assets/flamethrower-manifest.json` records exact counts, hashes, bounds,
 sight/muzzle anchors and all-pose validation. Geometry reductions describe
@@ -48,12 +48,14 @@ checked assets using only the Python standard library before packaging.
 
 ```sh
 python3 tools/assets/build_flamethrower.py
+python3 tools/assets/build_vr_hands.py --write
 python3 tools/assets/build_player_muzzle_points.py
 python3 tools/assets/build_color_variants.py
 make -j4 all
 python3 tools/assets/build_overlay.py --output baseq2/plastic-platoon.pk3
 
 python3 tools/assets/build_flamethrower.py --verify
+python3 tools/assets/build_vr_hands.py --verify
 python3 tools/assets/verify_flamethrower_runtime.py
 OPENBLAS_NUM_THREADS=1 python3 tests/assets/test_flamethrower.py
 sh tests/input/run_flamethrower_model_ads_tests.sh
@@ -99,7 +101,9 @@ backpack attachment, along with the ordinary hip, ADS, firing, release,
 pickup and held views. Host visual checks establish appearance and behavior;
 target-device frame rates require measurement.
 
-Completed visual captures are recorded in these directories:
+### Historical captures before the Sculta update
+
+The previous model used the following capture directories.
 
 | Capture | Directory | Views |
 | --- | --- | ---: |

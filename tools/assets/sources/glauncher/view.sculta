@@ -1,0 +1,15 @@
+# The camera looks over the stock. The support hand closes over the grip.
+del("Handle")
+del("Pad")
+del("Strut")
+del("Rear")
+Barrel = body(shroud([(3.8,51.53),(3.82,80.33),(4.58,88),(2.74,88),(2.74,84.24)]))
+Notch = deep(end([(-2.45,5.76),(2.45,5.76),(1.96,9.81),(0.93,9.81),(0.65,8.37),(-0.65,8.37),(-0.93,9.81),(-1.96,9.81)],30.45,33.51))
+# Keep the sleeve outside the spinning wheel, extending the support arm forward.
+LeftSleeve = LeftSleeve | move(5.55,1.86,-0.95)
+LeftPalm = LeftPalm | move(4.48,0,-0.54)
+LeftThumb = LeftThumb | move(4.48,0,-0.54)
+Little = Little | move(4.48,0,-0.54)
+Ring = Ring | move(4.48,0,-0.54)
+Middle = Middle | move(4.48,0,-0.54)
+Pointer = Pointer | move(4.48,0,-0.54)

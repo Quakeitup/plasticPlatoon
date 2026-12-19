@@ -1,0 +1,9 @@
+# A single upright M-8. The four broad feet and pinched waist read from above.
+# The flight version uses the same profile with fewer radial segments.
+def blade(a) = [(a,-13.6),(5.2*a,-13.6),(5.2*a,-10.3),(a,-5.9)]
+def bombBody(n) = loft([(-13.6,ring(1.55,n)),(-6.2,ring(1.55,n)),(-0.6,ring(4.72,n)),(4.1,ring(4.98,n)),(8.6,ring(4.1,n)),(11.2,ring(2.04,n)),(13.6,ring(1.22,n))],exact=true)
+bomb = olive(bombBody(sides))
+fin_a = nickel(pressed(blade(1),0.53))
+fin_b = edge(extrude2d(blade(1),-0.53,0.53) | rot(90,0,90))
+fin_c = nickel(pressed(blade(-1),0.53))
+fin_d = edge(extrude2d(blade(-1),-0.53,0.53) | rot(90,0,90))

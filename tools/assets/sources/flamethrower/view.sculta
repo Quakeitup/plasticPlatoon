@@ -1,0 +1,4 @@
+# The index finger obscures the trigger. Open the rear sight for aiming.
+del("Trigger")
+del("Rear")
+Notch = deep(end([(-2.06,3.87),(2.06,3.87),(1.92,8.14),(0.85,8.14),(0.57,6.86),(-0.57,6.86),(-0.85,8.14),(-1.92,8.14)],30.85,33.74))

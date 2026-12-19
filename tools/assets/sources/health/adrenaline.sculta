@@ -1,0 +1,8 @@
+# Twin dose tubes flanking a compact central gauge housing.
+boost_body = olive(extrude2d(oct(7.04,4.53,0.77),-13.47,-5.56))
+def tank(x) = extrude2d(ring(6,2.44),-14.27,-3.14) | move(x,0,0)
+capsule_left = ivory(tank(-8.24))
+capsule_right = ivory(tank(8.24))
+base_rail = dark(extrude2d([(-9.96,-3.62),(9.96,-3.62),(9.96,3.62),(-9.96,3.62)],-15.17,-13.21))
+top_rail = light(extrude2d([(-9.84,-4.48),(9.84,-4.48),(9.84,4.48),(-9.84,4.48)],-5.79,-3.95))
+carry_handle = dark(grip(5.21,3.47,-4.34,0.31,1.17,0.91,2.82))

@@ -1,0 +1,6 @@
+# Compact cartridge tin with red chamfered lid and swept carrying loop.
+case_body = olive(tin(10,6.2,1.38,-14.3,-2.77))
+case_lid = brick(loft([(-3.67,corners(10.58,6.75,1.63)),(-1.45,corners(10.26,6.49,1.7))],exact=true))
+latch_left = dark(box(1.99,1.21,4.39) | move(-7.38,-6.29,-4.64))
+latch_right = dark(box(1.99,1.21,4.39) | move(7.38,-6.29,-4.64))
+carry_handle = dark(slab([(-5.24,-1.92),(-4.71,2.32),(-3.42,3.47),(3.42,3.47),(4.71,2.32),(5.24,-1.92),(3.81,-1.92),(3.16,1.95),(-3.16,1.95),(-3.81,-1.92)],0.83) | move(0,4.55,0))

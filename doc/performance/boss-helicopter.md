@@ -1,27 +1,23 @@
 # Sandkeep armored boss helicopter
 
-`monster_boss2` now uses dedicated `models/monsters/plastic_boss/` media: a
-narrow armored red cockpit/fuselage, large twin engines, heavy cannon fairings,
-four recessed rocket tubes, short armored wings and a six-blade linked rotor.
-Pale double chevrons distinguish the boss. The green transport and smaller
-attack helicopter retain their own models and behaviors. The original shared
-boss2 files remain untouched as compatibility resources.
+The [Sculta B-01](../../tools/assets/sources/boss-helicopter/README.md)
+uses the dedicated `models/monsters/plastic_boss/` paths. Its twin canted
+fins, six-blade rotor, engine shields and rank chevrons distinguish the
+boss from the H-17 and the T-07. The two body skins show intact and
+battle-damaged armor. The same three enemy-color overrides remain in use.
 
-The body uses 892 triangles and the rotor 100, versus 2,580 and 411 previously
-(992 versus 2,991 combined, 66.8% fewer). Both use one static geometry frame;
-the client explicitly renders pose zero while native AI frame indices continue
-to drive attacks and pain. This avoids invalid-frame warnings in software.
-The rotor retains the original axle/socket transform and client spin. Cannon
-bores end at `[60, ±15, 50]`; the four rocket mouths are at `[0, ±40/45, 45]`,
-matching the shared muzzle-offset table. New body bounds stay within
-`[-114,-50,36]` to `[68,50,96]`; the original gameplay collision box is retained.
+| Assembly | Triangles | Render vertices |
+| --- | ---: | ---: |
+| Previous dedicated boss | 992 | 1,864 |
+| B-01 body | 884 | 1,429 |
+| B-01 rotor | 104 | 196 |
+| B-01 combined | 988 | 1,625 |
 
-Both body skins are red, with a darker scratched damaged version below half
-health. The regular enemy-color generator produces both body overrides and a
-rotor override; cockpit glazing, black bores/vents, neutral machinery and pale
-markings retain their material contrast. All image names fit the engine's
-64-byte path limit. Dedicated green dropship files and legacy enemy files are
-still verified unchanged by the dropship gate.
+The original shared aircraft had 2,991 triangles. Its compatibility files
+remain intact. The B-01 retains pose zero, client rotor spin, gun and rocket
+offsets, the gameplay collision box and the original mission envelope.
+The two recessed cannons and four launcher lips are checked on the packed
+model. Geometry counts exclude effects and do not measure device frame rate.
 
 ## Combat
 
@@ -50,6 +46,7 @@ fight progress and a rotor already detached during the terminal crash burst.
 
 ```sh
 python3 tools/assets/build_boss_helicopter.py
+python3 tools/assets/build_boss_helicopter.py --verify
 python3 tests/assets/test_boss_helicopter.py
 python3 -S tools/assets/verify_boss_helicopter_runtime.py
 tests/helicopter/run_tests.sh
@@ -67,6 +64,8 @@ follow-up, bounded gun bursts, cover/target/range safety, pain responses, old
 save media migration, saves during attack/crash, death objectives and cleanup.
 The regular helicopter suite passes too. Render regressions compare all three
 legacy/dropship/boss body/rotor pairs in four views on GL1, GL3 and software.
+
+### Historical checks for the previous dedicated boss
 
 `build/boss-helicopter-qa-gl3-final/report.json` passes eight native views, exact
 registered red body/rotor/damaged skins, spinning rotor, wind-up, eight observed

@@ -1,0 +1,8 @@
+# Curved pocket magazine, with a blue recognition wrap and exposed brass.
+case = olive(pressed([(-6.5,11.4),(4.9,11.4),(4.9,1.1),(5.8,-5.2),(7.5,-12.1),(-4,-13.6),(-5.9,-6.4),(-6.5,0.9)],3.15))
+shoe = edge(pressed([(-4.9,-14.6),(7.6,-13.3),(8.3,-11.2),(-4.7,-12.5)],3.8))
+tape = sky(pressed([(-6.37,-5.7),(6.2,-5.7),(5.48,-1.52),(-6.8,-1.52)],3.45))
+def ear(y) = box(8.5,1.46,1.9) | move(-1.7,y,11.7)
+lip_a = edge(ear(-2.34))
+lip_b = edge(ear(2.34))
+cartridge = brass(loft([(-5.64,ring(1.98,8)),(0.68,ring(1.98,8)),(0.95,ring(1.74,8)),(2.88,ring(1.56,8)),(4.17,ring(0.77,8))],exact=true) | rot(0,90,0) | move(0,0,12.08))

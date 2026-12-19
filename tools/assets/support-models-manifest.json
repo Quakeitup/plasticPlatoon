@@ -8,25 +8,6 @@
   "animation_note": "The first-person grenade has 49 identical poses matching the requested frame range",
   "models": [
     {
-      "path": "models/items/keys/power/tris.md2",
-      "vertices": 96,
-      "triangles": 48,
-      "frames": 1,
-      "bounds": [
-        [
-          -6.8,
-          -5,
-          -8
-        ],
-        [
-          6.8,
-          5,
-          10
-        ]
-      ],
-      "skin": "models/support/plastic_atlas.tga"
-    },
-    {
       "path": "models/objects/debris1/tris.md2",
       "vertices": 24,
       "triangles": 12,
@@ -143,11 +124,6 @@
     }
   ],
   "files": [
-    {
-      "path": "models/items/keys/power/tris.md2",
-      "bytes": 3440,
-      "sha256": "642817ae575813aed3b121af735d5793d7ef4e5956f04442d6457d51347c3f02"
-    },
     {
       "path": "models/objects/debris1/tris.md2",
       "bytes": 992,

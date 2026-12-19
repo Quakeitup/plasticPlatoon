@@ -16,10 +16,11 @@ sys.path.insert(0, str(ROOT / 'tools/assets'))
 import build_sniper as builder
 from asset_sources import source_bytes
 from build_color_variants import material_mask
-from build_m16 import MATERIALS, rigid_transforms, texture_bytes as rifle_texture_bytes
-from m16_geometry import build_m16
+from build_m16 import rigid_transforms
+from m16_finish import paint
+from m16_sculta import build_m16
 from md2_assets import MD2, normal_table
-from sniper_geometry import build_sniper
+from build_sniper import build_sniper
 
 
 def ray_hits(triangles, origin, direction=(1., 0., 0.), maximum=np.inf):
@@ -87,7 +88,7 @@ class SniperTests(unittest.TestCase):
             with self.subTest(role=entry['role']):
                 self.assertEqual(entry['baseline']['triangles'], baselines[entry['role']])
                 self.assertLess(len(model.faces), 1000 if entry['role'] == 'view' else 550)
-                self.assertEqual(len(model.faces), 996 if entry['role'] == 'view' else 520)
+                self.assertEqual(len(model.faces), 996 if entry['role'] == 'view' else 492)
                 self.assertEqual(model.header[10], frames[entry['role']])
                 self.assertEqual(model.command_triangles, len(model.faces))
                 self.assertEqual(model.header[4], 40 + 4 * model.header[6])
@@ -98,7 +99,7 @@ class SniperTests(unittest.TestCase):
                                                points[:, :, 2] - points[:, :, 0]), axis=2)
                 self.assertGreater(area.min(), 1e-9)
 
-    def test_all_existing_mitten_hands_and_forearms_are_preserved_exactly(self):
+    def test_all_m16_hands_and_forearms_are_preserved_exactly(self):
         mesh, rifle = self.meshes['view'], build_m16('view')
         prefixes = ('hand_', 'arm_', 'cuff_')
         actual = {part['name'] for part in mesh['parts'] if part['name'].startswith(prefixes)}
@@ -110,7 +111,7 @@ class SniperTests(unittest.TestCase):
                 np.testing.assert_array_equal(self.part_vertices(mesh, name), self.part_vertices(rifle, name))
         self.assertFalse(any(part['name'].startswith(prefixes) for part in self.meshes['world']['parts']))
         with Image.open(io.BytesIO(builder.texture_bytes())) as sniper, \
-                Image.open(io.BytesIO(rifle_texture_bytes())) as rifle:
+                paint() as rifle:
             self.assertEqual(sniper.crop((0, 128, 256, 192)).tobytes(),
                              rifle.crop((0, 128, 256, 192)).tobytes())
 
@@ -213,17 +214,12 @@ class SniperTests(unittest.TestCase):
         self.assertTrue(np.all(error <= limit[:, None]))
 
     def test_exported_winding_normals_and_colorable_plastic_atlas(self):
-        gun_materials = set(self.meshes['world']['materials'])
         for path in builder.TEXTURES:
             with Image.open(io.BytesIO(self.assets[path])) as image:
                 self.assertEqual(image.size, (256, 256))
                 self.assertEqual(image.mode, 'RGB')
                 mask, _ = material_mask(image, path, 'player')
-                for material in gun_materials:
-                    index = MATERIALS.index(material)
-                    x, y = (index % 4) * 64, (index // 4) * 64
-                    with self.subTest(material=material):
-                        self.assertEqual(mask.crop((x, y, x + 64, y + 64)).getextrema(), (255, 255))
+                self.assertEqual(mask.getextrema(), (255, 255))
         model = MD2.read(self.assets['models/weapons/g_rail/tris.md2'])
         points = model.positions[0, model.faces]
         normals = np.cross(points[:, 1] - points[:, 0], points[:, 2] - points[:, 0])

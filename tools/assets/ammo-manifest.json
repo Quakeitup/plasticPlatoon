@@ -2,11 +2,32 @@
   "schema": 1,
   "generator": "tools/assets/build_ammo.py",
   "dependencies_sha256": {
-    "build_ammo.py": "9d22573918eef819375f6be7925ebf405172242bdeb9244c6c67042cd81caea2",
+    "build_ammo.py": "28a33e9a99cfd69e1d5d181a34ac9ba59149dae9e9fcd6c2fcb1e2044d499d77",
     "ammo_geometry.py": "0ab466fd3bc824be131d4166e5cb207b9cd61f1c13074e88db6d67b4b2ddf695",
     "build_m16.py": "fece385194a13aab83120d3c8c483651e58612a224bbd59044190da4e6a46687",
     "m16_geometry.py": "d42618e8e44456a2e48cb78f1114fc0833311392524a43c9ac0c986eb7b3ead4",
-    "flamethrower_tanks.py": "8ccee6c0556f9a81fc2f7c58f5c88f18bf8942a322120ef6e30793feb980c5c8"
+    "flamethrower_tanks.py": "8ccee6c0556f9a81fc2f7c58f5c88f18bf8942a322120ef6e30793feb980c5c8",
+    "ammo_sculta.py": "ea689f7975a894363616b5bc196244bc64cedcb4905b3c943a43345f5d84e089",
+    "ammo_finish.py": "28a224df6fee732a2e73ba8288c0ed9e7237893ff8136f6d0523d21df7d74b6f",
+    "sculta_mesh.py": "588158058cd7aa90c7a8abf2f126d486da7743ccefca9a2c765158808f80a67d",
+    "flamethrower_finish.py": "8e8fa89e0992b0cecac43efe4630355174a251a4c77f61b4a34b7a0b633d502c",
+    "m16_finish.py": "1661c57bc987b7aea6a7b28a876c8dfd26eaf4cfb01aef9d23f1ec51b691dfee",
+    "sources/ammo/common.sculta": "a7123f536c7fe394be6639e7d3ceba71d1feb259fd442ac75e0d1467dc955e31",
+    "sources/ammo/shells.sculta": "fb4fef618db2f60cdbfee065ac0e2ed31d95c4e8558b864f58f2b8ecb8c70ca6",
+    "sources/ammo/shells.glb": "fd4ded5847c7537c90a85060fc72c45faed08ceeb266990ebaf4becc8ae27aba",
+    "sources/ammo/bullets.sculta": "a2c0044ff062a2651ab7506ebb8a7224c98ffbeee125be25642029cfb5e68c16",
+    "sources/ammo/bullets.glb": "a335a2f584aca29d911348654d4d599402cb0aac355c6867b27f5ec4437ac1af",
+    "sources/ammo/grenades.sculta": "6c8ec6581516fc43cc359fb33a2c76c2b4f9fed212d45c3dbe92b45a2428c40d",
+    "sources/ammo/grenades.glb": "0d987e112326afd19ad1389e470087bd20f584541f92b08ec0833721b4025943",
+    "sources/ammo/gl_ammo.sculta": "b8a4bfd4c19243a2d5089b3943f2e6337eae68129c1c63f5ef666eec319951ce",
+    "sources/ammo/gl_ammo.glb": "69ff28c73eb084892cbc69d5739f166cbb05f750ba578986fba758c7ea92d3cd",
+    "sources/ammo/rockets.sculta": "9ed01db096d4458469dedfa6e2e5050aec052e5cde596117eca484a33d7da4da",
+    "sources/ammo/rockets.glb": "88bcc9277f9211dab926ba80a876d18959e5c9d8b03dc7c4fb3805bd6a4716ac",
+    "sources/ammo/cells.sculta": "3692577200e29c8ded151b74a95468be768c676e8b54b0b5af841837cbe4eb4e",
+    "sources/ammo/cells.glb": "ca3993efd494c1c8c6b0c6dfdf87f0a096cecd571d234de5f40cfaf8e36ccee7",
+    "sources/ammo/slugs.sculta": "afebc61d85ae0c47d2593b5cfc466aba0f94b552937d06e2facd32ae8f8bae39",
+    "sources/ammo/slugs.glb": "3b8173023a48331325d1760944fc66e456c23a2706f052bee1b0ac0b83c9e393",
+    "sources/ammo/exports.json": "44ad91b817475a3457dfd842b82b537160d97540f25f5c02b559ec2b702bee7f"
   },
   "source_archive": {
     "path": "tools/assets/sources/platoon-originals.pk3",
@@ -19,7 +40,7 @@
       "Inherited soldier portrait PCXs"
     ]
   },
-  "method": "original closed primitives; exact stencil labels; one static pose",
+  "method": "Sculta scenes, painted panels and wrapped surfaces, one static pose",
   "labels": "SHELLS and HEAVY BULLETS on both broad case faces and lid; cream stencil on green plastic",
   "projectile_isolation": "Rocket pickup uses skin_ammo.png; original shared projectile skin.png is untouched",
   "models": [
@@ -33,8 +54,8 @@
       },
       "after": {
         "triangles": 116,
-        "position_vertices": 200,
-        "render_vertices": 232,
+        "position_vertices": 168,
+        "render_vertices": 176,
         "frames": 1,
         "skin_references": [
           "models/items/ammo/shells/medium/skin.png"
@@ -43,69 +64,54 @@
           256,
           256
         ],
-        "gl_command_primitives": 58,
+        "gl_command_primitives": 48,
         "gl_command_triangles": 116,
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
-        "file_bytes": 5464,
-        "sha256": "abe7ecdf9728604d50f7e5148b62526b83ccf8901bca9484c9a0b7fdb0a321a7",
+        "file_bytes": 5140,
+        "sha256": "9c90bbaba506d92215b8a41fcdb4dd4483b09b1c3456c0a61402951872dadc7d",
         "bounds": [
           [
-            -10.600000381469727,
-            -6.949999809265137,
+            -10.579999923706055,
+            -6.894999980926514,
             -14.300000190734863
           ],
           [
-            10.600000634789467,
-            6.599999953061342,
-            3.3999991342425346
+            10.580000638961792,
+            6.750000383704901,
+            3.4700008779764175
           ]
         ]
       },
       "validation": {
-        "max_vertex_quantization_error": 0.0468305562373,
-        "minimum_quantized_double_triangle_area": 0.874701756691,
+        "max_vertex_quantization_error": 0.0471715605769,
+        "minimum_quantized_double_triangle_area": 1.84464776937,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
       "parts": [
         {
-          "name": "case_body",
+          "name": "carry_handle",
           "first_triangle": 0,
-          "triangle_count": 12
+          "triangle_count": 36
         },
         {
-          "name": "lid_seam",
-          "first_triangle": 12,
-          "triangle_count": 12
+          "name": "case_body",
+          "first_triangle": 36,
+          "triangle_count": 28
         },
         {
           "name": "case_lid",
-          "first_triangle": 24,
-          "triangle_count": 12
+          "first_triangle": 64,
+          "triangle_count": 28
         },
         {
           "name": "latch_left",
-          "first_triangle": 36,
-          "triangle_count": 12
-        },
-        {
-          "name": "latch_right",
-          "first_triangle": 48,
-          "triangle_count": 12
-        },
-        {
-          "name": "carry_handle",
-          "first_triangle": 60,
-          "triangle_count": 32
-        },
-        {
-          "name": "base_rail_front",
           "first_triangle": 92,
           "triangle_count": 12
         },
         {
-          "name": "base_rail_rear",
+          "name": "latch_right",
           "first_triangle": 104,
           "triangle_count": 12
         }
@@ -113,7 +119,7 @@
       "label": "SHELLS",
       "lod": {
         "path": "models/items/ammo/shells/medium/lod1.md2",
-        "sha256": "abe7ecdf9728604d50f7e5148b62526b83ccf8901bca9484c9a0b7fdb0a321a7",
+        "sha256": "9c90bbaba506d92215b8a41fcdb4dd4483b09b1c3456c0a61402951872dadc7d",
         "method": "same authored low-budget model; no silhouette or label transition"
       }
     },
@@ -127,8 +133,8 @@
       },
       "after": {
         "triangles": 116,
-        "position_vertices": 200,
-        "render_vertices": 232,
+        "position_vertices": 168,
+        "render_vertices": 176,
         "frames": 1,
         "skin_references": [
           "models/items/ammo/bullets/medium/skin.png"
@@ -137,69 +143,54 @@
           256,
           256
         ],
-        "gl_command_primitives": 58,
+        "gl_command_primitives": 47,
         "gl_command_triangles": 116,
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
-        "file_bytes": 5464,
-        "sha256": "8efb3c7a9a341930c1048eb212cda49a6653497476172fe333e51f6210baf5cd",
+        "file_bytes": 5108,
+        "sha256": "a086e4fe863bd004465afee1a9c0bf0a79e108fa7ae09af54b898c719d057e39",
         "bounds": [
           [
-            -15.100000381469727,
-            -10.149999618530273,
-            -14.5
+            -15.260000228881836,
+            -10.119999885559082,
+            -14.460000038146973
           ],
           [
-            15.100000098347664,
-            9.799999572336674,
-            12.399999156594276
+            15.260000079870224,
+            9.849999532103539,
+            13.110000066459179
           ]
         ]
       },
       "validation": {
-        "max_vertex_quantization_error": 0.0796182439454,
-        "minimum_quantized_double_triangle_area": 0.889489251413,
+        "max_vertex_quantization_error": 0.0741671716234,
+        "minimum_quantized_double_triangle_area": 1.04815608378,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
       "parts": [
         {
-          "name": "case_body",
+          "name": "carry_handle",
           "first_triangle": 0,
-          "triangle_count": 12
+          "triangle_count": 36
         },
         {
-          "name": "lid_seam",
-          "first_triangle": 12,
-          "triangle_count": 12
+          "name": "case_body",
+          "first_triangle": 36,
+          "triangle_count": 28
         },
         {
           "name": "case_lid",
-          "first_triangle": 24,
-          "triangle_count": 12
+          "first_triangle": 64,
+          "triangle_count": 28
         },
         {
           "name": "latch_left",
-          "first_triangle": 36,
-          "triangle_count": 12
-        },
-        {
-          "name": "latch_right",
-          "first_triangle": 48,
-          "triangle_count": 12
-        },
-        {
-          "name": "carry_handle",
-          "first_triangle": 60,
-          "triangle_count": 32
-        },
-        {
-          "name": "base_rail_front",
           "first_triangle": 92,
           "triangle_count": 12
         },
         {
-          "name": "base_rail_rear",
+          "name": "latch_right",
           "first_triangle": 104,
           "triangle_count": 12
         }
@@ -207,7 +198,7 @@
       "label": "HEAVY BULLETS",
       "lod": {
         "path": "models/items/ammo/bullets/medium/lod1.md2",
-        "sha256": "8efb3c7a9a341930c1048eb212cda49a6653497476172fe333e51f6210baf5cd",
+        "sha256": "a086e4fe863bd004465afee1a9c0bf0a79e108fa7ae09af54b898c719d057e39",
         "method": "same authored low-budget model; no silhouette or label transition"
       }
     },
@@ -220,9 +211,9 @@
         "file_bytes": 37256
       },
       "after": {
-        "triangles": 148,
-        "position_vertices": 128,
-        "render_vertices": 197,
+        "triangles": 144,
+        "position_vertices": 146,
+        "render_vertices": 151,
         "frames": 1,
         "skin_references": [
           "models/items/ammo/grenades/medium/skin.png"
@@ -231,57 +222,57 @@
           256,
           256
         ],
-        "gl_command_primitives": 49,
-        "gl_command_triangles": 148,
+        "gl_command_primitives": 38,
+        "gl_command_triangles": 144,
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
-        "file_bytes": 5880,
-        "sha256": "91b94d8e3f70b142d17accd6dc932176f5c1c69c5352899e13978f218ed5f427",
+        "file_bytes": 5436,
+        "sha256": "e3a7533d557f054a59e277fa04943a5604b8e24ce061412c4681e3637231406e",
         "bounds": [
           [
-            -3.1873843669891357,
-            -3.1873843669891357,
+            -3.503580093383789,
+            -3.759999990463257,
             -12.0
           ],
           [
-            3.7000001836568117,
-            3.1873844154179096,
-            0.449999637901783
+            4.049999909475446,
+            3.7599997892975807,
+            0.6299997791647911
           ]
         ]
       },
       "validation": {
-        "max_vertex_quantization_error": 0.0267477079613,
-        "minimum_quantized_double_triangle_area": 0.536707568024,
+        "max_vertex_quantization_error": 0.0282996453205,
+        "minimum_quantized_double_triangle_area": 0.49883249029,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
       "parts": [
         {
-          "name": "grenade_body",
-          "first_triangle": 0,
-          "triangle_count": 76
-        },
-        {
           "name": "fuse",
-          "first_triangle": 76,
+          "first_triangle": 0,
           "triangle_count": 12
         },
         {
-          "name": "safety_lever",
-          "first_triangle": 88,
-          "triangle_count": 28
+          "name": "grenade_body",
+          "first_triangle": 12,
+          "triangle_count": 56
         },
         {
           "name": "pull_ring",
+          "first_triangle": 68,
+          "triangle_count": 48
+        },
+        {
+          "name": "safety_lever",
           "first_triangle": 116,
-          "triangle_count": 32
+          "triangle_count": 28
         }
       ],
       "label": "FRAG",
       "lod": {
         "path": "models/items/ammo/grenades/medium/lod1.md2",
-        "sha256": "91b94d8e3f70b142d17accd6dc932176f5c1c69c5352899e13978f218ed5f427",
+        "sha256": "e3a7533d557f054a59e277fa04943a5604b8e24ce061412c4681e3637231406e",
         "method": "same authored low-budget model; no silhouette or label transition"
       }
     },
@@ -295,8 +286,8 @@
       },
       "after": {
         "triangles": 76,
-        "position_vertices": 40,
-        "render_vertices": 79,
+        "position_vertices": 84,
+        "render_vertices": 90,
         "frames": 1,
         "skin_references": [
           "models/items/ammo/gl_ammo/medium/skin.png"
@@ -305,36 +296,46 @@
           256,
           256
         ],
-        "gl_command_primitives": 14,
+        "gl_command_primitives": 22,
         "gl_command_triangles": 76,
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
-        "file_bytes": 2836,
-        "sha256": "9e972dad9fb7c8452027b7e7b85493590c02eb77ad91e17c7342fac3a9fb3dfd",
+        "file_bytes": 3084,
+        "sha256": "e47a4c5ea81c3b5b360b73a13610fe5334f99b3debac0cf21bdbd9c14b562be8",
         "bounds": [
           [
-            -2.4482808113098145,
-            -2.4482808113098145,
-            -12.0
+            -3.3399999141693115,
+            -1.9800000190734863,
+            -12.015000343322754
           ],
           [
-            2.448280841112137,
-            2.448280841112137,
-            -1.9999996460974216
+            3.3399998396635056,
+            1.9800000013783574,
+            -1.9599998407065868
           ]
         ]
       },
       "validation": {
-        "max_vertex_quantization_error": 0.0143725050991,
-        "minimum_quantized_double_triangle_area": 0.49150986927,
+        "max_vertex_quantization_error": 0.0109060029494,
+        "minimum_quantized_double_triangle_area": 1.75904503769,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
       "parts": [
         {
-          "name": "launcher_round",
+          "name": "holder",
           "first_triangle": 0,
-          "triangle_count": 76
+          "triangle_count": 12
+        },
+        {
+          "name": "round_left",
+          "first_triangle": 12,
+          "triangle_count": 32
+        },
+        {
+          "name": "round_right",
+          "first_triangle": 44,
+          "triangle_count": 32
         }
       ],
       "label": "GL ROUNDS"
@@ -348,9 +349,9 @@
         "file_bytes": 22188
       },
       "after": {
-        "triangles": 128,
-        "position_vertices": 108,
-        "render_vertices": 192,
+        "triangles": 124,
+        "position_vertices": 130,
+        "render_vertices": 135,
         "frames": 1,
         "skin_references": [
           "models/items/ammo/rockets/medium/skin_ammo.png"
@@ -359,28 +360,28 @@
           256,
           256
         ],
-        "gl_command_primitives": 42,
-        "gl_command_triangles": 128,
+        "gl_command_primitives": 30,
+        "gl_command_triangles": 124,
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
-        "file_bytes": 5204,
-        "sha256": "04e518a6c165a10b9083d14d7f2558e21bc817ce2da503724344c8b36be64610",
+        "file_bytes": 4668,
+        "sha256": "644dbf7ff9e44adf0477c83c6c44b4e09da8c8c6951381546814325e6eebb68f",
         "bounds": [
           [
-            -2.6500000953674316,
-            -2.6500000953674316,
-            -11.800000190734863
+            -2.740000009536743,
+            -2.740000009536743,
+            -11.84000015258789
           ],
           [
-            2.6500001586973667,
-            2.6500001586973667,
-            12.299999512732029
+            2.7399999108165503,
+            2.7399999108165503,
+            12.50999953597784
           ]
         ]
       },
       "validation": {
-        "max_vertex_quantization_error": 0.048036219912,
-        "minimum_quantized_double_triangle_area": 0.0272152275227,
+        "max_vertex_quantization_error": 0.0454905619776,
+        "minimum_quantized_double_triangle_area": 0.0581903927722,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
@@ -388,32 +389,32 @@
         {
           "name": "rocket_body",
           "first_triangle": 0,
-          "triangle_count": 60
-        },
-        {
-          "name": "rocket_nozzle",
-          "first_triangle": 60,
-          "triangle_count": 20
+          "triangle_count": 56
         },
         {
           "name": "rocket_fin_0",
-          "first_triangle": 80,
+          "first_triangle": 56,
           "triangle_count": 12
         },
         {
           "name": "rocket_fin_1",
-          "first_triangle": 92,
+          "first_triangle": 68,
           "triangle_count": 12
         },
         {
           "name": "rocket_fin_2",
-          "first_triangle": 104,
+          "first_triangle": 80,
           "triangle_count": 12
         },
         {
           "name": "rocket_fin_3",
-          "first_triangle": 116,
+          "first_triangle": 92,
           "triangle_count": 12
+        },
+        {
+          "name": "rocket_nozzle",
+          "first_triangle": 104,
+          "triangle_count": 20
         }
       ],
       "label": "ROCKETS"
@@ -427,9 +428,9 @@
         "file_bytes": 39812
       },
       "after": {
-        "triangles": 200,
-        "position_vertices": 160,
-        "render_vertices": 218,
+        "triangles": 176,
+        "position_vertices": 172,
+        "render_vertices": 182,
         "frames": 1,
         "skin_references": [
           "models/items/ammo/cells/medium/skin.png"
@@ -438,60 +439,60 @@
           256,
           256
         ],
-        "gl_command_primitives": 52,
-        "gl_command_triangles": 200,
+        "gl_command_primitives": 56,
+        "gl_command_triangles": 176,
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
-        "file_bytes": 7348,
-        "sha256": "4ed8aecc91a9cbea419cd8bcea63f33965f243f54c25a700e2a137e092220dcf",
+        "file_bytes": 6824,
+        "sha256": "cbd17e74ad2b4ee1f3158ccee47d77aa836d838ab36facce779dd4e49596b167",
         "bounds": [
           [
-            -3.119999885559082,
-            -6.452608585357666,
-            -14.199999809265137
+            -3.1549999713897705,
+            -6.909999847412109,
+            -14.210000038146973
           ],
           [
-            3.1200001034885645,
-            6.452608525753021,
-            4.19999985396862
+            3.1549998614937067,
+            6.910000126808882,
+            5.220000855624676
           ]
         ]
       },
       "validation": {
-        "max_vertex_quantization_error": 0.0372972905595,
-        "minimum_quantized_double_triangle_area": 1.22604027813,
+        "max_vertex_quantization_error": 0.0325589988154,
+        "minimum_quantized_double_triangle_area": 1.73440210653,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
       "parts": [
         {
-          "name": "fuel_tank_right",
-          "first_triangle": 0,
-          "triangle_count": 76
-        },
-        {
-          "name": "tank_valve_right",
-          "first_triangle": 76,
-          "triangle_count": 12
-        },
-        {
           "name": "fuel_tank_left",
-          "first_triangle": 88,
-          "triangle_count": 76
+          "first_triangle": 0,
+          "triangle_count": 56
         },
         {
-          "name": "tank_valve_left",
-          "first_triangle": 164,
+          "name": "fuel_tank_right",
+          "first_triangle": 56,
+          "triangle_count": 56
+        },
+        {
+          "name": "tank_label_strap",
+          "first_triangle": 112,
           "triangle_count": 12
         },
         {
           "name": "tank_manifold",
-          "first_triangle": 176,
+          "first_triangle": 124,
+          "triangle_count": 28
+        },
+        {
+          "name": "tank_valve_left",
+          "first_triangle": 152,
           "triangle_count": 12
         },
         {
-          "name": "tank_label_strap",
-          "first_triangle": 188,
+          "name": "tank_valve_right",
+          "first_triangle": 164,
           "triangle_count": 12
         }
       ],
@@ -507,8 +508,8 @@
       },
       "after": {
         "triangles": 200,
-        "position_vertices": 144,
-        "render_vertices": 236,
+        "position_vertices": 192,
+        "render_vertices": 208,
         "frames": 1,
         "skin_references": [
           "models/items/ammo/slugs/medium/skin.png"
@@ -517,61 +518,61 @@
           256,
           256
         ],
-        "gl_command_primitives": 52,
+        "gl_command_primitives": 60,
         "gl_command_triangles": 200,
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
-        "file_bytes": 7212,
-        "sha256": "c991d4d461ee1fb2680564b06125c3de7822d581bd8abc8fe705475ab2377af7",
+        "file_bytes": 7564,
+        "sha256": "12a93f659f00a327802582096fd899b2139dfb0d9ff2b6ead84c8f4227edd45f",
         "bounds": [
           [
-            -12.0,
-            -2.4000000953674316,
-            -14.0
+            -11.920000076293945,
+            -2.3450000286102295,
+            -14.114999771118164
           ],
           [
-            12.000000469386578,
-            2.499999897554517,
-            0.7000004537403584
+            11.920000478625298,
+            3.1150001399219036,
+            0.789999682456255
           ]
         ]
       },
       "validation": {
-        "max_vertex_quantization_error": 0.0478243893693,
-        "minimum_quantized_double_triangle_area": 0.0470219154999,
+        "max_vertex_quantization_error": 0.0534521618453,
+        "minimum_quantized_double_triangle_area": 0.0520465449172,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
       "parts": [
         {
-          "name": "rounds_clip",
+          "name": "clip_back",
           "first_triangle": 0,
           "triangle_count": 12
         },
         {
-          "name": "sniper_round_0",
+          "name": "rounds_clip",
           "first_triangle": 12,
+          "triangle_count": 12
+        },
+        {
+          "name": "sniper_round_0",
+          "first_triangle": 24,
           "triangle_count": 44
         },
         {
           "name": "sniper_round_1",
-          "first_triangle": 56,
+          "first_triangle": 68,
           "triangle_count": 44
         },
         {
           "name": "sniper_round_2",
-          "first_triangle": 100,
+          "first_triangle": 112,
           "triangle_count": 44
         },
         {
           "name": "sniper_round_3",
-          "first_triangle": 144,
+          "first_triangle": 156,
           "triangle_count": 44
-        },
-        {
-          "name": "clip_back",
-          "first_triangle": 188,
-          "triangle_count": 12
         }
       ],
       "label": "SNIPER"
@@ -580,88 +581,88 @@
   "files": [
     {
       "path": "models/items/ammo/bullets/medium/lod1.md2",
-      "bytes": 5464,
-      "sha256": "8efb3c7a9a341930c1048eb212cda49a6653497476172fe333e51f6210baf5cd"
+      "bytes": 5108,
+      "sha256": "a086e4fe863bd004465afee1a9c0bf0a79e108fa7ae09af54b898c719d057e39"
     },
     {
       "path": "models/items/ammo/bullets/medium/skin.png",
-      "bytes": 3270,
-      "sha256": "04fe1cb7dfbb7066823bc91511a79a9aea9c64a31d4db40bb9eae50666c6fc33"
+      "bytes": 3090,
+      "sha256": "5afb121e2519af37924d604f5f70de17390980e846b7ad1e217599308aa89ec9"
     },
     {
       "path": "models/items/ammo/bullets/medium/tris.md2",
-      "bytes": 5464,
-      "sha256": "8efb3c7a9a341930c1048eb212cda49a6653497476172fe333e51f6210baf5cd"
+      "bytes": 5108,
+      "sha256": "a086e4fe863bd004465afee1a9c0bf0a79e108fa7ae09af54b898c719d057e39"
     },
     {
       "path": "models/items/ammo/cells/medium/skin.png",
-      "bytes": 4566,
-      "sha256": "55480029f081afc3108f956c8a6f5d8f4a0b9010c0827a5483c835ee46be6c16"
+      "bytes": 4585,
+      "sha256": "126ccd1521bbb11318768189bcea4a1e1c64e762e1c70194688fbc75e9855c2a"
     },
     {
       "path": "models/items/ammo/cells/medium/tris.md2",
-      "bytes": 7348,
-      "sha256": "4ed8aecc91a9cbea419cd8bcea63f33965f243f54c25a700e2a137e092220dcf"
+      "bytes": 6824,
+      "sha256": "cbd17e74ad2b4ee1f3158ccee47d77aa836d838ab36facce779dd4e49596b167"
     },
     {
       "path": "models/items/ammo/gl_ammo/medium/skin.png",
-      "bytes": 3343,
-      "sha256": "b0987d6e3128c88c98de63fb93ae70122379012c45b8640c5e39a84d1458780c"
+      "bytes": 2792,
+      "sha256": "af6bf097e2bed24957c0799ff52787ad865cc41f78ecc625859a75d84d3353df"
     },
     {
       "path": "models/items/ammo/gl_ammo/medium/tris.md2",
-      "bytes": 2836,
-      "sha256": "9e972dad9fb7c8452027b7e7b85493590c02eb77ad91e17c7342fac3a9fb3dfd"
+      "bytes": 3084,
+      "sha256": "e47a4c5ea81c3b5b360b73a13610fe5334f99b3debac0cf21bdbd9c14b562be8"
     },
     {
       "path": "models/items/ammo/grenades/medium/lod1.md2",
-      "bytes": 5880,
-      "sha256": "91b94d8e3f70b142d17accd6dc932176f5c1c69c5352899e13978f218ed5f427"
+      "bytes": 5436,
+      "sha256": "e3a7533d557f054a59e277fa04943a5604b8e24ce061412c4681e3637231406e"
     },
     {
       "path": "models/items/ammo/grenades/medium/skin.png",
-      "bytes": 3560,
-      "sha256": "3ec2d6d6c6e191f44f64da1877c82d57ab728d64a3a2c47328c092bbe120c5bb"
+      "bytes": 2839,
+      "sha256": "25caadbe2125f475761a8b10f093cfb37486cce016fe4719caa20cb13ba5b3fa"
     },
     {
       "path": "models/items/ammo/grenades/medium/tris.md2",
-      "bytes": 5880,
-      "sha256": "91b94d8e3f70b142d17accd6dc932176f5c1c69c5352899e13978f218ed5f427"
+      "bytes": 5436,
+      "sha256": "e3a7533d557f054a59e277fa04943a5604b8e24ce061412c4681e3637231406e"
     },
     {
       "path": "models/items/ammo/rockets/medium/skin_ammo.png",
-      "bytes": 3456,
-      "sha256": "65ea8d4db6cc1be3fe61a11a748a9fc67dab40eccdecd3308ed9c758c94ab725"
+      "bytes": 2148,
+      "sha256": "662207a974156c43f68ce5af5a09b4aab1b12bfe64d30f55c98fccf912b615df"
     },
     {
       "path": "models/items/ammo/rockets/medium/tris.md2",
-      "bytes": 5204,
-      "sha256": "04e518a6c165a10b9083d14d7f2558e21bc817ce2da503724344c8b36be64610"
+      "bytes": 4668,
+      "sha256": "644dbf7ff9e44adf0477c83c6c44b4e09da8c8c6951381546814325e6eebb68f"
     },
     {
       "path": "models/items/ammo/shells/medium/lod1.md2",
-      "bytes": 5464,
-      "sha256": "abe7ecdf9728604d50f7e5148b62526b83ccf8901bca9484c9a0b7fdb0a321a7"
+      "bytes": 5140,
+      "sha256": "9c90bbaba506d92215b8a41fcdb4dd4483b09b1c3456c0a61402951872dadc7d"
     },
     {
       "path": "models/items/ammo/shells/medium/skin.png",
-      "bytes": 3277,
-      "sha256": "bb6a5be52c054a9a93afa9d447a1a2ff28bc273dc7034045b02b3d0e32174418"
+      "bytes": 2874,
+      "sha256": "ef38d7c5fe1c4f7435988e9a1d4531959fa424a294aa79a506b443f6d1d8b1ff"
     },
     {
       "path": "models/items/ammo/shells/medium/tris.md2",
-      "bytes": 5464,
-      "sha256": "abe7ecdf9728604d50f7e5148b62526b83ccf8901bca9484c9a0b7fdb0a321a7"
+      "bytes": 5140,
+      "sha256": "9c90bbaba506d92215b8a41fcdb4dd4483b09b1c3456c0a61402951872dadc7d"
     },
     {
       "path": "models/items/ammo/slugs/medium/skin.png",
-      "bytes": 3430,
-      "sha256": "5f2d83c5b934ab0c04f34bf44f78adbd4c35b7b921103da4a1852f761498554b"
+      "bytes": 2820,
+      "sha256": "9bdd213b2fed60bb3dbd782e95e2c5b158b4c08db6f38c017a140e8351a8d195"
     },
     {
       "path": "models/items/ammo/slugs/medium/tris.md2",
-      "bytes": 7212,
-      "sha256": "c991d4d461ee1fb2680564b06125c3de7822d581bd8abc8fe705475ab2377af7"
+      "bytes": 7564,
+      "sha256": "12a93f659f00a327802582096fd899b2139dfb0d9ff2b6ead84c8f4227edd45f"
     }
   ]
 }

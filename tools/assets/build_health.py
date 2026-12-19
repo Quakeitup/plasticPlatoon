@@ -11,7 +11,9 @@ from PIL import Image, ImageDraw
 from asset_sources import source_bytes
 from md2_assets import MD2
 from build_m16 import encode_md2
-from health_geometry import build_health, atlas_uvs, KINDS, LABELS, REGIONS
+from health_geometry import atlas_uvs, KINDS, LABELS, REGIONS
+import health_finish
+from health_sculta import build_health, export, DEPENDENCIES as SCULTA_INPUTS
 
 ROOT=Path(__file__).resolve().parents[2]
 BASE=ROOT/'baseq2'
@@ -25,7 +27,7 @@ BASELINES={'stimpack':dict(triangles=800,position_vertices=402,file_bytes=34480)
            'large':dict(triangles=998,position_vertices=500,file_bytes=43104),
            'mega':dict(triangles=800,position_vertices=402,file_bytes=35704),
            'adrenaline':dict(triangles=998,position_vertices=500,file_bytes=43104)}
-DEPENDENCIES=('build_health.py','health_geometry.py','pickup_normals.py','build_m16.py','m16_geometry.py')
+DEPENDENCIES=('build_health.py','health_geometry.py','pickup_normals.py','build_m16.py','m16_geometry.py','health_finish.py',*SCULTA_INPUTS)
 COLORS={'plastic':(42,64,29),'dark':(24,36,18),'edge':(59,82,39),'cream':(182,187,147)}
 INK=(213,216,175)
 GLYPHS={
@@ -75,6 +77,10 @@ def medical_panel(kind):
 
 
 def texture_bytes(kind):
+    return health_finish.texture_bytes(kind, medical_panel, INK, cross)
+
+
+def legacy_texture_bytes(kind):
     image=Image.new('RGB',(256,256),COLORS['plastic']); pixels=image.load()
     for material,(x,y,X,Y) in REGIONS.items():
         color=COLORS.get(material,COLORS['plastic'])
@@ -105,8 +111,8 @@ def build_assets():
     manifest=dict(schema=1,generator='tools/assets/build_health.py',
         dependencies_sha256={name:sha((ROOT/'tools/assets'/name).read_bytes()) for name in DEPENDENCIES},
         source_archive=pickups['source_archive'],
-        method='original closed solids, medical markings on solid faces, static original frame identity',
-        shading='smooth curved walls with flat caps; beveled corners blend into unchanged flat medical panels',
+        method='Sculta scenes, printed solid faces and original static frame identity',
+        shading='Smooth curved walls with flat caps and beveled medical panels',
         gameplay='Existing paths, pickup sounds, counts, caps, respawn and mega-health decay are unchanged',
         texture_isolation='Large medkit uses skin_health.png; legacy shared skin.png stays intact for mission compatibility',
         models=[])
@@ -131,8 +137,14 @@ def build_assets():
 
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--verify',action='store_true')
-    args=parser.parse_args();assets,manifest=build_assets()
+    parser = argparse.ArgumentParser(description=__doc__)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--verify', action='store_true')
+    modes.add_argument('--export-sculta', action='store_true')
+    args = parser.parse_args()
+    if args.export_sculta:
+        export()
+    assets, manifest = build_assets()
     outputs={BASE/path:raw for path,raw in assets.items()}
     outputs[MANIFEST]=(json.dumps(manifest,indent=2)+'\n').encode()
     for path,raw in outputs.items():

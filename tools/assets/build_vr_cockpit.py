@@ -3,6 +3,8 @@
 
 The origin is the unleaned seat at eye height. See CL_AddHelicopterCockpit for the
 pointer pivots and ranges. Run --write or --verify with NumPy and Pillow.
+Add --export-sculta to --write to refresh the editable scenes. The earlier
+mesh and atlas recipes remain available here for historical comparisons.
 """
 import argparse
 import math
@@ -169,16 +171,24 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--write", action="store_true")
     mode.add_argument("--verify", action="store_true")
+    parser.add_argument("--export-sculta", action="store_true", help="refresh source GLBs and previews")
     args = parser.parse_args()
-    for name, mesh in (("cockpit", cockpit()), ("needle", pointer())):
-        data = encode(mesh)
+    import cockpit_sculta
+    import cockpit_finish
+    if args.export_sculta:
+        if not args.write:
+            parser.error("--export-sculta requires --write")
+        cockpit_sculta.export()
+    for name in cockpit_sculta.MODELS:
+        mesh = cockpit_sculta.build(name)
+        data = cockpit_sculta.encode(mesh)
         path = BASE / (name + ".md2")
         if args.write:
             path.write_bytes(data)
         if path.read_bytes() != data:
             parser.error(f"Stale model {path}")
-        print(name, len(mesh.vertices), "vertices,", len(mesh.faces), "triangles")
-    skin = atlas()
+        print(name, len(mesh["vertices"]), "vertices,", len(mesh["faces"]), "triangles")
+    skin = cockpit_finish.atlas()
     path = BASE / "cockpit.png"
     if args.write:
         skin.save(path)

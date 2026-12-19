@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Reproduce the original tan plastic gunship and independent rotor MD2s.
+"""Reproduce the Sculta H-17 gunship and independent rotor MD2s.
 
-The existing tank's molded tan material palette and mesh primitives provide the
-shared toy-army finish. No external meshes, textures, fonts or Blender needed.
+The original procedural recipes remain as references. The default uses
+pinned Sculta exports, the same tank palette and a dedicated glazing atlas.
 """
 from __future__ import annotations
 
@@ -17,6 +17,8 @@ import struct
 import numpy as np
 from PIL import Image, ImageDraw
 
+import helicopter_sculta
+from helicopter_finish import texture_bytes
 from build_heavy_tank import (Mesh, texture as tank_texture, TAN, LIGHT, EDGE,
                              STENCIL, VENT, HATCH, RIVET, PORT, LAMP, DARK, PANEL)
 from md2_assets import HEADER, IDENT, MD2, ROOT, gl_strips, normal_table, raster, sha
@@ -230,7 +232,7 @@ def review(models,png):
     decoded={name:MD2.read(data) for name,data in models.items()}
     canvas=Image.new('RGB',(1440,1010),(22,25,30))
     draw=ImageDraw.Draw(canvas)
-    draw.text((18,15),'Plastic Platoon | tan plastic gunship | actual MD2 models and 256 px tank-matched atlas',fill='white')
+    draw.text((18,15),'Plastic Platoon | H-17 gunship | actual MD2 models and 256 px team-color atlas',fill='white')
     skin=Image.open(io.BytesIO(png))
     for row,(rotor,tail,label) in enumerate(((15,20,'Main rotor 15 degrees | tail rotor 20 degrees'),(55,65,'Independent rotor rotation | same stationary fuselage'))):
         model=combined(decoded,rotor,tail)
@@ -247,21 +249,24 @@ def review(models,png):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--verify',action='store_true')
+    mode=parser.add_mutually_exclusive_group()
+    mode.add_argument('--verify',action='store_true')
+    mode.add_argument('--export-sculta',action='store_true')
     parser.add_argument('--review',action='store_true')
     args=parser.parse_args()
-    models={name:encode(build(),name,frames) for name,build,frames in [('body',body,32),('main_rotor',main_rotor,1),('tail_rotor',tail_rotor,1)]}
-    png=texture()
-    report={'schema':1,'description':'Original tan molded plastic attack helicopter with twin machineguns and seven-tube rocket pods',
+    if args.export_sculta:
+        helicopter_sculta.export()
+    models={name:helicopter_sculta.encode(name,SKIN) for name in helicopter_sculta.PARTS}
+    png=texture_bytes()
+    report={'schema':1,'description':'Plastic Platoon H-17 gunship with two seven-tube pods and independent rotors',
             'builder':'tools/assets/build_helicopter.py','builder_sha256':sha(Path(__file__).read_bytes()),
-            'shared_geometry_library':'tools/assets/build_heavy_tank.py',
-            'shared_geometry_library_sha256':sha((ROOT/'tools/assets/build_heavy_tank.py').read_bytes()),
-            'sources':'Original procedural geometry; tank palette extended with cockpit glazing; no external inputs',
+            'dependencies_sha256':{n:sha((ROOT/'tools/assets'/n).read_bytes()) for n in helicopter_sculta.DEPENDENCIES},
+            'sources':helicopter_sculta.hashes(),
             'face_winding':'Clockwise exterior triangles for Quake II GL_FRONT culling; outward lighting normals',
             'coordinate_contract':{'forward_axis':'+X','main_rotor_pivot':MAIN_PIVOT.tolist(),'main_rotor_axis':'local Z / yaw',
                                    'tail_rotor_pivot':TAIL_PIVOT.tolist(),'tail_rotor_axis':'local Y / pitch',
                                    'machinegun_muzzles':GUN_MUZZLES,'rocket_muzzles':ROCKET_MUZZLES,'body_frames':32},
-            'models':[{'path':f'{DIRECTORY}/{name}.md2',**MD2.read(data).stats()} for name,data in models.items()],
+            'models':[{'path':f'{DIRECTORY}/{name}.md2','sha256':sha(data),**MD2.read(data).stats()} for name,data in models.items()],
             'texture':{'path':SKIN,'dimensions':[256,256],'sha256':sha(png),'file_bytes':len(png)},
             'review':'tools/assets/review/helicopter.png'}
     files={ROOT/'baseq2'/f'{DIRECTORY}/{name}.md2':data for name,data in models.items()}

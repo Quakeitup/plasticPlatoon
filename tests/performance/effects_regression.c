@@ -1482,7 +1482,7 @@ static void TestPerkProps(void)
 static void TestProjectilePresentation(void)
 {
     const char *paths[]={"models/objects/rocket/tris.md2","models/objects/grenade/tris.md2",
-        "models/objects/grenade2/tris.md2","models/objects/grenade/tris.md2"};
+        "models/objects/grenade2/tris.md2","models/objects/mortar/tris.md2"};
     for(int kind=0;kind<4;++kind) for(int views=1;views<=4;views+=3) {
         ResetEffects();ss_state.session_active=false;
         strcpy(cl.configstrings[CS_MODELS+1],paths[kind]);

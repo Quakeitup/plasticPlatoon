@@ -98,7 +98,8 @@ static client_t *local_client(int, int *);
 static const char *model_name(int);
 static void json_string(const char *);
 static char flight_model[128], flight_label[128];
-static float flight_x;
+static float flight_threshold;
+static int flight_axis;
 static int flight_pause, flight_armed;
 static char impact_model[128], impact_label[128];
 static int impact_armed, impact_seen;
@@ -141,7 +142,7 @@ static void watch_projectile(void)
 	for (int n = 1; flight_armed && n < game->num_edicts; ++n) {
 		edict_t *entity = edict(n);
 		if (!entity->inuse || !entity->s.modelindex ||
-			!strstr(model_name(entity->s.modelindex), flight_model) || entity->s.origin[0] < flight_x) continue;
+			!strstr(model_name(entity->s.modelindex), flight_model) || entity->s.origin[flight_axis] < flight_threshold) continue;
 		if (flight_pause) set_cvar("paused", "1");
 		fprintf(stderr, "PP_PROJECTILE_GATE {\"label\":"); json_string(flight_label);
 		fprintf(stderr, ",\"number\":%d,\"origin\":[%.5f,%.5f,%.5f],\"paused\":%s}\n",
@@ -485,8 +486,9 @@ static void controls(void)
 		int n;
 		if (local_client(slot, &n)) PP_ColorGameObserver(edict(n + 1));
 	}
-	else if (!strcmp(op, "captureflight") &&
-		sscanf(line, "%*s %127s %f %d %127s", flight_model, &flight_x, &flight_pause, flight_label) == 4) {
+	else if ((!strcmp(op, "captureflight") || !strcmp(op, "captureflightz")) &&
+		sscanf(line, "%*s %127s %f %d %127s", flight_model, &flight_threshold, &flight_pause, flight_label) == 4) {
+		flight_axis = !strcmp(op, "captureflightz") ? 2 : 0;
 		flight_armed = 1;
 	}
 	else if (!strcmp(op, "captureimpact") && sscanf(line, "%*s %127s %127s", impact_model, impact_label) == 2) {

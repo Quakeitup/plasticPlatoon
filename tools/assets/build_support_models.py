@@ -107,6 +107,7 @@ def encode_md2(mesh, frames=1):
 
 
 def battery():
+    """Original placeholder retained for reproducing the pre-Sculta model."""
     mesh = Mesh()
     mesh.box((-6,-5,-8), (6,5,8), 0, 8)
     mesh.box((-4,-3,8), (4,3,10), 4, 6)
@@ -159,8 +160,8 @@ def battery_icon():
 
 def build_assets():
     assets, models = {SKIN: atlas(), 'pics/k_powercube.tga': battery_icon()}, []
-    meshes = {'models/items/keys/power/tris.md2': (battery(), 1),
-              'models/weapons/v_handgr/tris.md2': (grenade_view(), 49)}
+    # The Sculta power key is now built by build_field_pickups.py.
+    meshes = {'models/weapons/v_handgr/tris.md2': (grenade_view(), 49)}
     debris1, debris2, laser = Mesh(), Mesh(), Mesh()
     debris1.box((-3,-2,-1.5), (3,2,1.5), 2, 10)
     debris2.box((-1.5,-1,-1), (1.5,1,1), 0, 8)

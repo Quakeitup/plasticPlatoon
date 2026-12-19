@@ -1,13 +1,14 @@
 # Authored health pickups
 
-Curved surfaces and molded corner bevels now use the selective shading described
-in [the health/armor normal audit](pickup-normal-smoothing.md).
-
-Five custom health pickups share the army-man plastic palette and original
-closed geometry: a +2 injector, +10 bandage bundle, +25 medkit, +100 sealed
-mega-health canister and adrenaline booster marked BOOST. Medical crosses,
-quantity marks and bandage ends are mapped onto real faces, with deterministic
-256 by 256 RGB atlases. Each pickup uses one static model and one atlas.
+Five Sculta pickups use the army-man plastic palette and a shared ivory
+medical stamp. The +2 injector has a side gauge and scalloped push pad.
+A cross-marked strap binds the two rolls of the +10 field dressing.
+The +25 medkit has a sloping lid, metal toggles and an open handle.
+The +100 canister has flared rims and a five-segment status gauge, while
+the BOOST pickup carries two striped capsules under a taller arch.
+The medical crosses, quantities and spiral ends are printed onto solid
+faces on individual 256 × 256 RGB atlases. Rounded walls and flat caps
+follow [the pickup shading workflow](pickup-normal-smoothing.md).
 
 Existing health gains, caps, overheal rules, booster behavior and mega-health
 decay remain gameplay properties of the unchanged item functions. The models
@@ -19,13 +20,14 @@ health assets are covered here.
 
 | Pickup | Previous triangles | Current triangles | Reduction |
 | --- | ---: | ---: | ---: |
-| Injector (+2) | 800 | 128 | 84.0% |
+| Injector (+2) | 800 | 124 | 84.5% |
 | Bandages (+10) | 800 | 80 | 90.0% |
 | Large medkit (+25) | 998 | 124 | 87.6% |
 | Mega-health (+100) | 800 | 128 | 84.0% |
 | Adrenaline (BOOST) | 998 | 124 | 87.6% |
 
-Together they use 584 triangles instead of 4,396, an 86.7% reduction.
+Together they use 580 triangles, down 86.8% from the archived 4,396.
+The five Sculta models require 850 render vertices across one copy of each pickup.
 `health-manifest.json` records exact model, atlas and source hashes. The old
 adrenaline fallback was byte-identical to the large-health model, so its source
 frame derives explicitly from the same pinned original. Its new BOOST atlas
@@ -63,6 +65,32 @@ Unrelated mission edits cause a clear error and remain untouched. The future
 Sandstorm packager reads the new model's skin dependencies and retains the
 compatibility atlas. Its older map defaults are not used by the sync helper.
 
+## Sculta sources
+
+Edit the [five scenes](../../tools/assets/sources/health) and the shared
+`materials.sculta` with Sculta 0.4.8-dev. The generator checks the hashes
+in `exports.json` and uses the pinned GLBs offline. After editing, run
+
+```sh
+python3 tools/assets/build_health.py --export-sculta
+```
+
+This assembles the material definitions and each pickup, exports the
+GLBs and writes the loose assets. Review the PNGs in `build/health-export`.
+The equivalent commands from that directory are
+
+```sh
+for kind in stimpack medium large mega adrenaline; do
+    sculta eval --strict --scene --out "$kind.glb" --render "$kind.png" --size 1200 "$kind.sculta"
+    sculta inspect "$kind.glb"
+done
+```
+
+`health_sculta.py` maps panel coordinates and applies shading. The detail
+artwork lives in `health_finish.py`. The prior procedural shapes remain
+in `health_geometry.py` and the previous atlas is available through
+`build_health.legacy_texture_bytes()`.
+
 ## Rebuild and verify
 
 Reauthoring needs NumPy/Pillow. Normal Make/CMake verification, LOD metadata
@@ -99,6 +127,9 @@ Host captures establish appearance and behavior; Raspberry Pi frame rates
 require a controlled device comparison.
 
 ## Native visual and pickup review
+
+The capture results below document the earlier procedural versions. Repeat
+the checks on a fresh package when reviewing the Sculta models.
 
 The isolated gallery photographs each real pickup from the front, opposite
 side, end and above at 1280 by 720. Camera readback verifies the requested
@@ -149,8 +180,8 @@ the ordinary non-deathmatch item rules.
 Stimpack LOD reports under `build/health-stimpack-lod-gl1-final` and
 `build/health-stimpack-lod-gl3-final` pass all six numeric checks: near detail,
 expected far delta, renderer restart, map reload, disabling LOD and missing
-sibling fallback. Both meshes contain 128 triangles, giving the expected zero
-delta while keeping the new injector in every view. The corresponding
+sibling fallback. Both historical meshes had 128 triangles, giving the expected zero
+delta. The Sculta injector uses 124 triangles at both distances. The corresponding
 `build/health-stimpack-lod-soft-final` report passes visual and camera smoke
 checks; software exposes no model-triangle counters, so no numeric reduction
 is claimed for that renderer.

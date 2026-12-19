@@ -4,14 +4,16 @@ import argparse,hashlib,io,json
 from pathlib import Path
 import numpy as np
 from PIL import Image,ImageDraw
-from boss_helicopter_geometry import build,atlas_uvs,DIRECTORY,MATERIALS
+from boss_helicopter_geometry import DIRECTORY
+import boss_sculta
+import boss_finish
 from build_m16 import encode_md2
 from md2_assets import MD2
 ROOT=Path(__file__).resolve().parents[2]
 MANIFEST=ROOT/'tools/assets/boss-helicopter-manifest.json'
 SKINS=[DIRECTORY+'/red.png',DIRECTORY+'/damaged.png']
 MODELS={DIRECTORY+'/body.md2':'body',DIRECTORY+'/main_rotor.md2':'main_rotor'}
-DEPENDENCIES=('build_boss_helicopter.py','boss_helicopter_geometry.py','dropship_geometry.py','build_m16.py','m16_geometry.py')
+DEPENDENCIES=('build_boss_helicopter.py','boss_helicopter_geometry.py','dropship_geometry.py','build_m16.py','m16_geometry.py') + boss_sculta.DEPENDENCIES
 COLORS=[(128,40,29),(161,55,39),(48,49,43),(23,35,40),
         (114,33,25),(103,36,28),(122,43,31),(25,29,25),
         (79,28,23),(143,46,30),(125,39,28),(26,29,24),
@@ -41,22 +43,27 @@ def texture(damaged=False):
 
 
 def build_assets():
-    assets={s:texture(i==1) for i,s in enumerate(SKINS)};entries=[]
+    assets={s:boss_finish.texture(i==1) for i,s in enumerate(SKINS)};entries=[]
     for path,kind in MODELS.items():
-        mesh=build(kind)
+        mesh=boss_sculta.build(kind)
         raw,validation=encode_md2(np.asarray(mesh['vertices'])[None],np.asarray(mesh['normals'])[None],
-            mesh['faces'],atlas_uvs(mesh),SKINS if kind=='body' else SKINS[:1],['stand02'])
+            mesh['faces'],mesh['uvs'],SKINS if kind=='body' else SKINS[:1],['stand02'])
         assets[path]=raw
         entries.append(dict(path=path,kind=kind,after=MD2.read(raw).stats(),validation=validation,parts=mesh['parts'],anchors=mesh['anchors']))
     manifest=dict(schema=1,generator='tools/assets/build_boss_helicopter.py',
         dependencies_sha256={n:sha((ROOT/'tools/assets'/n).read_bytes()) for n in DEPENDENCIES},
-        models=entries,baseline_triangles=2991,method='original red armored gunship, recessed cannon/rocket bores, six-blade linked rotor',
+        models=entries,baseline_triangles=2991,method='Sculta B-01 armored gunship, recessed cannons and rockets, six-blade rotor, damage atlas',
         files=[dict(path=p,bytes=len(raw),sha256=sha(raw)) for p,raw in sorted(assets.items())])
     return assets,manifest
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--verify',action='store_true');a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__)
+    mode=p.add_mutually_exclusive_group()
+    mode.add_argument('--verify',action='store_true')
+    mode.add_argument('--export-sculta',action='store_true')
+    a=p.parse_args()
+    if a.export_sculta:boss_sculta.export()
     assets,m=build_assets();outputs={ROOT/'baseq2'/p:v for p,v in assets.items()};outputs[MANIFEST]=(json.dumps(m,indent=2)+'\n').encode()
     for path,raw in outputs.items():
         if a.verify:

@@ -11,6 +11,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/assets"))
 from md2_assets import MD2, normal_table, raster
+from build_heavy_tank import combined
 
 
 def oriented_corners(vertices, coordinates):
@@ -94,11 +95,59 @@ class HeavyTankTests(unittest.TestCase):
         self.assertFalse(hidden.any())
         np.testing.assert_array_equal(two_sided, visible)
 
+    def test_packed_tank_retains_anchors_and_fits_previous_cost(self):
+        for part, triangles, vertices in [('hull', 1290, 2356), ('turret', 584, 1024)]:
+            stats = self.models[part].stats()
+            self.assertLessEqual(stats['triangles'], triangles)
+            self.assertLessEqual(stats['render_vertices'], vertices)
+            self.assertEqual(stats['frame_names'], ['idle01'])
+            self.assertEqual(stats['skin_references'], ['models/monsters/plastic_tank/tan.png'])
+
+        self.assertAlmostEqual(self.models['hull'].positions[0, :, 2].min(), -24.)
+        turret = self.models['turret'].positions[0]
+        muzzle = turret[turret[:, 0] > 79.7]
+        coax = turret[(np.abs(turret[:, 0]-50) < .25) & (turret[:, 1] < -10)]
+        for ring, centre in [(muzzle, [80, 0, 8]), (coax, [50, -13, 8])]:
+            self.assertGreater(len(ring), 0)
+            np.testing.assert_allclose((ring.max(0) + ring.min(0)) / 2, centre, atol=.25)
+        # An actual hollow muzzle with inner and outer rings and a recessed back.
+        radii = np.linalg.norm(muzzle[:, 1:] - [0, 8], axis=1)
+        self.assertLess(radii.min(), 3.25)
+        self.assertGreater(radii.max(), 4.3)
+        self.assertTrue(np.any(np.linalg.norm(turret - [72, 0, 8], axis=1) < .3))
+
+    def test_lowered_cannon_clears_deck_at_all_headings(self):
+        # The driver can pitch down 20 degrees, twice the AI limit. Rotating
+        # the packed lower barrel profile about the turret pivot sweeps out
+        # the same height envelope at every heading.
+        hull, turret = self.models['hull'], self.models['turret']
+        lowered = combined(hull, turret, pitch=20).positions[0][hull.header[6]:]
+        x, y, _ = turret.positions[0].T
+        # Skip the recessed bore disk at x=72 and the coaxial barrel.
+        outside = (x > 30.6) & (np.abs(y) < 5.4) & (np.abs(x-72) > .25)
+        profile = []
+        for station in np.unique(x[outside]):
+            ring = lowered[outside & (x == station)]
+            low = ring[ring[:, 2].argmin()]
+            profile.append((np.linalg.norm(low[:2]), low[2]))
+        radii, heights = np.asarray(sorted(profile)).T
+        self.assertGreater(len(radii), 7)
+        # Sample each packed triangle on a barycentric lattice, including
+        # edge points on the outer corners of the fenders and lamp guards.
+        steps = np.linspace(0, 1, 11)
+        samples = [(a, b, 1-a-b) for a in steps for b in steps if a+b <= 1]
+        points = (np.array(samples) @ hull.positions[0][hull.faces]).reshape(-1, 3)
+        distance = np.linalg.norm(points[:, :2], axis=1)
+        mask = distance >= radii[0]
+        gap = np.interp(distance[mask], radii, heights) - points[mask, 2]
+        self.assertGreater(gap.min(), .15)
+
     def test_detail_surfaces_do_not_share_depth_after_md2_quantization(self):
         # Small authored offsets can collapse to the same byte-quantized MD2
         # plane. Test the actual stored geometry at each detail's interior.
+        # The cannon port is an eight-triangle disk recessed into the brake.
         for part, material, expected, axis in (("hull", 12, 4, 0),
-                                               ("turret", 11, 2, 0),
+                                               ("turret", 11, 8, 0),
                                                ("hull", 6, 4, 2)):
             model = self.models[part]
             projected = [i for i in range(3) if i != axis]

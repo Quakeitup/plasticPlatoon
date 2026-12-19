@@ -1,0 +1,11 @@
+# Shared trophy-scale material previews. Z up, broad labels on +/-Y.
+def olive(p) = p | mat("Olive shell",color=(0.27,0.42,0.14),roughness=0.35)
+def dark(p) = p | mat("Deep olive",color=(0.11,0.21,0.08),roughness=0.4)
+def rim(p) = p | mat("Sage",color=(0.48,0.58,0.29),roughness=0.3)
+def brass(p) = p | mat("Brass",color=(0.79,0.53,0.21),roughness=0.3)
+def yellow(p) = p | mat("Signal",color=(0.98,0.78,0.16),roughness=0.3)
+def brick(p) = p | mat("Brick",color=(0.73,0.20,0.08),roughness=0.35)
+def slab(path,w) = extrude2d(path,-w,w) | rot(90,0,0)
+def ring(r,n) = [(r*cos(2*pi*(i+0.5)/n),r*sin(2*pi*(i+0.5)/n)) for i in range(n)]
+def corners(w,h,k) = [(-w+k,-h),(w-k,-h),(w,-h+k),(w,h-k),(w-k,h),(-w+k,h),(-w,h-k),(-w,-h+k)]
+def tin(w,h,k,z,s) = extrude2d(corners(w,h,k),z,s)

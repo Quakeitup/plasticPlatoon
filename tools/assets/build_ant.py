@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Build the original animated ant MD2 and its skin without external assets.
-
-Coordinates are Quake units, +X forward. Run with --review to inspect decoded
-frames; --verify checks that the checked-in assets match this generator.
-"""
+"""Build the Sculta ant or regenerate its predecessor under build/ with --legacy."""
 import argparse
 import io
 import math
@@ -155,16 +151,31 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--verify', action='store_true')
     parser.add_argument('--review', action='store_true')
+    parser.add_argument('--legacy',action='store_true',help='recreate the original under build/insect-review/legacy')
+    parser.add_argument('--export-sculta',action='store_true',help='re-export the edited source and pin the GLB')
     args = parser.parse_args()
-    model, png = encode_animation(FRAMES, make_frame, SKIN), skin()
-    for path, data in ((ROOT/'baseq2'/DIRECTORY/'tris.md2', model), (ROOT/'baseq2'/SKIN, png)):
+    if args.export_sculta and (args.verify or args.legacy):
+        parser.error('--export-sculta needs a normal rebuild')
+    base=ROOT/'baseq2'
+    if args.legacy:
+        model,png=encode_animation(FRAMES,make_frame,SKIN),skin()
+        base=ROOT/'build/insect-review/legacy/baseq2'
+    else:
+        from build_insect_trial import bake
+        model,png=bake('ant',FRAMES,SKIN,args.export_sculta)
+    for path, data in ((base/DIRECTORY/'tris.md2',model),(base/SKIN,png)):
         if args.verify:
             if path.read_bytes() != data:
                 raise ValueError(f'Asset differs: {path}')
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
-    if args.review:
+    if args.legacy and not args.verify:
+        # The legacy comparison pack uses the enemy override as well.
+        colors = base/DIRECTORY/'colors'
+        colors.mkdir(exist_ok=True)
+        Image.open(io.BytesIO(png)).convert('RGBA').save(colors/'tris_red.png')
+    if args.review and not args.legacy:
         poses = ((0, 'Idle'), (11, 'Walk'), (22, 'Run'), (35, 'Windup'), (36, 'Bite'), (41, 'Flinch'))
         review_animation(model, png, 'ant.png', poses, extent=47)
     print('Ant:', MD2.read(model).stats())

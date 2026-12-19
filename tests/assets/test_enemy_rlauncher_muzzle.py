@@ -10,7 +10,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 # Reviewed outer and inner front lip of the authored launch_tube (canonical X100).
-RIM = (56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 76, 82, 88, 94, 100, 106)
+RIM = (196, 197, 198, 199, 200, 201, 202, 203, 205, 206, 209, 211, 213, 215, 217, 219)
 
 
 def rim_center(raw, frame):

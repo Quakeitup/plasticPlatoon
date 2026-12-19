@@ -1,0 +1,9 @@
+# Sandkeep boss. The nose points down +X, port is +Y and Z points up.
+def red(p) = p | mat("Signal red", color=(0.79,0.19,0.12), roughness=0.34)
+def wine(p) = p | mat("Oxide", color=(0.49,0.09,0.06), roughness=0.37)
+def iron(p) = p | mat("Gunmetal", color=(0.22,0.23,0.25), roughness=0.38)
+def glass(p) = p | mat("Smoke", color=(0.08,0.23,0.29), roughness=0.24)
+def rib(w,b,t,k) = [(-w+k,b),(w-k,b),(w,b+k),(w,t-k),(w-k,t),(-w+k,t),(-w,t-k),(-w,b+k)]
+def longitudinal(ribs) = loft(ribs,exact=true) | rot(90,0,90)
+def profile(p,w) = extrude2d(p,-w,w) | rot(90,0,0)
+def ring(r,n) = [(r*cos((i+0.5)*2*pi/n),r*sin((i+0.5)*2*pi/n)) for i in range(n)]

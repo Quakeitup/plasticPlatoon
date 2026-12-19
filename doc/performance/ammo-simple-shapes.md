@@ -1,11 +1,15 @@
 # Authored ammo pickups
 
-The seven ammo pickups follow the weapon replacement style and existing pickup
-paths, in this order: shotgun shells, bullets, hand grenades, grenade-launcher
-rounds, rockets, flamethrower fuel and sniper rounds. Shells and bullets use
-green labeled boxes; the other items use simple recognizable geometry.
-The Napalm refill shares the flamethrower backpack's domed tank profile and
-molded bands, with a labeled connector between the tanks.
+The [seven Sculta ammo pickups](../../tools/assets/sources/ammo/README.md)
+use original world-scale silhouettes. The shell tin has a red lid, and
+the taller heavy-bullet case has brass accents. Both have open handles,
+chamfered corners and stencil labels on their lids and broad sides.
+The frag grenade has a six-sided pull ring. Two flat yellow-topped
+cartridges sit in the GL ROUNDS holder, distinct from the finned mortar
+rounds. The rocket has a red nose and a checker band. The napalm refill
+uses the M1 backpack's flame stamp and retaining bands. Four brass rounds
+stand in the blue-striped sniper clip.
+
 All models are static, with one atlas per item. Gameplay classes, quantities
 and weapon ammunition rules retain their existing behavior.
 
@@ -19,7 +23,7 @@ continue selecting each camera's LOD independently.
 ## Atlas and source ownership
 
 Most new atlases retain the existing `skin.png` paths. The rocket pickup uses
-`models/items/ammo/rockets/medium/skin_ammo.png` because the old `skin.png` is
+`models/items/ammo/rockets/medium/skin_ammo.png` because the old `skin.png`
 originally served the fired rocket and remains compatibility media in the
 tank/helicopter missions. That legacy atlas remains byte-identical; the authored
 flying rocket now uses `models/objects/rocket/skin.png`. A full legacy rebuild explicitly
@@ -47,13 +51,13 @@ relying on installed fonts. Shell and bullet labels cover both broad faces and t
 | --- | ---: | ---: | ---: |
 | Shotgun shells | 1,000 | 116 | 88.4% |
 | Bullets | 999 | 116 | 88.4% |
-| Hand grenades | 800 | 148 | 81.5% |
+| Hand grenades | 800 | 144 | 82.0% |
 | Grenade-launcher rounds | 999 | 76 | 92.4% |
-| Rockets | 500 | 128 | 74.4% |
-| Flamethrower fuel | 899 | 200 | 77.8% |
+| Rockets | 500 | 124 | 75.2% |
+| Flamethrower fuel | 899 | 176 | 80.4% |
 | Sniper rounds | 900 | 200 | 77.8% |
 
-The seven close-up models total 964 triangles, down from 6,097 (84.2% fewer).
+The seven close-up models total 952 triangles, down from 6,097 (84.4% fewer).
 Shell, bullet and grenade LODs are byte-identical to their close-up models.
 
 Geometry reductions describe asset work. Raspberry Pi performance requires a
@@ -61,8 +65,9 @@ controlled comparison on the target device.
 
 ## Rebuild and verify
 
-Reauthoring uses the same NumPy/Pillow asset environment as the authored
-weapons. Normal Make and CMake builds verify checked outputs using only the
+The NumPy/Pillow builder reads pinned GLBs. After editing an input scene,
+use `python3 tools/assets/build_ammo.py --export-sculta` with Sculta
+0.4.8-dev on PATH to regenerate the checked GLBs and hashes. Normal Make and CMake builds verify checked outputs using only the
 Python standard library before packaging.
 
 ```sh

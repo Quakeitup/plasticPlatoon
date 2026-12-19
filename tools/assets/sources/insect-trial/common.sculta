@@ -1,0 +1,10 @@
+# Forward X, left Y, up Z. Longitudinal shells use (station, lateral, height, radii).
+def oval(y,z,w,h,n) = [(y+w*cos(i*2*pi/n),z+h*sin(i*2*pi/n)) for i in range(n)]
+def along(rows,n) = loft([(x,oval(y,z,w,h,n)) for (x,y,z,w,h) in rows],exact=true) | rot(90,0,90)
+def carapace(rows,n) = along([(x,0,z,w,h) for (x,z,w,h) in rows],n)
+def vertical(rows,n) = loft([(z,oval(x,y,w,h,n)) for (z,x,y,w,h) in rows],exact=true)
+def dark(p) = p | mat("Jet",color=(0.105,0.12,0.16))
+def iron(p) = p | mat("Gunmetal",color=(0.24,0.26,0.3))
+def amber(p) = p | mat("Chestnut",color=(0.43,0.19,0.08))
+def red(p) = p | mat("Vermilion",color=(0.87,0.08,0.04))
+def bone(p) = p | mat("Ivory",color=(0.8,0.64,0.43))

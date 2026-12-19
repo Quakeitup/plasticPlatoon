@@ -54,7 +54,7 @@ class AntAssetTests(unittest.TestCase):
     def test_windup_opens_jaws_and_hit_frame_reaches_farthest(self):
         m = self.model
         tile = (m.uvs * 4).astype(int)
-        mandibles = np.all(tile == [1, 1], axis=(1, 2))
+        mandibles = np.all(tile == [0, 3], axis=(1, 2))
         jaws = m.positions[32:40, np.unique(m.faces[mandibles])]
         widths = np.ptp(jaws[:, :, 1], axis=1)
         reach = jaws[:, :, 0].max(axis=1)
@@ -63,11 +63,19 @@ class AntAssetTests(unittest.TestCase):
         self.assertEqual(reach.argmax(), 4)
 
     def test_gaster_normals_follow_the_rounded_shell(self):
-        # Adjacent vertices on each of the seven 12-sided shell rings should
-        # shade smoothly. Caps have their own flat normals.
+        # Recover the nine 10-sided rings from the top-left shell chart.
+        # Both sides of the underside UV seam share the same physical point.
+        m = self.model
+        shell = np.all(m.uvs < .5, axis=(1, 2))
+        coords = {}
+        for face, uv in zip(m.faces[shell], m.uvs[shell]):
+            for vertex, (u, v) in zip(face, uv):
+                coords[vertex] = (u, min(v, coords.get(vertex, (1, 1))[1]))
+        self.assertEqual(len(coords), 90)
+        rings = sorted(coords, key=coords.get)
         for frame in (0, 14, 25, 36, 42, 49):
             with self.subTest(frame=frame):
-                normals = normal_table()[self.model.normals[frame, :84]].reshape(7, 12, 3)
+                normals = normal_table()[self.model.normals[frame, rings]].reshape(9, 10, 3)
                 nearby = np.sum(normals * np.roll(normals, 1, axis=1), axis=2)
                 self.assertGreater(nearby.min(), .55)
                 self.assertGreater(len(np.unique(normals.reshape(-1, 3), axis=0)), 12)

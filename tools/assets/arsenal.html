@@ -1,0 +1,78 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Plastic Platoon • Armory</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#12251f;color:#f5f6ec;font-family:Ubuntu,Arial,sans-serif}
+main{max-width:1600px;margin:auto;padding:clamp(16px,3vw,50px)}
+header,section,nav,footer,figure,div{display:flex;align-items:center;gap:12px}
+header,section,footer{justify-content:space-between;flex-wrap:wrap}
+header{padding-bottom:1.3rem;border-bottom:1px solid #3b5549}
+label,header,figcaption,footer{font:700 14px/1.5 "Ubuntu Mono",monospace;letter-spacing:.07em;text-transform:uppercase}
+header b,#position,b{color:#c9f58d}
+h1{font-size:clamp(23px,3.3vw,54px);font-weight:500;letter-spacing:-.035em;margin:.55em 0}
+button{border:none;border-radius:6px;font:500 16px Ubuntu,Arial;color:#d3ded4;background:#263e35;padding:10px 15px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #fc5}
+button:hover{background:#355344}
+button[aria-pressed=true]{background:#c9f58d;color:#172d26}
+nav{gap:5px;flex-wrap:wrap}
+#weapons{padding-top:1rem}
+#stage{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:16px;border-radius:10px;overflow:hidden;position:relative}
+figure{margin:0;background:#f6f6f0;display:block;position:relative}
+img{width:100%;display:block;object-fit:contain;max-height:60vh}
+figcaption{color:#173529;background:#dee4db;padding:10px 18px;display:flex;justify-content:space-between}
+#new figcaption{background:#d2edb7}
+footer{color:#c7d6c9;margin-top:16px;text-transform:none;letter-spacing:.01em}
+#stage.wipe{grid-template-columns:1fr;max-width:1050px;margin:16px auto 0}
+.wipe figure{grid-column:1;grid-row:1}
+.wipe #new{clip-path:inset(0 0 0 var(--split))}
+.wipe figcaption{display:none}
+input{margin:0;appearance:none;width:100%;height:100%;cursor:ew-resize;background:transparent;position:absolute;inset:0}
+input::-webkit-slider-thumb{appearance:none;background:#d0fa92;border:2px solid #193528;border-radius:50%;width:28px;height:28px}
+#stage:not(.wipe) input,#stage:not(.wipe) #bar{display:none}
+#bar{pointer-events:none;position:absolute;top:0;bottom:0;left:var(--split);width:2px;background:#172d26;box-shadow:0 0 0 1px #c9f58d}
+@media(max-width:760px){#stage{grid-template-columns:1fr}button{font-size:14px;padding:8px 11px}section{gap:0}img{max-height:40vh}figcaption{padding:5px 10px;font-size:12px}header{font-size:12px}footer{font-size:12px}}
+</style>
+<main>
+<header><b>★ &nbsp; Plastic Platoon &nbsp; / &nbsp; Armory</b><span id=position></span></header>
+<nav id=weapons aria-label=Weapons></nav>
+<section><h1 id=title></h1><div><button id=prev aria-label="Previous weapon">←</button><button id=next aria-label="Next weapon">→</button></div></section>
+<section><nav id=views aria-label=Views></nav><nav id=layouts aria-label=Layout></nav></section>
+<div id=stage style="--split:50%">
+<figure><figcaption>Original<span></span></figcaption><img alt="Original"></figure>
+<figure id=new><figcaption>Redesign<span></span></figcaption><img alt="Redesign"></figure>
+<div id=bar></div><input aria-label="Compare versions" type=range value=50></div>
+<footer><span id=note></span><b id=metric></b></footer>
+</main>
+<script>
+const stats=@@STATS@@, items=@@BOARD@@;
+const ids=Object.keys(items), $=id=>document.getElementById(id), views={world:'Pickup',grips:'Hands',game:'In game',sights:'Aiming'};
+let idx=0,view='world',mode='Pair';
+function buttons(id,options,fn){
+ for(const [v,text] of Object.entries(options)){
+  const b=document.createElement('button');b.textContent=text;b.value=v;b.onclick=()=>{fn(v);draw()};$(id).append(b);
+ }
+}
+buttons('weapons',{chain:'M60',rail:'Sniper',launch:'Grenade launcher',rocket:'Rocket launcher',hyperb:'Flamethrower',bfg:'Mortar'},n=>idx=ids.indexOf(n));
+buttons('views',views,n=>view=n);
+buttons('layouts',{Pair:'Side by side',Wipe:'Slider'},n=>mode=n);
+function draw(){
+ const id=ids[idx],item=items[id],role=view==='world'?'g':'v';
+ const pair=['before','after'].map(t=>stats[t][id][role]);
+ $('title').textContent=item.title;
+ $('position').textContent='0'+(idx+1)+' / 06';
+ for(const [key,value] of [['weapons',id],['layouts',mode],['views',view]]){
+  for(const b of $(key).children)b.setAttribute('aria-pressed',String(value===b.value))
+ }
+ $('stage').classList.toggle('wipe',mode==='Wipe');
+ document.querySelectorAll('figure').forEach((fig,i)=>{
+  fig.querySelector('span').textContent=pair[i].triangles+' TRI';
+  fig.querySelector('img').src=item.images[view][i];
+ });
+ $('note').textContent=(mode==='Wipe'?'Original left · Redesign right   /   ':'')+((view==='game'||view==='sights')?'GL1 on desktop · matched crops':'Studio render · exported game meshes');
+ $('metric').textContent=pair[0].render_vertices+' → '+pair[1].render_vertices+' render vertices';
+}
+function step(n){idx=(idx+ids.length+n)%ids.length;draw()}
+$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
+document.querySelector('input').oninput=e=>$('stage').style.setProperty('--split',e.target.value+'%');
+document.onkeydown=e=>{if(e.target.tagName!=='INPUT'&&['ArrowLeft','ArrowRight'].includes(e.key))step(e.key==='ArrowRight'?1:-1)};
+draw();
+</script></html>

@@ -1,0 +1,8 @@
+# Remove the rear plate behind the camera and the guard inside the fist.
+del("Plate")
+del("Joint")
+del("Guard")
+# Two swept sight ears. The player looks over the open channel.
+del("Rear")
+FinA = deep(slab([(30.52,6.53),(34.83,6.55),(32.26,10.93)],0.54) | move(0,1.32,0))
+FinB = deep(slab([(30.52,6.53),(34.83,6.55),(32.26,10.93)],0.54) | move(0,-1.32,0))

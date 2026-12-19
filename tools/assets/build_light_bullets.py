@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the unmarked Light Bullets clip and its HUD icon."""
+"""Build the Sculta Light Bullets clip and its HUD icon."""
 
 import argparse
 from pathlib import Path
@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
+from build_field_pickups import assets as field_assets
 from build_m16 import atlas_uvs, encode_md2
 from build_smg import png_bytes
 from m16_geometry import MATERIALS, Mesh
@@ -67,7 +68,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--verify', action='store_true')
     verify = parser.parse_args().verify
-    outputs = {CLIP + '/tris.md2': clip_model(), CLIP + '/skin.png': clip_skin(),
+    outputs = {**field_assets('light'),
                'pics/a_light_bullets.png': clip_icon()}
     for name, data in outputs.items():
         path = BASE / name

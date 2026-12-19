@@ -1,0 +1,7 @@
+# Stubby toy injector with wide hooked finger rests and a flared push button.
+needle = ivory(extrude2d(ring(4,0.27),0,2.44))
+nozzle = light(loft([(2.13,ring(6,0.62)),(4.44,ring(6,1.56))],exact=true))
+injector_barrel = olive(extrude2d(oct(1.98,1.73,0.58),4.05,10.75))
+finger_flange = light(extrude2d([(-3.52,11.48),(-2.73,10.42),(2.73,10.42),(3.52,11.48),(1.72,11.76),(-1.72,11.76)],-1.63,1.63) | rot(90,0,0))
+plunger_stem = dark(extrude2d(ring(4,1.08),11.53,13.86))
+thumb_pad = olive(loft([(13.4,ring(6,1.64)),(14.1,ring(6,2.16)),(15.05,ring(6,2.03))],exact=true))

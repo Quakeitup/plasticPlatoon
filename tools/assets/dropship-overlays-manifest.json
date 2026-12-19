@@ -2,7 +2,7 @@
   "schema": 1,
   "generator": "tools/assets/build_dropship_overlays.py",
   "config_sha256": "c238797ca408c1ed76e42c53c0d2f49fd77868d0150fc14acdd7d05f007d7d93",
-  "dropship_manifest_sha256": "1f7e642e32057cee770772d156ba318c8ee302f357c43e5656bda398186652da",
+  "dropship_manifest_sha256": "52b6e516479583ab8fe4645dcf41870d113015343a10e99e8a0fd7715f6b5c2e",
   "archives": [
     {
       "path": "baseq2/operation-endline.pk3",
@@ -10,21 +10,21 @@
       "untouched_sha256": "a3d2153924027c27fa3f932bfb24eefc4ce79b289a53b60026df49d8923d0cc5",
       "managed": {
         "models/vehicles/platoon_dropship/body.md2": {
-          "bytes": 29828,
-          "sha256": "dc47a7bfc85d4ff6f1a9cf25f040c3264f683158e359e358094cac897b816c59"
+          "bytes": 29884,
+          "sha256": "b8d1ceddc52a75ab8d0f9c8ae80368459fed3154194f5352b654dea286920f9c"
         },
         "models/vehicles/platoon_dropship/green.png": {
-          "bytes": 5009,
-          "sha256": "9cf285f073c416df42bc4bae7f368cc7e56d9f7192c72f582add14dfe21c6873"
+          "bytes": 17366,
+          "sha256": "c5ed367c48550b358c7fcfe691ebfc28450154f1ecf7e0457a555b5ad5b64ef4"
         },
         "models/vehicles/platoon_dropship/main_rotor.md2": {
-          "bytes": 3588,
-          "sha256": "064146136e6024d38e68ff0f65d5cbc90cfa41c29bbba4718b1ebdf1472ffce9"
+          "bytes": 3928,
+          "sha256": "e15561d67da8bcc469f2c8dbda46e38f21cbbd7fd0687b47684201a1fc7d0be7"
         }
       },
       "separately_owned": {},
-      "bytes": 3268675,
-      "sha256": "9498febc25ed4da97cb59353b347e4e89769a047c00e20b97b932498e8f5ec43",
+      "bytes": 3284034,
+      "sha256": "f7c03494150829e81658f5fed15fb28a5793f913d27d703987703629297ef395",
       "members": 94
     },
     {
@@ -33,21 +33,21 @@
       "untouched_sha256": "968aa5b24e21dfa08b797280b7a555fd1845fea376269cf21f2adec8b4dd4c9f",
       "managed": {
         "models/vehicles/platoon_dropship/body.md2": {
-          "bytes": 29828,
-          "sha256": "dc47a7bfc85d4ff6f1a9cf25f040c3264f683158e359e358094cac897b816c59"
+          "bytes": 29884,
+          "sha256": "b8d1ceddc52a75ab8d0f9c8ae80368459fed3154194f5352b654dea286920f9c"
         },
         "models/vehicles/platoon_dropship/green.png": {
-          "bytes": 5009,
-          "sha256": "9cf285f073c416df42bc4bae7f368cc7e56d9f7192c72f582add14dfe21c6873"
+          "bytes": 17366,
+          "sha256": "c5ed367c48550b358c7fcfe691ebfc28450154f1ecf7e0457a555b5ad5b64ef4"
         },
         "models/vehicles/platoon_dropship/main_rotor.md2": {
-          "bytes": 3588,
-          "sha256": "064146136e6024d38e68ff0f65d5cbc90cfa41c29bbba4718b1ebdf1472ffce9"
+          "bytes": 3928,
+          "sha256": "e15561d67da8bcc469f2c8dbda46e38f21cbbd7fd0687b47684201a1fc7d0be7"
         }
       },
       "separately_owned": {},
-      "bytes": 4870016,
-      "sha256": "ec68bf60f306e305366893d900ea5a8296b6d0bf2b343046b974f98d3c04665f",
+      "bytes": 4885375,
+      "sha256": "02b54b3893704b0c4e5304fdb304248db552a1ca02587d850187fb3022710ed0",
       "members": 59
     },
     {
@@ -56,16 +56,16 @@
       "untouched_sha256": "6aa9f9a5846943c51fdb19efc1c4de4ab7c07fd1aed2fb1d4e271f283c9d4712",
       "managed": {
         "models/vehicles/platoon_dropship/body.md2": {
-          "bytes": 29828,
-          "sha256": "dc47a7bfc85d4ff6f1a9cf25f040c3264f683158e359e358094cac897b816c59"
+          "bytes": 29884,
+          "sha256": "b8d1ceddc52a75ab8d0f9c8ae80368459fed3154194f5352b654dea286920f9c"
         },
         "models/vehicles/platoon_dropship/green.png": {
-          "bytes": 5009,
-          "sha256": "9cf285f073c416df42bc4bae7f368cc7e56d9f7192c72f582add14dfe21c6873"
+          "bytes": 17366,
+          "sha256": "c5ed367c48550b358c7fcfe691ebfc28450154f1ecf7e0457a555b5ad5b64ef4"
         },
         "models/vehicles/platoon_dropship/main_rotor.md2": {
-          "bytes": 3588,
-          "sha256": "064146136e6024d38e68ff0f65d5cbc90cfa41c29bbba4718b1ebdf1472ffce9"
+          "bytes": 3928,
+          "sha256": "e15561d67da8bcc469f2c8dbda46e38f21cbbd7fd0687b47684201a1fc7d0be7"
         }
       },
       "separately_owned": {

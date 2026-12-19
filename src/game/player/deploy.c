@@ -25,6 +25,7 @@ DM_DeployPrecache(void)
 	gi.modelindex("models/monsters/plastic_helicopter/tail_rotor.md2");
 	gi.modelindex("models/objects/rocket/tris.md2");
 	gi.modelindex("models/objects/grenade/tris.md2");
+	gi.modelindex("models/objects/mortar/tris.md2");
 	gi.soundindex("weapons/mortar_whistle.wav");
 	gi.soundindex("weapons/machgf1b.wav");
 	gi.soundindex("weapons/rocklf1a.wav");

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Inspect shipped gunship MD2s under Quake II's actual model constraints."""
+from collections import Counter
 from pathlib import Path
 import sys
 import unittest
@@ -10,6 +11,8 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/assets"))
 from md2_assets import MD2, normal_table
+from helicopter_sculta import build_mesh
+from build_helicopter import MAIN_PIVOT, TAIL_PIVOT
 
 DIRECTORY = ROOT / "baseq2/models/monsters/plastic_helicopter"
 
@@ -19,6 +22,42 @@ class HelicopterAssetTests(unittest.TestCase):
     def setUpClass(cls):
         cls.models = {name: MD2.read((DIRECTORY / f"{name}.md2").read_bytes())
                       for name in ("body", "main_rotor", "tail_rotor")}
+        cls.parts = {}
+        for name, model in cls.models.items():
+            triangles = model.positions[0][model.faces]
+            for part in build_mesh(name)["parts"]:
+                first = part["first_triangle"]
+                cls.parts[part["name"]] = triangles[first:first+part["triangle_count"]]
+
+    def test_assembled_cost_and_closed_parts(self):
+        for field, original in (("triangles", 1376), ("position_vertices", 1920),
+                                ("render_vertices", 2472)):
+            self.assertLessEqual(sum(m.stats()[field] for m in self.models.values()), original)
+        for name, triangles in self.parts.items():
+            edges = Counter()
+            for tri in triangles:
+                points = list(map(tuple, tri))
+                for p, q in zip(points, points[1:]+points[:1]):
+                    edges[tuple(sorted((p, q)))] += 1
+            self.assertEqual(set(edges.values()), {2}, name)
+
+    def test_skid_contact_and_swept_rotor_clearance(self):
+        for rail in ("RailL", "RailR"):
+            self.assertAlmostEqual(self.parts[rail][:, :, 2].min(), -32)
+        # The mast and axle intersect the hubs by design. Test every other
+        # fixed part against the full swept bounds, including the stabilizer.
+        blades = self.parts["BladeA"].reshape(-1, 3) + MAIN_PIVOT
+        paddle = self.parts["PaddleA"].reshape(-1, 3)
+        radius = np.linalg.norm(paddle[:, [0, 2]], axis=1).max()
+        for name, part in self.parts.items():
+            if name in ("Mast", "Axle", "MainHub", "TailHub") or name.startswith(("Blade", "Paddle")):
+                continue
+            self.assertLess(part[:, :, 2].max(), blades[:, 2].min(), name)
+            # The boom is wide at the root but narrow by the tail. Bound
+            # each face independently so its root cannot inflate the tip.
+            clear_side = part[:, :, 1].max(axis=1) < TAIL_PIVOT[1]+paddle[:, 1].min()
+            clear_front = part[:, :, 0].min(axis=1) > TAIL_PIVOT[0]+radius
+            self.assertTrue(np.all(clear_side | clear_front), name)
 
     def test_complete_models_fit_engine_limits_and_resolve_their_skin(self):
         for name, model in self.models.items():
@@ -98,13 +137,16 @@ class HelicopterAssetTests(unittest.TestCase):
     def test_tan_materials_match_the_tank(self):
         helicopter = np.array(Image.open(DIRECTORY / "tan.png").convert("RGB"))
         tank = np.array(Image.open(ROOT / "baseq2/models/monsters/plastic_tank/tan.png").convert("RGB"))
-        # The single glazing tile is the only material changed from the tank.
-        changed = np.any(helicopter != tank, axis=2)
-        permitted = np.zeros((256, 256), dtype=bool)
-        permitted[:64, 192:] = True
-        self.assertTrue(changed.any())
-        self.assertFalse(np.any(changed & ~permitted))
-        self.assertLess(helicopter[32, 224].mean(), helicopter[32, 32].mean())
+        # The two atlases have independent layouts but share paint, trim,
+        # stencil and mechanical colors. Allow for the baked lighting ramp.
+        for atlas in (helicopter, tank):
+            for color in ((196, 157, 102), (218, 182, 129), (151, 106, 59),
+                          (248, 230, 189), (38, 38, 36)):
+                delta = np.abs(atlas.astype(int) - color).max(axis=2)
+                self.assertGreater(np.count_nonzero(delta <= 2), 100, color)
+        for glass in (helicopter[:64, 192:], helicopter[192:, 192:]):
+            self.assertGreater(glass[:, :, 2].mean(), glass[:, :, 0].mean() + 20)
+            self.assertLess(glass.mean(), helicopter[:64, :64].mean())
 
 
 if __name__ == "__main__":

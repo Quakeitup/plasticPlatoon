@@ -23,7 +23,9 @@ class SupportModelsTests(unittest.TestCase):
     def test_all_model_and_sprite_images_resolve_in_generated_assets(self):
         references = check_image_dependencies(self.assets)
         self.assertEqual(references['external_images'], [])
-        self.assertGreaterEqual(references['image_references'], 21)
+        # The power cube and its atlas belong to the Sculta field pickups.
+        self.assertNotIn('models/items/keys/power/tris.md2', self.assets)
+        self.assertEqual(references['image_references'], 20)
 
     def test_md2_tables_and_commands_preserve_clockwise_exterior_winding(self):
         directions = {value: key for key, value in support.NORMALS.items()}

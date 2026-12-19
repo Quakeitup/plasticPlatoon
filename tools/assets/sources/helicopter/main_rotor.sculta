@@ -1,0 +1,8 @@
+# The stepped hub spins with all four swept blades at the local origin.
+MainHub = khaki(loft([(-2,ring(7.13,8)),(1.8,ring(7.13,8)),(3.5,ring(5.14,8))],exact=true))
+def plan(a) = [(x*cos(a)-y*sin(a),x*sin(a)+y*cos(a)) for (x,y) in [(4,-2.14),(17,-2.14),(23,-4.25),(85,-5.26),(92,-0.55),(90,2.1),(4,2.14)]]
+def rotor(a) = extrude2d(plan(a),-0.73,1.07)
+BladeA = rotor(0) | mat("Main A",color=(0.2,0.22,0.23),roughness=0.33)
+BladeB = rotor(pi/2) | mat("Main B",color=(0.2,0.22,0.23),roughness=0.33)
+BladeC = rotor(pi) | mat("Main C",color=(0.2,0.22,0.23),roughness=0.33)
+BladeD = rotor(3*pi/2) | mat("Main D",color=(0.2,0.22,0.23),roughness=0.33)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate authored M60 assets, shared mittens, sights and heavy-soldier poses."""
+"""Validate authored M60 assets, M16 hands, sights and heavy-soldier poses."""
 from collections import Counter
 import io
 import json
@@ -14,12 +14,11 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/assets'))
 import build_m60 as builder
 from build_color_variants import material_mask
-from m16_geometry import MATERIALS
 from asset_sources import source_bytes
 from build_m16 import rigid_transforms
-from m16_geometry import build_m16
+from m16_sculta import build_m16
 from md2_assets import MD2, normal_table
-from m60_geometry import build_m60
+from build_m60 import build_m60
 
 
 class M60Tests(unittest.TestCase):
@@ -52,7 +51,7 @@ class M60Tests(unittest.TestCase):
         for entry in self.manifest['models']:
             model = MD2.read(self.assets[entry['path']])
             with self.subTest(role=entry['role']):
-                self.assertLess(len(model.faces), 950 if entry['role'] == 'view' else 450)
+                self.assertLessEqual(len(model.faces), 812 if entry['role'] == 'view' else 340)
                 self.assertEqual(model.header[10], expected[entry['role']])
                 self.assertEqual(model.command_triangles, len(model.faces))
                 self.assertEqual(model.header[4], 40 + 4 * model.header[6])
@@ -79,9 +78,9 @@ class M60Tests(unittest.TestCase):
                     self.assertLess(np.ptp(leg[:, 2]), 6., 'bipod should remain folded alongside the barrel')
                     self.assertTrue(np.all(leg[:, 1] > 0) if side == 'left' else np.all(leg[:, 1] < 0))
 
-    def test_existing_mitten_hand_style_and_arm_scale(self):
+    def test_m16_hand_style_and_arm_scale(self):
         mesh, rifle = self.meshes['view'], build_m16('view')
-        for name in ('hand_left_palm', 'hand_right_palm', 'arm_left', 'arm_right'):
+        for name in ('hand_LeftPalm', 'hand_RightPalm', 'arm_LeftSleeve', 'arm_RightSleeve'):
             actual, reference = self.part_vertices(mesh, name), self.part_vertices(rifle, name)
             ratio = np.ptp(actual, axis=0) / np.ptp(reference, axis=0)
             with self.subTest(part=name):
@@ -184,11 +183,7 @@ class M60Tests(unittest.TestCase):
         source = builder.TEXTURES[1]
         with Image.open(io.BytesIO(self.assets[source])) as image:
             mask, _ = material_mask(image, source, 'player')
-        for material in sorted(set(self.meshes['view']['materials'])):
-            row, column = divmod(MATERIALS.index(material), 4)
-            x, y = column * 64, row * 64
-            with self.subTest(material=material):
-                self.assertEqual(mask.crop((x,y,x+64,y+64)).getextrema(), (255,255))
+        self.assertEqual(mask.getextrema(), (255, 255))
 
     def test_legacy_pipeline_cannot_restore_the_previous_m60(self):
         import build_platoon

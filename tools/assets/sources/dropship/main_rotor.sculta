@@ -1,0 +1,7 @@
+# Linked rotor. The client shifts the authored axle onto the cabin socket.
+rotor_hub = trim(loft([(81.3,ring(3.22,6)),(89.4,ring(6.86,6)),(94,ring(4.24,6))],exact=true) | move(0,0.25,0))
+def blade(a) = extrude2d([(x*cos(a)-y*sin(a),x*sin(a)+y*cos(a)) for (x,y) in [(3.9,-1.95),(63.2,-5.5),(66.4,0.96),(3.9,2.58)]],88.6,90.5) | move(0,0.25,0)
+rotor_blade_0 = blade(0) | mat("Graphite blade 0",color=(0.15,0.19,0.19),roughness=0.35)
+rotor_blade_1 = blade(pi/2) | mat("Graphite blade 1",color=(0.15,0.19,0.19),roughness=0.35)
+rotor_blade_2 = blade(pi) | mat("Graphite blade 2",color=(0.15,0.19,0.19),roughness=0.35)
+rotor_blade_3 = blade(3*pi/2) | mat("Graphite blade 3",color=(0.15,0.19,0.19),roughness=0.35)

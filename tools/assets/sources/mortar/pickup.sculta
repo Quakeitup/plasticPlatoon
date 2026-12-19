@@ -1,0 +1,7 @@
+# Deployed at 55 degrees with the toes and flat plate on the ground.
+def aim(p) = p | move(-18,0,-2.8) | rot(0,-55,0) | move(0,0,4)
+def leg(y) = loft([(1.18,corners(49.04,17.93*y,1.05,1.09)),(43.63,corners(33.63,4.15*y,1.94,1.35))],exact=true)
+def pad(y) = slab([(45.25,0.06),(52.77,0.04),(51.18,2.15),(47.06,2.74)],2.4) | move(0,17.92*y,0)
+def bar() = slab([(40.17,21.52),(42.47,21.44),(42.64,23.46),(40.33,23.24)],12.11)
+def plate() = loft([(0,circ(21)),(1.76,circ(21)),(2.99,circ(17.75))],exact=true)
+def joint() = slab([(-2.66,2.15),(4.25,2.16),(2.03,6.04),(-3.71,5.03)],3.23)

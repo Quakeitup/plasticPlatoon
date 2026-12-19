@@ -1,4 +1,4 @@
-/* Production armor pickup/protection logic; only engine I/O is stubbed. */
+/* Production armor pickup/protection logic; engine I/O and unrelated systems are stubbed. */
 #include "../../src/game/g_items.c"
 #include <assert.h>
 
@@ -15,6 +15,18 @@ static cvar_t zero,one={.value=1};
 cvar_t *deathmatch=&zero,*coop=&zero,*maxclients=&one;
 static int links,sparks;
 int randk(void) { return 0; }
+/* Linked pickup and cleanup routines also reference vehicles and match stats.
+ * These hooks must stay idle during the armor-only fixture. */
+edict_t *PP_HelicopterForPilot(const edict_t *pilot) { assert(!pilot); return NULL; }
+qboolean PP_HelicopterExit(edict_t *pilot, qboolean forced) { (void)forced; assert(!pilot); return false; }
+void PP_Tank_ReleaseDriver(edict_t *player) { assert(!player); }
+void PP_Jeep_ReleaseDriver(edict_t *player) { assert(!player); }
+void DM_RecordPickup(edict_t *player, int metric, int amount)
+{
+    (void)player; (void)metric; (void)amount;
+    assert(0 && "Unexpected match statistic during armor-only test");
+}
+
 static void link_entity(edict_t *e) { ++links;++e->linkcount; }
 static void unlink_entity(edict_t *e) { (void)e; }
 static void write_byte(int n) { if(n==TE_SPARKS)++sparks; }

@@ -2,12 +2,22 @@
   "schema": 1,
   "generator": "tools/assets/build_dropship.py",
   "dependencies_sha256": {
-    "build_dropship.py": "f647f66a0afd7174abbb67a92a674022c5464a080ac0b1eee51e0cfe7f8b4502",
+    "build_dropship.py": "e868797310ed397ee5e46b82ddfb7a5c8a9474685d62e9012a405ea2b86f4bbe",
     "dropship_geometry.py": "ca4cecaf0b0a40b4b910e005f0a6769f14842ef57f06785e34b1090290b66cb5",
     "build_m16.py": "fece385194a13aab83120d3c8c483651e58612a224bbd59044190da4e6a46687",
-    "m16_geometry.py": "d42618e8e44456a2e48cb78f1114fc0833311392524a43c9ac0c986eb7b3ead4"
+    "m16_geometry.py": "d42618e8e44456a2e48cb78f1114fc0833311392524a43c9ac0c986eb7b3ead4",
+    "dropship_sculta.py": "10ff89fe94cce227b2357dc590487dd5e772bf8e050bf629ee36e9fb374bf9c6",
+    "dropship_finish.py": "42693a99fc108954708cfcc13db540fc8f7132174d7273cba499fddbbdf90af1",
+    "sculta_mesh.py": "588158058cd7aa90c7a8abf2f126d486da7743ccefca9a2c765158808f80a67d",
+    "md2_assets.py": "894c26ea6d87858bfea877267657a97addad6b238cbb89f1f112a591d0062c2b",
+    "sources/dropship/common.sculta": "e4151318b09b307f3207600dcb4615c4796a0f323a7e5b21fae98113d505172e",
+    "sources/dropship/body.sculta": "15bf0f1ec742a21436de828804d208d2e79749d53d23d58c10e31a1820c0093a",
+    "sources/dropship/body.glb": "91ce6ace6d480e0c60a8d50aafdbac3c29e6562adb2c57d9cff318f64299c3e7",
+    "sources/dropship/main_rotor.sculta": "3eb4a6344e726e9a9367ed83c42efa2d38220f8dca14e729879056be18301eab",
+    "sources/dropship/main_rotor.glb": "594d0bfba8367216a67373f905ece7b869f20177a1c116fe3aac012f21b494b6",
+    "sources/dropship/exports.json": "97eb05d4b20d75277ef28c722b4d14d0cc2c756a3234d597739bc8b8818ba68e"
   },
-  "method": "Faceted molded-plastic troop transport with framed glazing, cargo markings, a shrouded tail fan and swept rotor blades",
+  "method": "Sculta T-07 molded-plastic troop transport with framed glazing, cargo markings, a shrouded tail fan and swept rotor blades",
   "coordinate_contract": {
     "forward": "+X",
     "body_socket": [
@@ -48,9 +58,9 @@
         "sha256": "3c2435e7252fecaf6e3035905319608e1193f5172ebec659fc082cc4a71615d9"
       },
       "after": {
-        "triangles": 680,
-        "position_vertices": 1016,
-        "render_vertices": 1184,
+        "triangles": 660,
+        "position_vertices": 956,
+        "render_vertices": 1076,
         "frames": 1,
         "skin_references": [
           "models/vehicles/platoon_dropship/green.png"
@@ -59,126 +69,126 @@
           256,
           256
         ],
-        "gl_command_primitives": 315,
-        "gl_command_triangles": 680,
+        "gl_command_primitives": 305,
+        "gl_command_triangles": 660,
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
-        "file_bytes": 29828,
-        "sha256": "dc47a7bfc85d4ff6f1a9cf25f040c3264f683158e359e358094cac897b816c59",
+        "file_bytes": 29884,
+        "sha256": "b8d1ceddc52a75ab8d0f9c8ae80368459fed3154194f5352b654dea286920f9c",
         "bounds": [
           [
-            -112.0,
+            -113.30000305175781,
             -43.20000076293945,
-            36.77105712890625
+            36.79999923706055
           ],
           [
-            64.00000470876694,
+            65.00000303983688,
             43.199998646974564,
-            91.4999991953373
+            92.60000123083591
           ]
         ]
       },
       "validation": {
-        "max_vertex_quantization_error": 0.378009662151,
-        "minimum_quantized_double_triangle_area": 1.1635107881,
+        "max_vertex_quantization_error": 0.374780182754,
+        "minimum_quantized_double_triangle_area": 0.61201941994,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
       "parts": [
         {
-          "name": "transport_fuselage",
+          "name": "engine_port",
           "first_triangle": 0,
-          "triangle_count": 92
+          "triangle_count": 60
+        },
+        {
+          "name": "engine_starboard",
+          "first_triangle": 60,
+          "triangle_count": 60
+        },
+        {
+          "name": "horizontal_tailplane",
+          "first_triangle": 120,
+          "triangle_count": 20
         },
         {
           "name": "mast_socket",
-          "first_triangle": 92,
+          "first_triangle": 140,
+          "triangle_count": 20
+        },
+        {
+          "name": "nose_searchlight",
+          "first_triangle": 160,
           "triangle_count": 28
         },
         {
           "name": "rising_tail_boom",
-          "first_triangle": 120,
-          "triangle_count": 44
-        },
-        {
-          "name": "vertical_tail_fin",
-          "first_triangle": 164,
-          "triangle_count": 64
-        },
-        {
-          "name": "tail_fan",
-          "first_triangle": 228,
-          "triangle_count": 44
-        },
-        {
-          "name": "horizontal_tailplane",
-          "first_triangle": 272,
-          "triangle_count": 12
-        },
-        {
-          "name": "engine_port",
-          "first_triangle": 284,
-          "triangle_count": 44
-        },
-        {
-          "name": "stub_wing_port",
-          "first_triangle": 328,
-          "triangle_count": 12
-        },
-        {
-          "name": "wing_pod_port",
-          "first_triangle": 340,
-          "triangle_count": 60
+          "first_triangle": 188,
+          "triangle_count": 32
         },
         {
           "name": "skid_rail_port",
-          "first_triangle": 400,
-          "triangle_count": 44
-        },
-        {
-          "name": "skid_support_port_rear",
-          "first_triangle": 444,
-          "triangle_count": 12
-        },
-        {
-          "name": "skid_support_port_front",
-          "first_triangle": 456,
-          "triangle_count": 12
-        },
-        {
-          "name": "engine_starboard",
-          "first_triangle": 468,
-          "triangle_count": 44
-        },
-        {
-          "name": "stub_wing_starboard",
-          "first_triangle": 512,
-          "triangle_count": 12
-        },
-        {
-          "name": "wing_pod_starboard",
-          "first_triangle": 524,
-          "triangle_count": 60
+          "first_triangle": 220,
+          "triangle_count": 28
         },
         {
           "name": "skid_rail_starboard",
-          "first_triangle": 584,
-          "triangle_count": 44
+          "first_triangle": 248,
+          "triangle_count": 28
         },
         {
-          "name": "skid_support_starboard_rear",
-          "first_triangle": 628,
+          "name": "skid_support_port_front",
+          "first_triangle": 276,
+          "triangle_count": 12
+        },
+        {
+          "name": "skid_support_port_rear",
+          "first_triangle": 288,
           "triangle_count": 12
         },
         {
           "name": "skid_support_starboard_front",
-          "first_triangle": 640,
+          "first_triangle": 300,
           "triangle_count": 12
         },
         {
-          "name": "nose_searchlight",
-          "first_triangle": 652,
-          "triangle_count": 28
+          "name": "skid_support_starboard_rear",
+          "first_triangle": 312,
+          "triangle_count": 12
+        },
+        {
+          "name": "stub_wing_port",
+          "first_triangle": 324,
+          "triangle_count": 12
+        },
+        {
+          "name": "stub_wing_starboard",
+          "first_triangle": 336,
+          "triangle_count": 12
+        },
+        {
+          "name": "tail_fan",
+          "first_triangle": 348,
+          "triangle_count": 44
+        },
+        {
+          "name": "transport_fuselage",
+          "first_triangle": 392,
+          "triangle_count": 116
+        },
+        {
+          "name": "vertical_tail_fin",
+          "first_triangle": 508,
+          "triangle_count": 64
+        },
+        {
+          "name": "wing_pod_port",
+          "first_triangle": 572,
+          "triangle_count": 44
+        },
+        {
+          "name": "wing_pod_starboard",
+          "first_triangle": 616,
+          "triangle_count": 44
         }
       ],
       "anchors": {
@@ -201,8 +211,8 @@
       },
       "after": {
         "triangles": 80,
-        "position_vertices": 114,
-        "render_vertices": 129,
+        "position_vertices": 126,
+        "render_vertices": 148,
         "frames": 1,
         "skin_references": [
           "models/vehicles/platoon_dropship/green.png"
@@ -211,56 +221,56 @@
           256,
           256
         ],
-        "gl_command_primitives": 32,
+        "gl_command_primitives": 40,
         "gl_command_triangles": 80,
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
-        "file_bytes": 3588,
-        "sha256": "064146136e6024d38e68ff0f65d5cbc90cfa41c29bbba4718b1ebdf1472ffce9",
+        "file_bytes": 3928,
+        "sha256": "e15561d67da8bcc469f2c8dbda46e38f21cbbd7fd0687b47684201a1fc7d0be7",
         "bounds": [
           [
-            -66.0,
-            -65.75,
+            -66.4000015258789,
+            -66.1500015258789,
             81.30000305175781
           ],
           [
-            66.00000733137131,
-            66.25000733137131,
-            94.59999997913837
+            66.39999967813492,
+            66.64999967813492,
+            93.99999982491136
           ]
         ]
       },
       "validation": {
-        "max_vertex_quantization_error": 0.362712126985,
-        "minimum_quantized_double_triangle_area": 5.35917014548,
+        "max_vertex_quantization_error": 0.323559291348,
+        "minimum_quantized_double_triangle_area": 7.88487680702,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
       "parts": [
         {
-          "name": "rotor_hub",
-          "first_triangle": 0,
-          "triangle_count": 32
-        },
-        {
           "name": "rotor_blade_0",
-          "first_triangle": 32,
+          "first_triangle": 0,
           "triangle_count": 12
         },
         {
           "name": "rotor_blade_1",
-          "first_triangle": 44,
+          "first_triangle": 12,
           "triangle_count": 12
         },
         {
           "name": "rotor_blade_2",
-          "first_triangle": 56,
+          "first_triangle": 24,
           "triangle_count": 12
         },
         {
           "name": "rotor_blade_3",
-          "first_triangle": 68,
+          "first_triangle": 36,
           "triangle_count": 12
+        },
+        {
+          "name": "rotor_hub",
+          "first_triangle": 48,
+          "triangle_count": 32
         }
       ],
       "anchors": {
@@ -275,18 +285,18 @@
   "files": [
     {
       "path": "models/vehicles/platoon_dropship/body.md2",
-      "bytes": 29828,
-      "sha256": "dc47a7bfc85d4ff6f1a9cf25f040c3264f683158e359e358094cac897b816c59"
+      "bytes": 29884,
+      "sha256": "b8d1ceddc52a75ab8d0f9c8ae80368459fed3154194f5352b654dea286920f9c"
     },
     {
       "path": "models/vehicles/platoon_dropship/green.png",
-      "bytes": 5009,
-      "sha256": "9cf285f073c416df42bc4bae7f368cc7e56d9f7192c72f582add14dfe21c6873"
+      "bytes": 17366,
+      "sha256": "c5ed367c48550b358c7fcfe691ebfc28450154f1ecf7e0457a555b5ad5b64ef4"
     },
     {
       "path": "models/vehicles/platoon_dropship/main_rotor.md2",
-      "bytes": 3588,
-      "sha256": "064146136e6024d38e68ff0f65d5cbc90cfa41c29bbba4718b1ebdf1472ffce9"
+      "bytes": 3928,
+      "sha256": "e15561d67da8bcc469f2c8dbda46e38f21cbbd7fd0687b47684201a1fc7d0be7"
     }
   ]
 }

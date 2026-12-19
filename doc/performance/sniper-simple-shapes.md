@@ -1,17 +1,18 @@
 # Authored sniper rifle
 
-The sniper rifle uses original low-poly geometry with the established
-army-man plastic palette and molded mitten hands. Its rounded stock, beveled
-receiver, tapered fore-end and flared scope appear in first person, in the
-world pickup and in all player-held poses. The first-person scope has twelve
+The Sculta sniper rifle pairs a skeletonized stock and raised cheek rest
+with a vented fore-end, recessed muzzle brake and flared scope. The first-person
+model uses the M16 hands and sleeves and omits the rear brace, butt pad and
+hidden trigger. The first-person scope has twelve
 sides and a hollow optical channel with four reticle posts around a clear
 center. The muzzle brake has a recessed cup. Hands and forearms share the
 first-person gun's model and atlas, keeping one weapon draw per camera.
 
 Aiming moves the actual modeled scope onto the camera's center ray through
-the shared 0.18-second transition. Each local split-screen player owns its
-aiming state. The generated `sniper_model_ads.h` provides geometry-derived
-scope and muzzle offsets. This replaces the sniper's previous image overlay.
+the shared 0.18-second transition. The scope mask hides the 3D model at full
+aim and shows the existing magnified reticle. Each local split-screen player
+has independent aim. The generated `sniper_model_ads.h` provides scope and
+muzzle offsets from the geometry.
 The first-person and pickup models each use one static pose; the player-held
 model follows all 198 original rigid attachment poses. There is no enemy
 sniper attachment model.
@@ -25,13 +26,37 @@ reviewed barrel rim through every held pose.
 | Version | Previous triangles | Current triangles | Reduction | Frames |
 | --- | ---: | ---: | ---: | ---: |
 | First person, including hands and arms | 2,000 | 996 | 50.2% | 1 |
-| Pickup | 1,200 | 520 | 56.7% | 1 |
-| Player held | 2,664 | 520 | 80.5% | 198 |
+| Pickup | 1,200 | 492 | 59.0% | 1 |
+| Player held | 2,664 | 492 | 81.5% | 198 |
 
 `tools/assets/sniper-manifest.json` records exact counts, hashes, bounds,
 scope/muzzle anchors and all-pose validation. Geometry reductions describe
 asset work; Raspberry Pi performance requires a controlled target-device
 comparison.
+
+## Sculta sources
+
+The [editable scenes](../../tools/assets/sources/sniper) and pinned GLBs
+share a directory with `exports.json`. The world scene stands alone.
+The view appends `../m16-trial/hands.sculta` and then `view.sculta`.
+The importer and atlas artwork live in `tools/assets/m60_sniper_sculta.py`.
+The original procedural model remains available in `sniper_geometry.py`.
+
+After editing, use Sculta 0.4.8-dev with NumPy and Pillow to refresh both
+pinned GLBs and inspect the generated PNG previews.
+
+```sh
+python3 tools/assets/build_sniper.py --export-sculta
+```
+
+The equivalent commands in `build/sniper-export` use the assembled sources.
+
+```sh
+for name in world view; do
+    sculta eval --strict --scene --out "$name.glb" --render "$name.png" --size 1200 "$name.sculta"
+    sculta inspect "$name.glb"
+done
+```
 
 ## Rebuild and verify
 

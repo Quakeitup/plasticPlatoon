@@ -1,0 +1,8 @@
+# Two domed fuel tanks seated under a slotted manifold.
+def bottle(y) = olive(loft([(-14.21,ring(2.14,6)),(-12.22,ring(3.35,6)),(-0.87,ring(3.35,6)),(1.33,ring(2.89,6)),(2.54,ring(1.76,6))],exact=true) | move(0,y,0))
+fuel_tank_left = bottle(3.56)
+fuel_tank_right = bottle(-3.56)
+tank_valve_left = brass(box(2.1,2.21,1.77) | move(0,3.56,2.83))
+tank_valve_right = brass(box(2.1,2.21,1.77) | move(0,-3.56,2.83))
+tank_manifold = dark(slab([(-4.57,2.96),(-4.57,5.22),(4.57,5.22),(4.57,2.96),(2.94,2.96),(2.94,4.03),(-2.94,4.03),(-2.94,2.96)],1.22) | rot(0,0,90))
+tank_label_strap = olive(box(6.31,9.26,2.91) | move(0,0,-9.58))

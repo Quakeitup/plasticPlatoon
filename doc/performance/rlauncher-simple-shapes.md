@@ -1,6 +1,6 @@
 # Authored rocket launcher
 
-The rocket launcher has rounded flares around an open bore, molded bands
+The Comet R-4 has two octagonal flares around an open bore, molded bands
 along the tube, and a contoured housing and shoulder pad. The lower hip pose
 leaves more space around the launcher and shows the support grip. The entire
 launcher, including the recessed bore and sights, follows the player color.
@@ -39,7 +39,7 @@ Rocket ammunition, the fired projectile and weapon tuning retain their
 existing behavior and geometry.
 
 The rocket soldier fires from planted `attak303` (MD2 frame 32). Its front
-tube rim center is `(23.470810, -4.749782, 4.426525)` before the soldier height
+tube rim center is `(23.470810, -4.749782, 4.419881)` before the soldier height
 transform. The shared `MZ2_SOLDIER_ROCKET` entry negates model Y to right and
 applies the foot-anchored height once, aligning the projectile source and
 client flash with the taller attachment. The compiled-table comparison in
@@ -50,16 +50,19 @@ exact firing pose.
 
 | Version | Previous triangles | Current triangles | Reduction | Frames |
 | --- | ---: | ---: | ---: | ---: |
-| First person, including hands and arms | 1,399 | 936 | 33.1% | 1 |
-| Pickup | 799 | 428 | 46.4% | 1 |
-| Player held | 1,427 | 428 | 70.0% | 198 |
-| Enemy held, including taller variant | 1,427 | 428 | 70.0% | 475 |
+| First person, including hands and arms | 1,399 | 684 | 51.1% | 1 |
+| Pickup | 799 | 236 | 70.5% | 1 |
+| Player held | 1,427 | 236 | 83.5% | 198 |
+| Enemy held, including taller variant | 1,427 | 236 | 83.5% | 475 |
 
 `tools/assets/rlauncher-manifest.json` records exact counts, hashes, bounds,
 sight anchors and all-pose validation. Geometry counts describe asset work;
 Raspberry Pi performance requires a controlled target-device comparison.
 
 ## Rebuild and verify
+
+The [editable Sculta meshes](../../tools/assets/sources/rlauncher/README.md)
+include the pinning procedure and preview commands.
 
 Reauthoring requires NumPy and Pillow. Normal Make and CMake builds verify
 checked assets using only the Python standard library before packaging.
@@ -154,7 +157,7 @@ views, including the heavy-soldier attachment). All returned zero, and their
 held models, sights and pump action were visually checked.
 
 The ten asset tests verify full flares and an open decoded lumen, watertight
-walls, existing mittens, clear sights, all 198/475 poses and exact checked
+walls, Sculta M16 hands, clear sights, all 198/475 poses and exact checked
 outputs. Final captures used matching source/release asset packages with
 SHA-256 `570f83ed7f239400ec0f6addfd9bc167b6bab1ba9c2678a219b94b90bddc481b`;
 renderer and executable hashes are recorded separately in each manifest.

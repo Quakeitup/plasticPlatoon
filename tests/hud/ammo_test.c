@@ -152,6 +152,12 @@ int main(void)
     gitem_t *light = FindItem("Light Bullets");
     gitem_t *heavy = FindItem("Heavy Bullets");
     assert(pistol && smg && rifle && knife && light && heavy);
+    gitem_t *mortar = FindItemByClassname("ammo_mortar_rounds");
+    gitem_t *gl = FindItemByClassname("ammo_gl_rounds");
+    assert(mortar && gl && mortar->world_model && gl->world_model);
+    assert(!strcmp(mortar->world_model, "models/items/ammo/mortar/tris.md2"));
+    assert(!strcmp(gl->world_model, "models/items/ammo/gl_ammo/medium/tris.md2"));
+    assert(mortar->quantity == 3 && gl->quantity == 5);
     assert(FindItem("Bullets") == heavy);
     assert(FindItem(pistol->ammo) == light && FindItem(smg->ammo) == light);
     assert(FindItem(rifle->ammo) == heavy);

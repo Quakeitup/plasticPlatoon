@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the mortar cannon, existing mittens, and every existing held pose."""
+"""Build the mortar cannon, the M-8 shell and M16 hands, and every existing held pose."""
 from __future__ import annotations
 import argparse
 import hashlib
@@ -9,9 +9,9 @@ from pathlib import Path
 import numpy as np
 from asset_sources import source_bytes
 from md2_assets import MD2
-from build_m16 import (atlas_uvs, encode_md2, rigid_transforms,
-                       texture_bytes as shared_texture_bytes)
-from mortar_geometry import build_mortar, elevation_rotation, GRIP
+from build_m16 import encode_md2, rigid_transforms
+from mortar_geometry import elevation_rotation, GRIP
+from mortar_sculta import build_mortar, texture_bytes, export, FILES
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = ROOT / 'baseq2'
@@ -28,22 +28,20 @@ VIEW_ELEVATION = 45.0
 # Leave room for the mortar's full 12-unit procedural rearward kick.
 ADS_EYE_RELIEF = 22.0
 ADS_MUZZLE_HEIGHT = -5.0
-DEPENDENCIES = ('build_mortar.py','mortar_geometry.py','build_m16.py','m16_geometry.py')
+DEPENDENCIES = ('build_mortar.py','mortar_geometry.py','build_m16.py','m16_geometry.py',
+                'sculta_mesh.py', 'mortar_sculta.py', 'm16_finish.py', 'm16_sculta.py',
+                'sources/m16-trial/hands.sculta',
+                *(f'sources/mortar/{name}' for name in (*FILES, 'exports.json')))
 
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def texture_bytes():
-    """Use the existing army-man plastic and painted mitten atlas unchanged."""
-    return shared_texture_bytes()
-
-
 def placement(role):
     rotation = np.eye(3)
     if role=='view':
-        # Elevate the whole assembly around the trigger hand, including the mittens.
+        # Elevate the whole assembly around the trigger hand, including both arms.
         scale=(56.49812462925911+9.061456233263016)/100
         rotation = elevation_rotation(math.radians(VIEW_ELEVATION))
         grip_position = np.asarray(GRIP) * scale + [-5., -9., -18.]
@@ -84,9 +82,9 @@ def build_assets():
     assets = {path:atlas for path in TEXTURES}
     manifest = dict(schema=1, generator='tools/assets/build_mortar.py',
         dependencies_sha256={p:sha((ROOT/'tools/assets'/p).read_bytes()) for p in DEPENDENCIES},
-        source_archive=originals['source_archive'], method='authored closed primitives; archived rigid poses',
-        hand='m16_geometry.add_hands; existing closed molded mittens and forearms around trigger and forward grips',
-        palette='Shared M16 army-man plastic and mitten atlas', models=[])
+        source_archive=originals['source_archive'], method='Sculta scenes with archived rigid poses',
+        hand='Shared M16 closed hands and flared cuffs',
+        palette='M-8 tube markings and M16 hand row', models=[])
     for path, role in MODELS.items():
         source = None if role == 'pickup' else MD2.read(source_bytes(originals,'baseq2/'+path),source_compat=True)
         mesh = meshes[role if role in ('view','pickup') else 'world']
@@ -104,7 +102,7 @@ def build_assets():
             positions, normal_poses = posed[None], directions[None]
             names = ['frame_1'] if source is None else [source.names[0]]
         skin = TEXTURES[0] if role == 'pickup' else TEXTURES[1]
-        raw, validation = encode_md2(positions, normal_poses, mesh['faces'],atlas_uvs(mesh),[skin],names)
+        raw, validation = encode_md2(positions, normal_poses, mesh['faces'],mesh['atlas_uvs'],[skin],names)
         assets[path] = raw
         stats = MD2.read(raw).stats();stats.pop('frame_names')
         anchors = {name:(np.asarray(value) @ matrix + offset).tolist() for name,value in mesh['anchors'].items()}
@@ -119,8 +117,12 @@ def build_assets():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--verify',action='store_true')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--verify', action='store_true')
+    modes.add_argument('--export-sculta', action='store_true')
     args = parser.parse_args()
+    if args.export_sculta:
+        export()
     assets, manifest, header = build_assets()
     outputs = {BASE/p:raw for p,raw in assets.items()}
     outputs[MANIFEST] = (json.dumps(manifest,indent=2)+'\n').encode()

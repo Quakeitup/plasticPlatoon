@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the actual flying rocket, armed grenade and shared GL/mortar round."""
+"""Build the actual flying rocket, armed grenade and GL round."""
 from __future__ import annotations
 import argparse
 import hashlib

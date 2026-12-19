@@ -1,0 +1,52 @@
+# Stepped glacis and heavy cheek plates under a tandem glasshouse.
+Hull = red(longitudinal([(-48,rib(9,58.5,72,3)),(-27,rib(21.4,46,77,5)),(6,rib(22.4,45.5,78,5.3)),(22,rib(20.5,46,66,4)),(49,rib(14.9,48,62.4,3.2)),(66,rib(7.7,51.6,60,1.7))]))
+def panes(w,b,t,k) = [(-w,b),(w,b),(w-k,t-3),(w-k-4,t),(-w+k+4,t),(-w+k,t-3)]
+Canopy = glass(longitudinal([(6.4,panes(23.35,62.4,79.1,.54)),(23,panes(21.65,61.9,77.9,1.5)),(44,panes(16.6,59.9,71.4,2.5)),(60,panes(10.55,58.6,62.9,1.1))]))
+Brow = wine(profile([(5,77.9),(22,76.3),(59,61.2),(61,63.3),(44,72.6),(23,79.3),(5,80.3)],1.3))
+# High turbine shoulders with separate low-poly exhaust bells.
+def turbine(y) = red(longitudinal([(-47,rib(6.8,65.2,78.1,3)),(-34,rib(10.4,62.5,85.1,4)),(1,rib(8.4,67.6,83,3.2))]) | move(0,y,0))
+EngineL = turbine(15.7)
+EngineR = turbine(-15.7)
+def jet(y) = iron(extrude2d(ring(5.6,6),-52.8,-45) | rot(90,0,90) | move(0,y,71.7))
+ExhaustL = jet(15.7)
+ExhaustR = jet(-15.7)
+Mast = extrude2d(ring(4.44,6),75,82) | move(-3.9,0.5,0) | mat("Mast", color=(0.17,0.18,0.21))
+
+# Raised tail with two canted end plates, outboard of the main rotor sweep.
+def spar_section(w,b,t) = [(-w,b+3),(0,b),(w,b+3),(w,t-2),(0,t),(-w,t-2)]
+Tail = wine(longitudinal([(-110,spar_section(3.9,68.2,78.5)),(-84,spar_section(6.1,62.8,76.2)),(-42,spar_section(10.8,55,71.2))]))
+Bridge = red(extrude2d([(-108,-17),(-93,-17),(-86,0),(-93,17),(-108,17)],70.4,74.1))
+def rudder(s) = red(profile([(-12,-6),(6,-5),(9,0),(-2,18.5),(-12,21)],1.67) | rot(-s*11,0,0) | move(-100,s*15,72.2))
+FinL = rudder(1)
+FinR = rudder(-1) | mat("Right fin", color=(0.79,0.19,0.12), roughness=0.34)
+
+# Short swept wings and armored launch cassettes.
+def wing(s) = red(extrude2d([(-17,s*18),(12,s*18),(-3,s*45),(-24,s*45)],50.3,55.4))
+WingL = wing(1)
+WingR = wing(-1)
+def cassette(y) = wine(longitudinal([(-26,rib(7.2,39.1,52.3,2.7)),(-2.2,rib(7.2,39.1,52.3,2.7))]) | move(0,y,0))
+CassetteL = cassette(42.5)
+CassetteR = cassette(-42.5)
+# All six lip planes stay on the live muzzle offsets. Open profiles close
+# on the axis behind the lip, leaving physical recesses.
+def pod_socket(y) = iron(revolve([(2.37,-8),(2.37,0),(1.59,0),(1.59,-1.63)],segs=6) | rot(0,90,0) | move(0,y,45))
+rocket_tube_L0 = pod_socket(40)
+rocket_tube_L1 = pod_socket(45)
+rocket_tube_R0 = pod_socket(-40)
+rocket_tube_R1 = pod_socket(-45)
+def cheek(y) = red(profile([(19,48),(45,46.3),(48,51.5),(32,56.4),(21,55)],5.2) | move(0,y,0))
+FairingL = cheek(15)
+FairingR = cheek(-15)
+def cannon(y) = iron(revolve([(3.21,41),(3.21,60),(1.95,60),(1.95,58.1)],segs=6) | rot(0,90,0) | move(0,y,50))
+heavy_cannon_L = cannon(15)
+heavy_cannon_R = cannon(-15)
+
+# Splayed bracing and armored ski shoes.
+def shoe(y) = iron(profile([(-36,38.6),(-32,36.7),(41,36.7),(51,43.8),(47,45.1),(38,40.4),(-32,40.4)],2.14) | move(0,y,0))
+ShoeL = shoe(27)
+ShoeR = shoe(-27)
+def brace(s,x) = wine(extrude2d([(s*13,49.7),(s*19,50.4),(s*28.8,39.3),(s*24.2,39.3)],x-2.85,x+2.85) | rot(90,0,90))
+RearL = brace(1,-18)
+RearR = brace(-1,-18)
+FrontL = brace(1,30)
+FrontR = brace(-1,30)

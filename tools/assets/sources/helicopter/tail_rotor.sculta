@@ -1,0 +1,7 @@
+# Counter-torque rotor, in the XZ plane. Origin is the Y-axis axle.
+TailHub = khaki(extrude2d(ring(3.26,8),-2.5,1.5) | rot(90,0,0))
+def paddle(a) = profile([(x*cos(a)-z*sin(a),x*sin(a)+z*cos(a)) for (x,z) in [(1.9,-1.57),(15.8,-2.29),(17,1.4),(1.9,1.57)]],0.84)
+PaddleA = paddle(0) | mat("Tail A",color=(0.26,0.27,0.29),roughness=0.33)
+PaddleB = paddle(pi/2) | mat("Tail B",color=(0.26,0.27,0.29),roughness=0.33)
+PaddleC = paddle(pi) | mat("Tail C",color=(0.26,0.27,0.29),roughness=0.33)
+PaddleD = paddle(3*pi/2) | mat("Tail D",color=(0.26,0.27,0.29),roughness=0.33)

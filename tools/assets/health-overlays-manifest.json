@@ -2,7 +2,7 @@
   "schema": 1,
   "generator": "tools/assets/build_health_overlays.py",
   "config_sha256": "8e8a0634867fdf30b3059d4b2b187abf777c0406eaef0b8dbbf21e29b0edee78",
-  "health_manifest_sha256": "95fa1bf243cecae09b78dc06fbf0d8122d0c1a3c42857513352512f5c8d24e14",
+  "health_manifest_sha256": "1fc3121af1bcb5fd0c4470957c71831fa31b1907f9d8ceca98815a0590a3f468",
   "archives": [
     {
       "path": "baseq2/operation-sandstorm-preview.pk3",
@@ -10,12 +10,12 @@
       "untouched_sha256": "6aa9f9a5846943c51fdb19efc1c4de4ab7c07fd1aed2fb1d4e271f283c9d4712",
       "managed": {
         "models/items/adrenal/skin.png": {
-          "bytes": 1764,
-          "sha256": "65e466ea45e8933bb33c554db2e047d47a564239ff2f45e6bc6079f17a6bc9b9"
+          "bytes": 3804,
+          "sha256": "84eec595e83866ebd22c7c8d6f6bcd298ca02b1f94ca8f401c33e8787ba73dff"
         },
         "models/items/adrenal/tris.md2": {
-          "bytes": 5832,
-          "sha256": "2dbc35ca6a2f5829541247f19c06eca68252edee631ce6d88c8e1248c57c2913"
+          "bytes": 5308,
+          "sha256": "17c4195e1f9553643e1ae474a8394735310eea96ff7aa38c84782d1cd11b9b32"
         }
       },
       "separately_owned": {

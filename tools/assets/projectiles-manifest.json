@@ -2,9 +2,9 @@
   "schema": 1,
   "generator": "tools/assets/build_projectiles.py",
   "dependencies_sha256": {
-    "build_projectiles.py": "aa4f558d34392a34036b84e5c6583282c3e30b196585b8170b6bd937737bf555",
-    "projectile_geometry.py": "a95e7735a4d34838e91af7ea46390e8aa254f39418c9460abb48dafc46e14f27",
-    "build_ammo.py": "9d22573918eef819375f6be7925ebf405172242bdeb9244c6c67042cd81caea2",
+    "build_projectiles.py": "dcbd87d33b1b1c443faef82325284b06eafc54656e05dcd10d0a242d4c3484c9",
+    "projectile_geometry.py": "49011084f834b9b871e6fe50defe03132b7545cb302a05db1f26e4baeb7473d5",
+    "build_ammo.py": "28a33e9a99cfd69e1d5d181a34ac9ba59149dae9e9fcd6c2fcb1e2044d499d77",
     "ammo_geometry.py": "0ab466fd3bc824be131d4166e5cb207b9cd61f1c13074e88db6d67b4b2ddf695",
     "build_m16.py": "fece385194a13aab83120d3c8c483651e58612a224bbd59044190da4e6a46687",
     "m16_geometry.py": "d42618e8e44456a2e48cb78f1114fc0833311392524a43c9ac0c986eb7b3ead4"

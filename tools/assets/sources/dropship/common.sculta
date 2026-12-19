@@ -1,0 +1,8 @@
+# T-07 troop transport. Model units and mission origin, X forward, Z up.
+def green(p) = p | mat("Olive ABS",color=(0.41,0.55,0.23),roughness=0.40)
+def trim(p) = p | mat("Raised trim",color=(0.61,0.71,0.37),roughness=0.34)
+def dark(p) = p | mat("Graphite",color=(0.15,0.19,0.19),roughness=0.35)
+def ring(r,n) = [(r*cos((i+0.5)*2*pi/n),r*sin((i+0.5)*2*pi/n)) for i in range(n)]
+def along(sections) = loft(sections,exact=true) | rot(90,0,90)
+def outline(p,w) = extrude2d(p,-w,w) | rot(90,0,0)
+def oct(w,b,t,k) = [(-w+k,b),(w-k,b),(w,b+k),(w,t-k),(w-k,t),(-w+k,t),(-w,t-k),(-w,b+k)]

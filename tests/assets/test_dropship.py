@@ -16,7 +16,9 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/assets'))
 import build_dropship as builder
-from dropship_geometry import build_dropship, BODY_SOCKET, ROTOR_AXLE, REGIONS
+from dropship_geometry import BODY_SOCKET, ROTOR_AXLE
+from dropship_sculta import build as build_dropship
+from dropship_finish import INK, REGIONS
 from md2_assets import MD2, normal_table
 
 
@@ -159,6 +161,8 @@ class DropshipTests(unittest.TestCase):
                 self.assertEqual(model.command_triangles, len(model.faces))
                 self.assertEqual(model.skins, [builder.SKIN])
                 self.assertTrue(np.all(model.uvs > 0) and np.all(model.uvs < 1))
+        for metric, old in (('triangles', 760), ('position_vertices', 1130), ('render_vertices', 1313)):
+            self.assertLessEqual(sum(model.stats()[metric] for model in self.models.values()), old)
 
     def test_every_exported_hull_blade_skid_and_fitting_is_closed_and_nondegenerate(self):
         for kind, model in self.models.items():
@@ -172,7 +176,7 @@ class DropshipTests(unittest.TestCase):
             self.assertTrue(np.all(np.sum(crossed * expected, axis=1) > 0))
             stored = normal_table()[model.normals[0, model.faces]].mean(axis=1)
             crossed /= np.linalg.norm(crossed, axis=1)[:, None]
-            self.assertLess(np.median(np.sum(crossed * stored, axis=1)), -.65)
+            self.assertLess(np.max(np.sum(crossed * stored, axis=1)), -.65)
             for part in mesh['parts']:
                 a = part['first_triangle']; b = a + part['triangle_count']; edges = Counter()
                 for face in model.faces[a:b]:
@@ -211,6 +215,19 @@ class DropshipTests(unittest.TestCase):
             self.assertTrue(np.all(joined.min(axis=0) >= low))
             self.assertTrue(np.all(joined.max(axis=0) <= high))
 
+    def test_full_blade_sweep_clears_engine_roofs_and_tail_shroud(self):
+        # A blade turning around the axle sweeps a disc above the engines.
+        # Higher sections of the shroud must remain outside its full radius.
+        tips = np.concatenate([self.part_points('main_rotor', 'rotor_blade_' + str(i))
+                               for i in range(4)])
+        radius = np.linalg.norm(tips[:, :2] - ROTOR_AXLE[:2], axis=1).max()
+        blade_floor = tips[:, 2].min() - ROTOR_AXLE[2] + BODY_SOCKET[2]
+        for part in self.meshes['body']['parts']:
+            points = self.part_points('body', part['name'])
+            with self.subTest(part=part['name']):
+                self.assertTrue(points[:, 2].max() < blade_floor or
+                                points[:, 0].max() < BODY_SOCKET[0] - radius)
+
     def test_transport_cabin_engines_wings_skids_and_four_solid_blades_have_correct_placement(self):
         names = {part['name'] for part in self.meshes['body']['parts']}
         self.assertTrue({'transport_fuselage', 'rising_tail_boom', 'vertical_tail_fin',
@@ -245,8 +262,11 @@ class DropshipTests(unittest.TestCase):
         plastic = image[y:Y, x:X]
         self.assertTrue(np.all(plastic[:, :, 1] > plastic[:, :, 0]))
         body = self.meshes['body']; model = self.models['body']
-        materials = np.asarray(body['materials'])
-        self.assertEqual((materials == 'cargo').sum(), 4)
+        # GL strip packing can reorder the triangles within each closed part.
+        by_face = {tuple(sorted(face)): paint
+                   for face, paint in zip(body['faces'], body['materials'])}
+        materials = np.array([by_face[tuple(sorted(face))] for face in model.faces])
+        self.assertEqual((materials == 'cargo').sum(), 8)
         self.assertGreaterEqual((materials == 'glass').sum(), 16)
         self.assertEqual((materials == 'windshield').sum(), 2)
         for material in set(materials):
@@ -260,7 +280,7 @@ class DropshipTests(unittest.TestCase):
         self.assertGreater(cargo[:, :, 1].max(), 27.)
         self.assertLess(cargo[:, :, 1].min(), -27.)
         x, y, X, Y = REGIONS['cargo']
-        self.assertGreater(np.all(image[y:Y, x:X] == builder.INK, axis=2).sum(), 100)
+        self.assertGreater(np.all(image[y:Y, x:X] == INK, axis=2).sum(), 100)
 
     def test_dedicated_owner_leaves_legacy_enemy_models_and_existing_assets_untouched(self):
         import build_platoon

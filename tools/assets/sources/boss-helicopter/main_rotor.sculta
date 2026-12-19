@@ -1,0 +1,9 @@
+# Six swept blades and a flared spinner. Local axle is Y=0.25.
+Hub = red(loft([(81.3,ring(3.65,6)),(89.6,ring(6.62,6)),(94.65,ring(3.95,6))],exact=true) | move(0,0.25,0))
+def blade(a) = iron(extrude2d([(x*cos(a)-y*sin(a),x*sin(a)+y*cos(a)+0.25) for (x,y) in [(3.8,-1.89),(61,-5.74),(66,-0.6),(3.8,1.89)]],88.7,90.7))
+BladeA = blade(0) | mat("BladeA", color=(0.22,0.23,0.25), roughness=0.38)
+BladeB = blade(pi/3) | mat("BladeB", color=(0.22,0.23,0.25), roughness=0.38)
+BladeC = blade(2*pi/3) | mat("BladeC", color=(0.22,0.23,0.25), roughness=0.38)
+BladeD = blade(pi) | mat("BladeD", color=(0.22,0.23,0.25), roughness=0.38)
+BladeE = blade(4*pi/3) | mat("BladeE", color=(0.22,0.23,0.25), roughness=0.38)
+BladeF = blade(5*pi/3) | mat("BladeF", color=(0.22,0.23,0.25), roughness=0.38)

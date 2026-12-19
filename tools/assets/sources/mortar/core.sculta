@@ -1,0 +1,16 @@
+# M-8 mortar. X forward, Y left, Z up. One hollow shell with a swaged muzzle.
+def enamel(p) = p | mat("Pea field",color=(0.34,0.55,0.16),roughness=0.38)
+def trim(p) = p | mat("Olive",color=(0.20,0.33,0.09),roughness=0.41)
+def deep(p) = p | mat("Forest",color=(0.10,0.19,0.04),roughness=0.42)
+def slab(path,w) = extrude2d(path,-w,w) | rot(90,0,0)
+def across(path,a,b) = extrude2d(path,a,b) | rot(90,0,90)
+def circ(r) = [(r*cos((i+0.5)*pi/4),r*sin((i+0.5)*pi/4)) for i in range(8)]
+def corners(x,y,w,h) = [(x-w,y-h),(x+w,y-h),(x+w,y+h),(x-w,y+h)]
+def hollowTube() = revolve([(0,18),(4.42,18),(4.42,74.25),(5.76,76.14),(5.76,84.53),(5.30,86),(3.5,86),(3.5,23),(0,23)],segs=8) | rot(0,0,22.5) | rot(0,90,0) | move(0,0,2.8)
+Tube = enamel(aim(hollowTube()))
+Housing = trim(aim(slab([(25.41,-0.73),(30.24,-5.48),(47.63,-5.52),(53.09,-3.44),(55.17,-0.59)],2.64)))
+Grip = deep(aim(slab([(25.95,-13.73),(29.87,-4.01),(36.36,-4.24),(32.35,-15.51)],1.76)))
+Mount = trim(aim(slab([(65.79,-4.15),(71.53,-4.28),(74.91,-0.76),(66.45,-0.83)],5.68)))
+Front = trim(aim(slab([(78.12,7.34),(81.53,7.26),(80.38,10.2),(79.36,10.2)],0.64)))
+Rear = deep(aim(across([(-2.12,6.49),(2.12,6.49),(1.85,10.81),(0.85,10.81),(0.51,9.2),(-0.51,9.2),(-0.85,10.81),(-1.85,10.81)],30.84,33.73)))
+Guard = trim(aim(slab([(33.62,-8.21),(42.26,-8.42),(43.46,-4.34),(41.86,-4.52),(41.11,-7.22),(33.63,-7.03)],0.89)))

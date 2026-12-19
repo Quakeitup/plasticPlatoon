@@ -1,17 +1,13 @@
 # Authored flying projectiles
 
-The actual flying rocket, armed hand grenade and shared grenade-launcher/mortar
-round use the same original low-poly shapes and palette as their ammunition
-pickups. The rocket points along local +X with its exhaust at the existing
-entity origin. The spinning grenade and launcher round stay centered on that
-origin. The armed hand grenade uses its body and fuse after releasing the
-pickup's pin and lever.
+The flying rocket, armed hand grenade and grenade-launcher round keep
+their flight meshes and dedicated atlases. The M-8 now uses its own finned
+shell, with a six-sided body in flight and eight sides on the pickup. Its
+local +X axis points through the nose, matching the launch and strike
+pitch angles. Both versions share the same striped skin.
 
-All three retain their existing model paths. Spawn functions, collision
-bounds, speeds, spin, fuse timing, damage, effects, trails and sounds keep
-their established behavior. Mortar shots share the launcher-round model.
-The first-person hand-grenade model and ammunition pickups remain separate.
-Each flying model uses one static frame and one atlas.
+Each flying model uses one static frame and one atlas. Collision bounds,
+speed, spin, fuse timing, damage, effects, trails and sounds are unchanged.
 
 ## Asset budgets
 
@@ -19,9 +15,13 @@ Each flying model uses one static frame and one atlas.
 | --- | ---: | ---: | ---: |
 | Rocket | 500 | 128 | 74.4% |
 | Armed hand grenade | 800 | 88 | 89.0% |
-| Grenade-launcher/mortar round | 999 | 76 | 92.4% |
+| Grenade-launcher round | 999 | 76 | 92.4% |
+| M-8 shell | Shared GL model | 128 | Separate model |
 
-Together they use 292 triangles instead of 2,299, an 87.3% reduction.
+The three original models total 292 triangles, an 87.3% reduction from
+the archived 2,299. The separate M-8 brings the four-model total to 420.
+Its inputs and outputs are recorded in
+[the field pickup inventory](../../tools/assets/field-pickups-manifest.json).
 `tools/assets/projectiles-manifest.json` records exact files, source geometry,
 origins, bounds and all-face validation. These counts measure geometry work;
 Raspberry Pi frame rates require a controlled device comparison.
@@ -63,6 +63,7 @@ projectiles, synchronizes mission copies and verifies the outputs before
 packaging.
 
 ```sh
+python3 tools/assets/build_field_pickups.py
 python3 tools/assets/build_projectiles.py
 python3 tools/assets/build_projectile_overlays.py
 python3 -S tools/assets/verify_projectiles_runtime.py
@@ -70,6 +71,7 @@ python3 -S tools/assets/build_projectile_overlays.py --verify
 make -j4 all
 python3 tools/assets/build_overlay.py --output baseq2/plastic-platoon.pk3
 
+python3 tests/assets/test_field_pickups.py
 OPENBLAS_NUM_THREADS=1 python3 tests/assets/test_projectiles.py
 python3 tests/assets/test_projectile_overlays.py
 python3 tests/assets/test_ammo.py
@@ -119,7 +121,13 @@ rewritten. Impact/fuse-expiry pictures run at normal speed and verify the
 projectile disappears. The split pass keeps the world unpaused at quarter
 speed, with a real second local player positioned as a noclip observer.
 
-| Final capture | Directory | Images |
+The mortar QA camera samples the rising shot by height. The other launch
+paths use horizontal displacement. Run with `--cases mortar launcher` to
+compare the two projectiles on the current release.
+
+### Historical captures before the separate mortar shell
+
+| Previous capture | Directory | Images |
 | --- | --- | ---: |
 | GL3 four launch paths | `build/projectiles-qa-gl3-verified` | 16 |
 | GL1 four launch paths | `build/projectiles-qa-gl1-verified` | 16 |

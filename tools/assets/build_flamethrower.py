@@ -13,8 +13,10 @@ from PIL import Image, ImageDraw
 from asset_sources import source_bytes
 from md2_assets import MD2
 from md2_animation import repair_stale_triangle_table
-from build_m16 import atlas_uvs, encode_md2, rigid_transforms, texture_bytes as shared_texture_bytes
-from flamethrower_geometry import (build_flamethrower, build_backpack, hose_mesh,
+from build_m16 import encode_md2, rigid_transforms, texture_bytes as shared_texture_bytes
+from flamethrower_sculta import build_flamethrower, export, DEPENDENCIES as SCULTA_FILES
+from flamethrower_finish import atlas, accessories
+from flamethrower_geometry import (build_backpack, hose_mesh,
                                   combine_meshes, GRIP, INLET, HOSE_CONTROLS)
 from flamethrower_tanks import tank_texture
 
@@ -30,7 +32,7 @@ BASELINES = {'view': {'triangles':1799, 'position_vertices':901, 'frames':1, 'fi
              'pickup': {'triangles':1199, 'position_vertices':572, 'frames':1, 'file_bytes':55020},
              'player': {'triangles':2493, 'position_vertices':1221, 'frames':198, 'file_bytes':1077852}}
 DEPENDENCIES = ('build_flamethrower.py', 'flamethrower_geometry.py', 'build_m16.py',
-                'm16_geometry.py', 'md2_animation.py', 'flamethrower_tanks.py')
+                'm16_geometry.py', 'md2_animation.py', 'flamethrower_tanks.py', *SCULTA_FILES)
 SOURCE_HASH = '7742a95495ed3db8699798671bf42b635f97cbb0a74df6472fd4964479bf3e9a'
 # These two complete, disjoint topological components were reviewed in the
 # pinned original. Its GL commands, not its stale triangle table, are valid.
@@ -41,7 +43,7 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def texture_bytes():
+def legacy_texture_bytes():
     """Molded tank bands and nozzle trim in shades of the player color."""
     atlas = Image.open(io.BytesIO(shared_texture_bytes())).convert('RGB')
     atlas.paste(tank_texture(),(64,64))
@@ -72,6 +74,12 @@ def texture_bytes():
         atlas.paste(tile,(tile_id%4*64,tile_id//4*64))
     output = io.BytesIO()
     atlas.save(output,format='PNG',compress_level=9)
+    return output.getvalue()
+
+
+def texture_bytes():
+    output = io.BytesIO()
+    atlas().save(output, format='PNG', compress_level=9)
     return output.getvalue()
 
 
@@ -115,8 +123,8 @@ def source_motion(originals):
 
 def build_assembled():
     gun = placed(build_flamethrower('world'), *placement('player'))
-    pack = build_backpack()
-    hose = hose_mesh(HOSE_CONTROLS, seed=(1., 0., 0.))
+    pack = accessories(build_backpack())
+    hose = accessories(hose_mesh(HOSE_CONTROLS, seed=(1., 0., 0.)))
     mesh = combine_meshes((gun, pack, hose), 'world')
     return mesh, gun, pack, hose
 
@@ -143,14 +151,14 @@ def build_assets():
     assembled, gun, pack, hose = build_assembled()
     view_hose = hose_mesh(((1., -11., -30.), (9., -10., -18.),
                            (22., -7., -12.), INLET), radius=1.4, detail='view')
-    view = combine_meshes((build_flamethrower('view'), view_hose), 'view')
+    view = combine_meshes((build_flamethrower('view'), accessories(view_hose)), 'view')
     atlas = texture_bytes()
     assets = {path: atlas for path in TEXTURES}
     manifest = dict(schema=1, generator='tools/assets/build_flamethrower.py',
         dependencies_sha256={name:sha((ROOT/'tools/assets'/name).read_bytes()) for name in DEPENDENCIES},
         source_archive=originals['source_archive'], source_repair=repair,
-        method='authored closed shapes; independent archived gun/backpack motion; endpoint-attached cubic hose',
-        hand='m16_geometry.add_hands; exact existing molded mittens and forearms',
+        method='Sculta M1 wand; independent archived gun/backpack motion; endpoint-attached cubic hose',
+        hand='Sculta M16 palms, curled fingers and flared sleeves',
         palette='Player-colored plastic with molded nozzle trim and wrapped tank bands', models=[])
     for path, role in MODELS.items():
         if role == 'view':
@@ -183,7 +191,7 @@ def build_assets():
             transfer['hose'] = dict(rings=8, sides=6, radius=.65,
                                    method='pack controls follow backpack; gun controls follow wand; transported rings')
         skin = TEXTURES[0] if role == 'pickup' else TEXTURES[1]
-        raw, validation = encode_md2(positions, normals, mesh['faces'], atlas_uvs(mesh), [skin], names)
+        raw, validation = encode_md2(positions, normals, mesh['faces'], np.asarray(mesh['uvs']), [skin], names)
         assets[path] = raw
         stats = MD2.read(raw).stats(); stats.pop('frame_names')
         manifest['models'].append(dict(path=path, role=role, baseline=BASELINES[role], after=stats,
@@ -198,8 +206,12 @@ def build_assets():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--verify', action='store_true')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--verify', action='store_true')
+    modes.add_argument('--export-sculta', action='store_true')
     args = parser.parse_args()
+    if args.export_sculta:
+        export()
     assets, manifest, header = build_assets()
     outputs = {BASE/path:raw for path,raw in assets.items()}
     outputs[MANIFEST] = (json.dumps(manifest, indent=2)+'\n').encode()

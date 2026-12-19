@@ -31,7 +31,7 @@ typedef enum {
 	AMMO_THROWABLE_SATCHEL,     /* Satchel charges */
 	AMMO_FLAME_FUEL,            /* Flamethrower (uses cells) */
 	AMMO_AIRSTRIKE_CHARGE,      /* Airstrike marker (single use) */
-	AMMO_MORTAR_ROUNDS,         /* Mortar cannon (no pickup, weapon only) */
+	AMMO_MORTAR_ROUNDS,         /* Mortar cannon */
 	AMMO_PP_MAX
 } pp_ammo_id_t;
 

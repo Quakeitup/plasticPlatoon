@@ -1,0 +1,16 @@
+# Trim hidden hardware inside the support fist. Preserve the open rear flare.
+del("Handle")
+del("Rear")
+del("Trigger")
+Tube = body(shroud([(3.3,0),(6.22,0),(4.49,10.3),(4.49,91.23),(6.15,100),(3.3,100),(3.3,0)]))
+Notch = deep(end([(-2.26,7.16),(2.26,7.16),(1.94,11.22),(0.94,11.22),(0.65,9.74),(-0.65,9.74),(-0.94,11.22),(-1.94,11.22)],30.37,33.91))
+# The trigger bow is nearly covered by the folded index finger.
+Guard = leaf(slab([(36.1,-8.4),(43.21,-8.34),(44.45,-3.72),(42.8,-3.76)],0.74))
+# Lower the supporting palm away from the through-bore.
+LeftSleeve = LeftSleeve | move(0,0,-1.8)
+LeftPalm = LeftPalm | move(0,0,-1.8)
+LeftThumb = LeftThumb | move(0,0,-1.8)
+Little = Little | move(0,0,-1.8)
+Ring = Ring | move(0,0,-1.8)
+Middle = Middle | move(0,0,-1.8)
+Pointer = Pointer | move(0,0,-1.8)

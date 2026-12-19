@@ -15,9 +15,9 @@ sys.path.insert(0, str(ROOT / 'tools/assets'))
 import build_glauncher as builder
 from asset_sources import source_bytes
 from build_m16 import rigid_transforms
-from m16_geometry import build_m16
+from m16_sculta import build_m16
 from md2_assets import MD2, normal_table
-from glauncher_geometry import build_glauncher, DRUM_STEPS
+from build_glauncher import build_glauncher, DRUM_STEPS
 
 
 class GrenadeLauncherTests(unittest.TestCase):
@@ -53,7 +53,7 @@ class GrenadeLauncherTests(unittest.TestCase):
         for entry in self.manifest['models']:
             model = MD2.read(self.assets[entry['path']])
             with self.subTest(role=entry['role']):
-                self.assertLess(len(model.faces), 900 if entry['role'] == 'view' else 400)
+                self.assertLessEqual(len(model.faces), 760 if entry['role'] == 'view' else 332)
                 self.assertEqual(model.header[10], frames[entry['role']])
                 self.assertEqual(model.command_triangles, len(model.faces))
                 self.assertEqual(model.header[4], 40 + 4 * model.header[6])
@@ -82,9 +82,31 @@ class GrenadeLauncherTests(unittest.TestCase):
         distances = np.linalg.norm(first[:, None] - last[None, :], axis=2)
         self.assertLessEqual(distances.min(axis=1).max(), position_tolerance)
 
+    def test_hands_and_sleeves_clear_the_drum_through_every_step(self):
+        mesh = self.meshes['view']
+        model = MD2.read(self.assets['models/weapons/v_launch/tris.md2'])
+
+        def triangles(part):
+            start = part['first_triangle']
+            return model.positions[:, model.faces[start:start + part['triangle_count']]]
+
+        drum = triangles(next(part for part in mesh['parts'] if part['name'] == 'drum'))
+        # Check the whole swept volume, including linear MD2 interpolation.
+        # X separates the fingers from the covers. A diagonal plane separates
+        # the underside of the drum from the sleeve that runs alongside it.
+        normal = np.array([2., 4., -3.])
+        for part in mesh['parts']:
+            if not part['name'].startswith(('arm_', 'hand_')):
+                continue
+            faces = triangles(part)
+            ahead = faces[..., 0].min(axis=(0, 2)) > drum[..., 0].max()
+            behind = faces[..., 0].max(axis=(0, 2)) < drum[..., 0].min()
+            outside = (faces @ normal).min(axis=(0, 2)) > (drum @ normal).max()
+            self.assertTrue((ahead | behind | outside).all(), part['name'])
+
     def test_wide_launcher_barrel_and_large_breech_remain_distinct_from_a_rifle(self):
         rifle = build_m16('world')
-        rifle_barrel = self.part_vertices(rifle, 'barrel')
+        rifle_barrel = self.part_vertices(rifle, 'Barrel')
         for kind, mesh in self.meshes.items():
             with self.subTest(kind=kind):
                 barrel = self.part_vertices(mesh, 'barrel')
@@ -132,7 +154,7 @@ class GrenadeLauncherTests(unittest.TestCase):
     def test_existing_two_hand_style_and_scale_are_retained(self):
         mesh = self.meshes['view']
         rifle = build_m16('view')
-        for name in ('hand_left_palm', 'hand_right_palm', 'arm_left', 'arm_right'):
+        for name in ('hand_LeftPalm', 'hand_RightPalm', 'arm_LeftSleeve', 'arm_RightSleeve'):
             a, b = self.part_vertices(mesh, name), self.part_vertices(rifle, name)
             ratio = np.ptp(a, axis=0) / np.ptp(b, axis=0)
             with self.subTest(part=name):

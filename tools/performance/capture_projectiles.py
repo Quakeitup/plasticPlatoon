@@ -26,7 +26,7 @@ CASES = {
     'rocket': ('Rocket Launcher', 'v_rocket/', 'objects/rocket/tris.md2', 'rocket', 40.),
     'hand': ('Grenades', 'v_handgr/', 'objects/grenade2/tris.md2', 'hgrenade', 65.),
     'launcher': ('Grenade Launcher', 'v_launch/', 'objects/grenade/tris.md2', 'grenade', 40.),
-    'mortar': ('Mortar Cannon', 'v_bfg/', 'objects/grenade/tris.md2', 'mortar', 200.),
+    'mortar': ('Mortar Cannon', 'v_bfg/', 'objects/mortar/tris.md2', 'mortar', 200.),
 }
 
 
@@ -148,21 +148,25 @@ def main():
                 wait(lambda:viewmodel in controls.state()['clients'][0]['gunmodel'],'equip '+key)
                 controls.console('cl_bench_pose 0 -400 0 14 0 0')
                 time.sleep(.3);controls.action('clear_teleport 0')
-                gate_x=-300 if key=='hand' else -180
+                # The indoor mortar rises vertically until it hits the ceiling.
+                vertical = key == 'mortar'
+                gate = 'captureflightz' if vertical else 'captureflight'
+                threshold = height if vertical else (-300 if key=='hand' else -180)
+                observer_x = -380 if vertical else threshold
                 if args.split:
                     controls.action('observer 1')
-                    controls.console(f'cl_bench_pose 1 {gate_x} -100 {height-32} 0 90')
+                    controls.console(f'cl_bench_pose 1 {observer_x} -100 {height-32} 0 90')
                     time.sleep(.3);controls.action('clear_teleport 1')
                 controls.console('set timescale .25')
                 label=key+'-flight'
                 before=set((base/'scrnshot').glob('*.png'))
                 start = logpath.stat().st_size
-                controls.action(f'captureflight {model} {gate_x} {0 if args.split else 1} {label}')
+                controls.action(f'{gate} {model} {threshold} {0 if args.split else 1} {label}')
                 controls.action('attack 0 1')
                 if key=='hand':
                     wait(lambda:controls.state()['clients'][0]['server_gunframe']==11,'grenade release frame')
                     controls.action('attack 0 0')
-                gate=controls.wait_record('PP_PROJECTILE_GATE ', label, start)
+                controls.wait_record('PP_PROJECTILE_GATE ', label, start)
                 controls.action('attack 0 0')
                 first=next(e for e in controls.wait_record('PP_PROJECTILE_STATE ', label, start)['projectiles']if e['classname']==classname)
                 if args.split:
@@ -181,7 +185,7 @@ def main():
                     raise RuntimeError('World did not remain paused: '+key+' '+str(frozen))
                 label=key+'-later'
                 start = logpath.stat().st_size
-                controls.action(f'captureflight {model} {point[0]+80} 1 {label}')
+                controls.action(f'{gate} {model} {point[2 if vertical else 0]+80} 1 {label}')
                 controls.console('set timescale .25');controls.console('set paused 0')
                 controls.wait_record('PP_PROJECTILE_GATE ', label, start)
                 second=next(e for e in controls.wait_record('PP_PROJECTILE_STATE ', label, start)['projectiles']if e['classname']==classname)
@@ -189,7 +193,10 @@ def main():
                 point=second['origin']
                 cam=camera([point[0]+10,point[1]-55,point[2]+12],point)
                 photo(key+'-later',phase='second native flight/spin sample',projectile=second,camera=cam)
-                camera([320,-500,180],[320,0,100])
+                if vertical:
+                    camera([-380,-440,420],[-380,0,756])
+                else:
+                    camera([320,-500,180],[320,0,100])
                 label=key+'-impact'
                 before=set((base/'scrnshot').glob('*.png'))
                 start = logpath.stat().st_size

@@ -15,7 +15,9 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/assets'))
 import build_armor as builder
-from armor_geometry import build_armor, KINDS, REGIONS
+from armor_geometry import KINDS
+from armor_sculta import build_armor
+from armor_finish import REGIONS
 from asset_sources import source_bytes
 from md2_assets import MD2, normal_table
 
@@ -74,12 +76,14 @@ class ArmorTests(unittest.TestCase):
 
     def test_static_budgets_original_frame_names_and_placement_are_preserved(self):
         counts = {'shard': 76, 'jacket': 248, 'combat': 168, 'body': 212}
+        render_budgets = {'shard': 144, 'jacket': 400, 'combat': 328, 'body': 384}
         self.assertEqual(set(builder.MODELS.values()), set(KINDS))
         for path, kind in builder.MODELS.items():
             model = self.models[kind]
             original = MD2.read(source_bytes(self.pickups, 'baseq2/' + path), source_compat=True)
             with self.subTest(kind=kind):
                 self.assertEqual(len(model.faces), counts[kind])
+                self.assertLessEqual(model.stats()['render_vertices'], render_budgets[kind])
                 self.assertLessEqual(len(model.faces), 280)
                 self.assertLess(len(model.faces), builder.BASELINES[kind]['triangles'])
                 self.assertLess(len(model.data), builder.BASELINES[kind]['file_bytes'])

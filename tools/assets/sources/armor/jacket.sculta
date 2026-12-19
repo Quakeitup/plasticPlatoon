@@ -1,0 +1,14 @@
+# Trail boots. Paired hollow gaiters with flared tops and splayed, rolled toes.
+def sole(k) = [(-3+1.35*k,-9.02),(3+1.35*k,-9.02),(4.44+1.11*k,-6.92),(4.27,6.49),(3.09,8.37),(-3.09,8.37),(-4.27,6.49),(-4.44+1.11*k,-6.92)]
+def outsole(k) = extrude2d(sole(k),-11.8,-9.93) | move(k*7.1,0,0) | mat("Tread",color=(0.14,0.22,0.09))
+def shoe(k) = loft([(-10.19,[ (x*0.954,y*0.955) for (x,y) in sole(k)]),(-5.54,[ (x*0.817,1.53+y*0.81) for (x,y) in sole(k)])],exact=true) | move(0,0,8) | rot(6,0,0) | move(k*7.1,0,-8.6) | mat("Toe",color=(0.29,0.43,0.15))
+def shaft(k) = revolve([(3.18,-6.26),(3.74,10.6),(2.75,10.6),(2.32,-6.26),(3.18,-6.26)],segs=6) | scale(1,1.4,1) | move(k*7.1,3.55,0) | mat("Olive",color=(0.32,0.5,0.16))
+def shinguard(k) = extrude2d([(-2.84,8.92),(2.84,8.92),(2.48,3.33),(1.88,2.19),(-1.88,2.19),(-2.48,3.33)],0.39,1.92) | rot(90,0,0) | move(k*7.1,0,0) | mat("Sage",color=(0.43,0.57,0.28))
+TreadL = outsole(-1)
+TreadR = outsole(1)
+FootL = shoe(-1)
+FootR = shoe(1)
+CuffL = shaft(-1)
+CuffR = shaft(1)
+PlateL = shinguard(-1)
+PlateR = shinguard(1)

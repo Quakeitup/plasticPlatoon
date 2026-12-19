@@ -1,10 +1,11 @@
 # Authored Mortar Cannon
 
-The Mortar Cannon uses a deep wide tube, round baseplate and two-leg bipod
-with the established army-man plastic palette and molded mitten hands. The
-pickup is deployed at 55 degrees on its flat plate and extended legs. The
-first-person barrel is elevated 45 degrees in its carried pose, with the
-plate and legs attached below the tube.
+The [M-8 mortar](../../tools/assets/sources/mortar/README.md) has an
+octagonal muzzle, a hollow bore and tapered bipod legs. The pickup stands
+on its flat plate at 55 degrees. The carried version folds the plate
+behind the grip. In first person the tube rises at 45 degrees and the
+baseplate is omitted behind the camera. The original generator remains
+in `tools/assets/mortar_geometry.py`.
 
 Hands and forearms stay in the first-person model and atlas, keeping one
 weapon draw per camera. First-person and pickup versions each use one static
@@ -23,7 +24,7 @@ muzzle table follows its front rim through every pose.
 
 | Version | Previous triangles | Current triangles | Reduction | Frames |
 | --- | ---: | ---: | ---: | ---: |
-| First person, including hands and arms | 1,400 | 740 | 47.1% | 1 |
+| First person, including hands and arms | 1,400 | 736 | 47.4% | 1 |
 | Deployed pickup | 900 | 328 | 63.6% | 1 |
 | Player held, carried plate and legs | 1,632 | 312 | 80.9% | 198 |
 
@@ -33,7 +34,8 @@ work; Raspberry Pi performance requires a controlled target-device comparison.
 
 ## Rebuild and verify
 
-Reauthoring requires NumPy and Pillow. Normal Make and CMake builds verify
+Reauthoring uses NumPy and Pillow. Use Sculta 0.4.8-dev and add
+`--export-sculta` to the first command after editing the scenes. Normal Make and CMake builds verify
 checked assets using only the Python standard library before packaging.
 
 ```sh

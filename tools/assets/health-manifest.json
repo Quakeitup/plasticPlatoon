@@ -2,19 +2,34 @@
   "schema": 1,
   "generator": "tools/assets/build_health.py",
   "dependencies_sha256": {
-    "build_health.py": "21a741200fa124c46b8420cf2d8c0afc64b0bb72d25b79d5b99000d5cfe1ed60",
+    "build_health.py": "a2768795e791b20ec8f9b2ccaf186545c2b32de5f77d801307a7ab5d91cabdc4",
     "health_geometry.py": "a4df0569df91d667fafed97a7ca0a1d18fa73c2ca3bef83929775e5e4e7d68b9",
     "pickup_normals.py": "9a573f8fac16d815c3ec8e28f8fd9f27183c016335e05642e5507905d2f48e3d",
     "build_m16.py": "fece385194a13aab83120d3c8c483651e58612a224bbd59044190da4e6a46687",
-    "m16_geometry.py": "d42618e8e44456a2e48cb78f1114fc0833311392524a43c9ac0c986eb7b3ead4"
+    "m16_geometry.py": "d42618e8e44456a2e48cb78f1114fc0833311392524a43c9ac0c986eb7b3ead4",
+    "health_finish.py": "80b6889812d84bc58430bc05c9b5bd33b60794e5276da577888bd602ed8aa4a8",
+    "health_sculta.py": "02b448475019315b83fa10173672564985e17522ae266d31513f113866c2d0a0",
+    "sculta_mesh.py": "588158058cd7aa90c7a8abf2f126d486da7743ccefca9a2c765158808f80a67d",
+    "sources/health/materials.sculta": "793136185d9d9df31cced22e6802930c972a7ad6b3e81df8ac073f8cc66187b2",
+    "sources/health/stimpack.sculta": "6781adf65fae47059068cffa2f9d1c51eaa7bc7c019d5af6b7ed8ca40937a37c",
+    "sources/health/stimpack.glb": "9a18745e7bffde38f6ac2146daaa19c791462fea0819254bf3b2c61e04173203",
+    "sources/health/medium.sculta": "689e2aa2f0b913d67bc5d977da50d62244185ad92346917099ccb9ccbade2042",
+    "sources/health/medium.glb": "19803f0d2e8078bebd3871066df711ce2f3d8d679cb30dd6c0627231a450184a",
+    "sources/health/large.sculta": "7f648f9f3ec2c327aeb5f343da652d6165ca18c573d3da28fc8d9ea6ad12e429",
+    "sources/health/large.glb": "90668d3fe3b1d07eb5379ab4f038ddc69bbac5c12430d36bb3e560f5d3e3414a",
+    "sources/health/mega.sculta": "fdc4e62b0c2e7db98c5cd4490e201beb7a186e0c503cd4825592f22a9523fab7",
+    "sources/health/mega.glb": "9ec9a8fc0a45b2fd7e5ded843582dfe8f8c5a2e951fae922d6d2b540cca6875c",
+    "sources/health/adrenaline.sculta": "781516f6b4c8cdec9dcd6bd35226f9080449d5134b36d8797e8d84d4172f0992",
+    "sources/health/adrenaline.glb": "b3127f535a166230cb4f2739801a3793e6a4d49d831692bdee28fd826f8422a4",
+    "sources/health/exports.json": "e5abafc1e45c00230c298a3f8c115818acaa79f8d5c95ce8afc5b92907c4d49a"
   },
   "source_archive": {
     "path": "tools/assets/sources/pickups-local.pk3",
     "sha256": "6c6dcc1d9a9a44aa666285a9add3ff439fc5561791e46529ef91b7ee5866bf37",
     "origin": "Original owner-authored Plastic Platoon pickup models and textures"
   },
-  "method": "original closed solids, medical markings on solid faces, static original frame identity",
-  "shading": "smooth curved walls with flat caps; beveled corners blend into unchanged flat medical panels",
+  "method": "Sculta scenes, printed solid faces and original static frame identity",
+  "shading": "Smooth curved walls with flat caps and beveled medical panels",
   "gameplay": "Existing paths, pickup sounds, counts, caps, respawn and mega-health decay are unchanged",
   "texture_isolation": "Large medkit uses skin_health.png; legacy shared skin.png stays intact for mission compatibility",
   "models": [
@@ -28,9 +43,9 @@
         "file_bytes": 34480
       },
       "after": {
-        "triangles": 128,
-        "position_vertices": 176,
-        "render_vertices": 184,
+        "triangles": 124,
+        "position_vertices": 154,
+        "render_vertices": 170,
         "frames": 1,
         "skin_references": [
           "models/items/healing/stimpack/skin.png"
@@ -39,67 +54,67 @@
           256,
           256
         ],
-        "gl_command_primitives": 46,
-        "gl_command_triangles": 128,
+        "gl_command_primitives": 43,
+        "gl_command_triangles": 124,
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
-        "file_bytes": 5616,
-        "sha256": "83780f2aa4baf09d048cd532353ee32f25760d7e6b02a7a2b43108cb14dbd632",
+        "file_bytes": 5060,
+        "sha256": "bfea5a6abaa487a4b5de3736d9d0ede003760602b6b9ced9008bd817eb0b0a73",
         "bounds": [
           [
-            -3.0999999046325684,
-            -1.7999999523162842,
+            -3.5199999809265137,
+            -2.1600000858306885,
             0.0
           ],
           [
-            3.1000001057982445,
-            1.8000000230967999,
-            14.899999871850014
+            3.5200000554323196,
+            2.159999979659915,
+            15.049999672919512
           ]
         ]
       },
       "validation": {
-        "max_vertex_quantization_error": 0.0316002614965,
-        "minimum_quantized_double_triangle_area": 0.0525176467885,
+        "max_vertex_quantization_error": 0.0292241101885,
+        "minimum_quantized_double_triangle_area": 0.139845096268,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
       "parts": [
         {
-          "name": "needle",
+          "name": "finger_flange",
           "first_triangle": 0,
           "triangle_count": 20
         },
         {
-          "name": "nozzle",
-          "first_triangle": 20,
-          "triangle_count": 20
-        },
-        {
           "name": "injector_barrel",
-          "first_triangle": 40,
+          "first_triangle": 20,
           "triangle_count": 28
         },
         {
-          "name": "finger_flange",
-          "first_triangle": 68,
+          "name": "needle",
+          "first_triangle": 48,
           "triangle_count": 12
+        },
+        {
+          "name": "nozzle",
+          "first_triangle": 60,
+          "triangle_count": 20
         },
         {
           "name": "plunger_stem",
           "first_triangle": 80,
-          "triangle_count": 20
+          "triangle_count": 12
         },
         {
           "name": "thumb_pad",
-          "first_triangle": 100,
-          "triangle_count": 28
+          "first_triangle": 92,
+          "triangle_count": 32
         }
       ],
       "source_frame_from": "models/items/healing/stimpack/tris.md2",
       "lod": {
         "path": "models/items/healing/stimpack/lod1.md2",
-        "sha256": "83780f2aa4baf09d048cd532353ee32f25760d7e6b02a7a2b43108cb14dbd632",
+        "sha256": "bfea5a6abaa487a4b5de3736d9d0ede003760602b6b9ced9008bd817eb0b0a73",
         "method": "same authored low-budget injector at every distance"
       }
     },
@@ -114,8 +129,8 @@
       },
       "after": {
         "triangles": 80,
-        "position_vertices": 112,
-        "render_vertices": 144,
+        "position_vertices": 104,
+        "render_vertices": 104,
         "frames": 1,
         "skin_references": [
           "models/items/healing/medium/skin.png"
@@ -124,28 +139,28 @@
           256,
           256
         ],
-        "gl_command_primitives": 40,
+        "gl_command_primitives": 25,
         "gl_command_triangles": 80,
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
-        "file_bytes": 3760,
-        "sha256": "00205eacfea7cfeac60304ef4fdf3d20a7b3e37828da26eb7ca1978c4f065af9",
+        "file_bytes": 3308,
+        "sha256": "0390d91045b304e9b84bebac00593fa141e80d872cf1124223a5502fe0df7c5d",
         "bounds": [
           [
             -7.5,
-            -5.300000190734863,
-            -14.25
+            -5.809999942779541,
+            -14.479999542236328
           ],
           [
             7.5000000558793545,
-            5.300000317394733,
-            -7.4000002183020115
+            5.809999782592058,
+            -7.460000207647681
           ]
         ]
       },
       "validation": {
-        "max_vertex_quantization_error": 0.0230754504038,
-        "minimum_quantized_double_triangle_area": 2.78715206324,
+        "max_vertex_quantization_error": 0.0339652672258,
+        "minimum_quantized_double_triangle_area": 2.77586761726,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
@@ -153,22 +168,22 @@
         {
           "name": "bandage_roll_front",
           "first_triangle": 0,
-          "triangle_count": 28
+          "triangle_count": 20
         },
         {
           "name": "bandage_roll_rear",
-          "first_triangle": 28,
-          "triangle_count": 28
+          "first_triangle": 20,
+          "triangle_count": 20
         },
         {
           "name": "bundle_strap",
-          "first_triangle": 56,
+          "first_triangle": 40,
           "triangle_count": 12
         },
         {
           "name": "medical_patch",
-          "first_triangle": 68,
-          "triangle_count": 12
+          "first_triangle": 52,
+          "triangle_count": 28
         }
       ],
       "source_frame_from": "models/items/healing/medium/tris.md2"
@@ -184,8 +199,8 @@
       },
       "after": {
         "triangles": 124,
-        "position_vertices": 200,
-        "render_vertices": 232,
+        "position_vertices": 184,
+        "render_vertices": 200,
         "frames": 1,
         "skin_references": [
           "models/items/healing/large/skin_health.png"
@@ -194,59 +209,59 @@
           256,
           256
         ],
-        "gl_command_primitives": 62,
+        "gl_command_primitives": 53,
         "gl_command_triangles": 124,
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
-        "file_bytes": 5816,
-        "sha256": "e4de8b6a8d94129118e90be885f4970df88c85239b2dd0e1c9f260113c2a3c3b",
+        "file_bytes": 5472,
+        "sha256": "18fe2b9e5a762e43f8e4d8819b45afffed6ef0c1c1620f0092a7525c832e94f0",
         "bounds": [
           [
-            -10.0,
-            -4.949999809265137,
-            -15.100000381469727
+            -10.359999656677246,
+            -5.380000114440918,
+            -15.289999961853027
           ],
           [
-            10.000000707805157,
-            4.600000191479921,
-            0.1000000424683094
+            10.35999971628189,
+            4.9799995720386505,
+            0.2900000214576721
           ]
         ]
       },
       "validation": {
-        "max_vertex_quantization_error": 0.0495949661279,
-        "minimum_quantized_double_triangle_area": 0.841522544602,
+        "max_vertex_quantization_error": 0.0420612599929,
+        "minimum_quantized_double_triangle_area": 0.0645386954018,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
       "parts": [
         {
-          "name": "case_body",
-          "first_triangle": 0,
-          "triangle_count": 28
-        },
-        {
-          "name": "lid_seam",
-          "first_triangle": 28,
-          "triangle_count": 12
-        },
-        {
-          "name": "case_lid",
-          "first_triangle": 40,
-          "triangle_count": 28
-        },
-        {
           "name": "carry_handle",
-          "first_triangle": 68,
+          "first_triangle": 0,
           "triangle_count": 32
         },
         {
+          "name": "case_body",
+          "first_triangle": 32,
+          "triangle_count": 28
+        },
+        {
+          "name": "case_lid",
+          "first_triangle": 60,
+          "triangle_count": 28
+        },
+        {
           "name": "latch_left",
-          "first_triangle": 100,
+          "first_triangle": 88,
           "triangle_count": 12
         },
         {
           "name": "latch_right",
+          "first_triangle": 100,
+          "triangle_count": 12
+        },
+        {
+          "name": "lid_seam",
           "first_triangle": 112,
           "triangle_count": 12
         }
@@ -265,7 +280,7 @@
       "after": {
         "triangles": 128,
         "position_vertices": 168,
-        "render_vertices": 204,
+        "render_vertices": 184,
         "frames": 1,
         "skin_references": [
           "models/items/mega_h/skin.png"
@@ -274,56 +289,56 @@
           256,
           256
         ],
-        "gl_command_primitives": 52,
+        "gl_command_primitives": 46,
         "gl_command_triangles": 128,
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
-        "file_bytes": 5696,
-        "sha256": "a822841e30ad7f499a67c14ffc5f1d5214ad9632de05db80b183fdd1ae7127b1",
+        "file_bytes": 5276,
+        "sha256": "6564457b54cd3a6e754d650b71a856dbbde71f0509bc890a372e934c899028a2",
         "bounds": [
           [
-            -6.800000190734863,
-            -6.800000190734863,
-            -12.0
+            -7.579999923706055,
+            -7.579999923706055,
+            -12.15999984741211
           ],
           [
-            6.800000138580799,
-            6.800000138580799,
-            8.099999941885471
+            7.5800000466406345,
+            7.5800000466406345,
+            8.340000830590725
           ]
         ]
       },
       "validation": {
-        "max_vertex_quantization_error": 0.0470883687956,
-        "minimum_quantized_double_triangle_area": 0.681035308639,
+        "max_vertex_quantization_error": 0.0491370836376,
+        "minimum_quantized_double_triangle_area": 0.358454451754,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
       "parts": [
         {
-          "name": "medical_canister",
+          "name": "base_rim",
           "first_triangle": 0,
           "triangle_count": 28
         },
         {
-          "name": "base_rim",
+          "name": "carry_handle",
           "first_triangle": 28,
+          "triangle_count": 32
+        },
+        {
+          "name": "lid_marking",
+          "first_triangle": 60,
+          "triangle_count": 12
+        },
+        {
+          "name": "medical_canister",
+          "first_triangle": 72,
           "triangle_count": 28
         },
         {
           "name": "sealed_lid",
-          "first_triangle": 56,
+          "first_triangle": 100,
           "triangle_count": 28
-        },
-        {
-          "name": "lid_marking",
-          "first_triangle": 84,
-          "triangle_count": 12
-        },
-        {
-          "name": "carry_handle",
-          "first_triangle": 96,
-          "triangle_count": 32
         }
       ],
       "source_frame_from": "models/items/mega_h/tris.md2"
@@ -339,8 +354,8 @@
       },
       "after": {
         "triangles": 124,
-        "position_vertices": 200,
-        "render_vertices": 232,
+        "position_vertices": 176,
+        "render_vertices": 192,
         "frames": 1,
         "skin_references": [
           "models/items/adrenal/skin.png"
@@ -349,59 +364,59 @@
           256,
           256
         ],
-        "gl_command_primitives": 62,
+        "gl_command_primitives": 48,
         "gl_command_triangles": 124,
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
-        "file_bytes": 5832,
-        "sha256": "2dbc35ca6a2f5829541247f19c06eca68252edee631ce6d88c8e1248c57c2913",
+        "file_bytes": 5308,
+        "sha256": "17c4195e1f9553643e1ae474a8394735310eea96ff7aa38c84782d1cd11b9b32",
         "bounds": [
           [
-            -10.0,
-            -4.949999809265137,
-            -15.100000381469727
+            -10.353099822998047,
+            -4.53000020980835,
+            -15.170000076293945
           ],
           [
-            10.000000707805157,
-            4.600000191479921,
-            0.1000000424683094
+            10.353100590407848,
+            4.5299999341368675,
+            0.3099997229874134
           ]
         ]
       },
       "validation": {
-        "max_vertex_quantization_error": 0.0495949661279,
-        "minimum_quantized_double_triangle_area": 0.841522544602,
+        "max_vertex_quantization_error": 0.0417736825015,
+        "minimum_quantized_double_triangle_area": 0.739404794102,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
       "parts": [
         {
-          "name": "case_body",
+          "name": "base_rail",
           "first_triangle": 0,
-          "triangle_count": 28
-        },
-        {
-          "name": "lid_seam",
-          "first_triangle": 28,
           "triangle_count": 12
         },
         {
-          "name": "case_lid",
-          "first_triangle": 40,
+          "name": "boost_body",
+          "first_triangle": 12,
           "triangle_count": 28
+        },
+        {
+          "name": "capsule_left",
+          "first_triangle": 40,
+          "triangle_count": 20
+        },
+        {
+          "name": "capsule_right",
+          "first_triangle": 60,
+          "triangle_count": 20
         },
         {
           "name": "carry_handle",
-          "first_triangle": 68,
+          "first_triangle": 80,
           "triangle_count": 32
         },
         {
-          "name": "latch_left",
-          "first_triangle": 100,
-          "triangle_count": 12
-        },
-        {
-          "name": "latch_right",
+          "name": "top_rail",
           "first_triangle": 112,
           "triangle_count": 12
         }
@@ -412,58 +427,58 @@
   "files": [
     {
       "path": "models/items/adrenal/skin.png",
-      "bytes": 1764,
-      "sha256": "65e466ea45e8933bb33c554db2e047d47a564239ff2f45e6bc6079f17a6bc9b9"
+      "bytes": 3804,
+      "sha256": "84eec595e83866ebd22c7c8d6f6bcd298ca02b1f94ca8f401c33e8787ba73dff"
     },
     {
       "path": "models/items/adrenal/tris.md2",
-      "bytes": 5832,
-      "sha256": "2dbc35ca6a2f5829541247f19c06eca68252edee631ce6d88c8e1248c57c2913"
+      "bytes": 5308,
+      "sha256": "17c4195e1f9553643e1ae474a8394735310eea96ff7aa38c84782d1cd11b9b32"
     },
     {
       "path": "models/items/healing/large/skin_health.png",
-      "bytes": 1750,
-      "sha256": "41f8c3816c6629c916be0d1e00521d39ee45a273b3cf8071568bf83da65f061f"
+      "bytes": 3285,
+      "sha256": "d49bc298777c610eb54942b42abd5a76e4c5917424aea7a4f0ca8c67053abcf8"
     },
     {
       "path": "models/items/healing/large/tris.md2",
-      "bytes": 5816,
-      "sha256": "e4de8b6a8d94129118e90be885f4970df88c85239b2dd0e1c9f260113c2a3c3b"
+      "bytes": 5472,
+      "sha256": "18fe2b9e5a762e43f8e4d8819b45afffed6ef0c1c1620f0092a7525c832e94f0"
     },
     {
       "path": "models/items/healing/medium/skin.png",
-      "bytes": 1738,
-      "sha256": "6231809f22082341edd0f345405bdb7a37bfeeb241d4765353d0cbc28f5b4a3b"
+      "bytes": 3212,
+      "sha256": "094840dbed00fd9884c2ec6b9c1077114f34ba0ff518b13b2b47db202fe050cb"
     },
     {
       "path": "models/items/healing/medium/tris.md2",
-      "bytes": 3760,
-      "sha256": "00205eacfea7cfeac60304ef4fdf3d20a7b3e37828da26eb7ca1978c4f065af9"
+      "bytes": 3308,
+      "sha256": "0390d91045b304e9b84bebac00593fa141e80d872cf1124223a5502fe0df7c5d"
     },
     {
       "path": "models/items/healing/stimpack/lod1.md2",
-      "bytes": 5616,
-      "sha256": "83780f2aa4baf09d048cd532353ee32f25760d7e6b02a7a2b43108cb14dbd632"
+      "bytes": 5060,
+      "sha256": "bfea5a6abaa487a4b5de3736d9d0ede003760602b6b9ced9008bd817eb0b0a73"
     },
     {
       "path": "models/items/healing/stimpack/skin.png",
-      "bytes": 1735,
-      "sha256": "3eb54d17fbc994289bc95f66f379ea4ea0ab7cbb94a613768eea3f12d8a8d8eb"
+      "bytes": 2728,
+      "sha256": "065d3202ef1e1a79a1124ce1b1332b14e319cf11df69139cc66b965f19c077db"
     },
     {
       "path": "models/items/healing/stimpack/tris.md2",
-      "bytes": 5616,
-      "sha256": "83780f2aa4baf09d048cd532353ee32f25760d7e6b02a7a2b43108cb14dbd632"
+      "bytes": 5060,
+      "sha256": "bfea5a6abaa487a4b5de3736d9d0ede003760602b6b9ced9008bd817eb0b0a73"
     },
     {
       "path": "models/items/mega_h/skin.png",
-      "bytes": 1747,
-      "sha256": "2338162d22438656f7cd0f9c05cfd649dce03860f9443381b2f868c5fcfebdf7"
+      "bytes": 2883,
+      "sha256": "dce83bd4edecab836b89576164be778011f44bc913b549c67fe5e8015a372bec"
     },
     {
       "path": "models/items/mega_h/tris.md2",
-      "bytes": 5696,
-      "sha256": "a822841e30ad7f499a67c14ffc5f1d5214ad9632de05db80b183fdd1ae7127b1"
+      "bytes": 5276,
+      "sha256": "6564457b54cd3a6e754d650b71a856dbbde71f0509bc890a372e934c899028a2"
     }
   ]
 }

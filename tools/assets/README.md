@@ -169,52 +169,34 @@ The [Sculta Kestrel-9 SMG](sources/smg-trial/README.md) uses 320 triangles
 for the pickup and held models and 820 in first person. The octagonal
 front sight and moving bolt share a mesh with both hands and sleeves.
 
-The M60 uses 816 first-person triangles including M16-style molded mittens,
-and 380 triangles for each world/held version, with actual model sights in
-single-player and split-screen. Its first-person,
-pickup, player-held and normal/tall enemy-held versions share the authored
-design. See [the M60 notes](../../doc/performance/m60-simple-shapes.md).
+The heavy weapons use the shared M16 hands and cuffs. Triangle counts
+include both arms in first person. Each weapon's notes cover the editable
+Sculta sources, pinned exports and validation.
 
-The grenade launcher uses 760 first-person triangles including molded hands,
-and 332 triangles for its pickup and player-held versions. Its drum indexes
-after each shot and aiming uses actual model sights.
-See [the grenade-launcher notes](../../doc/performance/glauncher-simple-shapes.md).
+| Weapon | Pickup | Held | First person | Animation |
+| --- | ---: | ---: | ---: | --- |
+| [M60](../../doc/performance/m60-simple-shapes.md) | 340 | 340 | 812 | Side box and folded bipod follow player and enemy poses |
+| [Sniper rifle](../../doc/performance/sniper-simple-shapes.md) | 492 | 492 | 996 | The modeled scope gives way to the scope mask at full aim |
+| [Carousel G-8 grenade launcher](sources/glauncher/README.md) | 300 | 300 | 752 | Five poses rotate the drum through one chamber |
+| [Comet R-4 rocket launcher](sources/rlauncher/README.md) | 236 | 236 | 684 | The open tube and rear flare follow recoil and aiming |
+| [M1 Ember flamethrower](sources/flamethrower/README.md) | 688 | 688 | 884 | Tanks follow the back while the hose bends to the wand |
+| [M-8 mortar](sources/mortar/README.md) | 328 | 312 | 736 | The pickup deploys its legs and plate at 55° |
 
-The rocket launcher uses 684 first-person triangles with molded mittens,
-and 256 triangles in each world/held version, with actual model sights.
-First-person, world pickup, player-held and normal/tall enemy attachments
-share the full tube and rear flare. GL1, GL3 and software alias rendering use
-a close near clipping plane only for weapon models, keeping the complete tube
-visible through aiming and recoil. See
-[the rocket-launcher notes](../../doc/performance/rlauncher-simple-shapes.md).
+See [the comparison workflow](../../doc/performance/heavy-weapon-review.md)
+for matched GL1 screenshots, studio renders and the offline gallery.
 
-The sniper rifle uses 996 first-person triangles including molded mitten
-hands, and 520 triangles for pickup and player-held versions. The rounded
-stock, beveled receiver and flared open scope share the molded plastic
-finish. Aiming raises the actual scope into view. See
-[the sniper notes](../../doc/performance/sniper-simple-shapes.md).
+### Sculta pickups
 
-The M1 Flamethrower uses 888 first-person triangles with mitten hands and a
-hose, and 736 triangles for the complete pickup and held assembly. Twin
-tanks follow the soldier's back independently from the wand, and an authored
-hose bends between them. Aiming raises the actual model. See
-[the flamethrower notes](../../doc/performance/flamethrower-simple-shapes.md).
+The [seven ammunition pickups](sources/ammo/README.md) include latched
+boxes, two flat-topped GL cartridges in a labeled holder, fuel tanks,
+sniper rounds, a frag grenade and a finned rocket. The ammo generator
+also builds three matching distant models.
 
-The Mortar Cannon uses 740 first-person triangles including mitten hands,
-328 for the deployed pickup and 312 for the carried player version. Its wide
-tube, round baseplate and two-leg bipod remain visible across these roles;
-aiming raises the actual model. See
-[the mortar notes](../../doc/performance/mortar-simple-shapes.md).
-
-Seven ammunition pickups are authored as simple green labeled boxes, compact
-grenades, launcher rounds, rockets, flame-fuel tanks and sniper rounds. Their
-models, atlases and three existing ammo LOD siblings are owned by the dedicated
-ammo generator. See [the ammo notes](../../doc/performance/ammo-simple-shapes.md).
-
-The flying rocket, armed hand grenade and shared grenade-launcher/mortar round
-also use the authored ammo style. Dedicated projectile atlases and narrowly
-synchronized mission copies keep the same models visible in every operation.
-See [the projectile notes](../../doc/performance/projectiles-simple-shapes.md).
+The [field pickup generator](sources/pickups/README.md) builds the blue-taped
+light magazine, striped proximity mines, power cube, single and bundled
+sprues and the M-8 shell. Mortar rounds use their own model on the ground
+and in flight. The rocket, hand grenade and GL projectile retain their
+flight meshes and dedicated atlases. See [the projectile notes](../../doc/performance/projectiles-simple-shapes.md).
 
 Five health pickups use authored medical shapes: an injector, bandage bundle,
 medkit, mega-health canister and adrenaline booster. Their quantity/BOOST marks
@@ -226,10 +208,110 @@ plate-carrier vest, using 76, 248, 168 and 212 triangles respectively. The
 existing shard/jacket/combat/body classes keep their gameplay rules. See
 [the armor notes](../../doc/performance/armor-simple-shapes.md).
 
-The friendly green dropship uses a dedicated 680-triangle transport body and
-80-triangle main rotor. The framed cockpit, marked cargo doors and shrouded
-tail fan fit within the existing mission clearance and use the same rotor attachment.
-See [the dropship notes](../../doc/performance/dropship-simple-shapes.md).
+### Sculta vehicles
+
+The [H-07 heavy tank](sources/heavy-tank/README.md),
+[H-17 attack helicopter](sources/helicopter/README.md) and
+[H-17 cockpit](sources/helicopter-cockpit/README.md) ship as MD2s.
+Each source directory includes editable scenes, their GLB exports and a
+hash inventory. The linked guides cover Sculta exports, the original
+builders and the coordinate system for each assembly. Use a Python
+environment with NumPy and Pillow for the three model builders.
+
+After rebuilding a hull, turret, fuselage, rotor or vehicle skin, run
+these steps with the same Python and Pillow used for packaging.
+
+```sh
+python3 tools/assets/build_color_variants.py
+python3 -S tools/assets/build_vehicle_overlays.py
+make -j4 all
+python3 -S tools/assets/build_vehicle_overlays.py --verify
+python3 tools/assets/build_color_variants.py --verify
+```
+
+The refresh checks the original projectile archive receipt before replacing
+the 23 existing tank files and four helicopter files in the two test missions.
+It checks every other member, advances the two archive fingerprints and
+updates the projectile receipt. Normal Make and CMake builds rescan the
+mission contents for color coverage and check the vehicle copies. A change
+to just the cabin or pointer only needs a regular build after generation.
+
+For a before/after review, use a fresh `build/vehicle-review` directory.
+Save the earlier release and capture the original pilot view before replacing
+the assets.
+
+```sh
+d=build/vehicle-review
+mkdir -p "$d/before/baseq2"
+cp release/baseq2/plastic-platoon.pk3 "$d/before.pk3"
+cp release/baseq2/operation-{tank,helicopter}-test.pk3 "$d/before/baseq2/"
+unzip -q "$d/before.pk3" 'models/monsters/plastic_tank/*' 'models/monsters/plastic_helicopter/*' -d "$d/before/baseq2"
+python3 tools/performance/capture_cockpit.py --output "$d/cockpit-before"
+```
+
+After rebuilding the release, these Linux host checks use the offscreen
+test client and Blender. The studio views decode the old and current game
+models at the same scale within each pair. The game captures use the
+matching mission and base archives for each version.
+
+```sh
+d=build/vehicle-review
+capture=tools/performance/capture_cockpit.py
+for renderer in gl1 gl3 soft; do
+    python3 "$capture" --renderer "$renderer" --output "$d/flight-after-$renderer"
+done
+for kind in tank helicopter; do
+    python3 "$capture" --renderer gl3 --exterior "$kind" --output "$d/gl3-before-$kind" \
+        --package "$d/before.pk3" --mission-pack "$d/before/baseq2/operation-$kind-test.pk3"
+    python3 "$capture" --renderer gl3 --exterior "$kind" --output "$d/gl3-after-$kind"
+done
+blender -b --factory-startup -noaudio --python-exit-code 1 -P tools/assets/render_vehicles.py
+python3 tools/assets/compare_vehicles.py
+```
+
+The sheets in `build/vehicle-review/` show the studio models, parked vehicles,
+seated view, lower window and moving instruments. The capture tool uses a
+fresh output directory per run and leaves the player's settings untouched.
+
+### Boss helicopter and friendly transport
+
+The [B-01 boss helicopter](sources/boss-helicopter/README.md) uses 988
+triangles with all six blades. The [T-07 friendly transport](sources/dropship/README.md)
+uses 740 with all four blades. Both use the original rotor attachment.
+The source guides cover the Sculta scenes, GLB exports and offline
+rebuilds. The [boss notes](../../doc/performance/boss-helicopter.md) and
+[transport notes](../../doc/performance/dropship-simple-shapes.md) cover
+mission compatibility.
+
+To compare revisions, save the old release before rebuilding. Start in the
+repository root with a fresh review directory.
+
+```sh
+d=build/aircraft-review
+mkdir -p "$d/before/baseq2"
+cp release/baseq2/plastic-platoon.pk3 "$d/before.pk3"
+unzip -q "$d/before.pk3" 'models/monsters/plastic_boss/*' 'models/vehicles/platoon_dropship/*' -d "$d/before/baseq2"
+```
+
+After building the models, run the following commands on the Linux host.
+The release build refreshes the enemy colors and three transport mission
+archives. The captures use the same helicopter test range and camera
+positions with each package. The boss hovers with its AI held for review.
+The rotors keep spinning. The last two views exercise the damaged skin.
+
+```sh
+make -j4 all
+d=build/aircraft-review
+python3 tools/performance/capture_aircraft.py --package "$d/before.pk3" --output "$d/qa/before"
+python3 tools/performance/capture_aircraft.py --output "$d/qa/after"
+blender -b --factory-startup -noaudio --python-exit-code 1 -P tools/assets/render_vehicles.py -- --aircraft
+python3 tools/assets/compare_vehicles.py --aircraft
+```
+
+The sheets in `build/aircraft-review/` compare the packed models, the two
+aircraft in the test range, their profiles and the boss damage states.
+
+### Other models
 
 Install the tested conversion dependencies separately from the game build:
 
@@ -272,13 +354,16 @@ Authored ammo, health, armor and flying projectiles have separate
 `projectiles-manifest.json` inventories. The original shared rocket atlas
 remains a legacy compatibility output in mission archives; the rocket pickup
 uses `skin_ammo.png`, and the flying rocket has its own object atlas.
-Independent procedural vehicle builders reproduce the tan tank and attack
-helicopter and the green friendly dropship (`dropship-manifest.json`); enemy
-M60 and rocket attachments come from the respective authored weapon generators:
+The standard vehicles and the green friendly dropship have independent
+builders. The enemy M60 and rocket attachments come from the respective
+weapon generators. Run these checks to verify the installed models.
 
 ```sh
 .venv/bin/python tools/assets/build_heavy_tank.py --verify
 .venv/bin/python tools/assets/build_helicopter.py --verify
+.venv/bin/python tools/assets/build_vr_cockpit.py --verify
+.venv/bin/python tools/assets/build_boss_helicopter.py --verify
+python3 -S tools/assets/verify_boss_helicopter_runtime.py
 .venv/bin/python tools/assets/build_dropship.py --verify
 python3 -S tools/assets/verify_dropship_runtime.py
 python3 -S tools/assets/build_dropship_overlays.py --verify
@@ -289,14 +374,16 @@ python3 -S tools/assets/build_dropship_overlays.py --verify
 .venv/bin/python tools/assets/build_insect_gibs.py --verify
 ```
 
-The ant and spider models, animation frames, skins and species-specific gib
-models are original procedural assets generated by those scripts. Run the
-scripts without `--verify` to regenerate them; the ant and spider builders also
-accept `--review` for a decoded animation review sheet.
+The [ant and spider](sources/insect-trial/README.md) builders use pinned Sculta
+exports. Run them without `--verify` to rebuild the game models, or add
+`--review` for decoded animation sheets. Use `--legacy` to reproduce the
+previous procedural models in the review directory. Repackage the two enemy
+test ranges before rebuilding color variants and the portable overlay.
+The species-specific gib generator is independent of the animated models.
 
 The dedicated friendly dropship media are synchronized into the Endline,
 Garden Infiltration and Sandstorm preview archives by `build_dropship_overlays.py`.
-It verifies 91 immutable Endline members, 46 Garden Infiltration members and
+It verifies 91 immutable Endline members, 56 Garden Infiltration members and
 55 Sandstorm map, material and compatibility members. The booster and dropship have
 explicit, registered peer exclusions in Sandstorm: each archive gate checks
 its own exact payload, and both gates together check every authored payload.
@@ -325,9 +412,9 @@ and markings at a distance. Current budgets are:
 | --- | ---: | ---: |
 | Bullet ammo | 116 | 116 |
 | Shell ammo | 116 | 116 |
-| Grenade ammo | 148 | 148 |
+| Grenade ammo | 144 | 144 |
 | Armor shard | 76 | 76 |
-| Small health | 128 | 128 |
+| Small health | 124 | 124 |
 
 `r_pickup_lod 1` enables these models by default in GL1/GLES1, GL3/GLES3 and the
 software renderer. Each camera selects independently: the pickup must be at

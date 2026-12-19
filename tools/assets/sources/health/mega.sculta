@@ -1,0 +1,6 @@
+# Oversize reserve canister. The two rings flare out from the sides.
+medical_canister = olive(extrude2d(oct(6.86,6.86,2.52),-10.43,3.23))
+base_rim = dark(loft([(-12.16,oct(7.28,7.28,3.45)),(-10.25,oct(7.09,7.09,2.54))],exact=true))
+sealed_lid = light(loft([(3.09,oct(7.58,7.58,2.63)),(5.46,oct(6.56,6.56,3.19))],exact=true))
+lid_marking = olive(extrude2d([(-4.31,-4.99),(4.31,-4.99),(4.31,3.63),(-4.31,3.63)],5.16,5.96))
+carry_handle = dark(grip(4.08,3.18,5.16,8.34,0.89,0.72,4.85))

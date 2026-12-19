@@ -213,7 +213,7 @@ static void test_spawn_and_orientation(void)
     owner=reset(false);add_slab(-1e6f,0,false);add_slab(600,1e6f,true);fire_mortar(owner,start,eye,down,500,480);
     e=&entities[10];strike=mortar_strike();
     assert(e->owner==owner&&e->movetype==MOVETYPE_NOCLIP&&e->solid==SOLID_NOT&&e->think==G_FreeEdict&&!e->touch);
-    assert(e->s.effects==EF_GRENADE&&!strcmp(models[e->s.modelindex],"models/objects/grenade/tris.md2"));
+    assert(e->s.effects==EF_GRENADE&&!strcmp(models[e->s.modelindex],"models/objects/mortar/tris.md2"));
     near(e->velocity[0],0);near(e->velocity[1],0);near(e->velocity[2],1500);near(e->nextthink,20.3f);
     assert(strike->owner==owner&&strike->dmg==500&&strike->solid==SOLID_NOT&&!strike->s.modelindex);
     near(strike->dmg_radius,480);near(strike->s.origin[0],10);near(strike->s.origin[1],117.5f);near(strike->s.origin[2],0);
@@ -227,7 +227,7 @@ static void test_spawn_and_orientation(void)
     /* Fired under a roof: no strike; the shell flies up into the roof as a live round. */
     owner=reset(false);add_slab(-1e6f,0,false);add_roof(200,240,-1e9f,1e9f,false);add_slab(800,1e6f,true);
     fire_mortar(owner,start,eye,down,500,480);e=last_projectile();
-    assert_common(e,owner,"models/objects/grenade/tris.md2",MOVETYPE_FLYMISSILE,EF_GRENADE);
+    assert_common(e,owner,"models/objects/mortar/tris.md2",MOVETYPE_FLYMISSILE,EF_GRENADE);
     assert(!strcmp(e->classname,"mortar")&&e->touch==Mortar_Touch&&e->think==Mortar_Explode&&e->dmg==500);
     near(e->dmg_radius,480);near(e->velocity[2],1500);near(e->nextthink,20+170/1500.0f+.5f);
     /* A target under a roof the shooter is not under: it lands on top of the roof. */
@@ -313,7 +313,7 @@ static void test_contacts_fuses_and_explosions(void)
     level.time=21.2f;e->think(e);
     near(e->s.origin[2],476);near(e->velocity[2],-1200);near(e->nextthink,22.1f);
     assert(e->movetype==MOVETYPE_FLYMISSILE&&e->solid==SOLID_BBOX&&e->clipmask==MASK_SHOT&&e->touch==Mortar_Touch);
-    assert(e->s.effects==EF_GRENADE&&!strcmp(models[e->s.modelindex],"models/objects/grenade/tris.md2"));
+    assert(e->s.effects==EF_GRENADE&&!strcmp(models[e->s.modelindex],"models/objects/mortar/tris.md2"));
     e->touch(e,owner,NULL,NULL);assert(e->inuse);
     e->touch(e,&target,NULL,NULL);assert(!e->inuse&&direct_damage==500&&direct_mod==MOD_MORTAR);
     assert(splash_damage==500&&splash_radius==480&&splash_mod==MOD_MORTAR&&bytes[1]==TE_MORTAR_EXPLOSION);

@@ -1,0 +1,11 @@
+# Z up. Broad artwork faces -Y and +Y.
+def olive(p) = p | mat("Field",color=(0.36,0.46,0.18),roughness=0.36)
+def edge(p) = p | mat("Graphite",color=(0.18,0.23,0.21),roughness=0.34)
+def nickel(p) = p | mat("Alloy",color=(0.64,0.7,0.66),roughness=0.32)
+def brass(p) = p | mat("Brass",color=(0.95,0.68,0.21),roughness=0.32)
+def tangerine(p) = p | mat("Sprue",color=(0.95,0.4,0.06),roughness=0.36)
+def sky(p) = p | mat("Blue tape",color=(0.19,0.52,0.75),roughness=0.41)
+def ring(r,n) = [(r*cos(2*pi*(i+0.5)/n),r*sin(2*pi*(i+0.5)/n)) for i in range(n)]
+def cham(x,y,c) = [(-x+c,-y),(x-c,-y),(x,-y+c),(x,y-c),(x-c,y),(-x+c,y),(-x,y-c),(-x,-y+c)]
+def pressed(path,w) = extrude2d(path,-w,w) | rot(90,0,0)
+def band(x,y,c,lo,hi) = extrude2d(cham(x,y,c),lo,hi)

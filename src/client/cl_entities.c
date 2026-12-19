@@ -282,7 +282,7 @@ CL_AddHelicopterCockpit(const centity_t *body)
 	{
 		entity_t needle = cabin;
 		needle.model = cl.helicopter_needle;
-		needle.angles[ROLL] = -sweep[i];
+		needle.angles[ROLL] = PP_AliasRollSign() * sweep[i];
 		VectorMA(cabin.origin, 21.0f, forward, needle.origin);
 		VectorMA(needle.origin, i ? 13.0f : -13.0f, right, needle.origin);
 		needle.origin[2] -= 12.5f;

@@ -1,0 +1,6 @@
+# Rifle ammunition chest. Wide molded deck over a tapered base.
+case_body = olive(loft([(-14.46,corners(13.61,8.39,2.44)),(7.23,corners(14.68,9.21,2.56))],exact=true))
+case_lid = dark(tin(15.26,9.85,2.56,5.72,8.75))
+latch_left = brass(box(2.48,1.78,6.84) | move(-10.75,-9.23,4.65))
+latch_right = brass(box(2.48,1.78,6.84) | move(10.75,-9.23,4.65))
+carry_handle = olive(slab([(-6.37,8.21),(-6.37,11.71),(-5.18,13.11),(5.18,13.11),(6.37,11.71),(6.37,8.21),(4.8,8.21),(4.8,11.65),(-4.8,11.65),(-4.8,8.21)],0.99) | move(0,7.47,0))

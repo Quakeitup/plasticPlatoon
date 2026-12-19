@@ -339,7 +339,7 @@ def main():
                 if a.ads:
                     action('ads 0 1')
                     ads_settled('ads-ready', [1])
-                    shot('ads', view='actual-model sights')
+                    shot('ads', view='scope mask' if a.weapon == 'Sniper Rifle' else 'actual-model sights')
                     assert state('ads')['clients'][0]['model_ads_blend'] == 1
                     if a.weapon == 'Shotgun':
                         frame_shot('ads-pump-back', 13, 'aimed pump fully retracted')
@@ -348,8 +348,10 @@ def main():
                         frame_shot('ads-fire', 5, 'aimed with bolt retracted')
                     elif a.weapon == 'Grenade Launcher':
                         frame_shot('ads-fire', 10, 'drum indexing while aimed')
-                    elif a.weapon in ('Rocket Launcher', 'Sniper Rifle', 'Mortar Cannon'):
+                    elif a.weapon in ('Rocket Launcher', 'Mortar Cannon'):
                         recoil_shot('ads-fire')
+                    # A fully raised sniper scope hides the viewmodel and stops
+                    # its recoil updates. Use normal attack input under the mask.
                     else:
                         rcon('+attack')
                         time.sleep(.1)

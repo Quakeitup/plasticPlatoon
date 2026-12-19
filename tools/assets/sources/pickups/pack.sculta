@@ -1,0 +1,8 @@
+# Injection frame carrying a matching hub and an open-ended spanner.
+frame = tangerine(extrude2d(cham(13.5,10.7,2.58),-1.24,1.24,holes=[cham(11.39,8.59,1.37)]) | rot(90,0,0))
+hub = brass(extrude2d(cham(3.96,3.96,1.72),-1.76,1.76,holes=[ring(1.88,8)]) | rot(90,0,0) | move(-6.06,0,1.1))
+wrench = brass(pressed([(-1.27,-5.7),(0,-6.54),(1.38,-5.73),(1.17,0.64),(3.54,2.65),(3.54,4.81),(1.68,6.27),(1.68,3.6),(0,2.74),(-1.68,3.6),(-1.68,6.27),(-3.54,4.81),(-3.54,2.65),(-1.17,0.64)],1.35) | move(5.73,0,0))
+runner = tangerine(box(1.39,1.47,18.84))
+gate_a = tangerine(box(3.63,1.13,1.18) | move(-1.46,0,1.1))
+gate_b = tangerine(box(5.6,1.13,1.18) | move(2.43,0,-2.14))
+tab = brass(pressed([(3.3,8.83),(10.22,8.83),(10.22,11.38),(9.53,12.08),(4,12.08),(3.3,11.38)],1.49))

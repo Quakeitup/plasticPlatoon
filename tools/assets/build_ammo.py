@@ -12,7 +12,9 @@ from asset_sources import source_bytes
 from md2_assets import MD2
 from build_m16 import encode_md2, texture_bytes as shared_texture_bytes
 from flamethrower_tanks import tank_texture
-from ammo_geometry import build_ammo, atlas_uvs, KINDS, LABELS, REGIONS
+from ammo_geometry import KINDS, LABELS, REGIONS
+from ammo_sculta import build_ammo, export, DEPENDENCIES as SCULTA_FILES
+from ammo_finish import texture
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = ROOT/'baseq2'
@@ -28,7 +30,7 @@ BASELINES = {'shells':dict(triangles=1000,position_vertices=456,file_bytes=49776
              'rockets':dict(triangles=500,position_vertices=252,file_bytes=22188),
              'cells':dict(triangles=899,position_vertices=453,file_bytes=39812),
              'slugs':dict(triangles=900,position_vertices=452,file_bytes=37512)}
-DEPENDENCIES = ('build_ammo.py','ammo_geometry.py','build_m16.py','m16_geometry.py','flamethrower_tanks.py')
+DEPENDENCIES = ('build_ammo.py','ammo_geometry.py','build_m16.py','m16_geometry.py','flamethrower_tanks.py',*SCULTA_FILES)
 COLORS = {'plastic':(42,64,29), 'dark':(24,36,18), 'edge':(59,82,39),
           'brass':(112,101,47), 'band':(85,88,36)}
 LETTER_COLOR = (198,203,160)
@@ -77,6 +79,7 @@ def stencil(draw, text, rectangle):
 
 
 def texture_bytes(kind):
+    """Original palette still used by the independently built flight models."""
     image = Image.new('RGB',(256,256),COLORS['plastic'])
     pixels = image.load()
     for material,(x,y,X,Y) in REGIONS.items():
@@ -110,17 +113,16 @@ def build_assets():
     assets = {}
     manifest = dict(schema=1,generator='tools/assets/build_ammo.py',
         dependencies_sha256={name:sha((ROOT/'tools/assets'/name).read_bytes()) for name in DEPENDENCIES},
-        source_archive=originals['source_archive'],method='original closed primitives; exact stencil labels; one static pose',
+        source_archive=originals['source_archive'],method='Sculta scenes, painted panels and wrapped surfaces, one static pose',
         labels='SHELLS and HEAVY BULLETS on both broad case faces and lid; cream stencil on green plastic',
         projectile_isolation='Rocket pickup uses skin_ammo.png; original shared projectile skin.png is untouched',
         models=[])
     for path,kind in MODELS.items():
         source = MD2.read(source_bytes(originals,'baseq2/'+path),source_compat=True)
         mesh = build_ammo(kind)
-        texture = texture_bytes(kind)
-        assets[TEXTURES[kind]] = texture
+        assets[TEXTURES[kind]] = texture(kind, texture_bytes(kind), GLYPHS, LETTER_COLOR)
         raw,validation = encode_md2(np.asarray(mesh['vertices'])[None],np.asarray(mesh['normals'])[None],
-                                    mesh['faces'],atlas_uvs(mesh),[TEXTURES[kind]],[source.names[0]])
+                                    mesh['faces'],np.asarray(mesh['uvs']),[TEXTURES[kind]],[source.names[0]])
         assets[path] = raw
         stats = MD2.read(raw).stats(); stats.pop('frame_names')
         entry = dict(path=path,kind=kind,baseline=BASELINES[kind],after=stats,
@@ -136,8 +138,12 @@ def build_assets():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--verify',action='store_true')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--verify',action='store_true')
+    modes.add_argument('--export-sculta',action='store_true')
     args = parser.parse_args()
+    if args.export_sculta:
+        export()
     assets,manifest = build_assets()
     outputs = {BASE/path:raw for path,raw in assets.items()}
     outputs[MANIFEST] = (json.dumps(manifest,indent=2)+'\n').encode()

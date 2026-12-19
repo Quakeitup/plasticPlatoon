@@ -514,6 +514,7 @@ assets:
 	python3 tools/assets/verify_flamethrower_runtime.py
 	python3 tools/assets/verify_mortar_runtime.py
 	python3 tools/assets/verify_ammo_runtime.py
+	python3 tools/assets/verify_field_pickups.py
 	python3 tools/assets/verify_health_runtime.py
 	python3 tools/assets/verify_armor_runtime.py
 	python3 tools/assets/verify_barrels_runtime.py
@@ -528,6 +529,7 @@ assets:
 	python3 tools/assets/build_pickup_lods.py --verify
 # These three sync commands each verify their result before returning.
 	python3 tools/assets/build_projectile_overlays.py
+	python3 tools/assets/build_vehicle_overlays.py --verify
 	python3 tools/assets/build_health_overlays.py
 	python3 tools/assets/build_dropship_overlays.py
 	python3 tools/assets/build_overlay.py --output "$(BINDIR)/baseq2/plastic-platoon.pk3" $(if $(filter Windows,$(YQ2_OSTYPE)),--platform windows)

@@ -1,0 +1,3 @@
+# Scout bracer. Flared sleeve with continuous interior and a shield-shaped face.
+Sleeve = revolve([(4.40,-5.1),(4.8,5.1),(3.97,5.1),(3.63,-5.1),(4.40,-5.1)],segs=6) | scale(1,0.76,1) | mat("Olive",color=(0.30,0.48,0.15))
+Shield = extrude2d([(-3.82,3.01),(-2.94,4.02),(2.94,4.02),(3.82,3.01),(3.38,-2.08),(0.82,-4.34),(-0.82,-4.34),(-3.38,-2.08)],2.59,3.69) | rot(90,0,0) | mat("Sage",color=(0.44,0.56,0.26))

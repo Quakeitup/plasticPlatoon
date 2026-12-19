@@ -15,7 +15,9 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/assets'))
 import build_ammo as builder
-from ammo_geometry import build_ammo, KINDS, LABELS, REGIONS
+from ammo_geometry import KINDS, LABELS
+from ammo_sculta import build_ammo
+from ammo_finish import MARKS, RECT
 from asset_sources import source_bytes
 from md2_assets import MD2, normal_table
 
@@ -54,8 +56,8 @@ class AmmoTests(unittest.TestCase):
                        check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
     def test_seven_static_models_reduce_original_budgets_and_preserve_frame_names(self):
-        counts = {'shells': 116, 'bullets': 116, 'grenades': 148, 'gl_ammo': 76,
-                  'rockets': 128, 'cells': 200, 'slugs': 200}
+        counts = {'shells': 116, 'bullets': 116, 'grenades': 144, 'gl_ammo': 76,
+                  'rockets': 124, 'cells': 176, 'slugs': 200}
         self.assertEqual(set(builder.MODELS.values()), set(KINDS))
         for path, kind in builder.MODELS.items():
             model = self.models[kind]
@@ -106,20 +108,28 @@ class AmmoTests(unittest.TestCase):
                     self.assertTrue(edges)
                     self.assertTrue(all(count == 2 for count in edges.values()))
 
-    def test_shell_and_bullet_cases_have_open_handles_closed_lids_latches_and_rails(self):
+    def test_shell_and_bullet_cases_have_open_handles_closed_lids_and_latches(self):
         for kind in ('shells', 'bullets'):
             mesh = self.meshes[kind]
             self.assertEqual({part['name'] for part in mesh['parts']},
-                             {'case_body', 'lid_seam', 'case_lid', 'latch_left', 'latch_right',
-                              'carry_handle', 'base_rail_front', 'base_rail_rear'})
+                             {'case_body', 'case_lid', 'latch_left', 'latch_right', 'carry_handle'})
             handle = self.part_points(mesh, 'carry_handle')
             lid = self.part_points(mesh, 'case_lid')
             body = self.part_points(mesh, 'case_body')
             self.assertGreater(handle[:, 2].max(), lid[:, 2].max() + 3.)
-            self.assertGreater(lid[:, 2].min(), body[:, 2].max())
-            # A ring must leave a real hole rather than being a painted block.
+            self.assertLess(lid[:, 2].min(), body[:, 2].max())
+            self.assertGreater(lid[:, 2].max(), body[:, 2].max())
+            # The swept handle seats into the lid and leaves a real opening.
+            self.assertLess(handle[:, 2].min(), lid[:, 2].max())
             part = self.part(mesh, 'carry_handle')
-            self.assertEqual(part['triangle_count'], 32)
+            a = part['first_triangle']
+            faces = np.asarray(mesh['faces'])[a:a + part['triangle_count']]
+            section = np.asarray(mesh['vertices'])[faces][:, :, [0, 2]]
+            low = lid[:, 2].max() + .25
+            high = handle[:, 2].max() - 1.8
+            for triangle in section:
+                self.assertTrue(triangle[:, 0].min() > 0 or triangle[:, 0].max() < 0
+                                or triangle[:, 1].min() > high or triangle[:, 1].max() < low)
             self.assertGreater(np.unique(handle[:, 0]).size, 2)
             self.assertGreater(np.unique(handle[:, 2]).size, 2)
 
@@ -132,46 +142,73 @@ class AmmoTests(unittest.TestCase):
                 mask = material & (np.sign(triangles.mean(axis=1)[:, 1]) == sign)
                 self.assertEqual(mask.sum(), 2)
                 points, uvs = triangles[mask].reshape(-1, 3), model.uvs[mask].reshape(-1, 2)
-                design = np.column_stack((points[:, 0], points[:, 2], np.ones(len(points))))
+                # A tapered side has different widths at the lid and the base.
+                # Test its stencil in the local horizontal span of each edge.
+                u = np.empty(len(points))
+                for z in np.unique(points[:, 2]):
+                    edge = points[:, 2] == z
+                    x = points[edge, 0]
+                    u[edge] = (x - x.min()) / np.ptp(x)
+                design = np.column_stack((u, points[:, 2], np.ones(len(points))))
                 coefficients = np.linalg.lstsq(design, uvs, rcond=None)[0]
                 self.assertGreater(coefficients[0, 0] * -sign, 0.)
                 self.assertLess(coefficients[1, 1], 0.)
                 self.assertLess(np.abs(design @ coefficients - uvs).max(), .001)
             mask = np.asarray(mesh['materials']) == 'lid_label'
-            self.assertEqual(mask.sum(), 2)
+            self.assertEqual(mask.sum(), 6)
             points, uvs = triangles[mask].reshape(-1, 3), model.uvs[mask].reshape(-1, 2)
             coefficients = np.linalg.lstsq(np.column_stack((points[:, :2], np.ones(len(points)))), uvs, rcond=None)[0]
             self.assertGreater(coefficients[0, 0], 0.)
             self.assertLess(coefficients[1, 1], 0.)
 
     def test_label_atlases_contain_exact_high_contrast_readable_stencil_letters(self):
-        for kind in KINDS:
+        for kind, marks in MARKS.items():
+            self.assertEqual(' '.join(word for word, _ in marks), LABELS[kind])
             image = np.asarray(Image.open(io.BytesIO(self.assets[builder.TEXTURES[kind]])))
             self.assertEqual(image.shape, (256, 256, 3))
-            for material in ('label', 'lid_label'):
-                x, y, X, Y = REGIONS[material]
-                text = LABELS[kind]
-                columns = len(text) * 6 - 1
-                scale = min((X - x - 18) // columns, (Y - y - 16) // 7)
-                left = (X - x - columns * scale) // 2
-                top = (Y - y - 7 * scale) // 2
-                expected = np.zeros((Y - y, X - x), dtype=bool)
-                for index, letter in enumerate(text):
-                    for row, bits in enumerate(builder.GLYPHS[letter]):
-                        for col, on in enumerate(bits):
-                            if on == '1':
-                                a, b = left + (index * 6 + col) * scale, top + row * scale
-                                expected[b:b + scale, a:a + scale] = True
-                actual = np.all(image[y:Y, x:X] == builder.LETTER_COLOR, axis=2)
+            for material in ('label', 'lid_label') if kind in ('shells','bullets') else ('card',):
+                self.assertIn(material, self.meshes[kind]['materials'])
+                x, y, X, Y = RECT[material]
+                panel = image[y:Y, x:X]
+                expected = np.zeros(panel.shape[:2], dtype=bool)
+                for word, (l, t, r, b) in marks:
+                    if material == 'lid_label':
+                        t -= 6
+                        b -= 6
+                    glyphs = np.hstack([np.column_stack((
+                        np.array([list(row) for row in builder.GLYPHS[letter]]) == '1',
+                        np.zeros(7, dtype=bool))) for letter in word])[:, :-1]
+                    xs = np.rint(np.linspace(l, r, glyphs.shape[1] + 1)).astype(int)
+                    ys = np.rint(np.linspace(t, b, 8)).astype(int)
+                    expected[t:b, l:r] = np.repeat(np.repeat(
+                        glyphs, np.diff(xs), axis=1), np.diff(ys), axis=0)
                 with self.subTest(kind=kind, material=material):
-                    self.assertGreater(scale, 1)
+                    actual = np.all(panel == builder.LETTER_COLOR, axis=2)
                     np.testing.assert_array_equal(actual, expected)
-                    self.assertGreater(image[y:Y, x:X][expected].mean() - image[y:Y, x:X][~expected].mean(), 100.)
+                    self.assertGreater(panel[expected].mean() - panel[~expected].mean(), 100.)
+
+    def test_frag_and_rocket_wrap_bands_and_vr_grenade_tiles(self):
+        for kind in ('grenades', 'rockets'):
+            atlas = np.asarray(Image.open(io.BytesIO(self.assets[builder.TEXTURES[kind]])))
+            legacy = np.asarray(Image.open(io.BytesIO(builder.texture_bytes(kind))))
+            np.testing.assert_array_equal(atlas[:64], legacy[:64])
+            self.assertIn('wrap', self.meshes[kind]['materials'])
+            self.assertGreater(np.max(atlas[64:240, :, 0]), 200)
 
     def test_five_other_ammo_shapes_have_distinct_functional_details(self):
         names = {kind: {part['name'] for part in mesh['parts']} for kind, mesh in self.meshes.items()}
         self.assertTrue({'grenade_body', 'fuse', 'safety_lever', 'pull_ring'} <= names['grenades'])
-        self.assertEqual(names['gl_ammo'], {'launcher_round'})
+        self.assertEqual(names['gl_ammo'], {'round_left', 'round_right', 'holder'})
+        shoe = self.part_points(self.meshes['gl_ammo'], 'holder')
+        for side, sign in [('left', -1), ('right', 1)]:
+            pts = self.part_points(self.meshes['gl_ammo'], 'round_' + side)
+            self.assertGreater((sign * pts[:, 0]).min(), 0.)
+            self.assertLess(pts[:, 2].min(), shoe[:, 2].max())
+            cap = pts[pts[:, 2] == pts[:, 2].max()]
+            self.assertGreater(np.ptp(cap[:, 0]), 2.0)
+            self.assertGreater(np.ptp(cap[:, 1]), 2.0)
+        atlas = Image.open(io.BytesIO(self.assets[builder.TEXTURES['gl_ammo']]))
+        self.assertEqual(atlas.getpixel((168, 173)), (226, 178, 31))
         self.assertTrue({'rocket_body', 'rocket_nozzle'} | {'rocket_fin_' + str(i) for i in range(4)} <= names['rockets'])
         self.assertTrue({'fuel_tank_left', 'fuel_tank_right', 'tank_manifold', 'tank_label_strap'} <= names['cells'])
         self.assertTrue({'rounds_clip', 'clip_back'} | {'sniper_round_' + str(i) for i in range(4)} <= names['slugs'])
@@ -185,8 +222,8 @@ class AmmoTests(unittest.TestCase):
     def test_fuel_pickup_matches_the_backpack_tank_finish(self):
         with Image.open(io.BytesIO(self.assets[builder.TEXTURES['cells']])) as pickup:
             with Image.open(ROOT/'baseq2/models/weapons/v_hyperb/skin.png') as backpack:
-                self.assertEqual(pickup.crop((192,0,256,64)).tobytes(),
-                                 backpack.crop((64,64,128,128)).tobytes())
+                self.assertEqual(pickup.crop(RECT["tank"]).tobytes(),
+                                 backpack.crop((0,192,128,256)).tobytes())
 
     def test_near_and_far_ammo_identity_and_registered_ownership(self):
         import build_platoon
@@ -217,7 +254,8 @@ class AmmoTests(unittest.TestCase):
             raw = (ROOT / 'baseq2' / path).read_bytes()
             self.assertEqual(builder.sha(raw), '9cc6122b646e70b0bfde420163bfaa8fed18b6671143da6721189593b9448b72')
             original = Image.open(io.BytesIO(archive.read('baseq2/' + path)))
-            original.thumbnail((256, 256), Image.Resampling.LANCZOS)
+            # Match md2_assets.resize_texture's single Lanczos pass on every Pillow version.
+            original = original.resize((256, 256), Image.Resampling.LANCZOS)
             np.testing.assert_array_equal(np.asarray(Image.open(io.BytesIO(raw))), np.asarray(original))
 
 

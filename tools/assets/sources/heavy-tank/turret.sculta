@@ -1,0 +1,14 @@
+# Angled cast cheeks and bustle. The whole turret rotates around (0,0,0).
+bearing = shade(extrude2d(ring(19,10),0,4.3))
+casting = sand(loft([(2.1,deck(-21,25,18.8,9,5)),(5.6,deck(-26.4,29.83,23.11,12.9,5.5)),(16.4,deck(-24,22.16,20.94,10.5,5)),(19.2,deck(-21,19,18,10.5,4))],exact=true))
+bustle = shade(side([(-29,7.44),(-27,4.63),(-22,4.63),(-22,16.8),(-27,16.8),(-29,15.03)],14.6))
+mantlet = shade(loft([(2.91,deck(20,33,9.41,2.2,2.2)),(12.9,deck(20,33,9.41,2.2,2.2)),(16.7,deck(20,29,7.61,1.9,1.9))],exact=true))
+# The last two rings face inwards. Keep the recessed bore and the flare lip on the same solid.
+barrel = sand(revolve([(0,31),(4.73,31),(4.73,38.55),(3.98,40.57),(3.98,47.8),(3.41,49.23),(3.41,64.8),(5.42,67.34),(5.42,78.38),(4.56,80),(3.05,80),(3.05,72),(0,72)],segs=8) | rot(0,0,22.5) | rot(0,90,0) | move(0,0,8))
+coaxMount = shade(side([(21,4.76),(32.24,4.76),(32.24,11.83),(27,14.56),(21,14.56)],3.3) | move(0,-13,0))
+coax = dark(revolve([(0,31),(1.61,31),(1.61,45.6),(2.14,46.6),(2.14,50),(0,50)],segs=6) | rot(0,90,0) | move(0,-13,8))
+# The off-center hatch, lifting bail, prism and commander sight clear the cannon.
+cupola = lip(loft([(18.7,ring(8.9,10)),(22.38,ring(8.9,10)),(23.27,ring(7.88,10))],exact=true) | move(-6.5,5.3,0))
+handle = shade(side([(-4.6,22.91),(-4.6,24.8),(4.6,24.8),(4.6,22.91),(2.97,22.91),(2.97,23.79),(-2.97,23.79),(-2.97,22.91)],1) | move(-6.5,5.3,0))
+optic = shade(side([(4.5,18.7),(5.41,22.74),(12.25,22.74),(12.25,18.7)],4.21) | move(0,-8.2,0))
+visor = shade(side([(19.3,7.56),(30.13,7.56),(30.13,13.15),(24.78,15.8),(19.3,15.8)],3.34) | move(0,12.09,0))

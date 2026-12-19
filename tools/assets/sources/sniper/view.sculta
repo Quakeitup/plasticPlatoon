@@ -1,0 +1,5 @@
+del("pad")
+del("trigger")
+del("brace")
+stock = stock | move(0.26,0,0)
+scope = deep(optic(12))

@@ -2,18 +2,30 @@
   "schema": 1,
   "generator": "tools/assets/build_armor.py",
   "dependencies_sha256": {
-    "build_armor.py": "c9f63feaf1e97d0aba6b1cdb9fc5cec24ac3a77f15dc6daa424753bf023c7a7e",
+    "build_armor.py": "f835c2661a7e7bdae3dbe9b196efef5cbbc22ac7ade1fea507f78c3dd65d7931",
     "armor_geometry.py": "9848d87860843af5b59072f431cc6ac8581f51e3e7162f2ddc95a7457b42e8d9",
     "pickup_normals.py": "9a573f8fac16d815c3ec8e28f8fd9f27183c016335e05642e5507905d2f48e3d",
     "build_m16.py": "fece385194a13aab83120d3c8c483651e58612a224bbd59044190da4e6a46687",
-    "m16_geometry.py": "d42618e8e44456a2e48cb78f1114fc0833311392524a43c9ac0c986eb7b3ead4"
+    "m16_geometry.py": "d42618e8e44456a2e48cb78f1114fc0833311392524a43c9ac0c986eb7b3ead4",
+    "armor_sculta.py": "56b27d18f5780754336d5937a163bf20955bc15a3dbbbb3cc53f6966766fbc3a",
+    "armor_finish.py": "f87b7d597fd63500dac2632c38726433209429624988314ae8044c35b3da6ee4",
+    "sculta_mesh.py": "588158058cd7aa90c7a8abf2f126d486da7743ccefca9a2c765158808f80a67d",
+    "sources/armor/shard.sculta": "d8c204aab24b1f48821ea6ad54dc79b4d9a199e2432dd2ecc1a1d05259eff7a0",
+    "sources/armor/shard.glb": "c24522f18bf6869fe5101cae905057a6a06a21f7af90b2a2be1cbce32a815b53",
+    "sources/armor/jacket.sculta": "f57b4942454d6d1b66aee91982c9865e5c264b92bfa1a1ecbc9680abcc355d1a",
+    "sources/armor/jacket.glb": "613c97a4c891920c653b59a0239432bcfe29626097bf549616d7b90d2f278cd5",
+    "sources/armor/combat.sculta": "d95d98814005e7f850f66a3f6af6b059c39eb582b97f8e5c1b48ff4947aa6257",
+    "sources/armor/combat.glb": "9bde51012acafae06ace8873bb2ff9c6dc9c200117ed87e1341924bdb6cdb6ce",
+    "sources/armor/body.sculta": "e0b7c16fdde42166dc5026669c6fb8e598ff58b47e9bc208034bc817a4f81a21",
+    "sources/armor/body.glb": "1b937a6afb1c9fcada6c9108546822229f9e632d5c05a72f4a76923a17888973",
+    "sources/armor/exports.json": "f9c53b1593692ac78b0ce2880be5da656f4230233cfbf0f3e46d9254078c9bc8"
   },
   "source_archive": {
     "path": "tools/assets/sources/pickups-local.pk3",
     "sha256": "6c6dcc1d9a9a44aa666285a9add3ff439fc5561791e46529ef91b7ee5866bf37",
     "origin": "Original owner-authored Plastic Platoon pickup models and textures"
   },
-  "method": "original closed primitives with real cuff, helmet, neck and arm openings; one static pose",
+  "method": "Closed Sculta meshes with open cuff, helmet, neck and arm channels in one static pose",
   "shading": "smooth outer/inner helmet dome, cuffs and boot uppers; flat rims, soles, plates and straps retain creases",
   "gameplay": "Existing paths, armor amounts, protection, salvage, caps, rotation and respawn are unchanged",
   "models": [
@@ -27,8 +39,8 @@
       },
       "after": {
         "triangles": 76,
-        "position_vertices": 128,
-        "render_vertices": 144,
+        "position_vertices": 96,
+        "render_vertices": 108,
         "frames": 1,
         "skin_references": [
           "models/items/armor/shard/skin.png"
@@ -37,46 +49,46 @@
           256,
           256
         ],
-        "gl_command_primitives": 37,
+        "gl_command_primitives": 29,
         "gl_command_triangles": 76,
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
-        "file_bytes": 3628,
-        "sha256": "07309f504966f73528a08d20c1252bb3ee3ad1a7d9e9120869fa1836ab929119",
+        "file_bytes": 3256,
+        "sha256": "213ae61bdcee1f6b9959718587447c819b0c4a33f372888b45b7a7ea269d7ede",
         "bounds": [
           [
-            -4.599999904632568,
-            -3.1500000953674316,
+            -4.800000190734863,
+            -3.690000057220459,
             -5.099999904632568
           ],
           [
-            4.59999992698431,
-            2.7712810710072517,
+            4.800000376999378,
+            3.1592601891607046,
             5.099999867379665
           ]
         ]
       },
       "validation": {
-        "max_vertex_quantization_error": 0.022499745226,
-        "minimum_quantized_double_triangle_area": 1.64034738126,
+        "max_vertex_quantization_error": 0.0226644818349,
+        "minimum_quantized_double_triangle_area": 1.45671848105,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
       "parts": [
         {
-          "name": "open_wrist_guard",
+          "name": "Shield",
           "first_triangle": 0,
-          "triangle_count": 48
+          "triangle_count": 28
         },
         {
-          "name": "guard_plate",
-          "first_triangle": 48,
-          "triangle_count": 28
+          "name": "Sleeve",
+          "first_triangle": 28,
+          "triangle_count": 48
         }
       ],
       "lod": {
         "path": "models/items/armor/shard/lod1.md2",
-        "sha256": "07309f504966f73528a08d20c1252bb3ee3ad1a7d9e9120869fa1836ab929119",
+        "sha256": "213ae61bdcee1f6b9959718587447c819b0c4a33f372888b45b7a7ea269d7ede",
         "method": "same authored low-budget wrist guard at every distance"
       }
     },
@@ -90,8 +102,8 @@
       },
       "after": {
         "triangles": 248,
-        "position_vertices": 352,
-        "render_vertices": 400,
+        "position_vertices": 300,
+        "render_vertices": 340,
         "frames": 1,
         "skin_references": [
           "models/items/armor/jacket/skin.png"
@@ -100,71 +112,71 @@
           256,
           256
         ],
-        "gl_command_primitives": 100,
+        "gl_command_primitives": 99,
         "gl_command_triangles": 248,
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
-        "file_bytes": 10616,
-        "sha256": "e4ca0e64712f560e67bedb87ed6cb6ba3904b0927688f9c2d9f1eca1aea52300",
+        "file_bytes": 10316,
+        "sha256": "2520706ec298337e8314235f8bfac6a0550ba9402c4a1ea92aee1bd2131fdd8c",
         "bounds": [
           [
-            -11.600000381469727,
-            -8.800000190734863,
+            -12.649999618530273,
+            -9.020000457763672,
             -11.800000190734863
           ],
           [
-            11.600000515580177,
-            8.500000298023224,
+            12.650000393390656,
+            8.37000010162592,
             10.599999234080315
           ]
         ]
       },
       "validation": {
-        "max_vertex_quantization_error": 0.0587947715641,
-        "minimum_quantized_double_triangle_area": 1.91344265015,
+        "max_vertex_quantization_error": 0.0616422649223,
+        "minimum_quantized_double_triangle_area": 2.01993954336,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
       "parts": [
         {
-          "name": "sole_left",
+          "name": "CuffL",
           "first_triangle": 0,
-          "triangle_count": 28
-        },
-        {
-          "name": "foot_left",
-          "first_triangle": 28,
-          "triangle_count": 28
-        },
-        {
-          "name": "open_boot_shaft_left",
-          "first_triangle": 56,
           "triangle_count": 48
         },
         {
-          "name": "shin_plate_left",
-          "first_triangle": 104,
-          "triangle_count": 20
+          "name": "CuffR",
+          "first_triangle": 48,
+          "triangle_count": 48
         },
         {
-          "name": "sole_right",
+          "name": "FootL",
+          "first_triangle": 96,
+          "triangle_count": 28
+        },
+        {
+          "name": "FootR",
           "first_triangle": 124,
           "triangle_count": 28
         },
         {
-          "name": "foot_right",
+          "name": "PlateL",
           "first_triangle": 152,
+          "triangle_count": 20
+        },
+        {
+          "name": "PlateR",
+          "first_triangle": 172,
+          "triangle_count": 20
+        },
+        {
+          "name": "TreadL",
+          "first_triangle": 192,
           "triangle_count": 28
         },
         {
-          "name": "open_boot_shaft_right",
-          "first_triangle": 180,
-          "triangle_count": 48
-        },
-        {
-          "name": "shin_plate_right",
-          "first_triangle": 228,
-          "triangle_count": 20
+          "name": "TreadR",
+          "first_triangle": 220,
+          "triangle_count": 28
         }
       ]
     },
@@ -178,8 +190,8 @@
       },
       "after": {
         "triangles": 168,
-        "position_vertices": 288,
-        "render_vertices": 328,
+        "position_vertices": 164,
+        "render_vertices": 164,
         "frames": 1,
         "skin_references": [
           "models/items/armor/combat/skin.png"
@@ -188,46 +200,46 @@
           256,
           256
         ],
-        "gl_command_primitives": 84,
+        "gl_command_primitives": 50,
         "gl_command_triangles": 168,
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
-        "file_bytes": 7872,
-        "sha256": "7a7dc0766be4dbebb34e261a48683e13a4e77579cd079758e2e04c3140a89eca",
+        "file_bytes": 6420,
+        "sha256": "209fdd111301646ecb242adedd72f16254c31c9098756d9d93182e8444055567",
         "bounds": [
           [
-            -8.449999809265137,
-            -9.399999618530273,
-            -8.550000190734863
+            -8.637530326843262,
+            -9.457220077514648,
+            -8.640000343322754
           ],
           [
-            8.449999943375587,
-            9.400000780820847,
-            8.549999929964542
+            8.637530200183392,
+            9.457220681011677,
+            8.549999848008156
           ]
         ]
       },
       "validation": {
-        "max_vertex_quantization_error": 0.0524256466939,
-        "minimum_quantized_double_triangle_area": 0.410434143426,
+        "max_vertex_quantization_error": 0.0559229542494,
+        "minimum_quantized_double_triangle_area": 1.63725028048,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
       "parts": [
         {
-          "name": "hollow_helmet_shell",
+          "name": "Crest",
           "first_triangle": 0,
-          "triangle_count": 124
+          "triangle_count": 24
         },
         {
-          "name": "chin_strap",
-          "first_triangle": 124,
+          "name": "Dome",
+          "first_triangle": 24,
+          "triangle_count": 112
+        },
+        {
+          "name": "Strap",
+          "first_triangle": 136,
           "triangle_count": 32
-        },
-        {
-          "name": "helmet_badge",
-          "first_triangle": 156,
-          "triangle_count": 12
         }
       ]
     },
@@ -241,8 +253,8 @@
       },
       "after": {
         "triangles": 212,
-        "position_vertices": 328,
-        "render_vertices": 384,
+        "position_vertices": 372,
+        "render_vertices": 372,
         "frames": 1,
         "skin_references": [
           "models/items/armor/body/skin.png"
@@ -255,80 +267,70 @@
         "gl_command_triangles": 212,
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
-        "file_bytes": 9608,
-        "sha256": "1bee2ce536908ecc09eea851487cfb397b77a54c3961d04b6e4691ac02508d69",
+        "file_bytes": 9852,
+        "sha256": "398c957b443308cafd560d9585f2e8f405d4afd1fc80ff45dd47c47599d3d403",
         "bounds": [
           [
-            -10.0,
-            -8.949999809265137,
-            -11.800000190734863
+            -10.100000381469727,
+            -9.3100004196167,
+            -11.760000228881836
           ],
           [
-            10.000000707805157,
-            6.99999962002039,
-            11.799999542534351
+            10.100000694394112,
+            6.800000824034214,
+            11.799999050796032
           ]
         ]
       },
       "validation": {
-        "max_vertex_quantization_error": 0.055716908331,
-        "minimum_quantized_double_triangle_area": 4.63108013566,
+        "max_vertex_quantization_error": 0.0506959241378,
+        "minimum_quantized_double_triangle_area": 2.28810817588,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
       "parts": [
         {
-          "name": "chest_armor_panel",
+          "name": "Back",
           "first_triangle": 0,
-          "triangle_count": 52
+          "triangle_count": 48
         },
         {
-          "name": "waist_band_chest",
-          "first_triangle": 52,
+          "name": "Chest",
+          "first_triangle": 48,
+          "triangle_count": 48
+        },
+        {
+          "name": "PocketC",
+          "first_triangle": 96,
           "triangle_count": 12
         },
         {
-          "name": "back_armor_panel",
-          "first_triangle": 64,
-          "triangle_count": 52
+          "name": "PocketL",
+          "first_triangle": 108,
+          "triangle_count": 20
         },
         {
-          "name": "waist_band_back",
-          "first_triangle": 116,
-          "triangle_count": 12
-        },
-        {
-          "name": "shoulder_bridge_left",
+          "name": "PocketR",
           "first_triangle": 128,
-          "triangle_count": 12
+          "triangle_count": 20
         },
         {
-          "name": "shoulder_bridge_right",
-          "first_triangle": 140,
-          "triangle_count": 12
+          "name": "ShoulderL",
+          "first_triangle": 148,
+          "triangle_count": 20
         },
         {
-          "name": "side_bridge_left",
-          "first_triangle": 152,
-          "triangle_count": 12
+          "name": "ShoulderR",
+          "first_triangle": 168,
+          "triangle_count": 20
         },
         {
-          "name": "side_bridge_right",
-          "first_triangle": 164,
-          "triangle_count": 12
-        },
-        {
-          "name": "front_pouch_left",
-          "first_triangle": 176,
-          "triangle_count": 12
-        },
-        {
-          "name": "front_pouch_center",
+          "name": "SideL",
           "first_triangle": 188,
           "triangle_count": 12
         },
         {
-          "name": "front_pouch_right",
+          "name": "SideR",
           "first_triangle": 200,
           "triangle_count": 12
         }
@@ -338,48 +340,48 @@
   "files": [
     {
       "path": "models/items/armor/body/skin.png",
-      "bytes": 1432,
-      "sha256": "1670931a54465160c3324f20886b24ac465d4e2a7f6f1563ae9a721250ba435a"
+      "bytes": 4653,
+      "sha256": "33fafeac427920beb571e278a62a2db03ce9ef716384a924161265ca13d86fc6"
     },
     {
       "path": "models/items/armor/body/tris.md2",
-      "bytes": 9608,
-      "sha256": "1bee2ce536908ecc09eea851487cfb397b77a54c3961d04b6e4691ac02508d69"
+      "bytes": 9852,
+      "sha256": "398c957b443308cafd560d9585f2e8f405d4afd1fc80ff45dd47c47599d3d403"
     },
     {
       "path": "models/items/armor/combat/skin.png",
-      "bytes": 1435,
-      "sha256": "fae047343070bad46648265c3b02ac1a7089af1bb3a08492dec1623eff7e8c6e"
+      "bytes": 3090,
+      "sha256": "395dafe60ba2d0439460844eace09869fb28c70816f8e6f0a9665699c26be9ef"
     },
     {
       "path": "models/items/armor/combat/tris.md2",
-      "bytes": 7872,
-      "sha256": "7a7dc0766be4dbebb34e261a48683e13a4e77579cd079758e2e04c3140a89eca"
+      "bytes": 6420,
+      "sha256": "209fdd111301646ecb242adedd72f16254c31c9098756d9d93182e8444055567"
     },
     {
       "path": "models/items/armor/jacket/skin.png",
-      "bytes": 1428,
-      "sha256": "0a8be77b2175899ffa4d242b280d053c4598da88e859466b50768f568d5148e1"
+      "bytes": 3838,
+      "sha256": "3e574279d6014f2ebaad08920aedb4fa1bcad8eb48d41228c97bfcfdb6412fb9"
     },
     {
       "path": "models/items/armor/jacket/tris.md2",
-      "bytes": 10616,
-      "sha256": "e4ca0e64712f560e67bedb87ed6cb6ba3904b0927688f9c2d9f1eca1aea52300"
+      "bytes": 10316,
+      "sha256": "2520706ec298337e8314235f8bfac6a0550ba9402c4a1ea92aee1bd2131fdd8c"
     },
     {
       "path": "models/items/armor/shard/lod1.md2",
-      "bytes": 3628,
-      "sha256": "07309f504966f73528a08d20c1252bb3ee3ad1a7d9e9120869fa1836ab929119"
+      "bytes": 3256,
+      "sha256": "213ae61bdcee1f6b9959718587447c819b0c4a33f372888b45b7a7ea269d7ede"
     },
     {
       "path": "models/items/armor/shard/skin.png",
-      "bytes": 1453,
-      "sha256": "e83188f424bd311345e6abfa41bf38d10ec932f9b463e32b6eb61eadb5133200"
+      "bytes": 2519,
+      "sha256": "fd799b0230372a3206342bfc524dcb7707d58379ca4cb32b86975bbd4e1ad165"
     },
     {
       "path": "models/items/armor/shard/tris.md2",
-      "bytes": 3628,
-      "sha256": "07309f504966f73528a08d20c1252bb3ee3ad1a7d9e9120869fa1836ab929119"
+      "bytes": 3256,
+      "sha256": "213ae61bdcee1f6b9959718587447c819b0c4a33f372888b45b7a7ea269d7ede"
     }
   ]
 }

@@ -1,0 +1,28 @@
+{
+  "inputs": {
+    "build_field_pickups.py": "87757f9d9c836d338f0de0accb21212d7f4491dbd68182d0b96abb583e857943",
+    "build_sprues.py": "7824e5a9d64e6994895b3284d96422288d135883a532ce50b4165e875c410922",
+    "field_finish.py": "e78e24c8601a19bd29539074589783ceddef5c23796094a2fbca41ce98b0900a",
+    "sculta_mesh.py": "588158058cd7aa90c7a8abf2f126d486da7743ccefca9a2c765158808f80a67d",
+    "build_m16.py": "fece385194a13aab83120d3c8c483651e58612a224bbd59044190da4e6a46687",
+    "m16_geometry.py": "d42618e8e44456a2e48cb78f1114fc0833311392524a43c9ac0c986eb7b3ead4",
+    "verify_field_pickups.py": "d6fe7623fe5bc8023f82f07fd4ad05d9d87d1175aa1a2e235d767c21d1cc9a16",
+    "sources/pickups/exports.json": "e94876df8c9540814bb31db4474132898280e23ef1caed223fb87b9ea7e2e920"
+  },
+  "files": {
+    "models/items/ammo/light_bullets/skin.png": "b90483cd1be11f4dc2641f782deb4612875b1d9d735ef1b53fbd44f6b14994a7",
+    "models/items/ammo/light_bullets/tris.md2": "80bea48e907cf0c6b4f8b682cbb1e2ce2432bfecada195bf7e6a83d510a0877b",
+    "models/items/ammo/mortar/skin.png": "7fe835a08d1c18ba4a7c7777f139e5a998e647cd5fdf73c50718df8de3fd45b2",
+    "models/items/ammo/mortar/tris.md2": "222d0a4f627c097823a164f232da72b3a6caa4912b5fac982366e944fe9f5d87",
+    "models/items/ammo/prox_mines/skin.png": "1750f2cb857d54cd3696af4f9a82eff94fee892740baeb2dfa4d42fca9142005",
+    "models/items/ammo/prox_mines/tris.md2": "12b01c9cd7b59e0b5365127c2607dc83289751a96bd84bac39540f083f671596",
+    "models/items/keys/power/skin.png": "746d5bb6f6fcf546b66d1f5431b1e7d8404ecfc4d6c682722f018604276b0c3b",
+    "models/items/keys/power/tris.md2": "50f6f57164de1cfd72a9fff008a09b339cc899e5894445b4b41281d7e545e5c5",
+    "models/items/sprues/single.md2": "b87e2877803a6514b637ff84713c6993f976ed6221f6c19c24e068a61590472e",
+    "models/items/sprues/skin.png": "6f9103518314bc20b59da3a0d3f8a4f76f9e1c450a2665916242193b4dd33a3f",
+    "models/items/sprues/tris.md2": "fb784cb9e4455c956bf92b0f0094b1049e4a439f19c71d59fc1655399cd9f68b",
+    "models/objects/mortar/tris.md2": "93652f71655d234363f001e6cf67bc973a55b0a205570c4488093205cfa66e3f",
+    "pics/i_sprue.png": "293cd6f130c20c7fb94b71624d143aeb59adc619a4e0bbaebc093091f7dd0ad3",
+    "pics/i_sprues.png": "ef429067c715f8b319f5b2fcfe5a0c2d9ca3e630bd1e50a473baa479ab4fbb1d"
+  }
+}

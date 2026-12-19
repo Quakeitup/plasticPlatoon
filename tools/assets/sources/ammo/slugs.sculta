@@ -1,0 +1,8 @@
+# Brass rifle rounds in a shallow green, stepped clip.
+def rifle(x) = brass(loft([(-12.99,ring(2.14,6)),(-4.43,ring(2.14,6)),(-3.33,ring(1.13,6)),(0.79,ring(0.29,6))],exact=true) | move(x,0,0))
+sniper_round_0 = rifle(-8.79)
+sniper_round_1 = rifle(-2.93)
+sniper_round_2 = rifle(2.93)
+sniper_round_3 = rifle(8.79)
+rounds_clip = olive(box(23.84,4.69,4.15) | move(0,0,-12.04))
+clip_back = dark(box(22.31,1.27,5.27) | move(0,2.48,-10.29))

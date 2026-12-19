@@ -1471,7 +1471,7 @@ Mortar_Drop(edict_t *ent)
 	ent->clipmask = MASK_SHOT;
 	ent->solid = SOLID_BBOX;
 	ent->s.effects |= EF_GRENADE;
-	ent->s.modelindex = gi.modelindex("models/objects/grenade/tris.md2");
+	ent->s.modelindex = gi.modelindex("models/objects/mortar/tris.md2");
 	ent->touch = Mortar_Touch;
 	/* Fallback in case it never touches anything. */
 	ent->think = Mortar_Explode;
@@ -1530,7 +1530,7 @@ fire_mortar(edict_t *self, vec3_t start, vec3_t eye, vec3_t aimdir,
 	VectorSet(shell->avelocity, 0, 0, 300);
 	shell->s.angles[PITCH] = -90; /* nose up */
 	shell->s.effects |= EF_GRENADE;
-	shell->s.modelindex = gi.modelindex("models/objects/grenade/tris.md2");
+	shell->s.modelindex = gi.modelindex("models/objects/mortar/tris.md2");
 	shell->owner = self;
 
 	sky = Mortar_TraceUp(start, self, hit);

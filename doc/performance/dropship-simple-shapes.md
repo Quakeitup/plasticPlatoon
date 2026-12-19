@@ -1,6 +1,6 @@
 # Authored friendly green dropship
 
-The player's green transport has an original low-poly body and main rotor.
+The [Sculta T-07](../../tools/assets/sources/dropship/README.md) has an olive body and four-blade main rotor.
 The wide troop cabin has framed cockpit glazing, star-marked cargo doors and
 step sponsons. The shrouded tail fan, molded skids and swept main rotor tips
 read from side and overhead views. Both meshes use one 256 by 256 RGB atlas.
@@ -13,11 +13,14 @@ behavior keep their existing values.
 
 ## Asset budgets
 
-| Part | Previous triangles | Current triangles | Reduction |
-| --- | ---: | ---: | ---: |
-| Body | 2,580 | 680 | 73.6% |
-| Main rotor | 411 | 80 | 80.5% |
-| Combined | 2,991 | 760 | 74.6% |
+| Assembly | Triangles | Render vertices |
+| --- | ---: | ---: |
+| Previous dedicated transport | 760 | 1,313 |
+| T-07 body | 660 | 1,076 |
+| T-07 main rotor | 80 | 148 |
+| T-07 combined | 740 | 1,224 |
+
+The earlier shared body and rotor used 2,580 and 411 triangles respectively.
 
 `dropship-manifest.json` records every output hash, decoded geometry count,
 quantization check, material group, bound and attachment anchor. Geometry
@@ -44,7 +47,7 @@ Infiltration.
 `build_dropship_overlays.py` synchronizes the three dedicated files in
 `operation-endline.pk3`, `operation-garden-infiltration.pk3` and
 `operation-sandstorm-preview.pk3`. It verifies 91 immutable Endline members,
-46 Garden Infiltration members and 55 Sandstorm members. The separate
+56 Garden Infiltration members and 55 Sandstorm members. The separate
 health archive gate verifies Sandstorm's booster model and atlas.
 
 Each shared-archive gate excludes only the fixed, registered paths of the

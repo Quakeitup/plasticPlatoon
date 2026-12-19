@@ -3,18 +3,18 @@
   "model": "models/monsters/soldier/weapon_rocket.md2",
   "sources": {
     "archived:models/monsters/soldier/weapon_machinegun.md2": "a80c9f9d49ff31e733b7ff49e9678fbeec2980a60c2253562a30eff369a77b08",
-    "players/soldier/w_rlauncher.md2": "b1e65e3cfeae5c1be0562406493df5c4343f23031d9d9c0ce8d133d187ecbfe2",
+    "players/soldier/w_rlauncher.md2": "aa73da9389205d50641395e6793878b1feb43a7faf5a6da4d4b78a6d721d29cf",
     "models/monsters/soldier/tris.md2": "9363f8d2fcb22c0d738ddf12f33a7e873ecb30f7badc8d704ecc565c812a2f05"
   },
-  "method": "Original primitive rocket launcher exported directly through archived enemy rigid attachment poses",
+  "method": "Sculta rocket launcher exported directly through archived enemy rigid attachment poses",
   "frames": 475,
-  "position_vertices": 346,
-  "triangles": 428,
+  "position_vertices": 236,
+  "triangles": 236,
   "skin_references": [
     "models/weapons/v_rocket/skin.png"
   ],
   "max_source_rigid_fit_error_units": 0.0557198661117,
-  "max_output_quantization_error_units": 0.062522419905,
-  "sha256": "a72d2fc13acb75860749c6f818b2c28fd70f97ae88404074b54c5566d404b461",
-  "bytes": 691152
+  "max_output_quantization_error_units": 0.0638477437524,
+  "sha256": "b7618fd7abe66ac6c77ec9184f11f958495c7f4552bcdaadfa2244215e639f1d",
+  "bytes": 475160
 }

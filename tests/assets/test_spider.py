@@ -39,7 +39,7 @@ class SpiderAssets(unittest.TestCase):
         self.assertGreater(np.min(front_feet[35] - front_feet[32]), 15)
         self.assertLess(np.max(np.abs(front_feet[36] - front_feet[32])), .5)
 
-        fang_faces = np.all((m.uvs * 4).astype(int) == [2, 0], axis=(1, 2))
+        fang_faces = np.all((m.uvs * 4).astype(int) == [0, 3], axis=(1, 2))
         fangs = m.positions[32:40, np.unique(m.faces[fang_faces])]
         reach = fangs[:, :, 0].max(axis=1)
         self.assertEqual(reach.argmax(), 4)

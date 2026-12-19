@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "config_sha256": "c0c11f26bf450b792d9361e51111c21d603173d2b07cea5b12508d06dfc4ec1a",
+  "config_sha256": "f3c487e3281fe18b1776a5164ffbf23e3d64ab7cb456e73ff5f1380e5cf436d2",
   "generator_sha256": "f33bc6916de1e03f3fedeae9f324f5ad3805f968663be4fcd5fedc72dfd73797",
   "helper_sha256": {
     "tools/assets/md2_assets.py": "894c26ea6d87858bfea877267657a97addad6b238cbb89f1f112a591d0062c2b",
@@ -36,15 +36,15 @@
       "canonical": "models/items/ammo/bullets/medium/tris.md2",
       "lod": "models/items/ammo/bullets/medium/lod1.md2",
       "skin": "models/items/ammo/bullets/medium/skin.png",
-      "skin_sha256": "04fe1cb7dfbb7066823bc91511a79a9aea9c64a31d4db40bb9eae50666c6fc33",
+      "skin_sha256": "5afb121e2519af37924d604f5f70de17390980e846b7ad1e217599308aa89ec9",
       "recipe": "authored_ammo",
       "design": "Use the exact low-poly ammo pickup owned by build_ammo.py at every distance; preserve its full authored silhouette, atlas, lattice and frame identity.",
       "before": {
-        "sha256": "8efb3c7a9a341930c1048eb212cda49a6653497476172fe333e51f6210baf5cd",
-        "file_bytes": 5464,
+        "sha256": "a086e4fe863bd004465afee1a9c0bf0a79e108fa7ae09af54b898c719d057e39",
+        "file_bytes": 5108,
         "triangles": 116,
-        "position_vertices": 200,
-        "gl_primitives": 58,
+        "position_vertices": 168,
+        "gl_primitives": 47,
         "frames": 1,
         "skins": [
           "models/items/ammo/bullets/medium/skin.png"
@@ -55,34 +55,34 @@
         ],
         "frame_name_hex": "6672616d655f31000000000000000000",
         "scale": [
-          0.11843137443065643,
-          0.07823529094457626,
-          0.10549019277095795
+          0.11968627572059631,
+          0.07831372320652008,
+          0.10811764746904373
         ],
         "translation": [
-          -15.100000381469727,
-          -10.149999618530273,
-          -14.5
+          -15.260000228881836,
+          -10.119999885559082,
+          -14.460000038146973
         ],
         "bounds": [
           [
-            -15.100000381469727,
-            -10.149999618530273,
-            -14.5
+            -15.260000228881836,
+            -10.119999885559082,
+            -14.460000038146973
           ],
           [
-            15.100000098347664,
-            9.799999572336674,
-            12.399999156594276
+            15.260000079870224,
+            9.849999532103539,
+            13.110000066459179
           ]
         ]
       },
       "after": {
-        "sha256": "8efb3c7a9a341930c1048eb212cda49a6653497476172fe333e51f6210baf5cd",
-        "file_bytes": 5464,
+        "sha256": "a086e4fe863bd004465afee1a9c0bf0a79e108fa7ae09af54b898c719d057e39",
+        "file_bytes": 5108,
         "triangles": 116,
-        "position_vertices": 200,
-        "gl_primitives": 58,
+        "position_vertices": 168,
+        "gl_primitives": 47,
         "frames": 1,
         "skins": [
           "models/items/ammo/bullets/medium/skin.png"
@@ -93,25 +93,25 @@
         ],
         "frame_name_hex": "6672616d655f31000000000000000000",
         "scale": [
-          0.11843137443065643,
-          0.07823529094457626,
-          0.10549019277095795
+          0.11968627572059631,
+          0.07831372320652008,
+          0.10811764746904373
         ],
         "translation": [
-          -15.100000381469727,
-          -10.149999618530273,
-          -14.5
+          -15.260000228881836,
+          -10.119999885559082,
+          -14.460000038146973
         ],
         "bounds": [
           [
-            -15.100000381469727,
-            -10.149999618530273,
-            -14.5
+            -15.260000228881836,
+            -10.119999885559082,
+            -14.460000038146973
           ],
           [
-            15.100000098347664,
-            9.799999572336674,
-            12.399999156594276
+            15.260000079870224,
+            9.849999532103539,
+            13.110000066459179
           ]
         ]
       },
@@ -122,15 +122,15 @@
       "canonical": "models/items/ammo/shells/medium/tris.md2",
       "lod": "models/items/ammo/shells/medium/lod1.md2",
       "skin": "models/items/ammo/shells/medium/skin.png",
-      "skin_sha256": "bb6a5be52c054a9a93afa9d447a1a2ff28bc273dc7034045b02b3d0e32174418",
+      "skin_sha256": "ef38d7c5fe1c4f7435988e9a1d4531959fa424a294aa79a506b443f6d1d8b1ff",
       "recipe": "authored_ammo",
       "design": "Use the exact low-poly ammo pickup owned by build_ammo.py at every distance; preserve its full authored silhouette, atlas, lattice and frame identity.",
       "before": {
-        "sha256": "abe7ecdf9728604d50f7e5148b62526b83ccf8901bca9484c9a0b7fdb0a321a7",
-        "file_bytes": 5464,
+        "sha256": "9c90bbaba506d92215b8a41fcdb4dd4483b09b1c3456c0a61402951872dadc7d",
+        "file_bytes": 5140,
         "triangles": 116,
-        "position_vertices": 200,
-        "gl_primitives": 58,
+        "position_vertices": 168,
+        "gl_primitives": 48,
         "frames": 1,
         "skins": [
           "models/items/ammo/shells/medium/skin.png"
@@ -141,34 +141,34 @@
         ],
         "frame_name_hex": "6672616d655f31000000000000000000",
         "scale": [
-          0.08313725888729095,
-          0.05313725396990776,
-          0.0694117620587349
+          0.08298039436340332,
+          0.05350980535149574,
+          0.06968627870082855
         ],
         "translation": [
-          -10.600000381469727,
-          -6.949999809265137,
+          -10.579999923706055,
+          -6.894999980926514,
           -14.300000190734863
         ],
         "bounds": [
           [
-            -10.600000381469727,
-            -6.949999809265137,
+            -10.579999923706055,
+            -6.894999980926514,
             -14.300000190734863
           ],
           [
-            10.600000634789467,
-            6.599999953061342,
-            3.3999991342425346
+            10.580000638961792,
+            6.750000383704901,
+            3.4700008779764175
           ]
         ]
       },
       "after": {
-        "sha256": "abe7ecdf9728604d50f7e5148b62526b83ccf8901bca9484c9a0b7fdb0a321a7",
-        "file_bytes": 5464,
+        "sha256": "9c90bbaba506d92215b8a41fcdb4dd4483b09b1c3456c0a61402951872dadc7d",
+        "file_bytes": 5140,
         "triangles": 116,
-        "position_vertices": 200,
-        "gl_primitives": 58,
+        "position_vertices": 168,
+        "gl_primitives": 48,
         "frames": 1,
         "skins": [
           "models/items/ammo/shells/medium/skin.png"
@@ -179,25 +179,25 @@
         ],
         "frame_name_hex": "6672616d655f31000000000000000000",
         "scale": [
-          0.08313725888729095,
-          0.05313725396990776,
-          0.0694117620587349
+          0.08298039436340332,
+          0.05350980535149574,
+          0.06968627870082855
         ],
         "translation": [
-          -10.600000381469727,
-          -6.949999809265137,
+          -10.579999923706055,
+          -6.894999980926514,
           -14.300000190734863
         ],
         "bounds": [
           [
-            -10.600000381469727,
-            -6.949999809265137,
+            -10.579999923706055,
+            -6.894999980926514,
             -14.300000190734863
           ],
           [
-            10.600000634789467,
-            6.599999953061342,
-            3.3999991342425346
+            10.580000638961792,
+            6.750000383704901,
+            3.4700008779764175
           ]
         ]
       },
@@ -208,15 +208,15 @@
       "canonical": "models/items/ammo/grenades/medium/tris.md2",
       "lod": "models/items/ammo/grenades/medium/lod1.md2",
       "skin": "models/items/ammo/grenades/medium/skin.png",
-      "skin_sha256": "3ec2d6d6c6e191f44f64da1877c82d57ab728d64a3a2c47328c092bbe120c5bb",
+      "skin_sha256": "25caadbe2125f475761a8b10f093cfb37486cce016fe4719caa20cb13ba5b3fa",
       "recipe": "authored_ammo",
       "design": "Use the exact low-poly ammo pickup owned by build_ammo.py at every distance; preserve its full authored silhouette, atlas, lattice and frame identity.",
       "before": {
-        "sha256": "91b94d8e3f70b142d17accd6dc932176f5c1c69c5352899e13978f218ed5f427",
-        "file_bytes": 5880,
-        "triangles": 148,
-        "position_vertices": 128,
-        "gl_primitives": 49,
+        "sha256": "e3a7533d557f054a59e277fa04943a5604b8e24ce061412c4681e3637231406e",
+        "file_bytes": 5436,
+        "triangles": 144,
+        "position_vertices": 146,
+        "gl_primitives": 38,
         "frames": 1,
         "skins": [
           "models/items/ammo/grenades/medium/skin.png"
@@ -227,34 +227,34 @@
         ],
         "frame_name_hex": "6672616d655f31000000000000000000",
         "scale": [
-          0.027009351179003716,
-          0.024999093264341354,
-          0.0488235279917717
+          0.029621882364153862,
+          0.029490195214748383,
+          0.049529410898685455
         ],
         "translation": [
-          -3.1873843669891357,
-          -3.1873843669891357,
+          -3.503580093383789,
+          -3.759999990463257,
           -12.0
         ],
         "bounds": [
           [
-            -3.1873843669891357,
-            -3.1873843669891357,
+            -3.503580093383789,
+            -3.759999990463257,
             -12.0
           ],
           [
-            3.7000001836568117,
-            3.1873844154179096,
-            0.449999637901783
+            4.049999909475446,
+            3.7599997892975807,
+            0.6299997791647911
           ]
         ]
       },
       "after": {
-        "sha256": "91b94d8e3f70b142d17accd6dc932176f5c1c69c5352899e13978f218ed5f427",
-        "file_bytes": 5880,
-        "triangles": 148,
-        "position_vertices": 128,
-        "gl_primitives": 49,
+        "sha256": "e3a7533d557f054a59e277fa04943a5604b8e24ce061412c4681e3637231406e",
+        "file_bytes": 5436,
+        "triangles": 144,
+        "position_vertices": 146,
+        "gl_primitives": 38,
         "frames": 1,
         "skins": [
           "models/items/ammo/grenades/medium/skin.png"
@@ -265,25 +265,25 @@
         ],
         "frame_name_hex": "6672616d655f31000000000000000000",
         "scale": [
-          0.027009351179003716,
-          0.024999093264341354,
-          0.0488235279917717
+          0.029621882364153862,
+          0.029490195214748383,
+          0.049529410898685455
         ],
         "translation": [
-          -3.1873843669891357,
-          -3.1873843669891357,
+          -3.503580093383789,
+          -3.759999990463257,
           -12.0
         ],
         "bounds": [
           [
-            -3.1873843669891357,
-            -3.1873843669891357,
+            -3.503580093383789,
+            -3.759999990463257,
             -12.0
           ],
           [
-            3.7000001836568117,
-            3.1873844154179096,
-            0.449999637901783
+            4.049999909475446,
+            3.7599997892975807,
+            0.6299997791647911
           ]
         ]
       },
@@ -294,15 +294,15 @@
       "canonical": "models/items/armor/shard/tris.md2",
       "lod": "models/items/armor/shard/lod1.md2",
       "skin": "models/items/armor/shard/skin.png",
-      "skin_sha256": "e83188f424bd311345e6abfa41bf38d10ec932f9b463e32b6eb61eadb5133200",
+      "skin_sha256": "fd799b0230372a3206342bfc524dcb7707d58379ca4cb32b86975bbd4e1ad165",
       "recipe": "authored_armor",
       "design": "Use the exact low-poly armor shard owned by build_armor.py at every distance; preserve its full silhouette, markings, atlas, lattice and frame identity.",
       "before": {
-        "sha256": "07309f504966f73528a08d20c1252bb3ee3ad1a7d9e9120869fa1836ab929119",
-        "file_bytes": 3628,
+        "sha256": "213ae61bdcee1f6b9959718587447c819b0c4a33f372888b45b7a7ea269d7ede",
+        "file_bytes": 3256,
         "triangles": 76,
-        "position_vertices": 128,
-        "gl_primitives": 37,
+        "position_vertices": 96,
+        "gl_primitives": 29,
         "frames": 1,
         "skins": [
           "models/items/armor/shard/skin.png"
@@ -313,34 +313,34 @@
         ],
         "frame_name_hex": "6672616d655f31000000000000000000",
         "scale": [
-          0.03607843071222305,
-          0.023220710456371307,
+          0.0376470610499382,
+          0.026859844103455544,
           0.03999999910593033
         ],
         "translation": [
-          -4.599999904632568,
-          -3.1500000953674316,
+          -4.800000190734863,
+          -3.690000057220459,
           -5.099999904632568
         ],
         "bounds": [
           [
-            -4.599999904632568,
-            -3.1500000953674316,
+            -4.800000190734863,
+            -3.690000057220459,
             -5.099999904632568
           ],
           [
-            4.59999992698431,
-            2.7712810710072517,
+            4.800000376999378,
+            3.1592601891607046,
             5.099999867379665
           ]
         ]
       },
       "after": {
-        "sha256": "07309f504966f73528a08d20c1252bb3ee3ad1a7d9e9120869fa1836ab929119",
-        "file_bytes": 3628,
+        "sha256": "213ae61bdcee1f6b9959718587447c819b0c4a33f372888b45b7a7ea269d7ede",
+        "file_bytes": 3256,
         "triangles": 76,
-        "position_vertices": 128,
-        "gl_primitives": 37,
+        "position_vertices": 96,
+        "gl_primitives": 29,
         "frames": 1,
         "skins": [
           "models/items/armor/shard/skin.png"
@@ -351,24 +351,24 @@
         ],
         "frame_name_hex": "6672616d655f31000000000000000000",
         "scale": [
-          0.03607843071222305,
-          0.023220710456371307,
+          0.0376470610499382,
+          0.026859844103455544,
           0.03999999910593033
         ],
         "translation": [
-          -4.599999904632568,
-          -3.1500000953674316,
+          -4.800000190734863,
+          -3.690000057220459,
           -5.099999904632568
         ],
         "bounds": [
           [
-            -4.599999904632568,
-            -3.1500000953674316,
+            -4.800000190734863,
+            -3.690000057220459,
             -5.099999904632568
           ],
           [
-            4.59999992698431,
-            2.7712810710072517,
+            4.800000376999378,
+            3.1592601891607046,
             5.099999867379665
           ]
         ]
@@ -380,15 +380,15 @@
       "canonical": "models/items/healing/stimpack/tris.md2",
       "lod": "models/items/healing/stimpack/lod1.md2",
       "skin": "models/items/healing/stimpack/skin.png",
-      "skin_sha256": "3eb54d17fbc994289bc95f66f379ea4ea0ab7cbb94a613768eea3f12d8a8d8eb",
+      "skin_sha256": "065d3202ef1e1a79a1124ce1b1332b14e319cf11df69139cc66b965f19c077db",
       "recipe": "authored_health",
       "design": "Use the exact low-poly health pickup owned by build_health.py at every distance; preserve its silhouette, medical markings, atlas, lattice and frame identity.",
       "before": {
-        "sha256": "83780f2aa4baf09d048cd532353ee32f25760d7e6b02a7a2b43108cb14dbd632",
-        "file_bytes": 5616,
-        "triangles": 128,
-        "position_vertices": 176,
-        "gl_primitives": 46,
+        "sha256": "bfea5a6abaa487a4b5de3736d9d0ede003760602b6b9ced9008bd817eb0b0a73",
+        "file_bytes": 5060,
+        "triangles": 124,
+        "position_vertices": 154,
+        "gl_primitives": 43,
         "frames": 1,
         "skins": [
           "models/items/healing/stimpack/skin.png"
@@ -399,34 +399,34 @@
         ],
         "frame_name_hex": "6672616d655f30000000000000000000",
         "scale": [
-          0.024313725531101227,
-          0.014117646962404251,
-          0.05843137204647064
+          0.027607843279838562,
+          0.01694117672741413,
+          0.059019606560468674
         ],
         "translation": [
-          -3.0999999046325684,
-          -1.7999999523162842,
+          -3.5199999809265137,
+          -2.1600000858306885,
           0.0
         ],
         "bounds": [
           [
-            -3.0999999046325684,
-            -1.7999999523162842,
+            -3.5199999809265137,
+            -2.1600000858306885,
             0.0
           ],
           [
-            3.1000001057982445,
-            1.8000000230967999,
-            14.899999871850014
+            3.5200000554323196,
+            2.159999979659915,
+            15.049999672919512
           ]
         ]
       },
       "after": {
-        "sha256": "83780f2aa4baf09d048cd532353ee32f25760d7e6b02a7a2b43108cb14dbd632",
-        "file_bytes": 5616,
-        "triangles": 128,
-        "position_vertices": 176,
-        "gl_primitives": 46,
+        "sha256": "bfea5a6abaa487a4b5de3736d9d0ede003760602b6b9ced9008bd817eb0b0a73",
+        "file_bytes": 5060,
+        "triangles": 124,
+        "position_vertices": 154,
+        "gl_primitives": 43,
         "frames": 1,
         "skins": [
           "models/items/healing/stimpack/skin.png"
@@ -437,25 +437,25 @@
         ],
         "frame_name_hex": "6672616d655f30000000000000000000",
         "scale": [
-          0.024313725531101227,
-          0.014117646962404251,
-          0.05843137204647064
+          0.027607843279838562,
+          0.01694117672741413,
+          0.059019606560468674
         ],
         "translation": [
-          -3.0999999046325684,
-          -1.7999999523162842,
+          -3.5199999809265137,
+          -2.1600000858306885,
           0.0
         ],
         "bounds": [
           [
-            -3.0999999046325684,
-            -1.7999999523162842,
+            -3.5199999809265137,
+            -2.1600000858306885,
             0.0
           ],
           [
-            3.1000001057982445,
-            1.8000000230967999,
-            14.899999871850014
+            3.5200000554323196,
+            2.159999979659915,
+            15.049999672919512
           ]
         ]
       },

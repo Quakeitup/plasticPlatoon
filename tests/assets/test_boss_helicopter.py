@@ -46,7 +46,55 @@ class BossHelicopter(unittest.TestCase):
                 self.assertEqual(anchors['rockets'],[[0,45,45],[0,40,45],[0,-40,45],[0,-45,45]])
                 mouths=[p for p in entry['parts'] if p['name'].startswith(('heavy_cannon','rocket_tube'))]
                 self.assertEqual(len(mouths),6)
-        self.assertEqual(total,992);self.assertLess(total,self.manifest['baseline_triangles']*.34)
+        self.assertLessEqual(total, 992)
+        self.assertLess(total, self.manifest['baseline_triangles']*.34)
+        for key, old in (('position_vertices', 1680), ('render_vertices', 1864)):
+            self.assertLessEqual(sum(entry['after'][key] for entry in self.manifest['models']), old)
+
+    def packed_parts(self, kind):
+        entry = next(e for e in self.manifest['models'] if e['kind'] == kind)
+        model = MD2.read(self.assets[entry['path']])
+        self.assertEqual(model.stats()['frame_names'], ['stand02'])
+        parts = {}
+        for item in entry['parts']:
+            first = item['first_triangle']
+            faces = model.faces[first:first+item['triangle_count']]
+            parts[item['name']] = np.unique(model.positions[0, faces].reshape(-1, 3), axis=0)
+        return parts
+
+    def test_actual_recessed_lips_line_up_with_sandkeep_muzzles(self):
+        parts = self.packed_parts('body')
+        for label, side in [('L', 1), ('R', -1)]:
+            for name, target in [('heavy_cannon_'+label, [60, 15*side, 50]),
+                                 ('rocket_tube_'+label+'0', [0, 40*side, 45]),
+                                 ('rocket_tube_'+label+'1', [0, 45*side, 45])]:
+                with self.subTest(part=name):
+                    points = parts[name]
+                    planes = np.unique(points[:, 0])
+                    lip = points[points[:, 0] == planes[-1]]
+                    self.assertEqual(len(lip), 12)  # Outer and inner six-sided rings.
+                    np.testing.assert_allclose(lip.mean(axis=0), target, atol=.36)
+                    self.assertGreater(planes[-1]-planes[-2], 1.)
+                    self.assertLess(planes[-1]-planes[-2], 2.5)
+
+    def test_six_blades_reach_hub_and_clear_airframe_at_every_phase(self):
+        rotor = self.packed_parts('main_rotor')
+        body = self.packed_parts('body')
+        hub = rotor['Hub']
+        blades = [part for name, part in rotor.items() if name.startswith('Blade')]
+        self.assertEqual(len(blades), 6)
+        np.testing.assert_allclose(hub[:, :2].mean(axis=0), [0, .25], atol=66/255)
+        np.testing.assert_allclose(body['Mast'][:, :2].mean(axis=0), [-3.9, .5], atol=89/255)
+        self.assertLess(hub[:, 2].min(), body['Mast'][:, 2].max())
+        for blade in blades:
+            radii = np.linalg.norm(blade[:, :2]-[0, .25], axis=1)
+            self.assertLess(radii.min(), 5)
+            self.assertTrue(65 < radii.max() < 67)
+        bottom = np.vstack(blades)[:, 2].min()
+        for name, xyz in body.items():
+            # Only the twin fins rise above the disc. They lie aft of its
+            # full sweep around the socket at X = -3.9.
+            self.assertTrue(xyz[:, 2].max() < bottom or xyz[:, 0].max() < -3.9-67, name)
 
     def test_red_paint_glass_mechanics_and_boss_markings(self):
         for name in b.SKINS:

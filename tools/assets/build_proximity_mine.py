@@ -9,6 +9,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 from ammo_geometry import REGIONS, atlas_uvs, turned
+from build_field_pickups import assets as field_assets
 from build_m16 import encode_md2
 from m16_geometry import Mesh
 
@@ -116,7 +117,7 @@ def build():
                                                           f'{PROJECTILE}/armed.png'], align_surface=True),
         f'{PROJECTILE}/skin.png': image_bytes(skin(COLORS), 'PNG'),
         f'{PROJECTILE}/armed.png': image_bytes(skin(armed_colors), 'PNG'),
-        f'{PICKUP}/tris.md2': model_bytes(pickup, [f'{PROJECTILE}/skin.png']),
+        **field_assets('mines'),
         'pics/a_throwable_mine.png': image_bytes(icon.resize((32, 32), Image.Resampling.LANCZOS), 'PNG'),
         'pics/pp_qm_supply_mines.jpg': image_bytes(portrait.convert('RGB'), 'JPEG', quality=91),
     }

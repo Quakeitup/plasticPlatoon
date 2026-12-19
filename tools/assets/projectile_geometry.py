@@ -2,7 +2,7 @@
 """Flight-oriented versions of the authored ammo, using the existing origins.
 
 Quake's flying rocket points along +X with its exhaust at the entity origin.
-The spinning grenade and launcher/mortar round stay centered on that origin.
+The spinning grenade and launcher round stay centered on that origin.
 An armed hand grenade retains its body and fuse after the pin/lever release.
 """
 import numpy as np

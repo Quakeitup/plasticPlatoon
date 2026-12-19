@@ -152,19 +152,22 @@ def make_icon(mesh):
     return png(outlined.resize((32, 32), Image.Resampling.LANCZOS))
 
 
+def icons(pack, single):
+    # The HUD icon renderer uses flat colors from the sprue artwork.
+    palette = {'front': 'plastic', 'orange': 'gate', 'copper': 'dark',
+               'small': 'part', 'band': 'part'}
+    def icon(mesh):
+        return make_icon({**mesh, 'materials': [palette[m] for m in mesh['materials']]})
+    return {'pics/i_sprues.png': icon(pack), 'pics/i_sprue.png': icon(single)}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--verify', action='store_true')
     args = parser.parse_args()
-    pack = build_pack()
-    single = build_single()
-    assets = {
-        BASE / PICKUP / 'tris.md2': make_model(pack),
-        BASE / PICKUP / 'single.md2': make_model(single),
-        BASE / PICKUP / 'skin.png': make_skin(),
-        BASE / 'pics/i_sprues.png': make_icon(pack),
-        BASE / 'pics/i_sprue.png': make_icon(single),
-    }
+    from build_field_pickups import assets as field_assets
+    from verify_field_pickups import sandbox_sprues
+    assets = {BASE / key: data for key, data in field_assets('pack', 'sprue').items()}
     for path, contents in assets.items():
         if args.verify:
             if not path.is_file() or path.read_bytes() != contents:
@@ -172,6 +175,7 @@ def main():
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(contents)
+    sandbox_sprues(write=not args.verify)
 
 
 if __name__ == '__main__':

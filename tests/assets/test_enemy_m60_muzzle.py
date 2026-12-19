@@ -10,7 +10,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 # Reviewed forward cap of the authored flash_hider, including cap/side UV seams.
-RIM = (228, 229, 231, 233, 235, 237, 244, 245, 246, 247, 248, 249)
+RIM = (94, 95, 97, 99, 101, 103, 110, 111, 112, 113, 114, 115)
 
 
 def rim_center(raw, frame):

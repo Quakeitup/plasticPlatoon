@@ -1,9 +1,22 @@
 {
   "schema": 1,
-  "description": "Original molded tan toy tracked heavy tank, procedurally authored for Plastic Platoon",
+  "description": "H-07 tank with independent turret and shared toy-plastic atlas",
   "builder": "tools/assets/build_heavy_tank.py",
-  "builder_sha256": "d104bf090f3d7a9e8da56144fbdb769735e85d9e5f31e88c8aec6790da7adfb1",
-  "sources": "Original geometry and texture; no external asset inputs",
+  "builder_sha256": "cf4c828758d77312453dca24a801041aebc0f4f01c5993ae0cd95ee023bd7a6d",
+  "sources": "Sculta solids and painted textures for Plastic Platoon",
+  "sources_sha256": {
+    "common.sculta": "4e14407db4d7bce898b1e49fcbc2b7a96078d7b83c713ef6c7036d99687dcc57",
+    "hull.sculta": "fe51325d2c9f5bface9dbc168299bcddc92782a274e2bae1b940de965b3286c9",
+    "hull.glb": "f966afe5656e128f1a591fbd13d8dd05ab260459dbca883f36924e8b7bd8fbf4",
+    "turret.sculta": "76269adb921bccefbe0571cfdeb4f6d29aec57c28d5dedfc12ddd5f82132db9e",
+    "turret.glb": "44d53f4b1121f01f06f103dbd027067d48832510668004f2ef2e3d684108c2a3"
+  },
+  "dependencies_sha256": {
+    "heavy_tank_sculta.py": "369b97f243e8aabe5f3a966d3f722f85fa3c395c963f405c8a273671a03294dc",
+    "heavy_tank_finish.py": "f883f9d52790184c22939173f4a41e77bcde8ebcdcf8421040174bd98cd3849b",
+    "sculta_mesh.py": "588158058cd7aa90c7a8abf2f126d486da7743ccefca9a2c765158808f80a67d",
+    "md2_assets.py": "894c26ea6d87858bfea877267657a97addad6b238cbb89f1f112a591d0062c2b"
+  },
   "face_winding": "Clockwise exterior triangles for Quake II GL_FRONT culling; outward lighting normals",
   "coordinate_contract": {
     "forward_axis": "+X",
@@ -27,14 +40,18 @@
     "barrel_pitch_degrees": [
       -10,
       10
+    ],
+    "driver_pitch_degrees": [
+      -24,
+      20
     ]
   },
   "models": [
     {
       "path": "models/monsters/plastic_tank/hull.md2",
-      "triangles": 1290,
-      "position_vertices": 1972,
-      "render_vertices": 2356,
+      "triangles": 1224,
+      "position_vertices": 1956,
+      "render_vertices": 2070,
       "frames": 1,
       "frame_names": [
         "idle01"
@@ -46,12 +63,12 @@
         256,
         256
       ],
-      "gl_command_primitives": 645,
-      "gl_command_triangles": 1290,
+      "gl_command_primitives": 595,
+      "gl_command_triangles": 1224,
       "duplicate_gl_triangles": 0,
       "unused_bytes_per_frame": 0,
-      "file_bytes": 57500,
-      "sha256": "38e103fbfda5add9e20b2d2c915fbd3c971cbf55c1f76c20584800a38ffa28cc",
+      "file_bytes": 54940,
+      "sha256": "747a3e2173adc0dbc77b08160e13f3bff811bca8f19a20a41c769d8333be4a4c",
       "bounds": [
         [
           -55.0,
@@ -61,15 +78,15 @@
         [
           55.000001043081284,
           42.250002562999725,
-          25.00000087916851
+          24.900001645088196
         ]
       ]
     },
     {
       "path": "models/monsters/plastic_tank/turret.md2",
-      "triangles": 584,
-      "position_vertices": 816,
-      "render_vertices": 1024,
+      "triangles": 512,
+      "position_vertices": 790,
+      "render_vertices": 897,
       "frames": 1,
       "frame_names": [
         "idle01"
@@ -81,21 +98,21 @@
         256,
         256
       ],
-      "gl_command_primitives": 292,
-      "gl_command_triangles": 584,
+      "gl_command_primitives": 261,
+      "gl_command_triangles": 512,
       "duplicate_gl_triangles": 0,
       "unused_bytes_per_frame": 0,
-      "file_bytes": 26080,
-      "sha256": "a7d8c1b6c7021a815c424b4b12a94f6b70cd8f07cd07eeb27322b67c5bac72f2",
+      "file_bytes": 24164,
+      "sha256": "024b57a4ca892e0865a1330721f44ec0305f9d66bebc31febbbc5814016d7f1d",
       "bounds": [
         [
           -29.0,
-          -23.1200008392334,
+          -23.110000610351562,
           0.0
         ],
         [
           80.00000110268593,
-          23.119999140501022,
+          23.110001042485237,
           24.80000004172325
         ]
       ]
@@ -107,8 +124,8 @@
       256,
       256
     ],
-    "sha256": "a30818ce2408796a2c5a296753c5ba0c264fc3607813aabe48402184e21624a6",
-    "file_bytes": 4168
+    "sha256": "64db880cb53e3a3abebdf40aa5d21dcdf74e498dedb7ce3507eefe4cd75f0e62",
+    "file_bytes": 17118
   },
   "review": "tools/assets/review/heavy-tank.png"
 }

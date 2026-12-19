@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the rotary grenade launcher, existing mittens, and every existing held pose."""
+"""Build the rotary grenade launcher, the shared Sculta arms, and every existing held pose."""
 from __future__ import annotations
 import argparse
 import hashlib
@@ -10,9 +10,12 @@ import numpy as np
 from PIL import Image, ImageDraw
 from asset_sources import source_bytes
 from md2_assets import MD2
-from build_m16 import (atlas_uvs, encode_md2, rigid_transforms,
+from launcher_sculta import launcher, export, dependencies
+from launcher_finish import texture_bytes as paint
+from glauncher_geometry import MUZZLE, REAR_SIGHT, FRONT_SIGHT
+from build_m16 import (encode_md2, rigid_transforms,
                        texture_bytes as shared_texture_bytes)
-from glauncher_geometry import (build_glauncher, DRUM_CENTER_Z, DRUM_FIRST_FRAME,
+from glauncher_geometry import (DRUM_CENTER_Z, DRUM_FIRST_FRAME,
                                 DRUM_SIDES, DRUM_STEPS, GRIP)
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,6 +30,13 @@ BASELINES = {'view':{'triangles':1400,'position_vertices':691,'frames':1,'file_b
              'pickup':{'triangles':800,'position_vertices':391,'frames':1,'file_bytes':36652},
              'player':{'triangles':1742,'position_vertices':862,'frames':198,'file_bytes':762092}}
 DEPENDENCIES = ('build_glauncher.py','glauncher_geometry.py','build_m16.py','m16_geometry.py')
+DEPENDENCIES += dependencies('glauncher')
+
+
+def build_glauncher(detail='world'):
+    anchors = dict(muzzle=list(MUZZLE), rear_sight=list(REAR_SIGHT), front_sight=list(FRONT_SIGHT),
+                   grip=list(GRIP), support=[62., 0., -2.])
+    return launcher('glauncher', detail, anchors)
 
 
 def sha(data):
@@ -34,6 +44,10 @@ def sha(data):
 
 
 def texture_bytes():
+    return paint('glauncher')
+
+
+def legacy_texture_bytes():
     """Keep the molded hands and give each drum facet a readable raised panel."""
     atlas = Image.open(io.BytesIO(shared_texture_bytes())).convert('RGB')
     panel = Image.new('RGB', (64, 64), (25, 38, 16))
@@ -52,7 +66,7 @@ def texture_bytes():
 def placement(role):
     rotation = np.eye(3)
     if role=='view':
-        # Keep the mitten scale and lower the hip pose so the drum reads.
+        # Keep the hand scale and lower the hip pose so the drum reads.
         scale=(56.49812462925911+9.061456233263016)/100
         offset=np.array([-5.75,-10.,-10.5])
     elif role=='pickup':
@@ -111,8 +125,8 @@ def build_assets():
     assets = {path:atlas for path in TEXTURES}
     manifest = dict(schema=1, generator='tools/assets/build_glauncher.py',
         dependencies_sha256={p:sha((ROOT/'tools/assets'/p).read_bytes()) for p in DEPENDENCIES},
-        source_archive=originals['source_archive'], method='authored closed primitives; archived rigid poses',
-        hand='m16_geometry.add_hands; existing closed molded mittens and forearms around trigger and forward grips',
+        source_archive=originals['source_archive'], method='Sculta scene meshes with archived rigid poses',
+        hand='Shared Sculta M16 hands and soft cuffs around trigger and forward grips',
         palette='Molded army-man plastic, repeating chamber panels and a pale sight insert',
         view_animation=dict(first_gunframe=DRUM_FIRST_FRAME, drum_step_fractions=list(DRUM_STEPS)), models=[])
     for path, role in MODELS.items():
@@ -135,7 +149,7 @@ def build_assets():
             positions, normal_poses = posed[None], directions[None]
             names = ['frame_1']
         skin = TEXTURES[0] if role == 'pickup' else TEXTURES[1]
-        raw, validation = encode_md2(positions, normal_poses, mesh['faces'],atlas_uvs(mesh),[skin],names)
+        raw, validation = encode_md2(positions, normal_poses, mesh['faces'],mesh['uvs'],[skin],names)
         assets[path] = raw
         stats = MD2.read(raw).stats();stats.pop('frame_names')
         anchors = {name:(np.asarray(value) @ matrix + offset).tolist() for name,value in mesh['anchors'].items()}
@@ -150,8 +164,12 @@ def build_assets():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--verify',action='store_true')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--verify', action='store_true')
+    modes.add_argument('--export-sculta', action='store_true')
     args = parser.parse_args()
+    if args.export_sculta:
+        export('glauncher')
     assets, manifest, header = build_assets()
     outputs = {BASE/p:raw for p,raw in assets.items()}
     outputs[MANIFEST] = (json.dumps(manifest,indent=2)+'\n').encode()

@@ -17,7 +17,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/assets'))
 import build_health as builder
 from asset_sources import source_bytes
-from health_geometry import build_health, KINDS, LABELS, REGIONS
+from health_geometry import KINDS, LABELS, REGIONS
+from health_sculta import build_health
 from md2_assets import MD2, normal_table
 
 
@@ -65,7 +66,7 @@ class HealthTests(unittest.TestCase):
                        check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
     def test_five_static_models_reduce_original_budgets_and_preserve_frame_names_and_scale(self):
-        counts = {'stimpack': 128, 'medium': 80, 'large': 124, 'mega': 128, 'adrenaline': 124}
+        counts = {'stimpack': 124, 'medium': 80, 'large': 124, 'mega': 128, 'adrenaline': 124}
         self.assertEqual(set(builder.MODELS.values()), set(KINDS))
         for entry in self.manifest['models']:
             kind = entry['kind']; model = self.models[kind]
@@ -129,8 +130,12 @@ class HealthTests(unittest.TestCase):
             roll = self.part_points(self.meshes['medium'], name)
             self.assertAlmostEqual(np.ptp(roll[:, 0]), 15.)
             self.assertGreater(roll[:, 1].mean() * sign, 2.)
-        for name in names['large']:
-            np.testing.assert_array_equal(self.part_points(self.meshes['large'], name), self.part_points(self.meshes['adrenaline'], name))
+        self.assertTrue({'boost_body', 'base_rail', 'top_rail', 'carry_handle',
+                         'capsule_left', 'capsule_right'} <= names['adrenaline'])
+        for name, sign in (('capsule_left', -1), ('capsule_right', 1)):
+            tube = self.part_points(self.meshes['adrenaline'], name)
+            self.assertGreater(np.ptp(tube[:, 2]), 10.)
+            self.assertGreater(tube[:, 0].mean() * sign, 7.)
         self.assertNotEqual(self.assets[builder.TEXTURES['large']], self.assets[builder.TEXTURES['adrenaline']])
 
     def test_side_and_top_medical_print_is_correctly_oriented_on_actual_solid_faces(self):
@@ -282,6 +287,10 @@ class HealthTests(unittest.TestCase):
             self.assertIn(f'gi.soundindex("items/{sound}_health.wav");', body)
             self.assertIn('DF_NO_HEALTH', body)
             if style: self.assertIn(f'self->style = {style};', body)
+            elif name == 'SP_item_health':
+                # The existing hidden pickup checks the map flag without setting it.
+                self.assertEqual(body.count('self->style'), 1)
+                self.assertIn('if (self->style & HEALTH_HIDDEN)', body)
             else: self.assertNotIn('self->style', body)
         adrenaline = source[source.index('/* QUAKED item_adrenaline'):source.index('/* QUAKED item_bandolier')]
         self.assertIn('Pickup_Adrenaline', adrenaline)

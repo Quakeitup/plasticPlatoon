@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the open-bore rocket launcher, existing mittens, and every existing held pose."""
+"""Build the open-bore rocket launcher, the shared Sculta arms, and every existing held pose."""
 from __future__ import annotations
 import argparse
 import hashlib
@@ -11,9 +11,12 @@ import numpy as np
 from PIL import Image, ImageDraw
 from asset_sources import source_bytes
 from md2_assets import MD2
-from build_m16 import (atlas_uvs, encode_md2, rigid_transforms,
+from launcher_sculta import launcher, export, dependencies
+from launcher_finish import texture_bytes as paint
+from rlauncher_geometry import MUZZLE, REAR_SIGHT, FRONT_SIGHT
+from build_m16 import (encode_md2, rigid_transforms,
                        texture_bytes as shared_texture_bytes)
-from rlauncher_geometry import build_rlauncher, GRIP
+from rlauncher_geometry import GRIP
 from build_soldier_height import transform_model, CONFIG as HEIGHT_CONFIG
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,6 +34,13 @@ BASELINES = {'view':{'triangles':1399,'position_vertices':691,'frames':1,'file_b
              'player':{'triangles':1427,'position_vertices':705,'frames':198,'file_bytes':622852},
              'enemy':{'triangles':1427,'position_vertices':705,'frames':475,'file_bytes':1415072}}
 DEPENDENCIES = ('build_rlauncher.py','rlauncher_geometry.py','build_m16.py','m16_geometry.py','shotgun_parts.py')
+DEPENDENCIES += dependencies('rlauncher')
+
+
+def build_rlauncher(detail='world'):
+    anchors = dict(muzzle=list(MUZZLE), rear_sight=list(REAR_SIGHT), front_sight=list(FRONT_SIGHT),
+                   grip=list(GRIP), support=[62., 0., -2.], rear_opening=[0., 0., 3.6])
+    return launcher('rlauncher', detail, anchors)
 
 
 def sha(data):
@@ -38,6 +48,10 @@ def sha(data):
 
 
 def texture_bytes():
+    return paint('rlauncher')
+
+
+def legacy_texture_bytes():
     """Shade the molded launcher tube and dark bore inside the player palette."""
     atlas = Image.open(io.BytesIO(shared_texture_bytes())).convert('RGB')
     tube = Image.new('RGB',(64,64))
@@ -107,8 +121,8 @@ def build_assets():
     assets = {path:atlas for path in TEXTURES}
     manifest = dict(schema=1, generator='tools/assets/build_rlauncher.py',
         dependencies_sha256={p:sha((ROOT/'tools/assets'/p).read_bytes()) for p in DEPENDENCIES},
-        source_archive=originals['source_archive'], method='authored closed primitives; archived rigid poses',
-        hand='m16_geometry.add_hands; existing closed molded mittens and forearms',
+        source_archive=originals['source_archive'], method='Sculta scene meshes with archived rigid poses',
+        hand='Shared Sculta M16 hands and soft cuffs',
         palette='Player-colored molded plastic with tube bands, shading and a tinted bore', models=[])
     for path, role in MODELS.items():
         motion_path = 'models/monsters/soldier/weapon_machinegun.md2' if role=='enemy' else path
@@ -128,7 +142,7 @@ def build_assets():
             positions, normal_poses = posed[None], directions[None]
             names = ['frame_1'] if source is None else [source.names[0]]
         skin = TEXTURES[0] if role == 'pickup' else TEXTURES[1]
-        raw, validation = encode_md2(positions, normal_poses, mesh['faces'],atlas_uvs(mesh),[skin],names)
+        raw, validation = encode_md2(positions, normal_poses, mesh['faces'],mesh['uvs'],[skin],names)
         assets[path] = raw
         stats = MD2.read(raw).stats();stats.pop('frame_names')
         anchors = {name:(np.asarray(value) @ matrix + offset).tolist() for name,value in mesh['anchors'].items()}
@@ -148,7 +162,7 @@ def build_assets():
         sources={'archived:models/monsters/soldier/weapon_machinegun.md2':sha(source_bytes(originals,'baseq2/models/monsters/soldier/weapon_machinegun.md2')),
                  'players/soldier/w_rlauncher.md2':sha(assets['players/soldier/w_rlauncher.md2']),
                  body:sha((BASE/body).read_bytes())},
-        method='Original primitive rocket launcher exported directly through archived enemy rigid attachment poses',
+        method='Sculta rocket launcher exported directly through archived enemy rigid attachment poses',
         frames=475,position_vertices=enemy['after']['position_vertices'],triangles=enemy['after']['triangles'],
         skin_references=enemy['after']['skin_references'],
         max_source_rigid_fit_error_units=enemy['pose_transfer']['rms_max'],
@@ -163,8 +177,12 @@ def build_assets():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--verify',action='store_true')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--verify', action='store_true')
+    modes.add_argument('--export-sculta', action='store_true')
     args = parser.parse_args()
+    if args.export_sculta:
+        export('rlauncher')
     assets, manifest, header = build_assets()
     outputs = {BASE/p:raw for p,raw in assets.items()}
     outputs[MANIFEST] = (json.dumps(manifest,indent=2)+'\n').encode()

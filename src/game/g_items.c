@@ -270,9 +270,6 @@ DM_MapItem(edict_t *ent, gitem_t *item)
 	else if (!rule->map || !rule->allowed)
 		return NULL;
 
-	/* Mortar ammo is normally bundled with its weapon and has no model. */
-	if (item == dm_items[RI_MORTAR_ROUNDS] && !ent->model)
-		ent->model = dm_items[RI_GL_AMMO]->world_model;
 	return item;
 }
 
@@ -2565,7 +2562,7 @@ static const gitem_t gameitemlist[] = {
 	},
 
 	/* QUAKED weapon_bfg (.3 .3 1) (-16 -16 -16) (16 16 16) */
-	/* Mortar Cannon - uses mortar rounds, no ammo pickups */
+	/* Mortar Cannon - normally comes with its own rounds */
 	{
 		"weapon_bfg",
 		Pickup_Weapon,
@@ -2584,7 +2581,7 @@ static const gitem_t gameitemlist[] = {
 		WEAP_BFG,
 		NULL,
 		0,
-		"sprites/s_bfg1.sp2 sprites/s_bfg2.sp2 sprites/s_bfg3.sp2 weapons/bfg__f1y.wav weapons/bfg__l1a.wav weapons/bfg__x1b.wav weapons/bfg_hum.wav weapons/mortar_whistle.wav"
+		"models/objects/mortar/tris.md2 sprites/s_bfg1.sp2 sprites/s_bfg2.sp2 sprites/s_bfg3.sp2 weapons/bfg__f1y.wav weapons/bfg__l1a.wav weapons/bfg__x1b.wav weapons/bfg_hum.wav weapons/mortar_whistle.wav"
 	},
 
 	/* QUAKED ammo_shells (.3 .3 1) (-16 -16 -16) (16 16 16) */
@@ -2697,7 +2694,7 @@ static const gitem_t gameitemlist[] = {
 		""
 	},
 
-	/* Mortar Rounds - No pickup, only obtained from weapon pickup */
+	/* QUAKED ammo_mortar_rounds (.3 .3 1) (-16 -16 -16) (16 16 16) */
 	{
 		"ammo_mortar_rounds",
 		Pickup_Ammo,
@@ -2705,7 +2702,7 @@ static const gitem_t gameitemlist[] = {
 		NULL,
 		NULL,
 		"misc/am_pkup.wav",
-		NULL, 0,
+		"models/items/ammo/mortar/tris.md2", 0,
 		NULL,
 		"a_mortar",
 		"Mortar Rounds",

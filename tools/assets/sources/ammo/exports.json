@@ -1,0 +1,17 @@
+{
+  "common.sculta": "a7123f536c7fe394be6639e7d3ceba71d1feb259fd442ac75e0d1467dc955e31",
+  "shells.sculta": "fb4fef618db2f60cdbfee065ac0e2ed31d95c4e8558b864f58f2b8ecb8c70ca6",
+  "shells.glb": "fd4ded5847c7537c90a85060fc72c45faed08ceeb266990ebaf4becc8ae27aba",
+  "bullets.sculta": "a2c0044ff062a2651ab7506ebb8a7224c98ffbeee125be25642029cfb5e68c16",
+  "bullets.glb": "a335a2f584aca29d911348654d4d599402cb0aac355c6867b27f5ec4437ac1af",
+  "grenades.sculta": "6c8ec6581516fc43cc359fb33a2c76c2b4f9fed212d45c3dbe92b45a2428c40d",
+  "grenades.glb": "0d987e112326afd19ad1389e470087bd20f584541f92b08ec0833721b4025943",
+  "gl_ammo.sculta": "b8a4bfd4c19243a2d5089b3943f2e6337eae68129c1c63f5ef666eec319951ce",
+  "gl_ammo.glb": "69ff28c73eb084892cbc69d5739f166cbb05f750ba578986fba758c7ea92d3cd",
+  "rockets.sculta": "9ed01db096d4458469dedfa6e2e5050aec052e5cde596117eca484a33d7da4da",
+  "rockets.glb": "88bcc9277f9211dab926ba80a876d18959e5c9d8b03dc7c4fb3805bd6a4716ac",
+  "cells.sculta": "3692577200e29c8ded151b74a95468be768c676e8b54b0b5af841837cbe4eb4e",
+  "cells.glb": "ca3993efd494c1c8c6b0c6dfdf87f0a096cecd571d234de5f40cfaf8e36ccee7",
+  "slugs.sculta": "afebc61d85ae0c47d2593b5cfc466aba0f94b552937d06e2facd32ae8f8bae39",
+  "slugs.glb": "3b8173023a48331325d1760944fc66e456c23a2706f052bee1b0ac0b83c9e393"
+}

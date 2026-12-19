@@ -1,6 +1,13 @@
 # Authored armor pickups
 
-Curved shells, cuffs and boot surfaces now use the selective shading described
+The [Sculta armor set](../../tools/assets/sources/armor/README.md) keeps the
+704-triangle budget and lowers the combined render vertex count from 1,256
+to 984 for the four close models. The bracer has a flared lip and a raised
+shield. Splayed boot toes, open gaiters and shin guards distinguish tier I.
+Tier II has a camouflaged shell, flared brim and star markings. Tier III
+has buckled shoulder straps, a V-neck and a belted three-pocket front.
+
+Curved shells, cuffs and boot surfaces use the selective shading described
 in [the health/armor normal audit](pickup-normal-smoothing.md).
 
 Four original armor pickups use the established army-man plastic palette:
@@ -54,6 +61,9 @@ requiring PyMeshLab.
 
 ## Rebuild and verify
 
+After editing the scenes, run `python3 tools/assets/build_armor.py --export-sculta`
+with Sculta 0.4.8-dev before the steps below. Ordinary rebuilds use the pinned GLBs.
+
 ```sh
 python3 tools/assets/build_armor.py
 python3 -S tools/assets/build_pickup_lods.py --refresh-authored
@@ -84,6 +94,9 @@ check upgrade/salvage behavior and unchanged capacities. Host captures establish
 appearance and behavior; they do not establish target-device frame rates.
 
 ## Native gallery and pickup evidence
+
+The archived gallery results below refer to the previous procedural geometry.
+Repeat the capture commands to assess new Sculta builds.
 
 The isolated gallery records front, opposite, side, high and underside views
 at 1280 by 720, accounting for each pickup's normal rotation. The close upward

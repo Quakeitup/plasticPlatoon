@@ -88,9 +88,10 @@ class ProjectileTests(unittest.TestCase):
                     a, b = source['first_triangle'], target['first_triangle']; n = source['triangle_count']
                     np.testing.assert_array_equal(mesh['uvs'][b:b + n], ammo['uvs'][a:a + n])
                     self.assertEqual(mesh['materials'][b:b + n], ammo['materials'][a:a + n])
-            path = f'models/items/ammo/{AMMO_KINDS[kind]}/medium/'
-            path += 'skin_ammo.png' if kind == 'rocket' else 'skin.png'
-            self.assertEqual(self.assets[builder.TEXTURES[kind]], (ROOT / 'baseq2' / path).read_bytes())
+            # The flight geometry retains its original atlas layout. The Sculta
+            # pickup sets use separate markings and UVs.
+            self.assertEqual(self.assets[builder.TEXTURES[kind]],
+                             builder.texture_bytes(AMMO_KINDS[kind]))
             image = Image.open(io.BytesIO(self.assets[builder.TEXTURES[kind]]))
             self.assertEqual(image.mode, 'RGB'); self.assertEqual(image.size, (256, 256))
 

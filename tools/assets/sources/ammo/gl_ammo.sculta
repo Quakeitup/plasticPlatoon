@@ -1,0 +1,5 @@
+# Paired flat-topped cartridges in a deep labeled shoe.
+def round_body(x) = yellow(loft([(-9.42,ring(1.76,6)),(-3.38,ring(1.76,6)),(-1.96,ring(1.43,6))],exact=true) | move(x,0,0))
+round_left = round_body(-1.61)
+round_right = round_body(1.61)
+holder = olive(box(6.68,3.96,4.57) | move(0,0,-9.73))

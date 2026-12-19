@@ -1,0 +1,6 @@
+# Two rolls of field dressings in a flat clasp with an octagonal tag.
+def roll(y) = extrude2d(ring(6,2.73),-7.5,7.5) | rot(0,90,0) | move(0,y,-11.56)
+bandage_roll_front = ivory(roll(-2.76))
+bandage_roll_rear = ivory(roll(2.76))
+bundle_strap = dark(extrude2d([(-5.81,-14.48),(5.81,-14.48),(5.61,-8.78),(-5.61,-8.78)],-2.77,2.77) | rot(90,0,90))
+medical_patch = olive(loft([(-9.37,oct(4.76,4.15,1.19)),(-7.46,oct(4.31,3.68,1.01))],exact=true))

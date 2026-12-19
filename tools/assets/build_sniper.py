@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the scoped sniper rifle, existing mittens, and every existing held pose."""
+"""Build the scoped sniper rifle, M16 hands, and every existing held pose."""
 from __future__ import annotations
 import argparse
 import hashlib
@@ -11,9 +11,11 @@ import numpy as np
 from PIL import Image, ImageDraw
 from asset_sources import source_bytes
 from md2_assets import MD2
-from build_m16 import (atlas_uvs, encode_md2, rigid_transforms,
+from build_m16 import (encode_md2, rigid_transforms,
                        texture_bytes as shared_texture_bytes)
-from sniper_geometry import build_sniper, GRIP
+import sniper_geometry as anchors
+from sniper_geometry import GRIP
+import m60_sniper_sculta as sculta
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = ROOT / 'baseq2'
@@ -29,11 +31,22 @@ BASELINES = {'view':{'triangles':2000,'position_vertices':996,'frames':1,'file_b
 DEPENDENCIES = ('build_sniper.py','sniper_geometry.py','build_m16.py','m16_geometry.py')
 
 
+DEPENDENCIES += sculta.dependencies("sniper")
+
+
+def build_sniper(detail="world"):
+    return sculta.model("sniper", detail, anchors)
+
+
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
 def texture_bytes():
+    return sculta.texture("sniper")
+
+
+def legacy_texture_bytes():
     """Shade the molded scope and receiver while keeping the shared hand tiles."""
     atlas = Image.open(io.BytesIO(shared_texture_bytes())).convert('RGB')
     scope = Image.new('RGB', (64, 64))
@@ -108,8 +121,8 @@ def build_assets():
     assets = {path:atlas for path in TEXTURES}
     manifest = dict(schema=1, generator='tools/assets/build_sniper.py',
         dependencies_sha256={p:sha((ROOT/'tools/assets'/p).read_bytes()) for p in DEPENDENCIES},
-        source_archive=originals['source_archive'], method='authored closed primitives; archived rigid poses',
-        hand='m16_geometry.add_hands; existing closed molded mittens and forearms around trigger and forward grips',
+        source_archive=originals['source_archive'], method='Sculta meshes and archived rigid poses',
+        hand='Shared Sculta M16 hands and sleeves around trigger and forward grips',
         palette='Player-colored molded plastic, including the scope, reticle and muzzle recess', models=[])
     for path, role in MODELS.items():
         source = None if role == 'pickup' else MD2.read(source_bytes(originals,'baseq2/'+path),source_compat=True)
@@ -128,7 +141,7 @@ def build_assets():
             positions, normal_poses = posed[None], directions[None]
             names = ['frame_1'] if source is None else [source.names[0]]
         skin = TEXTURES[0] if role == 'pickup' else TEXTURES[1]
-        raw, validation = encode_md2(positions, normal_poses, mesh['faces'],atlas_uvs(mesh),[skin],names)
+        raw, validation = encode_md2(positions, normal_poses, mesh['faces'],mesh['uvs'],[skin],names)
         assets[path] = raw
         stats = MD2.read(raw).stats();stats.pop('frame_names')
         anchors = {name:(np.asarray(value) @ matrix + offset).tolist() for name,value in mesh['anchors'].items()}
@@ -143,8 +156,12 @@ def build_assets():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--verify',action='store_true')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--verify', action='store_true')
+    modes.add_argument('--export-sculta', action='store_true')
     args = parser.parse_args()
+    if args.export_sculta:
+        sculta.export("sniper")
     assets, manifest, header = build_assets()
     outputs = {BASE/p:raw for p,raw in assets.items()}
     outputs[MANIFEST] = (json.dumps(manifest,indent=2)+'\n').encode()

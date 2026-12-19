@@ -11,7 +11,9 @@ from PIL import Image,ImageDraw
 from asset_sources import source_bytes
 from md2_assets import MD2
 from build_m16 import encode_md2
-from armor_geometry import build_armor,atlas_uvs,KINDS,REGIONS
+from armor_geometry import KINDS,REGIONS
+from armor_sculta import build_armor,export,DEPENDENCIES as SCULTA_DEPENDENCIES
+from armor_finish import texture_bytes,atlas_uvs,INK
 
 ROOT=Path(__file__).resolve().parents[2]
 BASE=ROOT/'baseq2'
@@ -22,16 +24,15 @@ BASELINES={'shard':dict(triangles=800,position_vertices=382,file_bytes=35696),
            'jacket':dict(triangles=799,position_vertices=404,file_bytes=36180),
            'combat':dict(triangles=1000,position_vertices=500,file_bytes=42984),
            'body':dict(triangles=1000,position_vertices=502,file_bytes=43608)}
-DEPENDENCIES=('build_armor.py','armor_geometry.py','pickup_normals.py','build_m16.py','m16_geometry.py')
+DEPENDENCIES=('build_armor.py','armor_geometry.py','pickup_normals.py','build_m16.py','m16_geometry.py',*SCULTA_DEPENDENCIES)
 COLORS={'plastic':(42,64,29),'dark':(24,36,18),'edge':(59,82,39),
         'webbing':(74,82,44),'sole':(25,32,19),'lining':(29,42,21)}
-INK=(179,188,139)
 
 
 def sha(raw):return hashlib.sha256(raw).hexdigest()
 
 
-def texture_bytes(kind):
+def legacy_texture_bytes(kind):
     image=Image.new('RGB',(256,256),COLORS['plastic']);pixels=image.load()
     for material,(x,y,X,Y) in REGIONS.items():
         color=COLORS.get(material,COLORS['plastic'])
@@ -67,7 +68,7 @@ def build_assets():
     manifest=dict(schema=1,generator='tools/assets/build_armor.py',
         dependencies_sha256={name:sha((ROOT/'tools/assets'/name).read_bytes()) for name in DEPENDENCIES},
         source_archive=pickups['source_archive'],
-        method='original closed primitives with real cuff, helmet, neck and arm openings; one static pose',
+        method='Closed Sculta meshes with open cuff, helmet, neck and arm channels in one static pose',
         shading='smooth outer/inner helmet dome, cuffs and boot uppers; flat rims, soles, plates and straps retain creases',
         gameplay='Existing paths, armor amounts, protection, salvage, caps, rotation and respawn are unchanged',
         models=[])
@@ -88,8 +89,14 @@ def build_assets():
 
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--verify',action='store_true')
-    args=parser.parse_args();assets,manifest=build_assets()
+    parser=argparse.ArgumentParser(description=__doc__)
+    modes=parser.add_mutually_exclusive_group()
+    modes.add_argument('--verify',action='store_true')
+    modes.add_argument('--export-sculta',action='store_true')
+    args=parser.parse_args()
+    if args.export_sculta:
+        export()
+    assets,manifest=build_assets()
     outputs={BASE/path:raw for path,raw in assets.items()}
     outputs[MANIFEST]=(json.dumps(manifest,indent=2)+'\n').encode()
     for path,raw in outputs.items():

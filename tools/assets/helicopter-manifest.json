@@ -1,11 +1,26 @@
 {
   "schema": 1,
-  "description": "Original tan molded plastic attack helicopter with twin machineguns and seven-tube rocket pods",
+  "description": "Plastic Platoon H-17 gunship with two seven-tube pods and independent rotors",
   "builder": "tools/assets/build_helicopter.py",
-  "builder_sha256": "51b1cf259e170b3d2eebbfd78b860c9e7740a248b05697c03f0e9761abdfea3f",
-  "shared_geometry_library": "tools/assets/build_heavy_tank.py",
-  "shared_geometry_library_sha256": "5da0d7bb354272457b8c677125d2fb513dc439986567ed8ebbf89b35aef9980b",
-  "sources": "Original procedural geometry; tank palette extended with cockpit glazing; no external inputs",
+  "builder_sha256": "1f905978427713189c9e2fa94b69dd7e3bff160376351adebe362c66606719de",
+  "dependencies_sha256": {
+    "helicopter_sculta.py": "52e6beb3212efbeef006f2a1efc7083c1bfcd9acc33dae85cdef84dd3be77825",
+    "helicopter_finish.py": "e8db220f218d5105ff61d79f620a3f414eab97932ecc441f9d04fba78e352a75",
+    "build_m16.py": "fece385194a13aab83120d3c8c483651e58612a224bbd59044190da4e6a46687",
+    "m16_geometry.py": "d42618e8e44456a2e48cb78f1114fc0833311392524a43c9ac0c986eb7b3ead4",
+    "sculta_mesh.py": "588158058cd7aa90c7a8abf2f126d486da7743ccefca9a2c765158808f80a67d",
+    "md2_assets.py": "894c26ea6d87858bfea877267657a97addad6b238cbb89f1f112a591d0062c2b",
+    "sources/helicopter/exports.json": "d9504832d51e88d1f81440bc8498021effa6fd7f542b321e715c33a64e5164cf"
+  },
+  "sources": {
+    "common.sculta": "e950b2aa3f8f2dce6639bd3a3bac480fe23e7f5442fac45a2bf9406de004e09e",
+    "body.sculta": "2bebdf26d72adc35a0286c669df9a51b07fc5fafb1e71f213e08313fd2d83fc6",
+    "body.glb": "886aafe62bdd3f57fec70f98537bd2b4e1596ff3556d29eaf66ba63e34508af8",
+    "main_rotor.sculta": "993cfb8f0536ecbab875b406faa64d128da36ae854ad368ef49c2e08d5a7872b",
+    "main_rotor.glb": "649a133df2a6cf31b995b6ce5ef20a0d04c53f42e0efd7a7e90311cb08330999",
+    "tail_rotor.sculta": "33f6082e2969394a9af99a1e340b7f270ee941d649ae6415fa1c70128a06e637",
+    "tail_rotor.glb": "1faafec787a28c3bae4c795ed6240a97d6b933deaab7b1e18e2cec8a2e9fe92e"
+  },
   "face_winding": "Clockwise exterior triangles for Quake II GL_FRONT culling; outward lighting normals",
   "coordinate_contract": {
     "forward_axis": "+X",
@@ -50,9 +65,10 @@
   "models": [
     {
       "path": "models/monsters/plastic_helicopter/body.md2",
-      "triangles": 1160,
-      "position_vertices": 1552,
-      "render_vertices": 2064,
+      "sha256": "e153dd47d81d18f9aa37aacc1c6e297ecad30180451ea82233b671bab0e992ec",
+      "triangles": 1148,
+      "position_vertices": 1530,
+      "render_vertices": 1874,
       "frames": 32,
       "frame_names": [
         "flight00",
@@ -95,30 +111,30 @@
         256,
         256
       ],
-      "gl_command_primitives": 580,
-      "gl_command_triangles": 1160,
+      "gl_command_primitives": 564,
+      "gl_command_triangles": 1148,
       "duplicate_gl_triangles": 0,
       "unused_bytes_per_frame": 0,
-      "file_bytes": 244584,
-      "sha256": "1c9914d9c4b2f7e2ed3cbd7ef602aad9fa00a3ec1f408b4ecf5b5021c2c1d4f2",
+      "file_bytes": 242708,
       "bounds": [
         [
           -91.0,
-          -55.0,
+          -54.98011016845703,
           -32.0
         ],
         [
           64.00000596046448,
-          55.000001043081284,
+          54.98010700941086,
           48.00000283122063
         ]
       ]
     },
     {
       "path": "models/monsters/plastic_helicopter/main_rotor.md2",
+      "sha256": "0620d4551d26beba2412e22439521db54dc069a3f0e57f0572246b3b94d167a1",
       "triangles": 140,
-      "position_vertices": 240,
-      "render_vertices": 264,
+      "position_vertices": 208,
+      "render_vertices": 224,
       "frames": 1,
       "frame_names": [
         "flight00"
@@ -130,12 +146,11 @@
         256,
         256
       ],
-      "gl_command_primitives": 70,
+      "gl_command_primitives": 64,
       "gl_command_triangles": 140,
       "duplicate_gl_triangles": 0,
       "unused_bytes_per_frame": 0,
-      "file_bytes": 6568,
-      "sha256": "f3070402206557216257e30d159eb2e72984daecd04d4b5c58a6803f7795ab9d",
+      "file_bytes": 6392,
       "bounds": [
         [
           -92.0,
@@ -151,9 +166,10 @@
     },
     {
       "path": "models/monsters/plastic_helicopter/tail_rotor.md2",
+      "sha256": "b7013775363905ba31a68ee6bd05c9146dcbfa7bad95d4d094a7f7a63221c660",
       "triangles": 76,
       "position_vertices": 128,
-      "render_vertices": 144,
+      "render_vertices": 136,
       "frames": 1,
       "frame_names": [
         "flight00"
@@ -169,8 +185,7 @@
       "gl_command_triangles": 76,
       "duplicate_gl_triangles": 0,
       "unused_bytes_per_frame": 0,
-      "file_bytes": 3656,
-      "sha256": "67efb240dd23332bdc09dfe726d1d1eecf6ab3b39ca6e26c649897a480c9e750",
+      "file_bytes": 3784,
       "bounds": [
         [
           -17.0,
@@ -191,8 +206,8 @@
       256,
       256
     ],
-    "sha256": "64b72f67a056d42c4289ecc4bfbb02d4a2522de2a76cd860da48b2e322a99978",
-    "file_bytes": 4329
+    "sha256": "6ca82673435ca26c02e4005bebed176b7b426a6afe4918ebd345ae6e0e39372a",
+    "file_bytes": 17354
   },
   "review": "tools/assets/review/helicopter.png"
 }

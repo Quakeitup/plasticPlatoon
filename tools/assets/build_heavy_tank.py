@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the original Plastic Platoon tan toy heavy tank as two static MD2s.
+"""Build the Sculta H-07 toy heavy tank as two static MD2s.
 
 No downloaded model or texture inputs. The turret is a separate model whose
 origin is its yaw/pitch pivot; hull and turret share one small painted atlas.
@@ -31,6 +31,7 @@ TAN, LIGHT, TRACK, RUBBER, EDGE, STENCIL, VENT, TREAD, WHEEL, HATCH, RIVET, PORT
 
 
 def texture() -> bytes:
+    """Original shared palette for the legacy tank, jeep and helicopter builders."""
     image = Image.new("RGB", (256, 256))
     draw = ImageDraw.Draw(image)
     colors = [(196, 157, 102), (218, 182, 129), (113, 88, 54), (86, 70, 45),
@@ -317,9 +318,9 @@ def review(models, png):
     hull_model, turret_model = (MD2.read(models[n]) for n in ('hull','turret'))
     canvas = Image.new('RGB',(1200,860),(22,25,30))
     draw = ImageDraw.Draw(canvas)
-    draw.text((15,12),'Plastic Platoon | original tan plastic heavy tank | actual MD2 geometry + 256 px atlas',fill='white')
+    draw.text((15,12),'Plastic Platoon | H-07 heavy tank | actual MD2 geometry + 256 px atlas',fill='white')
     texture_image = Image.open(io.BytesIO(png))
-    for row,(yaw,pitch,label) in enumerate(((0,0,'Turret forward'),(95,-8,'Hull stationary; turret yaw +95 degrees, barrel -8 degrees'))):
+    for row,(yaw,pitch,label) in enumerate(((0,0,'Turret forward'),(95,-8,'Turret yaw +95 degrees, barrel -8 degrees'))):
         model = combined(hull_model,turret_model,yaw,pitch)
         for col,angle in enumerate((25,115,205,295)):
             pic,_ = raster(model,texture_image,angle,500,(np.array([7.,0.,10.]),91.),elevation=24,cull_front=True)
@@ -335,18 +336,29 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--verify',action='store_true',help='regenerate in memory and compare exact output bytes')
     parser.add_argument('--review',action='store_true',help='render assembled MD2 review sheet')
+    parser.add_argument('--export-sculta', action='store_true', help='refresh the pinned scenes after editing')
     args = parser.parse_args()
-    models = {name:encode(build(),name) for name,build in (('hull',hull),('turret',turret))}
-    png = texture()
-    report = {'schema':1,'description':'Original molded tan toy tracked heavy tank, procedurally authored for Plastic Platoon',
+    if args.verify and args.export_sculta:
+        parser.error('Use --verify separately from --export-sculta')
+    import heavy_tank_sculta
+    import heavy_tank_finish
+    if args.export_sculta:
+        heavy_tank_sculta.export()
+    models = {name:encode(heavy_tank_sculta.geometry(name),name) for name in heavy_tank_sculta.PARTS}
+    png = heavy_tank_finish.texture()
+    report = {'schema':1,'description':'H-07 tank with independent turret and shared toy-plastic atlas',
               'builder':'tools/assets/build_heavy_tank.py','builder_sha256':sha(Path(__file__).read_bytes()),
-              'sources':'Original geometry and texture; no external asset inputs',
+              'sources':'Sculta solids and painted textures for Plastic Platoon',
+              'sources_sha256':heavy_tank_sculta.hashes(),
+              'dependencies_sha256':{name:sha(Path(__file__).with_name(name).read_bytes()) for name in
+                                     ('heavy_tank_sculta.py','heavy_tank_finish.py','sculta_mesh.py','md2_assets.py')},
               'face_winding':'Clockwise exterior triangles for Quake II GL_FRONT culling; outward lighting normals',
               'coordinate_contract':{'forward_axis':'+X','hull_ground_z':-24,'turret_pivot_in_hull':PIVOT.tolist(),
                                      'rocket_muzzle_in_turret':MUZZLE,
                                      'machine_gun_muzzle_in_turret':MACHINE_GUN_MUZZLE,
                                      'turret_yaw_degrees':'unrestricted',
-                                     'barrel_pitch_degrees':[-10,10]},
+                                     'barrel_pitch_degrees':[-10,10],
+                                     'driver_pitch_degrees':[-24,20]},
               'models':[{ 'path':f'{DIRECTORY}/{name}.md2',**MD2.read(data).stats()} for name,data in models.items()],
               'texture':{'path':SKIN,'dimensions':[256,256],'sha256':sha(png),'file_bytes':len(png)},
               'review':'tools/assets/review/heavy-tank.png'}

@@ -1,0 +1,2 @@
+# Loose currency. Open hub with a stamped collar on both sides.
+loose = tangerine(extrude2d(cham(5,5,1.94),-2.15,2.15,holes=[ring(2.12,8)]) | rot(90,0,0))

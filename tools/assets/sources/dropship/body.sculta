@@ -1,0 +1,37 @@
+# Tall cargo cabin, stepped cowl, sill and sloping two-pane windscreen.
+def rib(w,b,sill,t,k) = [(-w+k,b),(w-k,b),(w,b+k),(w,sill),(w-0.4*k,t-k),(w-1.4*k,t),(-w+1.4*k,t),(-w+0.4*k,t-k),(-w,sill),(-w,b+k)]
+transport_fuselage = green(along([(-51,rib(11,56,61,70,3)),(-31,rib(28.5,45,56,76,4.7)),(16,rib(28.5,45,56,76,4.7)),(34,rib(26.9,46,56.7,77,5.5)),(53,rib(22,48.5,56,64,3.6)),(65,rib(14,52,55.3,60,2))]))
+nose_searchlight = dark(along([(50,ring(4.7,8)),(59.5,ring(4.7,8))]) | move(0,0,50.7))
+mast_socket = dark(extrude2d(ring(3.5,6),74.5,81.3) | move(-3.9,0.5,0))
+
+# Paired turboshaft housings with canted front and rear faces.
+def nacelle(s) = green(along([(-44,oct(4.7,69.4,78.1,2.2)),(-36,oct(7.4,69,84.8,3.8)),(-5,oct(7.4,72.6,84.8,3.6)),(3.5,oct(5,74,81.8,2.6))]) | move(0,s*15.1,0))
+engine_port = nacelle(-1)
+engine_starboard = nacelle(1)
+
+# Lights and upper tread on the broad landing steps under the cargo doors.
+def walk(s) = dark(extrude2d([(-25,s*23), (18,s*23),(12,s*41),(-21,s*41)],47,49.9))
+stub_wing_port = walk(-1)
+stub_wing_starboard = walk(1)
+def floatsection(w,b,t) = [(-w+2.7,b),(w-2.7,b),(w,b+3.5),(w,t),(-w,t),(-w,b+3.5)]
+def pod(s) = green(along([(-30,floatsection(3.4,46.3,50.3)),(-21,floatsection(6,44.2,51)),(13,floatsection(6,44.2,51)),(23,floatsection(3.4,46.3,50.3))]) | move(0,s*37.2,0))
+wing_pod_port = pod(-1)
+wing_pod_starboard = pod(1)
+def rail(s) = dark(outline([(-41,40.7),(-34,36.8),(44,36.8),(56,43.3),(54,45.6),(42,39.7),(-33,39.7),(-40,43.4)],2.17) | move(0,s*30.2,0))
+skid_rail_port = rail(-1)
+skid_rail_starboard = rail(1)
+def leg(x,s) = trim(loft([(38,[(x-5,s*30.2-1.75),(x+0.3,s*30.2-1.75),(x+0.3,s*30.2+1.75),(x-5,s*30.2+1.75)]),(48,[(x-3,s*20-2),(x+5,s*20-2),(x+5,s*20+2),(x-3,s*20+2)])],exact=true))
+skid_support_port_front = leg(30,-1)
+skid_support_port_rear = leg(-24,-1)
+skid_support_starboard_front = leg(30,1)
+skid_support_starboard_rear = leg(-24,1)
+
+# Upswept boom, open shroud with inset four-lobed fan, capped stabilizer.
+def boom(w,z,h) = [(-w,z-h*0.52),(0,z-h),(w,z-h*0.52),(w,z+h*0.52),(0,z+h),(-w,z+h*0.52)]
+rising_tail_boom = green(along([(-111,boom(2.9,71.7,3.7)),(-89,boom(5,69,6.4)),(-43,boom(9,63,10))]))
+horizontal_tailplane = trim(extrude2d([(-100,-20),(-94,-20),(-84,0),(-94,20),(-100,20),(-97,0)],67.2,69.6))
+def shroud() = [(-93.1,81.1),(-95.3,88.1),(-101.9,92.6),(-109.8,91.1),(-113.3,84.1),(-112.1,73),(-106.2,68),(-95,69.6)]
+def opening() = [(-103+6.96*cos(i*pi/4),81.6+6.96*sin(i*pi/4)) for i in range(8)]
+vertical_tail_fin = trim(extrude2d(shroud(),-2.28,2.28,holes=[opening()]) | rot(90,0,0))
+def fan() = [(-103+r*cos(a*pi/2),81.6+r*sin(a*pi/2)) for (a,r) in [(0.03,7.4),(0.27,7.4),(0.4,2.47),(1.03,7.4),(1.27,7.4),(1.4,2.47),(2.03,7.4),(2.27,7.4),(2.4,2.47),(3.03,7.4),(3.27,7.4),(3.4,2.47)]]
+tail_fan = dark(outline(fan(),0.89))

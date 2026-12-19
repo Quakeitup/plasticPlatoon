@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Build the original low-poly green player transport and its linked rotor."""
+"""Build the Sculta T-07 friendly transport and its linked rotor.
+
+The previous atlas recipe and dropship_geometry.py remain available for reference.
+"""
 from __future__ import annotations
 import argparse
 import hashlib
@@ -11,7 +14,9 @@ import numpy as np
 from PIL import Image,ImageDraw,ImageFont
 from build_m16 import encode_md2
 from md2_assets import MD2
-from dropship_geometry import build_dropship,atlas_uvs,REGIONS,BODY_SOCKET,ROTOR_AXLE
+import dropship_sculta
+import dropship_finish
+from dropship_geometry import REGIONS,BODY_SOCKET,ROTOR_AXLE
 
 ROOT=Path(__file__).resolve().parents[2]
 BASE=ROOT/'baseq2'
@@ -19,7 +24,7 @@ MANIFEST=ROOT/'tools/assets/dropship-manifest.json'
 DIRECTORY='models/vehicles/platoon_dropship'
 MODELS={DIRECTORY+'/body.md2':'body',DIRECTORY+'/main_rotor.md2':'main_rotor'}
 SKIN=DIRECTORY+'/green.png'
-DEPENDENCIES=('build_dropship.py','dropship_geometry.py','build_m16.py','m16_geometry.py')
+DEPENDENCIES=('build_dropship.py','dropship_geometry.py','build_m16.py','m16_geometry.py', *dropship_sculta.DEPENDENCIES)
 BASELINES={'body':dict(path='models/monsters/boss2/tris.md2',triangles=2580,position_vertices=1292,
                        file_bytes=125648,sha256='3c2435e7252fecaf6e3035905319608e1193f5172ebec659fc082cc4a71615d9'),
            'main_rotor':dict(path='models/monsters/boss2/propeller.md2',triangles=411,position_vertices=212,
@@ -103,18 +108,18 @@ def texture_bytes():
 
 
 def build_assets():
-    assets={SKIN:texture_bytes()}
+    assets={SKIN:dropship_finish.texture_bytes()}
     manifest=dict(schema=1,generator='tools/assets/build_dropship.py',
         dependencies_sha256={name:sha((ROOT/'tools/assets'/name).read_bytes()) for name in DEPENDENCIES},
-        method='Faceted molded-plastic troop transport with framed glazing, cargo markings, a shrouded tail fan and swept rotor blades',
+        method='Sculta T-07 molded-plastic troop transport with framed glazing, cargo markings, a shrouded tail fan and swept rotor blades',
         coordinate_contract=dict(forward='+X',body_socket=list(BODY_SOCKET),rotor_axle=list(ROTOR_AXLE),
                                  mission_bounds=[[-114,-68,36],[68,68,96]],body_frames=1,rotor_frames=1),
         gameplay='Dedicated friendly paths; existing rotor attachment, spin, hover, path speeds, waits and triggers retained; enemy models untouched',
         models=[])
     for path,kind in MODELS.items():
-        mesh=build_dropship(kind)
+        mesh=dropship_sculta.build(kind)
         raw,validation=encode_md2(np.asarray(mesh['vertices'])[None],np.asarray(mesh['normals'])[None],
-                                  mesh['faces'],atlas_uvs(mesh),[SKIN],['stand02'])
+                                  mesh['faces'],mesh['uvs'],[SKIN],['stand02'])
         assets[path]=raw;stats=MD2.read(raw).stats();stats.pop('frame_names')
         manifest['models'].append(dict(path=path,kind=kind,baseline=BASELINES[kind],after=stats,
                                        validation=validation,parts=mesh['parts'],anchors=mesh['anchors']))
@@ -123,8 +128,14 @@ def build_assets():
 
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--verify',action='store_true')
-    args=parser.parse_args();assets,manifest=build_assets()
+    parser=argparse.ArgumentParser(description=__doc__)
+    mode=parser.add_mutually_exclusive_group()
+    mode.add_argument('--verify',action='store_true')
+    mode.add_argument('--export-sculta',action='store_true')
+    args=parser.parse_args()
+    if args.export_sculta:
+        dropship_sculta.export()
+    assets,manifest=build_assets()
     outputs={BASE/path:raw for path,raw in assets.items()}
     outputs[MANIFEST]=(json.dumps(manifest,indent=2)+'\n').encode()
     for path,raw in outputs.items():

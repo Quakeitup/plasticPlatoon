@@ -2,20 +2,30 @@
   "schema": 1,
   "generator": "tools/assets/build_boss_helicopter.py",
   "dependencies_sha256": {
-    "build_boss_helicopter.py": "e216b2d00d5589a2beaa8451020a4cd1af812c73b3444f42b6afdf3a33ac0fb7",
+    "build_boss_helicopter.py": "aa4ff99f4dcc8a8c377914e7d374ee99e4aad1c376a9480565e93fa9fc691cad",
     "boss_helicopter_geometry.py": "109e6bf6fad50376198e54e0354af0091be14968f41c60d9266554617fa63605",
     "dropship_geometry.py": "ca4cecaf0b0a40b4b910e005f0a6769f14842ef57f06785e34b1090290b66cb5",
     "build_m16.py": "fece385194a13aab83120d3c8c483651e58612a224bbd59044190da4e6a46687",
-    "m16_geometry.py": "d42618e8e44456a2e48cb78f1114fc0833311392524a43c9ac0c986eb7b3ead4"
+    "m16_geometry.py": "d42618e8e44456a2e48cb78f1114fc0833311392524a43c9ac0c986eb7b3ead4",
+    "boss_sculta.py": "e5b9d6687c37c5681277f1a6785659bb7a5acbbbf42fec7e7d564a05ae86dd07",
+    "boss_finish.py": "bad7b0f5462365f46dbbbbed7acd01074c7e60fb6791221e6fb7bc1a4060f836",
+    "sculta_mesh.py": "588158058cd7aa90c7a8abf2f126d486da7743ccefca9a2c765158808f80a67d",
+    "md2_assets.py": "894c26ea6d87858bfea877267657a97addad6b238cbb89f1f112a591d0062c2b",
+    "sources/boss-helicopter/common.sculta": "8ffcfcc46e7993073f4fa2adc157715a02cccf1fbdfd37351fa7a3570ce683ab",
+    "sources/boss-helicopter/body.sculta": "de603413d2c370b5fdf6df2a296448f3e9c4a3269daaafea94bcef412d7a5b1c",
+    "sources/boss-helicopter/body.glb": "8a4ab5fdb64a421d7fbaa53d0b2f1a3fd41bd6f5af9cf7628be3b3fc3670a6ad",
+    "sources/boss-helicopter/main_rotor.sculta": "fe567faf439321e82375367cf4b72e20d52237bd77cbaee70b3d96c4899a8c41",
+    "sources/boss-helicopter/main_rotor.glb": "298ecf26bea0fdd7faa3407270acaedd1058bddffbe9d81f57c8c80e30461b0e",
+    "sources/boss-helicopter/exports.json": "5ffbc3b378495cfdd38e334ee73e5e86f8de463a361f4ed8cd88b3f965ae837a"
   },
   "models": [
     {
       "path": "models/monsters/plastic_boss/body.md2",
       "kind": "body",
       "after": {
-        "triangles": 892,
-        "position_vertices": 1504,
-        "render_vertices": 1672,
+        "triangles": 884,
+        "position_vertices": 1238,
+        "render_vertices": 1429,
         "frames": 1,
         "frame_names": [
           "stand02"
@@ -28,196 +38,181 @@
           256,
           256
         ],
-        "gl_command_primitives": 446,
-        "gl_command_triangles": 892,
+        "gl_command_primitives": 424,
+        "gl_command_triangles": 884,
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
-        "file_bytes": 40500,
-        "sha256": "5e31d52f198bf719cc4e1a86dcff9e9f1bd16a3bd44b3f59777c9e101ca1de5f",
+        "file_bytes": 40224,
+        "sha256": "4b8c5b4d4b24b52ad83b75c354f100085129944e36e662d6993cbe8f2bed9ebb",
         "bounds": [
           [
             -112.0,
-            -49.20000076293945,
-            36.599998474121094
+            -49.70000076293945,
+            36.70000076293945
           ],
           [
-            65.00000464916229,
-            49.199997931718826,
-            92.99999967217445
+            66.00000458955765,
+            49.69999787211418,
+            93.13282079994678
           ]
         ]
       },
       "validation": {
-        "max_vertex_quantization_error": 0.382561212944,
-        "minimum_quantized_double_triangle_area": 0.853480975666,
+        "max_vertex_quantization_error": 0.382960266273,
+        "minimum_quantized_double_triangle_area": 0.603859371666,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
       "parts": [
         {
-          "name": "armored_fuselage",
+          "name": "Bridge",
           "first_triangle": 0,
-          "triangle_count": 76
+          "triangle_count": 16
         },
         {
-          "name": "cockpit_spine",
-          "first_triangle": 76,
-          "triangle_count": 20
+          "name": "Brow",
+          "first_triangle": 16,
+          "triangle_count": 24
         },
         {
-          "name": "windshield_spine",
-          "first_triangle": 96,
-          "triangle_count": 20
-        },
-        {
-          "name": "armored_engine_left",
-          "first_triangle": 116,
-          "triangle_count": 60
-        },
-        {
-          "name": "engine_exhaust_left",
-          "first_triangle": 176,
-          "triangle_count": 20
-        },
-        {
-          "name": "armored_wing_left",
-          "first_triangle": 196,
-          "triangle_count": 12
-        },
-        {
-          "name": "rocket_housing_left",
-          "first_triangle": 208,
-          "triangle_count": 12
-        },
-        {
-          "name": "rocket_tube_left0",
-          "first_triangle": 220,
+          "name": "Canopy",
+          "first_triangle": 40,
           "triangle_count": 44
         },
         {
-          "name": "rocket_tube_left1",
-          "first_triangle": 264,
-          "triangle_count": 44
-        },
-        {
-          "name": "cannon_fairing_left",
-          "first_triangle": 308,
-          "triangle_count": 12
-        },
-        {
-          "name": "heavy_cannon_left",
-          "first_triangle": 320,
-          "triangle_count": 44
-        },
-        {
-          "name": "landing_strut_left",
-          "first_triangle": 364,
-          "triangle_count": 20
-        },
-        {
-          "name": "front_strut_left",
-          "first_triangle": 384,
-          "triangle_count": 20
-        },
-        {
-          "name": "short_skid_left",
-          "first_triangle": 404,
-          "triangle_count": 20
-        },
-        {
-          "name": "skid_toe_left",
-          "first_triangle": 424,
-          "triangle_count": 20
-        },
-        {
-          "name": "armored_engine_right",
-          "first_triangle": 444,
-          "triangle_count": 60
-        },
-        {
-          "name": "engine_exhaust_right",
-          "first_triangle": 504,
-          "triangle_count": 20
-        },
-        {
-          "name": "armored_wing_right",
-          "first_triangle": 524,
-          "triangle_count": 12
-        },
-        {
-          "name": "rocket_housing_right",
-          "first_triangle": 536,
-          "triangle_count": 12
-        },
-        {
-          "name": "rocket_tube_right0",
-          "first_triangle": 548,
-          "triangle_count": 44
-        },
-        {
-          "name": "rocket_tube_right1",
-          "first_triangle": 592,
-          "triangle_count": 44
-        },
-        {
-          "name": "cannon_fairing_right",
-          "first_triangle": 636,
-          "triangle_count": 12
-        },
-        {
-          "name": "heavy_cannon_right",
-          "first_triangle": 648,
-          "triangle_count": 44
-        },
-        {
-          "name": "landing_strut_right",
-          "first_triangle": 692,
-          "triangle_count": 20
-        },
-        {
-          "name": "front_strut_right",
-          "first_triangle": 712,
-          "triangle_count": 20
-        },
-        {
-          "name": "short_skid_right",
-          "first_triangle": 732,
-          "triangle_count": 20
-        },
-        {
-          "name": "skid_toe_right",
-          "first_triangle": 752,
-          "triangle_count": 20
-        },
-        {
-          "name": "armored_tail",
-          "first_triangle": 772,
-          "triangle_count": 44
-        },
-        {
-          "name": "tail_fin",
-          "first_triangle": 816,
-          "triangle_count": 12
-        },
-        {
-          "name": "tailplane",
-          "first_triangle": 828,
-          "triangle_count": 12
-        },
-        {
-          "name": "mast",
-          "first_triangle": 840,
+          "name": "CassetteL",
+          "first_triangle": 84,
           "triangle_count": 28
         },
         {
-          "name": "armored_chin",
-          "first_triangle": 868,
+          "name": "CassetteR",
+          "first_triangle": 112,
+          "triangle_count": 28
+        },
+        {
+          "name": "EngineL",
+          "first_triangle": 140,
+          "triangle_count": 44
+        },
+        {
+          "name": "EngineR",
+          "first_triangle": 184,
+          "triangle_count": 44
+        },
+        {
+          "name": "ExhaustL",
+          "first_triangle": 228,
+          "triangle_count": 20
+        },
+        {
+          "name": "ExhaustR",
+          "first_triangle": 248,
+          "triangle_count": 20
+        },
+        {
+          "name": "FairingL",
+          "first_triangle": 268,
+          "triangle_count": 16
+        },
+        {
+          "name": "FairingR",
+          "first_triangle": 284,
+          "triangle_count": 16
+        },
+        {
+          "name": "FinL",
+          "first_triangle": 300,
+          "triangle_count": 16
+        },
+        {
+          "name": "FinR",
+          "first_triangle": 316,
+          "triangle_count": 16
+        },
+        {
+          "name": "FrontL",
+          "first_triangle": 332,
           "triangle_count": 12
         },
         {
-          "name": "nose_sensor",
-          "first_triangle": 880,
+          "name": "FrontR",
+          "first_triangle": 344,
           "triangle_count": 12
+        },
+        {
+          "name": "Hull",
+          "first_triangle": 356,
+          "triangle_count": 92
+        },
+        {
+          "name": "Mast",
+          "first_triangle": 448,
+          "triangle_count": 20
+        },
+        {
+          "name": "RearL",
+          "first_triangle": 468,
+          "triangle_count": 12
+        },
+        {
+          "name": "RearR",
+          "first_triangle": 480,
+          "triangle_count": 12
+        },
+        {
+          "name": "ShoeL",
+          "first_triangle": 492,
+          "triangle_count": 24
+        },
+        {
+          "name": "ShoeR",
+          "first_triangle": 516,
+          "triangle_count": 24
+        },
+        {
+          "name": "Tail",
+          "first_triangle": 540,
+          "triangle_count": 32
+        },
+        {
+          "name": "WingL",
+          "first_triangle": 572,
+          "triangle_count": 12
+        },
+        {
+          "name": "WingR",
+          "first_triangle": 584,
+          "triangle_count": 12
+        },
+        {
+          "name": "heavy_cannon_L",
+          "first_triangle": 596,
+          "triangle_count": 48
+        },
+        {
+          "name": "heavy_cannon_R",
+          "first_triangle": 644,
+          "triangle_count": 48
+        },
+        {
+          "name": "rocket_tube_L0",
+          "first_triangle": 692,
+          "triangle_count": 48
+        },
+        {
+          "name": "rocket_tube_L1",
+          "first_triangle": 740,
+          "triangle_count": 48
+        },
+        {
+          "name": "rocket_tube_R0",
+          "first_triangle": 788,
+          "triangle_count": 48
+        },
+        {
+          "name": "rocket_tube_R1",
+          "first_triangle": 836,
+          "triangle_count": 48
         }
       ],
       "anchors": {
@@ -266,9 +261,9 @@
       "path": "models/monsters/plastic_boss/main_rotor.md2",
       "kind": "main_rotor",
       "after": {
-        "triangles": 100,
-        "position_vertices": 176,
-        "render_vertices": 192,
+        "triangles": 104,
+        "position_vertices": 174,
+        "render_vertices": 196,
         "frames": 1,
         "frame_names": [
           "stand02"
@@ -280,66 +275,66 @@
           256,
           256
         ],
-        "gl_command_primitives": 50,
-        "gl_command_triangles": 100,
+        "gl_command_primitives": 54,
+        "gl_command_triangles": 104,
         "duplicate_gl_triangles": 0,
         "unused_bytes_per_frame": 0,
-        "file_bytes": 4776,
-        "sha256": "9c3b7790e4b41aded553dc89b3404edcd15d14bc778259789a177ef75b573681",
+        "file_bytes": 5084,
+        "sha256": "52449d3b2dc3e53917970dacdffaa4de6fe875ec48d682198d45897ec1e2b876",
         "bounds": [
           [
             -66.0,
-            -57.6076774597168,
+            -57.207679748535156,
             81.30000305175781
           ],
           [
             66.00000733137131,
-            58.10767289996147,
-            94.59999997913837
+            57.707676738500595,
+            94.64999959617853
           ]
         ]
       },
       "validation": {
-        "max_vertex_quantization_error": 0.303655606185,
-        "minimum_quantized_double_triangle_area": 4.69801679226,
+        "max_vertex_quantization_error": 0.31555160042,
+        "minimum_quantized_double_triangle_area": 7.33213713798,
         "all_frames_nondegenerate": true,
         "outward_normals_clockwise_triangles": true
       },
       "parts": [
         {
-          "name": "heavy_rotor_hub",
+          "name": "BladeA",
           "first_triangle": 0,
-          "triangle_count": 28
-        },
-        {
-          "name": "six_blade_rotor_0",
-          "first_triangle": 28,
           "triangle_count": 12
         },
         {
-          "name": "six_blade_rotor_1",
-          "first_triangle": 40,
+          "name": "BladeB",
+          "first_triangle": 12,
           "triangle_count": 12
         },
         {
-          "name": "six_blade_rotor_2",
-          "first_triangle": 52,
+          "name": "BladeC",
+          "first_triangle": 24,
           "triangle_count": 12
         },
         {
-          "name": "six_blade_rotor_3",
-          "first_triangle": 64,
+          "name": "BladeD",
+          "first_triangle": 36,
           "triangle_count": 12
         },
         {
-          "name": "six_blade_rotor_4",
-          "first_triangle": 76,
+          "name": "BladeE",
+          "first_triangle": 48,
           "triangle_count": 12
         },
         {
-          "name": "six_blade_rotor_5",
-          "first_triangle": 88,
+          "name": "BladeF",
+          "first_triangle": 60,
           "triangle_count": 12
+        },
+        {
+          "name": "Hub",
+          "first_triangle": 72,
+          "triangle_count": 32
         }
       ],
       "anchors": {
@@ -352,27 +347,27 @@
     }
   ],
   "baseline_triangles": 2991,
-  "method": "original red armored gunship, recessed cannon/rocket bores, six-blade linked rotor",
+  "method": "Sculta B-01 armored gunship, recessed cannons and rockets, six-blade rotor, damage atlas",
   "files": [
     {
       "path": "models/monsters/plastic_boss/body.md2",
-      "bytes": 40500,
-      "sha256": "5e31d52f198bf719cc4e1a86dcff9e9f1bd16a3bd44b3f59777c9e101ca1de5f"
+      "bytes": 40224,
+      "sha256": "4b8c5b4d4b24b52ad83b75c354f100085129944e36e662d6993cbe8f2bed9ebb"
     },
     {
       "path": "models/monsters/plastic_boss/damaged.png",
-      "bytes": 1936,
-      "sha256": "292132882e8d3fffada57425e5738fe7e043b542cb7523ffc985d08618fb2e88"
+      "bytes": 18175,
+      "sha256": "9c95fffcdb616947a0efa72d028ee2d6234e36b560904e0c1e1f48c253c743bc"
     },
     {
       "path": "models/monsters/plastic_boss/main_rotor.md2",
-      "bytes": 4776,
-      "sha256": "9c3b7790e4b41aded553dc89b3404edcd15d14bc778259789a177ef75b573681"
+      "bytes": 5084,
+      "sha256": "52449d3b2dc3e53917970dacdffaa4de6fe875ec48d682198d45897ec1e2b876"
     },
     {
       "path": "models/monsters/plastic_boss/red.png",
-      "bytes": 1173,
-      "sha256": "f5aba61fdec11bb344e6e101dfc38d17f1d576f137fcb9821ca03df1e830cfed"
+      "bytes": 14769,
+      "sha256": "6ed2fc8e97eb0b8ab8839c75859d27bcb8ef03da8757020cc147ed91491ea6fb"
     }
   ]
 }

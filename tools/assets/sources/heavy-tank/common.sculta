@@ -1,0 +1,10 @@
+# H-07. Game units, +X forward, +Y left, +Z up. Paint and pad prints are in heavy_tank_finish.py.
+def sand(p) = p | mat("Desert",color=(0.75,0.60,0.37),roughness=0.35)
+def lip(p) = p | mat("Cream",color=(0.87,0.71,0.47),roughness=0.35)
+def shade(p) = p | mat("Khaki",color=(0.55,0.38,0.22),roughness=0.35)
+def dark(p) = p | mat("Rubber",color=(0.19,0.17,0.15),roughness=0.48)
+def tread(p) = p | mat("Tread",color=(0.31,0.26,0.21),roughness=0.42)
+def ring(r,n) = [(r*cos(2*pi*(i+0.5)/n),r*sin(2*pi*(i+0.5)/n)) for i in range(n)]
+def deck(x,X,b,F,R) = [(x+R,-b),(X-F,-b),(X,-b+F),(X,b-F),(X-F,b),(x+R,b),(x,b-R),(x,-b+R)]
+def side(path,w) = extrude2d(path,-w,w) | rot(90,0,0)
+def slot(x,y,z,a,b,c) = box(a,b,c) | move(x,y,z)

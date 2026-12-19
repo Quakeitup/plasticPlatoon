@@ -16,11 +16,12 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/assets'))
 import build_flamethrower as builder
 from build_color_variants import material_mask
-from build_m16 import MATERIALS
-from build_m16 import rigid_transforms, texture_bytes as rifle_texture_bytes
-from flamethrower_geometry import (build_flamethrower, combine_meshes, hose_mesh,
+from build_m16 import rigid_transforms
+from flamethrower_sculta import build_flamethrower
+from m16_finish import paint
+from flamethrower_geometry import (combine_meshes, hose_mesh,
                                   HOSE_CONTROLS, INLET)
-from m16_geometry import build_m16
+from m16_sculta import build_m16
 from md2_assets import MD2, normal_table
 
 
@@ -85,13 +86,15 @@ class FlamethrowerTests(unittest.TestCase):
     def test_budgets_static_view_and_runtime_skin_references(self):
         self.assertEqual(builder.MODELS, {'models/weapons/g_hyperb/tris.md2': 'pickup',
             'models/weapons/v_hyperb/tris.md2': 'view', 'players/soldier/w_hyperblaster.md2': 'player'})
-        counts = {'view': 888, 'pickup': 736, 'player': 736}
+        counts = {'view': 884, 'pickup': 688, 'player': 688}
         frames = {'view': 1, 'pickup': 1, 'player': 198}
         for entry in self.manifest['models']:
             model = MD2.read(self.assets[entry['path']])
             with self.subTest(role=entry['role']):
                 self.assertEqual(len(model.faces), counts[entry['role']])
-                self.assertLess(len(model.faces), 900 if entry['role'] == 'view' else 750)
+                self.assertLessEqual(len(model.faces), 888 if entry['role'] == 'view' else 736)
+                self.assertLessEqual(model.stats()['render_vertices'],
+                                     1050 if entry['role'] == 'view' else 910)
                 self.assertLess(len(model.faces), entry['baseline']['triangles'])
                 self.assertEqual(model.header[10], frames[entry['role']])
                 self.assertEqual(model.header[4], 40 + 4 * model.header[6])
@@ -197,25 +200,20 @@ class FlamethrowerTests(unittest.TestCase):
             with self.subTest(part=name):
                 np.testing.assert_array_equal(self.part_vertices(self.view, name), self.part_vertices(rifle, name))
         self.assertFalse(any(part['name'].startswith(prefixes) for part in self.assembled['parts']))
-        with Image.open(io.BytesIO(rifle_texture_bytes())) as rifle_atlas:
+        with paint() as rifle_atlas:
             for path in builder.TEXTURES:
                 with Image.open(io.BytesIO(self.assets[path])) as image:
                     self.assertEqual(image.size, (256, 256))
                     self.assertEqual(image.mode, 'RGB')
-                    for material in ('hand','cuff','fingers'):
-                        row,column = divmod(MATERIALS.index(material),4)
-                        box = (column*64,row*64,(column+1)*64,(row+1)*64)
-                        self.assertEqual(image.crop(box).tobytes(),rifle_atlas.crop(box).tobytes())
+                    shared_hands = (0, 128, 256, 192)
+                    self.assertEqual(image.crop(shared_hands).tobytes(),
+                                     rifle_atlas.crop(shared_hands).tobytes())
 
     def test_all_visible_materials_take_player_color(self):
         path = builder.TEXTURES[1]
         with Image.open(io.BytesIO(self.assets[path])) as image:
             mask, _ = material_mask(image, path, 'player')
-        for material in sorted(set(self.assembled['materials']) | set(self.view['materials'])):
-            row,column = divmod(MATERIALS.index(material),4)
-            box = (column*64,row*64,(column+1)*64,(row+1)*64)
-            with self.subTest(material=material):
-                self.assertEqual(mask.crop(box).getextrema(),(255,255))
+        self.assertEqual(mask.getextrema(), (255, 255))
 
     def test_every_wand_tank_hose_hand_and_arm_part_is_closed(self):
         for mesh in (self.assembled, self.view):

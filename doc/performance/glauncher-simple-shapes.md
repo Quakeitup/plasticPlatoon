@@ -1,10 +1,10 @@
 # Authored grenade launcher
 
-The grenade launcher uses original low-poly geometry with a beveled rotary
-drum, molded chamber panels, a foregrip and a stock. Its barrel ends in a
+The Carousel G-8 uses a split stock, a beveled rotary
+drum, molded chamber panels, and a ribbed foregrip. Its barrel ends in a
 closed cup with a dark recessed floor. The first-person model, world pickup
 and player-held model share the design and the army-man palette. First person
-uses the existing molded mittens and lowers the hip pose to show the drum.
+uses the Sculta M16 hands and cuffs. The left arm reaches around the drum.
 The drum advances by one chamber after every shot. Only the drum moves
 within the first-person model, so the hands, sights and muzzle stay aligned
 as the existing recoil moves the whole weapon. The pickup has one pose and
@@ -25,9 +25,9 @@ projectile models retain their existing geometry and behavior.
 
 | Version | Previous triangles | Current triangles | Reduction | Frames |
 | --- | ---: | ---: | ---: | ---: |
-| First person, including hands and arms | 1,400 | 760 | 45.7% | 5 |
-| Pickup | 800 | 332 | 58.5% | 1 |
-| Player held | 1,742 | 332 | 80.9% | 198 |
+| First person, including hands and arms | 1,400 | 752 | 46.3% | 5 |
+| Pickup | 800 | 300 | 62.5% | 1 |
+| Player held | 1,742 | 300 | 82.8% | 198 |
 
 `tools/assets/glauncher-manifest.json` records exact counts, hashes, bounds,
 sight anchors and all-pose validation. Geometry counts describe asset work;
@@ -35,6 +35,9 @@ Raspberry Pi performance requires a separate controlled comparison on the
 target device.
 
 ## Rebuild and verify
+
+The [editable Sculta meshes](../../tools/assets/sources/glauncher/README.md)
+include the pinning procedure and preview commands.
 
 Reauthoring needs NumPy and Pillow. Normal Make and CMake builds verify checked
 assets using only the Python standard library before packaging.
