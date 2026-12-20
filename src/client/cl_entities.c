@@ -1624,7 +1624,7 @@ CL_AddZombieFumes(const entity_t *body, int flags, int number)
 /* Apply form changes to this submission only, so the original soldier
  * and weapon skins are intact when players change sides next round. */
 static void
-CL_ZombieBody(entity_t *ent, int flags, int number)
+CL_ZombieBody(entity_t *ent, int flags, int number, const clientinfo_t *owner)
 {
 	qboolean monster = (flags & RF_PP_MONSTER) != 0;
 	struct model_s *body = monster ? cl.zombie_monster : cl.zombie_body;
@@ -1632,7 +1632,7 @@ CL_ZombieBody(entity_t *ent, int flags, int number)
 	if (body)
 	{
 		ent->model = body;
-		ent->skin = NULL;
+		ent->skin = CL_ZombiePaint(owner);
 		ent->skinnum = 0;
 		if (!monster && ent->oldframe >= 198) ent->oldframe = ent->frame;
 		if (!monster && ent->frame >= 198) ent->frame = ent->oldframe = 0;
@@ -1659,9 +1659,9 @@ CL_ZombieBody(entity_t *ent, int flags, int number)
 		wings.backlerp = 1 - (cl.time % 65) / 65.f;
 		V_AddEntity(&wings);
 	}
-	/* Only the red eyes reflect light on the otherwise black body.
-	 * Keep them visible in shadow without brightening the wings. */
-	if (body || cl.zombie_skin)
+	/* The original black atlas needs full brightness for its eyes. Painted
+	 * uniforms use the room's lighting and the same minimum light as the hands. */
+	if ((body && !ent->skin) || (!body && cl.zombie_skin))
 		ent->flags |= RF_FULLBRIGHT;
 	if (flags & RF_PP_FUMES)
 		CL_AddZombieFumes(ent, flags, number);
@@ -2106,7 +2106,8 @@ CL_AddPacketEntities(frame_t *frame)
 		PP_ApplySoldierBodyTrial(s1, &ent);
 		if (s1->modelindex == 255 && (renderfx & RF_PP_INFECTED))
 		{
-			CL_ZombieBody(&ent, renderfx, s1->number);
+			CL_ZombieBody(&ent, renderfx, s1->number,
+				CL_ColorClientinfo(s1->skinnum & PP_PLAYER_SKINNUM_PLAYER_MASK));
 			renderfx &= ~RF_PP_INFECTED;
 		}
 		/* add to refresh list */
@@ -2585,7 +2586,8 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops, entity_t *view_w
 		base_origin, base_angles, gun.origin, gun.angles);
 
 	gun.flags = RF_MINLIGHT | RF_DEPTHHACK | RF_WEAPONMODEL;
-	if (PP_InfectedView(ps->stats)) gun.skin = NULL;
+	if (PP_InfectedView(ps->stats))
+		gun.skin = CL_ZombiePaint(CL_ColorClientinfo(CL_CameraClientNum(ps)));
 	gun.backlerp = 1.0f - gun_lerp;
 	if (dual)
 	{

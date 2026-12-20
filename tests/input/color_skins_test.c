@@ -88,6 +88,25 @@ int main(void)
 	assert(!CL_AllowStuffText("skin soldier/blue\n"));
 	assert(!CL_AllowStuffText("ppm_begin 1\nppm_unknown\n"));
 	assert(!CL_AllowStuffText("skin soldier/red\nunknown\n"));
+	clientinfo_t paint = {0};
+	player("Scout", "bb0800_green", &paint);
+	assert(!strcmp(path(paint.skin), "players/soldier/colors/body_green.png"));
+	assert(!strcmp(path(CL_PlayerLinkedWeaponSkin(&paint, &paint, 1)),
+		"players/soldier/colors/w_machinegun_bag08.png"));
+	assert(!strcmp(CL_PlayerADSPic(&paint, "ads_machinegun.png"), "colors/ads_machinegun_green.png"));
+	assert(strstr(path(CL_PlayerWeaponSkin(&paint, "models/weapons/v_machn/tris.md2")), "/mix/tris_green_bag08.png"));
+	player("Scout", "bb3000_green", &paint);
+	assert(strstr(path(CL_PlayerWeaponSkin(&paint, "models/weapons/v_machn/tris.md2")), "_bag03_green.png"));
+	player("Scout", "bb3820_green", &paint);
+	assert(!strcmp(path(paint.skin), "players/soldier/colors/body_bag03.png"));
+	assert(strstr(path(CL_PlayerWeaponSkin(&paint, "models/weapons/v_machn/tris.md2")), "_bag03_bag08.png"));
+	assert(strstr(path(CL_PlayerOwnedModelSkin(&paint, "models/monsters/plastic_tank/hull.md2")), "_bag02.png"));
+	assert(strstr(path(CL_PlayerOwnedModelSkin(&paint, "models/monsters/plastic_tank/turret.md2")), "_bag02.png"));
+	assert(!CL_ZombiePaint(&paint));
+	player("Scout", "bb0005_gray", &paint);
+	assert(!strcmp(path(CL_ZombiePaint(&paint)), "models/zombie/colors/plastic_bag05.png"));
+	player("Scout", "red", &paint);
+	assert(!CL_ZombiePaint(&paint) && !strcmp(path(paint.skin), "players/soldier/colors/body_red.png"));
 	clientinfo_t a = {0}, b = {0};
 	struct image_s *red, *blue, *old;
 	const char *red_pic, *blue_pic;

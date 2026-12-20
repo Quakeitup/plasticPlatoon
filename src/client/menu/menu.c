@@ -680,7 +680,6 @@ M_Popup(void)
  */
 
 static menuframework_s s_main;
-static menuaction_s s_main_actions[8];
 
 static void
 ResumeGameFunc(void *unused)
@@ -689,6 +688,13 @@ ResumeGameFunc(void *unused)
 	while (m_menudepth > 0) M_PopMenu();
 }
 
+
+static void
+CollectionFunc(void *unused)
+{
+	ResumeGameFunc(unused);
+	Cbuf_AddText("cmd qm_nav collection\n");
+}
 
 static void
 ZombieQuartermasterFunc(void *unused)
@@ -744,6 +750,7 @@ InitMainMenu(void)
 		void (*callback)(void *);
 	} actions[] = {
 		{"Resume mission", "Return to the action", ResumeGameFunc},
+		{"Collection", "Skins & all unlocks", CollectionFunc},
 		{"Quartermaster", "Human and zombie gear", ZombieQuartermasterFunc},
 		{"Spectate match", "Follow players and bots", SpectatorToggleFunc},
 		{"New game / saves", "Difficulty & saves", GameFunc},
@@ -752,6 +759,7 @@ InitMainMenu(void)
 		{"Display settings", "Video & performance", VideoFunc},
 		{"Quit", "Close Plastic Platoon", QuitFunc}
 	};
+	static menuaction_s s_main_actions[ARRLEN(actions)];
 	int first = cls.state == ca_active ? 0 : 1;
 
 	memset(&s_main, 0, sizeof(s_main));
@@ -760,6 +768,9 @@ InitMainMenu(void)
 	for (int i = first; i < ARRLEN(actions); i++)
 	{
 		menucommon_s *item = &s_main_actions[i].generic;
+		if (actions[i].callback == CollectionFunc &&
+			(cls.state != ca_active || SS_IsSessionActive() || !PP_CollectionAvailable(cl.frame.playerstate.stats)))
+			continue;
 		if (actions[i].callback == ZombieQuartermasterFunc &&
 			(cls.state != ca_active || SS_IsSessionActive() || !PP_ZombieShopAvailable(cl.frame.playerstate.stats)))
 			continue;
@@ -772,6 +783,8 @@ InitMainMenu(void)
 		item->type = MTYPE_ACTION;
 		item->name = actions[i].label;
 		item->statusbar = actions[i].help;
+		if (actions[i].callback == ResumeGameFunc && (cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_DEATHMATCH))
+			item->name = "Resume match";
 		if (actions[i].callback == SpectatorToggleFunc && cl.frame.playerstate.stats[STAT_SPECTATOR])
 		{
 			item->name = "Join match";
@@ -793,13 +806,14 @@ M_Main_Draw(void)
 	int x, y, panel, row_height;
 	float title_scale;
 
+	int spacing = compact ? (s_main.nitems > 8 ? 16 : s_main.nitems > 7 ? 17 : 19) : 24;
 	scale = fminf(scale, fminf(viddef.width / (compact ? 238.0f : 400.0f),
-		viddef.height / 224.0f));
+		viddef.height / Q_max(224.0f, 88.0f + s_main.nitems * spacing)));
 	glyph = Q_max(1, (int)(scale * 8));
 	scale = glyph / 8.0f;
 	title_scale = (compact ? 2.0f : 3.0f) * scale;
 	panel = 21 * glyph;
-	row_height = (compact ? (s_main.nitems > 7 ? 17 : 19) : 24) * scale;
+	row_height = spacing * scale;
 	x = compact ? 10 * scale : viddef.width / 15;
 	y = (viddef.height - (int)(88 * scale) - s_main.nitems * row_height) / 2;
 

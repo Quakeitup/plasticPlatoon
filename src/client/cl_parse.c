@@ -1166,6 +1166,7 @@ CL_LoadClientinfo(clientinfo_t *ci, char *s)
 	char weapon_filename[MAX_QPATH];
 
 	CL_SetClientWeaponColor(ci, "green");
+	memset(ci->paint, 0, sizeof(ci->paint));
 	ci->weapon_soldier_mask = 0;
 	Q_strlcpy(model_name, "soldier", sizeof(model_name));
 	Q_strlcpy(skin_name, "green", sizeof(skin_name));
@@ -1224,6 +1225,15 @@ CL_LoadClientinfo(clientinfo_t *ci, char *s)
 		{
 			*t = 0;
 			Q_strlcpy(skin_name, s + strlen(model_name) + 1, sizeof(skin_name));
+		}
+
+		/* The server prepends four single-digit overrides to the base color.
+		 * Keep the ordinary skin, icon and team color as fallbacks. */
+		const char *base = CL_BaseSkin(model_name, skin_name);
+		if (base != skin_name)
+		{
+			for (int j = 0; j < BAG_SLOTS; ++j) ci->paint[j] = skin_name[2 + j] - '0';
+			memmove(skin_name, base, strlen(base) + 1);
 		}
 
 		/* model file */

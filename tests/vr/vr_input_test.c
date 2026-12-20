@@ -715,6 +715,13 @@ int main(void)
 	menu = true;
 	frame();
 	assert(presses[K_BTN_START] == 1);
+	cl.frame.playerstate.stats[STAT_LAYOUTS] |= LAYOUT_COLLECTION;
+	int west = presses[K_BTN_WEST], north = presses[K_BTN_NORTH];
+	menu = a = x = y = false;
+	frame();
+	x = y = true;
+	frame();
+	assert(presses[K_BTN_WEST] == west + 1 && presses[K_BTN_NORTH] == north + 1);
 
 	VR_InputShutdown();
 	assert(!sets && !spaces);

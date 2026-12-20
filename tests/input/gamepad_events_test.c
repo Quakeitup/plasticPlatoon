@@ -269,6 +269,16 @@ static void test_quartermaster_controls(void)
     event(0, K_TRIG_RIGHT, true);
     assert(!strcmp(command_text, "cmd qm_nav prev\ncmd qm_nav prev\ncmd qm_nav next\n"
         "cmd qm_nav select\ncmd qm_nav select\n"));
+    assert(!strcmp(Key_QuartermasterCommand(K_DPAD_LEFT, true, LAYOUT_QUARTERMASTER), "qm_nav prev"));
+    short collection = (short)(LAYOUT_QUARTERMASTER | LAYOUT_COLLECTION);
+    assert(!strcmp(Key_QuartermasterCommand(K_DPAD_LEFT, true, collection), "qm_nav left"));
+    assert(!strcmp(Key_QuartermasterCommand(K_RIGHTARROW, false, collection), "qm_nav right"));
+    assert(!strcmp(Key_QuartermasterCommand(K_BTN_WEST, true, collection), "qm_nav browse"));
+    assert(!strcmp(Key_QuartermasterCommand(K_BTN_NORTH, true, collection), "qm_nav bags"));
+    assert(!strcmp(Key_QuartermasterCommand('c', false, collection), "qm_nav browse"));
+    assert(!strcmp(Key_QuartermasterCommand('b', false, collection), "qm_nav bags"));
+    assert(!strcmp(Key_QuartermasterCommand('6', false, collection), "qm_nav 6"));
+    assert(!Key_QuartermasterCommand('b', false, LAYOUT_QUARTERMASTER));
     assert(!strcmp(Key_QuartermasterCommand('3', false, LAYOUT_QUARTERMASTER), "qm_nav 3"));
     assert(!strcmp(Key_QuartermasterCommand('4', false, LAYOUT_QUARTERMASTER), "qm_nav 4"));
     assert(!strcmp(Key_QuartermasterCommand('5', false, LAYOUT_QUARTERMASTER), "qm_nav 5"));

@@ -1006,6 +1006,13 @@ void Progress_Frame(void);
 void Progress_Stats(edict_t *ent);
 void Progress_NewRound(void);
 void Progress_Shutdown(void);
+qboolean Progress_BagsEnabled(void);
+qboolean Progress_BagPlayer(const edict_t *player);
+const char *Progress_BagSkin(const edict_t *player, const char *skin);
+void Progress_BagSpawn(edict_t *player);
+const char *Progress_BagSelect(edict_t *player);
+void QM_CollectionStatus(const gclient_t *client, char *status);
+void Progress_BagLayout(edict_t *player, int seconds);
 
 /* Green Army base */
 void SP_misc_base_station(edict_t *station);
@@ -1043,6 +1050,7 @@ void G_PlayerSound(edict_t *player, char *sound);
 void QM_ClearMapWeapons(void);
 void QM_RecordMapWeapon(const gitem_t *item);
 void QM_Enter(edict_t *ent);
+qboolean QM_CanCollect(const edict_t *ent);
 qboolean QM_CanShopDead(const edict_t *ent);
 qboolean QM_CanShopLive(const edict_t *ent);
 void QM_RespawnShopFrame(edict_t *ent);

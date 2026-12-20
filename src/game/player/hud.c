@@ -786,10 +786,16 @@ G_SetStats(edict_t *ent)
 		}
 	}
 
+	if (QM_CanCollect(ent) || ((stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER) && Progress_BagPlayer(ent)))
+	{
+		stats[STAT_LAYOUTS] |= LAYOUT_COLLECTION;
+		if (ent->client->respawn_shop && !ent->deadflag)
+			stats[STAT_LAYOUTS] |= LAYOUT_LOCAL_SHOP | LAYOUT_QUARTERMASTER;
+	}
 	if (QM_CanShopLive(ent))
 	{
 		stats[STAT_LAYOUTS] |= LAYOUT_LOCAL_SHOP;
-		if (!(ent->client->tips_seen & (1U << PP_TIP_ZOMBIE_SHOP)))
+		if (dm_match_mode == MATCH_ZOMBIES && !(ent->client->tips_seen & (1U << PP_TIP_ZOMBIE_SHOP)))
 			PP_ShowTip(ent, PP_TIP_ZOMBIE_SHOP, true);
 		if (ent->client->respawn_shop)
 			stats[STAT_LAYOUTS] |= LAYOUT_QUARTERMASTER;

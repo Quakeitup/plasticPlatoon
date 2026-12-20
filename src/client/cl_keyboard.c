@@ -1403,6 +1403,15 @@ Key_QuartermasterCommand(int key, qboolean gamepad, int layouts)
 		}
 	}
 
+	if (layouts & LAYOUT_COLLECTION)
+	{
+		if (key == (gamepad ? K_BTN_WEST : 'c')) return "qm_nav browse";
+		if (key == (gamepad ? K_BTN_NORTH : 'b')) return "qm_nav bags";
+		if (key == K_LEFTARROW || (gamepad && key == K_DPAD_LEFT)) return "qm_nav left";
+		if (key == K_RIGHTARROW || (gamepad && key == K_DPAD_RIGHT)) return "qm_nav right";
+		if (!gamepad && key == '6') return "qm_nav 6";
+	}
+
 	if (gamepad)
 	{
 		switch (key)

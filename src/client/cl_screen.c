@@ -30,6 +30,7 @@
 #include <stdint.h>
 
 #include "header/client.h"
+#include "../common/header/pp_rules.h"
 #ifdef PP_VR
 #include "vr/vr.h"
 #include "vr/vr_vehicle.h"
@@ -2368,7 +2369,13 @@ SCR_QMTab(const quartermaster_canvas_t *canvas, int x, int width, const char *na
 	{
 		SCR_QMFill(canvas, x, 98, width, 1, PP_UI_BRASS);
 	}
-	SCR_QMText(canvas, x + 8, 87, name, (width - 8) / 8, 1.0f, active);
+	if (width < 56)
+	{
+		/* Zombies has six tabs with the counter enabled. */
+		int length = (int)strlen(name);
+		SCR_QMText(canvas, x + (width - 6 * length) / 2, 88, name, length, .75f, active);
+	}
+	else SCR_QMText(canvas, x + 8, 87, name, (width - 8) / 8, 1.0f, active);
 }
 
 static void
@@ -2833,8 +2840,8 @@ SCR_DrawQuartermasterPanel(const quartermaster_panel_t *panel, const cl_qm_purch
 		for (int i = 0; i < QM_DM_TABS; ++i)
 			if (tabs & (1 << i)) ++tab_count;
 		int x = 12, stride = 300 / tab_count;
-		static const char *const labels[] = {"PERKS", "ULTIMATES", "UPGRADES", "MUTATIONS", "ZOMBIE ULTIMATES"};
-		static const char *const compact[] = {"PERKS", "ULTS", "GEAR", "MUTATE", "Z-ULTS"};
+		static const char *const labels[] = {"PERKS", "ULTIMATES", "UPGRADES", "MUTATIONS", "ZOMBIE ULTIMATES", "BAGS"};
+		static const char *const compact[] = {"PERKS", "ULTS", "GEAR", "MUTATE", "Z-ULTS", "BAGS"};
 		for (int i = 0; i < QM_DM_TABS; ++i)
 		{
 			if (tabs & (1 << i))
@@ -2983,6 +2990,249 @@ SCR_DrawQuartermasterPanel(const quartermaster_panel_t *panel, const cl_qm_purch
 	}
 }
 
+/* Body and held rifle layers share a depth pass, so the hands stay in front
+ * of the grip for every pairing. Hover previews never change the loadout. */
+static void
+SCR_QMBagPreview(const quartermaster_canvas_t *c, int x, int y, int size,
+	int slot, int paint, const int *equipped, qboolean reveal)
+{
+	if (slot >= BAG_TANK || (reveal && slot == BAG_WEAPON))
+	{
+		SCR_QMPicture(c, x, y, size, size, va("bags/item%d_%d.png", slot, paint));
+		return;
+	}
+	int body = slot == BAG_BODY ? paint : equipped[BAG_BODY];
+	int gun = slot == BAG_WEAPON ? paint : equipped[BAG_WEAPON];
+	SCR_QMPicture(c, x, y, size, size, va("bags/body%d.png", body));
+	SCR_QMPicture(c, x, y, size, size, va("bags/gun%d.png", gun));
+}
+
+static const char *const bag_names[] = {"Original", "Dust Patrol", "Deep Sea", "Tiger Stripe",
+	"Alpine", "Bubblegum", "Arcade", "Night Ops", "Gold Rush"};
+
+/* The full server inventory shares the same cursor and actions as the shop.
+ * Unknown items keep their art and name hidden until unlocked. */
+static void
+SCR_QMUnlockWall(const quartermaster_canvas_t *c, int row, const int *owned, const int *equipped,
+	const char *other, const char *receipt, qboolean gamepad, int seconds)
+{
+	static const char *const labels[BAG_GROUPS] = {
+		"Soldier", "Weapon", "Tank", "Zombie", "Perks", "Ultimates", "Mutations", "Z-Ults",
+		"Body", "Vest", "Ammo", "Training", "Luck"
+	};
+	if (strlen(other) != BAG_OTHER || strspn(other, "0123") != BAG_OTHER) return;
+	int collected = 0, possible = 0, cursor = BAG_WALL;
+	char picture[MAX_QPATH] = "", caption[48] = "";
+	for (int group = 0; group < BAG_GROUPS; ++group)
+	{
+		int page = Bag_GroupPage(group);
+		int y = 34 + 18*group + (group >= BAG_SLOTS ? 3 : 0) + (group >= BAG_GEAR ? 3 : 0);
+		int n = Bag_GroupSize(group), available = 0, found = 0;
+		qboolean focus = row >= cursor && row < cursor + n;
+		if (focus) SCR_QMFill(c, 6, y, 99, 16, PP_UI_FOCUS);
+		SCR_QMText(c, 9, y+5, labels[group], 10, .80f, focus);
+		for (int j = 0; j < n; ++j, ++cursor)
+		{
+			int x = 111 + j*20;
+			char state;
+			if (group < BAG_SLOTS)
+				state = equipped[group] == j+1 ? '3' : (owned[group] & (1 << j)) ? '2' : '1';
+			else state = *other++;
+			const char *art = "bags/locked.png";
+			if (state != '0') ++available;
+			if (state >= '2')
+			{
+				++found;
+				if (page == QM_PAGE_BAGS) art = va("bags/tile%d_%d.png", group, j+1);
+				else if (page == QM_PAGE_UPGRADES) art = SCR_QMArtName(true, group-BAG_GEAR, j+1);
+				else art = SCR_QMUnlockArt(page, j)->icon;
+			}
+			if (cursor == row)
+			{
+				SCR_QMFill(c, x-2, y-2, 20, 20, PP_UI_BRASS);
+				Q_strlcpy(picture, state >= '2' && QM_UnlockRows(page) ?
+					SCR_QMUnlockArt(page, j)->portrait : art, sizeof(picture));
+				if (state < '2')
+					Com_sprintf(caption, sizeof(caption), "%s  %02d   %s", labels[group], j+1,
+						state == '0' ? "Disabled" : "???");
+				else if (page == QM_PAGE_BAGS)
+					Com_sprintf(caption, sizeof(caption), "%s  %s", labels[group], bag_names[j+1]);
+				else if (page == QM_PAGE_UPGRADES)
+					Com_sprintf(caption, sizeof(caption), "%s  Tier %d", pp_upgrades[group-BAG_GEAR].name, j+1);
+				else Q_strlcpy(caption, PP_OfferCatalog(page)[Bag_OfferId(page, j)].name, sizeof(caption));
+			}
+			SCR_QMFill(c, x, y, 16, 16, PP_UI_ROW);
+			if (state == '0') SCR_QMFill(c, x+4, y+7, 8, 2, PP_UI_EDGE);
+			else SCR_QMPicture(c, x, y, 16, 16, art);
+			if (state == '3') SCR_QMPicture(c, x+9, y+9, 8, 8, "bags/check.png");
+		}
+		SCR_QMText(c, 70, y+5, va("%2d/%d", found, available), 5, .78f, focus || (available && found == available));
+		collected += found;
+		possible += available;
+	}
+	SCR_QMText(c, 8, 8, "ALL UNLOCKS", 12, 1.36f, true);
+	SCR_QMText(c, 194, 9, va("%d / %d", collected, possible), 8, 1.03f, false);
+	SCR_QMText(c, 268, 8, va("%3d%%", collected*100/possible), 4, 1.25f, true);
+	SCR_QMFill(c, 8, 24, 304, 3, PP_UI_EDGE);
+	if (collected) SCR_QMFill(c, 8, 24, 304*collected/possible, 3, PP_UI_BRASS);
+	SCR_QMPicture(c, 223, 185, 86, 86, picture);
+	SCR_QMFill(c, 7, 278, 305, 19, PP_UI_ROW);
+	SCR_QMText(c, 11, 284, *receipt ? receipt : caption, 25, .96f, true);
+	SCR_QMText(c, 216, 284, gamepad ? "[A] View" : "[Enter] View", 12, .96f, false);
+	SCR_QMText(c, 9, 304, gamepad ? "D-pad Move  X Skins  Y Bags" : "Arrows Move  C Skins  B Bags", 31, .86f, false);
+	if (seconds < 0) SCR_QMText(c, 245, 304, gamepad ? "B Back" : "Esc Back", 8, .86f, false);
+	if (seconds >= 0) SCR_QMText(c, 272, 304, va("%ds", seconds), 5, .86f, true);
+}
+
+static void
+SCR_QMCollection(const quartermaster_canvas_t *c, int row, const int *owned, const int *equipped,
+	const int *count, int total, int pellets, const char *receipt, qboolean gamepad, int seconds)
+{
+	static const char *const slots[] = {"Soldier", "Weapon", "Tank", "Zombie"};
+	static const char *const rarity[] = {"", "Common", "Common", "Uncommon",
+		"Uncommon", "Rare", "Rare", "Epic", "Legendary"};
+	int slot = (row-1)/BAG_COUNT, paint = (row-1)%BAG_COUNT+1;
+	qboolean locked = !(owned[slot] & (1 << (paint-1)));
+	qboolean active = equipped[slot] == paint;
+
+	SCR_QMPicture(c, 0, 0, 320, 41, "bags/header.png");
+	SCR_QMText(c, 204, 9, va("%02d / %d", total, BAG_TOTAL), 8, 1, false);
+	SCR_QMText(c, 270, 8, va("%3d%%", total*100/BAG_TOTAL), 4, 1.25f, true);
+	SCR_QMText(c, 205, 26, total == BAG_TOTAL ? "SET COMPLETE" :
+		va("%d pellets", pellets), 13, .92f, true);
+	SCR_QMFill(c, 8, 44, 304, 4, PP_UI_EDGE);
+	if (total) SCR_QMFill(c, 8, 44, total*304/BAG_TOTAL, 4, PP_UI_BRASS);
+
+	for (int i = 0; i < BAG_SLOTS; ++i)
+	{
+		int y = 56 + i*31;
+		SCR_QMPicture(c, 7, y, 55, 27, va("bags/label%d.png", i));
+		if (i == slot) SCR_QMFill(c, 4, y, 2, 27, PP_UI_BRASS);
+		SCR_QMText(c, 11, y+15, va("%d / %d", count[i], BAG_COUNT), 5, .91f, i == slot);
+		for (int j = 1; j <= BAG_COUNT; ++j)
+		{
+			int x = 67 + (j-1)*31;
+			if (slot == i && paint == j)
+			{
+				SCR_QMFill(c, x-3, y-3, 33, 33, PP_UI_BRASS);
+				SCR_QMFill(c, x-1, y-1, 29, 29, PP_UI_SURFACE);
+			}
+			SCR_QMPicture(c, x, y, 27, 27, owned[i] & (1 << (j-1)) ?
+				va("bags/tile%d_%d.png", i, j) : "bags/locked.png");
+			if (equipped[i] == j) SCR_QMPicture(c, x+17, y+17, 11, 11, "bags/check.png");
+		}
+	}
+
+	SCR_QMFill(c, 7, 186, 305, 107, PP_UI_ROW);
+	SCR_QMFill(c, 7, 186, 305, 1, PP_UI_EDGE);
+	if (locked)
+		SCR_QMPicture(c, 20, 199, 81, 81, "bags/locked.png");
+	else
+		SCR_QMBagPreview(c, 8, 188, 104, slot, paint, equipped, false);
+	SCR_QMText(c, 116, 195, va("%s  /  %s", slots[slot], rarity[paint]), 22, .92f, true);
+	SCR_QMText(c, 116, 212, locked ? "????????" : bag_names[paint], 14, 1.46f, false);
+	const char *status = *receipt ? receipt : locked ? (pellets >= BAG_CRAFT ? "Ready to craft" : "Find in a Blind Bag") :
+		active ? "Equipped" : "Preview";
+	SCR_QMText(c, 116, 233, status, 24, .93f, true);
+	const char *detail;
+	if (locked) detail = va("Pellets  %d / %d", pellets, BAG_CRAFT);
+	else if (slot == BAG_TANK) detail = "Hull and turret";
+	else if (slot == BAG_ZOMBIE) detail = "Infected uniform";
+	else
+	{
+		int other = slot == BAG_BODY ? BAG_WEAPON : BAG_BODY;
+		detail = va("%s  %s", slots[other], bag_names[equipped[other]]);
+	}
+	SCR_QMText(c, 116, 247, detail, 23, .88f, false);
+	SCR_QMFill(c, 115, 264, 190, 22, PP_UI_FOCUS);
+	SCR_QMFill(c, 115, 264, 3, 22, PP_UI_BRASS);
+	const char *action = locked ? (pellets >= BAG_CRAFT ? "Craft for 5" : "Need 5 pellets") :
+		active ? "Unequip" : "Equip";
+	SCR_QMText(c, 123, 271, va("%s %s", gamepad ? "[A]" : "[Enter]", action), 23, .95f, true);
+	SCR_QMText(c, 8, 303, gamepad ? "D-pad Move  X All unlocks  Y Bags" :
+		"Arrows Move  C All unlocks  B Bags", 35, .83f, false);
+	if (seconds < 0) SCR_QMText(c, 245, 303, gamepad ? "B Back" : "Esc Back", 8, .83f, false);
+	if (seconds >= 0) SCR_QMText(c, 272, 303, va("%ds", seconds), 5, .87f, true);
+}
+
+/* The server owns each slot, the wallet and bonus state. */
+static void
+SCR_QMBags(char *data, int left, int top, int width, int height, qboolean gamepad)
+{
+	int v[5 + 2*BAG_SLOTS];
+	for (int i = 0; i < ARRLEN(v); ++i)
+	{
+		const char *token = COM_Parse(&data);
+		char *end;
+		long n = strtol(token, &end, 10);
+		if (!*token || *end || n < -2 || n > INT_MAX) return;
+		v[i] = (int)n;
+	}
+	int row = v[0], balance = v[1], pellets = v[2], field = v[3], seconds = v[4];
+	const int *owned = v+5, *equipped = owned+BAG_SLOTS;
+	int count[BAG_SLOTS] = {0}, total = 0;
+	if ((unsigned)row > BAG_DONE || balance < 0 || pellets < 0 || (unsigned)field > FIELD_COSMETIC) return;
+	for (int i = 0; i < BAG_SLOTS; ++i)
+	{
+		if ((unsigned)owned[i] > BAG_MASK || (unsigned)equipped[i] > BAG_COUNT ||
+			(equipped[i] && !(owned[i] & (1 << (equipped[i]-1))))) return;
+		for (int bits = owned[i]; bits; bits &= bits-1) count[i]++;
+		total += count[i];
+	}
+	char receipt[64];
+	Q_strlcpy(receipt, COM_Parse(&data), sizeof(receipt));
+	float s = fminf(width / 320.f, height / 320.f);
+	quartermaster_canvas_t c = {left + (int)((width-320*s)/2), top + (int)((height-320*s)/2), s, s, s < 1};
+	SCR_QMFill(&c, 0, 0, 320, 320, PP_UI_SURFACE);
+	if (row >= BAG_WALL && row < BAG_DONE)
+	{
+		char other[BAG_OTHER+2];
+		Q_strlcpy(other, COM_Parse(&data), sizeof(other));
+		SCR_QMUnlockWall(&c, row, owned, equipped, other, receipt, gamepad, seconds);
+		return;
+	}
+	if (row && row <= BAG_TOTAL)
+	{
+		SCR_QMCollection(&c, row, owned, equipped, count, total, pellets, receipt, gamepad, seconds);
+		return;
+	}
+	SCR_QMText(&c, 10, 9, "QUARTERMASTER", 14, 1.12f, false);
+	SCR_QMPicture(&c, 189, 5, 15, 15, "i_sprues.png");
+	SCR_QMText(&c, 208, 9, va("%d Sprues", balance), 16, balance < 10000 ? 1.08f : .78f, true);
+	const char *action;
+	if (!row || row == BAG_DONE)
+	{
+		SCR_QMPicture(&c, 0, 25, 320, 208, "bags/pack.jpg");
+		int lift = (int)(2 * sinf(cls.realtime * .004f));
+		SCR_QMPicture(&c, 23, 37 + lift, 137, 183, "bags/foil.png");
+		if (row == BAG_DONE)
+			action = seconds == -2 ? "CLOSE" : seconds == -1 ? "RESPAWN" : "READY";
+		else
+			action = total == BAG_TOTAL && field ? "SERIES COMPLETE" :
+				balance < BAG_PRICE ? "NEED 25 SPRUES" : "OPEN BAG   25 SPRUES";
+	}
+	else
+	{
+		int slot = (row-BAG_TOTAL-1)/BAG_COUNT, paint = (row-1)%BAG_COUNT+1;
+		if (!(owned[slot] & (1 << (paint-1)))) return;
+		SCR_QMPicture(&c, 0, 25, 320, 208, va("bags/card%d_%d.jpg", slot, paint));
+		SCR_QMBagPreview(&c, 1, 37, 175, slot, paint, equipped, true);
+		action = equipped[slot] == paint ? "VIEW COLLECTION" : "EQUIP SKIN";
+	}
+	SCR_QMFill(&c, 0, 233, 320, 21, PP_UI_ROW);
+	SCR_QMText(&c, 10, 239, *receipt ? receipt : field ? "Cosmetic only" : "Bonus included", 23, .94f, true);
+	SCR_QMText(&c, 217, 239, va("%d pellets", pellets), 12, .92f, false);
+	SCR_QMFill(&c, 8, 260, 304, 22, PP_UI_FOCUS);
+	SCR_QMFill(&c, 8, 260, 3, 22, PP_UI_BRASS);
+	SCR_QMText(&c, 17, 266, action, 23, 1.12f, true);
+	SCR_QMText(&c, 241, 267, gamepad ? "[ A ]" : "[ENTER]", 7, 1, false);
+	SCR_QMText(&c, 10, 288, field && field < FIELD_USED ?
+		va("Next spawn: %s", Bag_FieldName(field)) : Bag_FieldName(field), 39, .92f, false);
+	SCR_QMText(&c, 10, 305, va("%s Skins %d/%d   %s", row == BAG_DONE ? "UP" : "DOWN",
+		total, BAG_TOTAL, row ? (gamepad ? "LB/RB Tabs" : "A/D Tabs") : "UP All unlocks"), 36, .87f, true);
+	if (seconds >= 0) SCR_QMText(&c, 272, 305, va("%ds", seconds), 5, .81f, false);
+}
+
 static void
 SCR_QMDrawMenu(char *layout, const cl_qm_purchase_t *purchase, int left, int top,
 	int width, int height, qboolean wide, qboolean gamepad)
@@ -2994,6 +3244,11 @@ SCR_QMDrawMenu(char *layout, const cl_qm_purchase_t *purchase, int left, int top
 
 	data = layout;
 	page = COM_Parse(&data);
+	if (!strcmp(page, "qmbags"))
+	{
+		SCR_QMBags(data, left, top, width, height, gamepad);
+		return;
+	}
 	if (!strcmp(page, "qmperks") || !strcmp(page, "qmults") ||
 		!strcmp(page, "qmmuts") || !strcmp(page, "qmzults"))
 	{

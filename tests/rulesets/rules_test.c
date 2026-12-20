@@ -1,11 +1,12 @@
 /* Host -> JSON -> game and guest progress regression. Run in a temporary cwd. */
 #include "../../src/game/header/local.h"
 #include "../../src/common/header/pp_json.h"
+#include "../../src/common/header/blind_bags.h"
 #include <unistd.h>
 #include <sys/stat.h>
 
 static const char *profile_name = "league";
-static cvar_t on = {.value = 1};
+static cvar_t on = {.value = 1}, collection_enabled = {.value = 1};
 static edict_t players[4];
 static gclient_t clients[3];
 static char error[PP_RULE_ERROR], message[512];
@@ -16,6 +17,11 @@ static cvar_t *
 Var(const char *key, const char *def, int flags)
 {
 	static cvar_t vars[4];
+	if (!strcmp(key, "sv_blind_bags"))
+	{
+		assert(!strcmp(def, "1") && flags == CVAR_LATCH);
+		return &collection_enabled;
+	}
 	int i = !strcmp(key, "fs_writedir") ? 0 : !strcmp(key, "sv_ruleset") ? 1 : 2;
 	vars[i].string = (char *)(i == 0 ? "." : i == 1 ? profile_name : def);
 	return &vars[i];
@@ -280,10 +286,223 @@ TestProgress(void)
 	puts("Progress, concurrent access, slot changes, session grants, round limits, stats, restart, split seats, groups, expiry and damaged records passed");
 }
 
+static void
+PlayerSkin(int num, char *text)
+{
+	Q_strlcpy(message, text, sizeof(message));
+}
+
+static void
+TestBags(void)
+{
+	assert(Bag_Move(0, 0, 1) == 1 && Bag_Move(1, -1, 0) == BAG_COUNT);
+	assert(Bag_Move(BAG_COUNT, 1, 0) == 1 && Bag_Move(BAG_COUNT, 0, 1) == 16);
+	assert(Bag_Move(BAG_TOTAL + 16, 0, 1) == 16 && Bag_Move(BAG_TOTAL, 0, 1) == BAG_DONE);
+	assert(Bag_Move(0, 0, -1) == BAG_WALL);
+	int tiles = 0;
+	for (int group = 0; group < BAG_GROUPS; ++group)
+	{
+		for (int col = 0; col < Bag_GroupSize(group); ++col, ++tiles)
+		{
+			int x, row = BAG_WALL + tiles;
+			assert(Bag_Group(row, &x) == group && x == col);
+			assert(Bag_Move(Bag_Move(row, -1, 0), 1, 0) == row);
+			assert(Bag_Move(row, 0, -1) < row && Bag_Move(row, 0, 1) > row);
+		}
+	}
+	assert(tiles == BAG_TOTAL + BAG_OTHER && BAG_WALL + tiles == BAG_DONE);
+	int counts[BAG_COUNT + 1] = {0};
+	for (int roll = 0; roll < 100; ++roll) counts[Bag_Finish(roll)]++;
+	assert(counts[1] == 25 && counts[2] == 25 && counts[3] == 15 && counts[4] == 15);
+	assert(counts[5] == 7 && counts[6] == 7 && counts[7] == 5 && counts[8] == 1);
+
+	Write("rulesets/bags.json", "{\"progression\":{\"enabled\":true,\"group\":\"series\"},"
+		"\"economy\":{\"starting_sprues\":250},\"items\":{\"jacket\":{\"allowed\":false}}}");
+	profile_name = "bags";
+	gi.configstring = PlayerSkin;
+	Progress_Init();
+	edict_t *player = players + 1;
+	gclient_t *cl = Join(1, "local1");
+	assert(Progress_BagPlayer(player));
+	char status[BAG_OTHER+1];
+	cl->loadout.owned_perks = 1 << PERK_PARACHUTE;
+	cl->loadout.perks = cl->loadout.owned_perks;
+	QM_CollectionStatus(cl, status);
+	assert(strlen(status) == BAG_OTHER && status[1] == '3');
+	assert(status[2] == '0'); /* Salvage needs the disabled jacket. */
+	assert(status[BAG_OTHER - QM_UPGRADE_COUNT*QM_DM_TIERS + QM_ARMOR*QM_DM_TIERS] == '0');
+	Join(2, "local1");
+	assert(!Progress_BagPlayer(players + 2));
+	dm_match_mode = MATCH_ZOMBIES;
+	assert(Progress_BagPlayer(player));
+	dm_match_mode = MATCH_DEATHMATCH;
+	sv_team_deathmatch = &on;
+	assert(Progress_BagPlayer(player));
+	sv_team_deathmatch = NULL;
+	quartermaster_t *shop = &cl->quartermaster;
+	/* The pause action opens only the local player's collection in live play.
+	 * It must not bypass gear timing, spend Sprues or hold a forced respawn. */
+	cvar_t flags = {0};
+	dmflags = &flags;
+	player->health = 100;
+	player->inuse = cl->pers.connected = true;
+	assert(QM_CanCollect(player) && !QM_CanShopLive(player));
+	QM_Shortcut(player, "collection");
+	assert(cl->respawn_shop && shop->page == QM_PAGE_BAGS && shop->row == 1);
+	QM_Shortcut(player, "browse");
+	assert(shop->row == BAG_WALL);
+	for (int i = 0; i < BAG_SLOTS; ++i) QM_Shortcut(player, "down");
+	QM_Shortcut(player, "select");
+	assert(shop->page == QM_PAGE_BAGS && !cl->gear_deferred);
+	QM_Shortcut(player, "next");
+	assert(shop->page == QM_PAGE_BAGS && shop->row == 0);
+	QM_Shortcut(player, "close");
+	assert(!cl->respawn_shop && shop->progress.sprues == 250);
+	dm_match_mode = MATCH_SURVIVAL;
+	assert(QM_CanCollect(player));
+	player->deadflag = DEAD_DEAD;
+	assert(!QM_CanCollect(player));
+	dm_match_mode = MATCH_DEATHMATCH;
+	assert(QM_CanCollect(player));
+	flags.value = DF_FORCE_RESPAWN;
+	assert(!QM_CanCollect(player));
+	player->deadflag = DEAD_NO;
+	cl->resp.spectator = true;
+	QM_Shortcut(player, "collection");
+	assert(!QM_CanCollect(player) && !cl->respawn_shop);
+	cl->resp.spectator = false;
+	dmflags = NULL;
+	shop->row = BAG_COUNT;
+	assert(!strcmp(Progress_BagSelect(player), "Need 5 pellets"));
+	shop->row = 0;
+	shop->progress.sprues = 24;
+	assert(!strcmp(Progress_BagSelect(player), "Need 25 Sprues"));
+	shop->progress.sprues = 250;
+	/* Simulate a failed commit in this private fixture. */
+	const char *tmp = "progression/series/local1.json.tmp";
+	assert(!mkdir(tmp, 0700));
+	assert(!strcmp(Progress_BagSelect(player), "Save failed - no charge"));
+	assert(!shop->row && shop->progress.sprues == 250);
+	assert(!rmdir(tmp));
+
+	assert(!strcmp(Progress_BagSelect(player), "New finish"));
+	int first = shop->row - BAG_TOTAL;
+	assert(first > 0 && first <= BAG_TOTAL && shop->progress.sprues == 225);
+	assert(!strcmp(Progress_BagSelect(player), "Equipped") && shop->row == first);
+	int paint[BAG_SLOTS] = {0};
+	paint[(first-1)/BAG_COUNT] = (first-1)%BAG_COUNT + 1;
+	char skin[MAX_QPATH];
+	if (paint[BAG_ZOMBIE]) strcpy(skin, "soldier/red");
+	else Com_sprintf(skin, sizeof(skin), "soldier/bb%d%d%d0_red", paint[0], paint[1], paint[2]);
+	assert(!strcmp(Progress_BagSkin(player, "soldier/red"), skin));
+	cl->pers.health = 100;
+	Progress_BagSpawn(player);
+	assert(cl->pers.health == 110);
+	Progress_BagSpawn(player);
+	assert(cl->pers.health == 110);
+	Progress_Disconnect(player);
+
+	player = players + 3;
+	cl = Join(3, "local1");
+	shop = &cl->quartermaster;
+	assert(!strcmp(Progress_BagSkin(player, "soldier/red"), skin));
+	assert(shop->progress.sprues == 225);
+	Progress_BagSelect(player);
+	cl->pers.health = 100;
+	Progress_BagSpawn(player);
+	assert(cl->pers.health == 100);
+	level.intermissiontime = 1;
+	shop->row = 0;
+	Progress_BagSelect(player);
+	level.intermissiontime = 0;
+	Progress_NewRound();
+	Progress_Begin(player);
+	Progress_BagSpawn(player);
+	assert(cl->pers.health == 110);
+	Progress_BagSpawn(player);
+	assert(cl->pers.health == 110);
+	Progress_Shutdown();
+	Progress_Init();
+	cl = Join(1, "local1");
+	assert(cl->quartermaster.progress.sprues == 175);
+	assert(!strcmp(Progress_BagSkin(players + 1, "soldier/red"), skin));
+	Progress_Shutdown();
+	assert(!Progress_BagsEnabled());
+	/* Rewrite the fixture as a pre-split paired profile, then reconnect. */
+	const char *file = "progression/series/local1.json";
+	FILE *fp = fopen(file, "rb");
+	char text[4096] = {0};
+	assert(fp && fread(text, 1, sizeof(text)-1, fp) && !fclose(fp));
+	char *bags = strstr(text, "\"blind_bags\":");
+	assert(bags);
+	strcpy(bags, "\"blind_bags\":{\"owned\":132,\"equipped\":8,\"pellets\":10}}\n");
+	Write(file, text);
+	Progress_Init();
+	player = players + 1;
+	cl = Join(1, "local1");
+	shop = &cl->quartermaster;
+	assert(!strcmp(Progress_BagSkin(player, "soldier/green"), "soldier/bb8800_green"));
+	assert(shop->progress.sprues == 175);
+	shop->row = 8;
+	assert(!strcmp(Progress_BagSelect(player), "Original restored"));
+	assert(!strcmp(Progress_BagSkin(player, "soldier/green"), "soldier/bb0800_green"));
+	shop->row = 3;
+	assert(!strcmp(Progress_BagSelect(player), "Equipped"));
+	shop->row = 2*BAG_COUNT + 2;
+	assert(!strcmp(Progress_BagSelect(player), "Crafted"));
+	assert(!strcmp(Progress_BagSelect(player), "Equipped"));
+	shop->row = 3*BAG_COUNT + 5;
+	assert(!strcmp(Progress_BagSelect(player), "Crafted"));
+	assert(!strcmp(Progress_BagSelect(player), "Equipped"));
+	shop->row = 1;
+	assert(!strcmp(Progress_BagSelect(player), "Need 5 pellets"));
+	Progress_Shutdown();
+	Progress_Init();
+	cl = Join(1, "local1");
+	assert(!strcmp(Progress_BagSkin(player, "soldier/green"), "soldier/bb3820_green"));
+	dm_match_mode = MATCH_ZOMBIES;
+	cl->deathmatch_round.infected = true;
+	assert(!strcmp(Progress_BagSkin(player, "soldier/gray"), "soldier/bb0005_gray"));
+	assert(Progress_BagPlayer(player));
+	shop = &cl->quartermaster;
+	shop->row = 3*BAG_COUNT + 5;
+	assert(!strcmp(Progress_BagSelect(player), "Original restored"));
+	assert(!strcmp(Progress_BagSkin(player, "soldier/green"), "soldier/gray"));
+	cl->deathmatch_round.infected = false;
+	sv_team_deathmatch = &on;
+	assert(!strcmp(Progress_BagSkin(player, "soldier/red"), "soldier/bb0800_red"));
+	int before = shop->progress.sprues;
+	shop->row = 0;
+	Progress_BagSelect(player);
+	assert(shop->progress.sprues == before - BAG_PRICE);
+	sv_team_deathmatch = NULL;
+	dm_match_mode = MATCH_DEATHMATCH;
+	cl->pers.health = 100;
+	Progress_BagSpawn(player);
+	assert(cl->pers.health == 100);
+	Progress_Shutdown();
+
+	/* Opting out never erases items or accepts user-supplied paint IDs. */
+	collection_enabled.value = 0;
+	Progress_Init();
+	cl = Join(1, "local1");
+	assert(!Progress_BagPlayer(player) && !QM_CanCollect(player));
+	assert(!strcmp(Progress_BagSkin(player, "soldier/bb8800_green"), "soldier/green"));
+	assert(!strcmp(Progress_BagSelect(player), "No saved profile"));
+	Progress_Shutdown();
+	collection_enabled.value = 1;
+	Progress_Init();
+	Join(1, "local1");
+	assert(!strcmp(Progress_BagSkin(player, "soldier/green"), "soldier/bb3820_green"));
+	Progress_Shutdown();
+	puts("Split collection, migration, crafting, bag odds, rollback and spawn limits passed");
+}
+
 int
 main(void)
 {
 	TestRules();
 	TestProgress();
+	TestBags();
 	return 0;
 }

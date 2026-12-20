@@ -292,6 +292,10 @@ static void state(const char *label)
 		fputs(",\"body_skin\":", stderr); json_string(body ? body + 1 : "");
 		fputs(",\"body_image\":", stderr);
 		json_string(ci->skin && color_cl->refresh_prepped ? (const char *)ci->skin : "");
+#ifdef PP_MENU_QA
+		fprintf(stderr, ",\"layouts\":%u,\"layout\":", (unsigned short)frame->playerstate.stats[STAT_LAYOUTS]);
+		json_string(color_cl->layout);
+#endif
 		fputs(",\"slot_skin\":", stderr); json_string(slot ? slot->skin : "");
 		fprintf(stderr, ",\"gunindex\":%d,\"gunmodel\":", frame->playerstate.gunindex);
 		json_string(model_name(frame->playerstate.gunindex));
@@ -420,6 +424,20 @@ static void controls(void)
 	fclose(file);
 	if (sscanf(line, "%31s %127s", op, arg) < 1) return;
 	if (!strcmp(op, "state")) state(arg);
+#ifdef PP_MENU_QA
+	else if (!strcmp(op, "key"))
+	{
+		SDL_Event event = {0};
+		event.key.keysym.scancode = SDL_GetScancodeFromName(arg);
+		event.key.keysym.sym = SDL_GetKeyFromScancode(event.key.keysym.scancode);
+		event.type = SDL_KEYDOWN;
+		event.key.state = SDL_PRESSED;
+		SDL_PushEvent(&event);
+		event.type = SDL_KEYUP;
+		event.key.state = SDL_RELEASED;
+		SDL_PushEvent(&event);
+	}
+#endif
 #ifdef PP_ADS_RECOIL_QA
     else if(!strcmp(op,"ads_watch")) {
         snprintf(ads_watch_label,sizeof(ads_watch_label),"%s",!strcmp(arg,"off")?"":arg);

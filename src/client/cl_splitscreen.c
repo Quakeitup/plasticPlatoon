@@ -16,12 +16,13 @@ typedef enum
 	SS_SESSION_ACTION_OPTIONS,
 	SS_SESSION_ACTION_EXIT,
 	SS_SESSION_ACTION_SPECIAL, /* campaign save or zombie Quartermaster */
+	SS_SESSION_ACTION_COLLECTION,
 	SS_SESSION_ACTION_COUNT
 } ss_session_action_t;
 
 static const char *ss_session_actions[SS_SESSION_ACTION_COUNT] =
 {
-	"Resume", "Options", "Exit Match", "Save Campaign"
+	"Resume", "Options", "Exit Match", "Save Campaign", "Collection"
 };
 
 
@@ -374,11 +375,25 @@ SS_ZombieShopAvailable(const ss_local_player_t *slot)
 	return frame && PP_ZombieShopAvailable(frame->playerstate.stats);
 }
 
+static qboolean
+SS_HasSpecialAction(const ss_local_player_t *slot)
+{
+	return SS_ZombieShopAvailable(slot) || (!slot->local_index && Cvar_VariableValue("coop"));
+}
+
 static int
 SS_SessionActionCount(const ss_local_player_t *slot)
 {
-	return SS_ZombieShopAvailable(slot) || (!slot->local_index && Cvar_VariableValue("coop")) ?
-		SS_SESSION_ACTION_COUNT : SS_SESSION_ACTION_SPECIAL;
+	const frame_t *frame = SS_GetViewFrame(slot);
+	return SS_SESSION_ACTION_SPECIAL + SS_HasSpecialAction(slot) +
+		(frame && PP_CollectionAvailable(frame->playerstate.stats));
+}
+
+static int
+SS_SessionAction(const ss_local_player_t *slot, int row)
+{
+	return row == SS_SESSION_ACTION_SPECIAL && !SS_HasSpecialAction(slot) ?
+		SS_SESSION_ACTION_COLLECTION : row;
 }
 
 static const char *
@@ -390,7 +405,7 @@ SS_SessionActionLabel(const ss_local_player_t *slot, int action)
 	}
 	if (action == SS_SESSION_ACTION_SPECIAL && SS_ZombieShopAvailable(slot))
 		return "Quartermaster";
-	return ss_session_actions[action];
+	return ss_session_actions[SS_SessionAction(slot, action)];
 }
 
 static void
@@ -447,7 +462,7 @@ SS_ActivateMenuSelection(ss_local_player_t *slot)
 		return;
 	}
 
-	switch (slot->menu_cursor)
+	switch (SS_SessionAction(slot, slot->menu_cursor))
 	{
 		case SS_SESSION_ACTION_RESUME:
 			SS_CloseSlotMenu(slot);
@@ -463,6 +478,14 @@ SS_ActivateMenuSelection(ss_local_player_t *slot)
 				slot->exit_hold_active = true;
 				slot->exit_hold_start = Sys_Milliseconds();
 			}
+			break;
+
+		case SS_SESSION_ACTION_COLLECTION:
+			SS_CloseSlotMenu(slot);
+			if (slot->local_index == 0)
+				Cbuf_AddText("cmd qm_nav collection\n");
+			else
+				SS_SendSlotStringCmdNow(slot, "qm_nav collection");
 			break;
 
 		case SS_SESSION_ACTION_SPECIAL:

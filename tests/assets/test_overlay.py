@@ -15,7 +15,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/assets'))
-from build_overlay import build_overlay, check_image_dependencies, main as package, model_images, verify_overlay
+from build_overlay import asset_files, build_overlay, check_image_dependencies, main as package, model_images, verify_overlay
 from import_soldier_sounds import mono_wav
 
 
@@ -44,6 +44,34 @@ def wav():
         output.setparams((1, 2, 48000, 0, 'NONE', 'not compressed'))
         output.writeframes(struct.pack('<4h', 0, 1200, -1200, 0))
     return data.getvalue()
+
+
+class CollectionAssetTests(unittest.TestCase):
+    def test_release_includes_all_counter_art_and_paint_sources(self):
+        # Skin overrides and gallery art are referenced by code, outside the
+        # normal MD2 dependency scan. Mixed views are composed by the renderer.
+        base = ROOT / 'baseq2'
+        files = {path.relative_to(base).as_posix() for path in asset_files(base)}
+        gallery = {'foil.png', 'pack.jpg', 'header.png', 'locked.png', 'check.png'}
+        models = list(base.glob('players/soldier/w*.md2')) + list(base.glob('models/weapons/v_*/tris.md2'))
+        stems = {'players/soldier/colors/body', 'models/zombie/colors/plastic',
+                 'models/monsters/plastic_tank/colors/hull', 'models/monsters/plastic_tank/colors/turret'}
+        for model in models:
+            stems.add((model.parent.relative_to(base) / 'colors' / model.stem).as_posix())
+        for i in range(9):
+            gallery.update((f'body{i}.png', f'gun{i}.png'))
+            if i:
+                for stem in stems:
+                    name = f'{stem}_bag{i:02d}.png'
+                    self.assertIn(name, files)
+                    if stem.startswith('models/weapons/v_'):
+                        size = 128 if '/v_handgr/' in stem else 256
+                        self.assertEqual(struct.unpack('>II', (base / name).read_bytes()[16:24]), (size, size))
+                for slot in range(4):
+                    gallery.update((f'label{slot}.png', f'card{slot}_{i}.jpg', f'tile{slot}_{i}.png'))
+                    if slot:
+                        gallery.add(f'item{slot}_{i}.png')
+        self.assertFalse({f'pics/bags/{name}' for name in gallery} - files)
 
 
 class SoldierSoundConversionTests(unittest.TestCase):

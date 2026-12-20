@@ -58,6 +58,11 @@ float Cvar_VariableValue(const char *name)
 		return pad_deadzone;
 	return 1.0f;
 }
+void Cbuf_AddText(char *text) { Q_strlcpy(sent_command, text, sizeof(sent_command)); }
+void M_SplitProfile_Open(ss_local_player_t *slot, int device) { abort(); }
+qboolean SV_SaveGame(const char *dir) { abort(); }
+void SCR_CenterPrint(char *str) { abort(); }
+int Sys_Milliseconds(void) { return 0; }
 void Com_Printf(const char *fmt, ...) {}
 void Com_Error(int code, const char *fmt, ...) { abort(); }
 void Z_Free(void *ptr) { ++freed_entities; free(ptr); }
@@ -787,8 +792,22 @@ static void test_notify_centerprint_and_dropout(void)
 	stats[STAT_MATCH_MODE] = MATCH_ZOMBIES;
 	stats[STAT_OBJECTIVE_A+1] = 1;
 	stats[STAT_LAYOUTS] = LAYOUT_DEATHMATCH | LAYOUT_LOCAL_SHOP;
+	assert(SS_SessionActionCount(guest) == SS_SESSION_ACTION_SPECIAL + 1);
+	stats[STAT_LAYOUTS] |= LAYOUT_COLLECTION;
 	assert(SS_SessionActionCount(guest) == SS_SESSION_ACTION_COUNT);
+	assert(!strcmp(SS_SessionActionLabel(guest, SS_SESSION_ACTION_COLLECTION), "Collection"));
 	assert(!strcmp(SS_SessionActionLabel(guest, SS_SESSION_ACTION_SPECIAL), "Quartermaster"));
+	stats[STAT_MATCH_MODE] = MATCH_DEATHMATCH;
+	assert(SS_SessionActionCount(guest) == SS_SESSION_ACTION_SPECIAL + 1);
+	assert(!strcmp(SS_SessionActionLabel(guest, SS_SESSION_ACTION_SPECIAL), "Collection"));
+	guest->menu_open = true;
+	guest->menu_cursor = SS_SESSION_ACTION_SPECIAL;
+	SS_ActivateMenuSelection(guest);
+	assert(!guest->menu_open && sent_slot == 1 && !strcmp(sent_command, "qm_nav collection"));
+	stats[STAT_LAYOUTS] |= LAYOUT_QUARTERMASTER;
+	assert(SS_SessionActionCount(guest) == SS_SESSION_ACTION_SPECIAL);
+	stats[STAT_LAYOUTS] &= ~LAYOUT_QUARTERMASTER;
+	stats[STAT_MATCH_MODE] = MATCH_ZOMBIES;
 	stats[STAT_SPECTATOR] = 1;
 	assert(SS_SessionActionCount(guest) == SS_SESSION_ACTION_SPECIAL);
 	assert(!strcmp(SS_SessionActionLabel(guest, SS_SESSION_ACTION_EXIT), "Drop Out"));

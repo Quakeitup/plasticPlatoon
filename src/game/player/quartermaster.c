@@ -4,6 +4,7 @@
  */
 
 #include <limits.h>
+#include "../../common/header/blind_bags.h"
 
 #include "../header/local.h"
 #include "../header/bot_combat.h"
@@ -192,6 +193,38 @@ QM_ZombieState(qboolean mutation, int id)
 	return pp_rules.zombie_ultimates[id].state;
 }
 
+/* One character per non-cosmetic tile. Disabled entries are excluded from
+ * the goal. Free server grants count, but never modify the saved loadout. */
+void
+QM_CollectionStatus(const gclient_t *client, char *status)
+{
+	const dm_loadout_t *kit = &client->loadout;
+	const unsigned owned[] = {kit->owned_perks, kit->owned_ultimates,
+		kit->owned_mutations, kit->owned_zombie_ultimates};
+	const unsigned active[] = {kit->perks, 1u << kit->ultimate,
+		kit->mutations, 1u << kit->zombie_ultimate};
+	for (int i = 0; i < BAG_OFFERS; ++i)
+	{
+		int page = Bag_GroupPage(BAG_SLOTS + i);
+		for (int j = 0; j < QM_UnlockRows(page); ++j)
+		{
+			int id = Bag_OfferId(page, j);
+			int state = QM_ZombiePage(page) ? QM_ZombieState(page == QM_PAGE_MUTATIONS, id) :
+				QM_OfferState(page == QM_PAGE_PERKS, id);
+			unsigned bit = 1u << id;
+			*status++ = !state ? '0' : active[i] & bit ? '3' :
+				(state >= RULE_UNLOCKED || (owned[i] & bit)) ? '2' : '1';
+		}
+	}
+	for (int i = 0; i < QM_UPGRADE_COUNT; ++i)
+	{
+		int max = QM_MaxTier(i);
+		for (int tier = 1; tier <= QM_DM_TIERS; ++tier)
+			*status++ = tier > max ? '0' : tier <= client->quartermaster.progress.tier[i] ? '2' : '1';
+	}
+	*status = 0;
+}
+
 static unsigned
 QM_ForcedMutations(void)
 {
@@ -262,7 +295,7 @@ QM_ApplyLoadout(gclient_t *client)
 static qboolean
 QM_RowEnabled(int page, int row)
 {
-	if (!deathmatch->value)
+	if (!deathmatch->value || page == QM_PAGE_BAGS)
 		return true;
 	if (QM_ZombiePage(page))
 	{
@@ -280,6 +313,7 @@ QM_RowEnabled(int page, int row)
 static qboolean
 QM_PageEnabled(int page)
 {
+	if (page == QM_PAGE_BAGS) return false; /* Cosmetic access alone never adds an intermission. */
 	if (QM_ZombiePage(page))
 	{
 		qboolean mutation = page == QM_PAGE_MUTATIONS;
@@ -316,6 +350,10 @@ QM_PageEnabled(int page)
 static qboolean
 QM_TabAvailable(const edict_t *player, int page)
 {
+	if (page == QM_PAGE_BAGS) return Progress_BagPlayer(player);
+	/* A live collection must not grant access to a mode's next-life shop. */
+	if (player->client->respawn_shop && !player->deadflag && dm_match_mode != MATCH_ZOMBIES)
+		return false;
 	if (QM_ZombiePage(page) && !DM_ZombieGear(player, page == QM_PAGE_MUTATIONS))
 		return false;
 	return QM_PageEnabled(page);
@@ -403,12 +441,16 @@ QM_IsPlayer(const edict_t *ent)
 }
 
 static qboolean
+QM_InMatchPlayer(const edict_t *ent)
+{
+	return deathmatch->value && !level.intermissiontime && level.intermission_state == INTERMISSION_WAITING &&
+		!(ent->svflags & SVF_BOT) && QM_IsPlayer(ent) && !ent->client->pers.spectator;
+}
+
+static qboolean
 QM_InMatchShop(const edict_t *ent)
 {
-	if (!deathmatch->value || level.intermissiontime || level.intermission_state != INTERMISSION_WAITING ||
-		(ent->svflags & SVF_BOT) || !QM_IsPlayer(ent) || ent->client->pers.spectator)
-		return false;
-	return dm_match_mode != MATCH_SURVIVAL && QM_ShopEnabled();
+	return QM_InMatchPlayer(ent) && dm_match_mode != MATCH_SURVIVAL && QM_ShopEnabled();
 }
 
 qboolean
@@ -421,6 +463,21 @@ qboolean
 QM_CanShopLive(const edict_t *ent)
 {
 	return dm_match_mode == MATCH_ZOMBIES && !ent->deadflag && ent->health > 0 && QM_InMatchShop(ent);
+}
+
+qboolean
+QM_CanCollect(const edict_t *ent)
+{
+	if (!Progress_BagPlayer(ent)) return false;
+	/* Never hold up forced respawns or a Survival wave. */
+	return ent->deadflag ? QM_CanShopDead(ent) : ent->health > 0 && QM_InMatchPlayer(ent);
+}
+
+static qboolean
+QM_CanBrowse(const edict_t *ent)
+{
+	return QM_CanShopDead(ent) || QM_CanShopLive(ent) ||
+		(ent->client->quartermaster.page == QM_PAGE_BAGS && QM_CanCollect(ent));
 }
 
 int
@@ -1603,6 +1660,8 @@ QM_ShopRows(const edict_t *ent, gitem_t **offers, int *refills)
 		return unlocks;
 	switch (page)
 	{
+		case QM_PAGE_BAGS:
+			return BAG_DONE;
 		case QM_PAGE_WEAPONS:
 			return QM_WeaponOffers(ent, offers);
 		case QM_PAGE_RESUPPLY:
@@ -1776,6 +1835,12 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 		QM_SendScores(ent);
 		return;
 	}
+	if (shop->page == QM_PAGE_BAGS)
+	{
+		Progress_BagLayout(ent, (int)ceilf(level.intermissiontime + DM_AWARDS_DURATION +
+			DM_SHOP_DURATION - level.time));
+		return;
+	}
 	const quartermaster_progress_t *progress = &shop->progress;
 	char layout[1024];
 	gitem_t *offers[MAX_ITEMS];
@@ -1828,7 +1893,8 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 	}
 
 	QM_LayoutLine(layout, 16, locker ? "BARRACKS / QUARTERMASTER" :
-		live ? "ZOMBIES / QUARTERMASTER" : respawning ? "RESPAWN / QUARTERMASTER" :
+		live ? (dm_match_mode == MATCH_ZOMBIES ? "ZOMBIES / QUARTERMASTER" : "FIELD / QUARTERMASTER") :
+		respawning ? "RESPAWN / QUARTERMASTER" :
 		deathmatch->value ? "MATCH COMPLETE / QUARTERMASTER" :
 		"MISSION COMPLETE / QUARTERMASTER", true);
 	QM_LayoutLine(layout, 32, va("%d Sprues", progress->sprues), true);
@@ -1836,9 +1902,9 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 	{
 		int seconds = (int)ceilf(level.intermissiontime + DM_AWARDS_DURATION +
 			DM_SHOP_DURATION - level.time);
-		static const char *const labels[] = {"PERKS", "ULTIMATES", "UPGRADES"};
-		static const char *const short_labels[] = {"PERKS", "ULTS", "GEAR", "MUTATE", "Z-ULTS"};
-		char tabs[36] = "";
+		static const char *const labels[] = {"PERKS", "ULTIMATES", "UPGRADES", "MUTATIONS", "Z-ULTS", "BAGS"};
+		static const char *const short_labels[] = {"PERKS", "ULTS", "GEAR", "MUTATE", "Z-ULTS", "BAGS"};
+		char tabs[48] = "";
 		for (i = 0; i < QM_DM_TABS; ++i)
 		{
 			if (!QM_TabAvailable(ent, QM_DMPage(i)))
@@ -2021,7 +2087,7 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 	}
 	if (deathmatch->value)
 	{
-		const char *tabs = (page_mask & (page_mask - 1)) ? "L/R TABS  " : "";
+		const char *tabs = (page_mask & (page_mask - 1)) ? "LB/RB TABS  " : "";
 		QM_LayoutLine(layout, 220, va("%sA/RT SELECT  START %s", tabs,
 			live ? "CLOSE" : respawning ? "RESPAWN" : "READY"), false);
 	}
@@ -2107,8 +2173,8 @@ QM_OpenLocker(edict_t *ent)
 void
 QM_Enter(edict_t *ent)
 {
-	QM_ResetShop(ent);
 	ent->client->respawn_shop = false;
+	QM_ResetShop(ent);
 	ent->takedamage = DAMAGE_NO;
 	if (deathmatch->value && (ent->svflags & SVF_BOT) && QM_IsPlayer(ent) && QM_ShopEnabled())
 	{
@@ -2140,7 +2206,7 @@ QM_RespawnShopFrame(edict_t *ent)
 {
 	quartermaster_t *shop = &ent->client->quartermaster;
 
-	if (!QM_CanShopDead(ent) && !QM_CanShopLive(ent))
+	if (!QM_CanBrowse(ent))
 	{
 		QM_LeaveRespawnShop(ent, false);
 	}
@@ -2174,6 +2240,8 @@ QM_Move(quartermaster_t *shop, int rows, int direction, int page)
 		while (!QM_RowEnabled(page, shop->row))
 			shop->row++;
 	}
+	else if (shop->page == QM_PAGE_BAGS)
+		shop->row = Bag_Move(shop->row, 0, direction);
 	else
 	{
 		do
@@ -2200,6 +2268,14 @@ QM_Tab(edict_t *ent, int index, int direction)
 	}
 	if (index >= count)
 		return;
+	if (count == 1 && direction && pages[0] == QM_PAGE_BAGS && !shop->ready)
+	{
+		const int screens[] = {0, 1, BAG_WALL};
+		int current = !shop->row ? 0 : shop->row < BAG_WALL ? 1 : 2;
+		QM_Move(shop, 0, 0, QM_PAGE_BAGS);
+		shop->row = screens[(current + direction + 3) % 3];
+		return;
+	}
 	if (direction)
 	{
 		while (index < count && shop->page != pages[index])
@@ -2240,7 +2316,7 @@ QM_Select(edict_t *ent, gitem_t *offers[], int refills[], int rows)
 		gclient_t *client = ent->client;
 		/* A shop can stay open through the opening infection. Snapshot
 		 * the life being edited on the first selection after each spawn. */
-		if (client->respawn_shop && !ent->deadflag && !client->gear_deferred)
+		if (shop->page != QM_PAGE_BAGS && client->respawn_shop && !ent->deadflag && !client->gear_deferred)
 		{
 			client->life_loadout = client->loadout;
 			for (int i = 0; i < QM_UPGRADE_COUNT; ++i)
@@ -2250,6 +2326,30 @@ QM_Select(edict_t *ent, gitem_t *offers[], int refills[], int rows)
 
 		switch (shop->page)
 		{
+			case QM_PAGE_BAGS:
+				if (shop->row >= BAG_WALL)
+				{
+					/* Inspect a tile without spending currency on this press. */
+					int col, group = Bag_Group(shop->row, &col);
+					int page = Bag_GroupPage(group);
+					int target = page == QM_PAGE_UPGRADES ? group - BAG_GEAR :
+						page == QM_PAGE_BAGS ? group * BAG_COUNT + col + 1 : col;
+					if (!QM_TabAvailable(ent, page) || !QM_RowEnabled(page, target))
+						result = QM_ZombiePage(page) ? "Visit the Zombies shop" :
+							client->respawn_shop && !ent->deadflag ? "Visit the Quartermaster" : "Unavailable";
+					else
+					{
+						QM_Move(shop, 0, 0, page);
+						shop->row = target;
+						result = "";
+					}
+					break;
+				}
+				result = Progress_BagSelect(ent);
+				if (!strcmp(result, "New finish") || !strcmp(result, "Crafted") ||
+					!strncmp(result, "Duplicate", 9))
+					G_PlayerSound(ent, QM_UPGRADE_SOUND);
+				break;
 			case QM_PAGE_MUTATIONS:
 			case QM_PAGE_ZOMBIE_ULTIMATES:
 				result = QM_SelectZombie(ent, shop->page, shop->page == QM_PAGE_MUTATIONS ?
@@ -2297,7 +2397,7 @@ QM_CanNavigate(const edict_t *ent)
 		return true;
 	if (ent->client->respawn_shop)
 	{
-		return QM_CanShopDead(ent) || QM_CanShopLive(ent);
+		return QM_CanBrowse(ent);
 	}
 	return QM_IsOpen() && QM_IsPlayer(ent) && !(ent->svflags & SVF_BOT);
 }
@@ -2308,17 +2408,19 @@ QM_Shortcut(edict_t *ent, const char *action)
 	gclient_t *client = ent->client;
 	quartermaster_t *shop = &client->quartermaster;
 
-	if (!strcmp(action, "open"))
+	qboolean collection = !strcmp(action, "collection") || !strcmp(action, "unlocks") ||
+		!strcmp(action, "bags") || !strcmp(action, "browse");
+	if (collection && !Progress_BagPlayer(ent)) return;
+	if (!client->respawn_shop && (collection ? QM_CanCollect(ent) :
+		!strcmp(action, "open") && (QM_CanShopDead(ent) || QM_CanShopLive(ent))))
 	{
-		if (!client->respawn_shop && (QM_CanShopDead(ent) || QM_CanShopLive(ent)))
-		{
-			QM_ResetShop(ent);
-			client->buttons = 0;
-			client->latched_buttons = 0;
-			client->respawn_shop = true;
-		}
-		return;
+		QM_ResetShop(ent);
+		client->buttons = 0;
+		client->latched_buttons = 0;
+		client->respawn_shop = true;
+		if (collection) QM_Move(shop, 0, 0, QM_PAGE_BAGS);
 	}
+	if (!strcmp(action, "open")) return;
 	if (!QM_CanNavigate(ent))
 	{
 		return;
@@ -2351,6 +2453,24 @@ QM_Shortcut(edict_t *ent, const char *action)
 			shop->row = rows;
 		}
 		QM_Select(ent, offers, refills, rows);
+	}
+	else if (collection && !shop->ready)
+	{
+		qboolean wall = !strcmp(action, "unlocks") || (!strcmp(action, "browse") &&
+			shop->page == QM_PAGE_BAGS && shop->row > 0 && shop->row < BAG_WALL);
+		QM_Move(shop, 0, 0, QM_PAGE_BAGS);
+		shop->row = wall ? BAG_WALL : !strcmp(action, "bags") ? 0 : 1;
+	}
+	else if (!strcmp(action, "left") || !strcmp(action, "right"))
+	{
+		int dx = !strcmp(action, "left") ? -1 : 1;
+		if (shop->page == QM_PAGE_BAGS && !shop->ready)
+		{
+			shop->row = Bag_Move(shop->row, dx, 0);
+			shop->feedback[0] = 0;
+			shop->redraw = true;
+		}
+		else QM_Tab(ent, 0, dx);
 	}
 	else if (!strcmp(action, "prev") || !strcmp(action, "next"))
 	{

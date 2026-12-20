@@ -410,7 +410,7 @@ CL_RequestNextDownload(void)
 				if (p)
 				{
 					*p++ = 0;
-					Q_strlcpy(skin, p, sizeof(skin));
+					Q_strlcpy(skin, CL_BaseSkin(model, p), sizeof(skin));
 				}
 
 				else

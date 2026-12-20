@@ -1819,6 +1819,7 @@ PutClientAtSpawn(edict_t *ent, const vec3_t origin, const vec3_t angles)
 	{
 		DM_StartingItems(ent);
 		QM_ApplyDeathmatchUpgrades(ent);
+		Progress_BagSpawn(ent);
 	}
 	else
 	{
@@ -2290,7 +2291,7 @@ ClientUserinfoChanged(edict_t *ent, char *userinfo)
 		 * the human's saved skin. RF_PP_INFECTED selects the body paint. */
 		Com_sprintf(skinstring, sizeof(skinstring), "%s\\%s",
 				ent->client->pers.netname,
-				DM_IsZombie(ent) ? "soldier/gray" : s);
+				Progress_BagSkin(ent, s));
 		gi.configstring(CS_PLAYERSKINS + playernum, skinstring);
 	}
 
@@ -2896,7 +2897,7 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 		return;
 	}
 
-	/* The private zombie menu never freezes the world or grants protection.
+	/* The private shop never freezes the world or grants protection.
 	 * Run normal gravity and collisions without steering, grapple or fire. */
 	usercmd_t neutral;
 	qboolean browsing = client->respawn_shop && !ent->deadflag;

@@ -501,11 +501,58 @@ LoadHiColorImage(const char *name, const char* namewe, const char *ext,
 	return image;
 }
 
+/* View weapons share a texture with the soldier's hands. Compose on first
+ * registration so each renderer caches only the pairs actually worn. */
+static struct image_s *
+LoadMixedView(const char *name, const char *stem, const char *split, loadimage_t load_image)
+{
+	char hands[MAX_QPATH], gun[MAX_QPATH];
+	const char *body = split + strlen("/mix/tris_");
+	const char *sep = strchr(body, '_');
+	if (!sep || sep == body || !sep[1] || strchr(body, '/') || strchr(body, '\\'))
+		return NULL;
+	int dir = (int)(split - stem);
+	Com_sprintf(hands, sizeof(hands), "%.*s/colors/tris_%.*s", dir, stem, (int)(sep - body), body);
+	Com_sprintf(gun, sizeof(gun), "%.*s/colors/tris_%s", dir, stem, sep + 1);
+	byte *a = NULL, *b = NULL;
+	int w, h, gw, gh;
+	struct image_s *image = NULL;
+	qboolean grenade = !strncmp(stem, "models/weapons/v_handgr/", 24);
+	int size = grenade ? 128 : 256;
+	if (LoadSTB(hands, "png", &a, &w, &h) && w == size && h == size &&
+		LoadSTB(gun, "png", &b, &gw, &gh) && gw == w && gh == h)
+	{
+		if (grenade)
+		{
+			/* Glove tiles 2, 9 and 10 in the support atlas. */
+			for (int y = 0; y < 32; ++y)
+			{
+				int start = 4 * (y * w + 64);
+				memcpy(b + start, a + start, 4 * 32);
+				start = 4 * ((y + 64) * w + 32);
+				memcpy(b + start, a + start, 4 * 64);
+			}
+		}
+		else
+			memcpy(b + 4*w*128, a + 4*w*128, 4*w*64);
+		image = load_image(name, b, w, w, h, h, w * h, it_skin, 32);
+	}
+	free(a);
+	free(b);
+	return image;
+}
+
 struct image_s *
 R_LoadImage(const char *name, const char* namewe, const char *ext, imagetype_t type,
 	qboolean r_retexturing, loadimage_t load_image)
 {
 	struct image_s	*image = NULL;
+
+	if (type == it_skin && !strncmp(namewe, "models/weapons/v_", 17) && !strcmp(ext, "png"))
+	{
+		const char *split = strstr(namewe, "/mix/tris_");
+		if (split) return LoadMixedView(name, namewe, split, load_image);
+	}
 
 	// with retexturing and not skin
 	if (r_retexturing)

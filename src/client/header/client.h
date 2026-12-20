@@ -49,6 +49,7 @@
 #include <ctype.h>
 
 #include "../../common/header/common.h"
+#include "../../common/header/blind_bags.h"
 
 #include "../curl/header/download.h"
 #include "../sound/header/sound.h"
@@ -128,13 +129,27 @@ typedef struct
 
 	struct model_s	*weaponmodel[MAX_CLIENTWEAPONMODELS];
 	char weaponcolor[MAX_QPATH];
+	byte paint[BAG_SLOTS];
 	unsigned int weapon_soldier_mask; /* generated skins require project weapon UVs */
 } clientinfo_t;
 
 void CL_ClearColorSkins(void);
+/* Player configstrings include four finish IDs before the ordinary color.
+ * Only the base skin and icon exist under the downloadable player paths. */
+static inline const char *
+CL_BaseSkin(const char *model, const char *skin)
+{
+	if (!strcmp(model, "soldier") && !strncmp(skin, "bb", 2) &&
+		strspn(skin + 2, "012345678") == BAG_SLOTS &&
+		skin[2 + BAG_SLOTS] == '_' && skin[3 + BAG_SLOTS])
+		return skin + 3 + BAG_SLOTS;
+	return skin;
+}
+
 void CL_SetClientWeaponColor(clientinfo_t *ci, const char *skin_name);
 const clientinfo_t *CL_ColorClientinfo(int playernum);
 struct image_s *CL_PlayerOwnedModelSkin(const clientinfo_t *ci, const char *model_path);
+struct image_s *CL_ZombiePaint(const clientinfo_t *ci);
 struct image_s *CL_PlayerWeaponSkin(const clientinfo_t *ci, const char *model_path);
 struct image_s *CL_PlayerBodySkin(const char *model_name, const clientinfo_t *ci);
 struct image_s *CL_HelicopterPilotSkin(int playernum);

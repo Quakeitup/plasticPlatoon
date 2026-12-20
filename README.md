@@ -235,13 +235,15 @@ The Quartermaster also opens after awards. Ready up to see everyone's scores
 and ready status. Press Fire to return to the shop. The next match starts
 three seconds after everyone is ready or when the 45-second timer expires.
 
-In either shop, use A/D, the arrow keys or the controller shoulders to switch
-tabs. Keys 1–3 jump straight to a tab. Move up or down to choose a row and
+Use **A/D** or the controller shoulders to switch tabs. Number keys jump to
+visible tabs in order. Move up or down to choose a row and
 press Enter, Fire or the controller's south button to select.
 
 1. **Perks** opens first. Equip up to two and select an equipped perk to free its slot.
 2. **Ultimates** lets you equip one. Selecting a different ultimate replaces it.
 3. **Upgrades** lets you buy one tier per track each round, including visits while dead.
+4. **Bags** opens the blind bag counter on servers with saved collections.
+   In Zombies it follows the mutation and zombie ultimate tabs.
 
 Each perk and ultimate costs Sprues once and equips on purchase. You can
 change your selections for free on any visit. Standard servers keep your
@@ -249,6 +251,27 @@ upgrades, purchases, preferred selections, unspent Sprues and statistics
 across disconnects and restarts. Use `mystats` in the console for your totals.
 Hosts can turn saving off, set an inactivity limit or share a progression
 group with other servers on the same machine.
+
+### Collection and Blind Bags
+
+During a match, press **Esc** or controller **Start** and choose **Collection**.
+Each split-screen player has their own collection. The match keeps running
+while you browse. Use the arrows or D-pad and press **Enter** or **A** to
+equip a skin immediately. Select it again to restore the original in just
+that slot. Press **Esc** or **B** on the controller to return to play.
+
+* **C** or controller **X** switches between the skin grid and **All Unlocks**.
+  Question marks hide missing rewards. Checkmarks show equipped items. The
+  percentage counts all rewards available under the server's rules.
+* **B** on the keyboard or **Y** on a controller opens **Blind Bags**.
+  Each 25-Sprue bag contains a random soldier, weapon, tank or zombie skin.
+  Five duplicate pellets let you craft a specific missing skin.
+* In free-for-all, the first bag each match also grants a one-use bonus
+  on your next spawn. Other modes award cosmetics only. Team uniforms
+  and tank colors take priority in team matches.
+
+Standard servers save your collection and equipped skins with your wallet.
+See [drop chances and controls](tools/blind_bags/README.md) for details.
 
 ### Deathmatch upgrades
 

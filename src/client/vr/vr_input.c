@@ -453,6 +453,12 @@ VR_InputUpdate(bool focused, XrSpace local, XrTime time, XrQuaternionf head)
 		else if (down)
 		{
 			int key = mode == SHOP ? buttons[i].shop : M_TouchMenuKey(buttons[i].game, buttons[i].menu);
+			/* Match the X/Y collection prompts without changing gameplay bindings. */
+			if (mode == SHOP && (cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_COLLECTION))
+			{
+				if (buttons[i].game == K_BTN_WEST) key = K_BTN_WEST;
+				if (buttons[i].game == K_BTN_BACK) key = K_BTN_NORTH;
+			}
 			if (key)
 			{
 				TapKey(key);

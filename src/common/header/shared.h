@@ -1341,6 +1341,7 @@ typedef enum
 #define LAYOUT_TEAM_DEATHMATCH 4096
 #define LAYOUT_LOCAL_SHOP 16384 /* Private base menu or live zombie shop available */
 #define LAYOUT_RESPAWN_SHOP 8192 /* Quartermaster available while dead */
+#define LAYOUT_COLLECTION 0x8000 /* This player's persistent collection is available */
 #define DM_AWARDS_DURATION 12
 #define DM_AWARD_COUNT 6
 #define DM_WINNER_LAYOUT "\n// dmwinner "
@@ -1355,17 +1356,19 @@ typedef enum
 	QM_PAGE_ULTIMATES,
 	QM_PAGE_MUTATIONS,
 	QM_PAGE_ZOMBIE_ULTIMATES,
+	QM_PAGE_BAGS,
 	QM_PAGE_COUNT
 } qm_page_t;
 
 /* The qmrules layout mask and numbered tab shortcuts use this order. */
-enum { QM_DM_TABS = 5, QM_MUTATION_SLOTS = 2 };
+enum { QM_DM_TABS = 6, QM_MUTATION_SLOTS = 2 };
 
 static inline qm_page_t
 QM_DMPage(int index)
 {
 	static const qm_page_t pages[QM_DM_TABS] = {
-		QM_PAGE_PERKS, QM_PAGE_ULTIMATES, QM_PAGE_UPGRADES, QM_PAGE_MUTATIONS, QM_PAGE_ZOMBIE_ULTIMATES
+		QM_PAGE_PERKS, QM_PAGE_ULTIMATES, QM_PAGE_UPGRADES, QM_PAGE_MUTATIONS, QM_PAGE_ZOMBIE_ULTIMATES,
+		QM_PAGE_BAGS
 	};
 	return pages[index];
 }
@@ -1630,6 +1633,13 @@ static inline qboolean
 PP_InfectedView(const short *stats)
 {
 	return stats[STAT_MATCH_MODE] == MATCH_ZOMBIES && stats[STAT_OBJECTIVE_A+1];
+}
+
+static inline qboolean
+PP_CollectionAvailable(const short *stats)
+{
+	return !stats[STAT_SPECTATOR] && (stats[STAT_LAYOUTS] & LAYOUT_COLLECTION) &&
+		!(stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER);
 }
 
 static inline qboolean

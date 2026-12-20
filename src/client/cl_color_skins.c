@@ -68,7 +68,8 @@ CL_ColorImage(const char *path, qboolean pic)
 		char file[MAX_QPATH];
 		if (pic) Com_sprintf(file, sizeof(file), "pics/%s", path);
 		else Q_strlcpy(file, path, sizeof(file));
-		if (FS_LoadFile(file, NULL) <= 0) return entry;
+		/* The shared renderer builds mixed view skins from two real atlases. */
+		if (!strstr(file, "/mix/tris_") && FS_LoadFile(file, NULL) <= 0) return entry;
 	}
 	if (pic)
 	{
@@ -147,12 +148,31 @@ CL_ColorModelPath(const char *model_path, const char *color, int skin,
 	return true;
 }
 
+static const char *
+CL_Paint(const clientinfo_t *ci, int slot)
+{
+	static const char *const keys[BAG_COUNT + 1] = {
+		NULL, "bag01", "bag02", "bag03", "bag04", "bag05", "bag06", "bag07", "bag08"
+	};
+	if (ci && slot >= 0 && ci->paint[slot]) return keys[ci->paint[slot]];
+	return ci && ci->weaponcolor[0] ? ci->weaponcolor : "green";
+}
+
 struct image_s *
-CL_PlayerOwnedModelSkin(const clientinfo_t *ci, const char *model_path)
+CL_ZombiePaint(const clientinfo_t *ci)
+{
+	if (!ci || !ci->paint[BAG_ZOMBIE]) return NULL;
+	char path[MAX_QPATH];
+	Com_sprintf(path, sizeof(path), "models/zombie/colors/plastic_%s.png", CL_Paint(ci, BAG_ZOMBIE));
+	color_image_t *entry = CL_ColorImage(path, false);
+	return entry ? entry->image : NULL;
+}
+
+static struct image_s *
+CL_PaintedModel(const char *model_path, const char *color)
 {
 	char path[MAX_QPATH];
 	color_image_t *entry;
-	const char *color = ci && ci->weaponcolor[0] ? ci->weaponcolor : "green";
 	if (CL_ColorModelPath(model_path, color, 0, path, sizeof(path)))
 	{
 		entry = CL_ColorImage(path, false);
@@ -167,6 +187,14 @@ CL_PlayerOwnedModelSkin(const clientinfo_t *ci, const char *model_path)
 }
 
 struct image_s *
+CL_PlayerOwnedModelSkin(const clientinfo_t *ci, const char *model_path)
+{
+	static const char tank[] = "models/monsters/plastic_tank/";
+	int slot = model_path && !strncmp(model_path, tank, sizeof(tank) - 1) ? BAG_TANK : -1;
+	return CL_PaintedModel(model_path, CL_Paint(ci, slot));
+}
+
+struct image_s *
 CL_PlayerWeaponSkin(const clientinfo_t *ci, const char *model_path)
 {
 	if (!model_path ||
@@ -174,7 +202,23 @@ CL_PlayerWeaponSkin(const clientinfo_t *ci, const char *model_path)
 		 strncmp(model_path, "players/soldier/", 16))) return NULL;
 	if (strstr(model_path, "/tris_pistol.md2") ||
 		!strcmp(model_path, "players/soldier/tris.md2")) return NULL;
-	return CL_PlayerOwnedModelSkin(ci, model_path);
+	/* First-person MD2s share an atlas with the hands. Third-person
+	 * weapons are separate meshes and only need the weapon finish. */
+	if (!strncmp(model_path, "models/weapons/v_", 17) && ci &&
+		(ci->paint[BAG_BODY] || ci->paint[BAG_WEAPON]))
+	{
+		char mix[MAX_QPATH];
+		const char *hands = CL_Paint(ci, BAG_BODY), *gun = CL_Paint(ci, BAG_WEAPON);
+		const char *slash = strrchr(model_path, '/');
+		if (strcmp(slash, "/tris.md2") || !strcmp(hands, gun))
+			return CL_PaintedModel(model_path, gun);
+		Com_sprintf(mix, sizeof(mix), "%.*s/mix/tris_%s_%s.png",
+			(int)(slash - model_path), model_path, hands, gun);
+		color_image_t *entry = CL_ColorImage(mix, false);
+		if (entry && entry->image) return entry->image;
+		return CL_PaintedModel(model_path, gun);
+	}
+	return CL_PaintedModel(model_path, CL_Paint(ci, BAG_WEAPON));
 }
 
 struct image_s *
@@ -182,7 +226,7 @@ CL_PlayerBodySkin(const char *model_name, const clientinfo_t *ci)
 {
 	char path[MAX_QPATH];
 	color_image_t *entry;
-	const char *color = ci && ci->weaponcolor[0] ? ci->weaponcolor : "green";
+	const char *color = CL_Paint(ci, BAG_BODY);
 	/* The standing and pistol bodies share the same atlas. Optional player
 	 * geometry must retain its own texture layout. Missing generated variants
 	 * keep the already-loaded canonical selected skin. */
@@ -250,7 +294,8 @@ CL_PlayerADSPic(const clientinfo_t *ci, const char *base_pic)
 {
 	char path[MAX_QPATH];
 	color_image_t *entry;
-	const char *color = ci && ci->weaponcolor[0] ? ci->weaponcolor : "green";
+	/* Firearms use the mixed model when aiming. Legacy overlays use the base palette. */
+	const char *color = CL_Paint(ci, -1);
 	size_t length;
 	if (!base_pic || strncmp(base_pic, "ads_", 4)) return base_pic;
 	length = strlen(base_pic);

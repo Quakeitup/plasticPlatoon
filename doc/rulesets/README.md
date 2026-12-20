@@ -276,7 +276,7 @@ portable installations with the same local data path, after installing
 The parent directory must exist. By default the storage root is
 `<fs_writedir>/progression`. Servers using the same root and group share
 wallets, owned perks, mutations and ultimates, preferred
-selections, upgrade tiers and statistics. Each server enforces its current
+selections, upgrade tiers, skin collections, duplicate pellets and statistics. Each server enforces its current
 restrictions and prices. Forced grants never become purchases. Give high-income
 or free-shop servers their own group to keep economies separate. Use the same
 retention policy on all servers in a group. A shorter policy can expire
@@ -287,6 +287,20 @@ streak, ammo, health and Sprues found. Live streaks, active effects, charge
 and scoreboard positions stay in the match. Rejoining the same round retains
 the one-tier-per-track purchase limit. Bots use temporary wallets. The
 `sv_test_loadout` development setting disables persistence.
+
+### Collections
+
+Saved match profiles include Blind Bags by default. Set `sv_blind_bags 0`
+before starting the server to hide the counter and collection and suspend
+equipped paint. Changing this setting takes effect on the next server
+restart or map load. Existing ownership survives the change. Guest sessions,
+temporary rulesets and campaign saves have no collection.
+
+**Match menu → Collection** opens the private collection while alive or
+during a manual respawn. The normal Quartermaster also has a **Bags** tab.
+Each purchase, craft or equip writes the profile immediately. A bag costs
+25 Sprues. Only free-for-all grants the once-per-match field bonus.
+See [Series 01](../../tools/blind_bags/README.md) for the odds and controls.
 
 ### Identity, storage and backups
 

@@ -484,6 +484,13 @@ or unsupported held-weapon variants fall back to green at runtime. Per-entity
 skin overrides keep each player's weapon color independent and leave unheld
 pickups and existing player debris unchanged.
 
+The [Series 01 generator](../blind_bags/README.md) bakes unlockable finishes
+on these same UVs. The main overlay includes the checked-in `*_bagNN.png`
+atlases and `pics/bags/` artwork. Rebuild those with
+`python3 tools/blind_bags/build.py` after changing the underlying textures or
+UVs. The shared renderer composes mixed hands and weapons when loading a
+view model, so the pack needs one atlas per finish per weapon.
+
 Player body atlases use `players/soldier/colors/body_<color>.png`, shared by the
 unchanged `tris.md2` and `tris_pistol.md2` models. They apply the weapon pigment
 hue/saturation and brightness curve to the original green body atlas, retaining
