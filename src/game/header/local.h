@@ -568,6 +568,7 @@ extern int gibsthisframe;
 #define MOD_VOMIT 52
 #define MOD_BOULDER 53
 #define MOD_PUNCH 54
+#define MOD_LEAP 55
 #define MOD_FRIENDLY_FIRE 0x8000000
 
 /* Easier handling of AI skill levels */
@@ -1151,6 +1152,8 @@ qboolean Z_Active(const edict_t *player, int ultimate);
 qboolean Z_Throw(edict_t *player);
 void Weapon_Claws(edict_t *player);
 void Z_Frame(edict_t *player);
+void Z_MoveContacts(edict_t *player, const pmove_t *pm);
+void Z_MovementStats(edict_t *player);
 void Z_EndUltimate(edict_t *player);
 void Z_Bloat(edict_t *player);
 qboolean Z_Activate(edict_t *player, int ultimate);
@@ -1321,8 +1324,7 @@ typedef struct
 	int zombie_ultimate;
 	unsigned int preferred_mutations;
 	int preferred_zombie_ultimate;
-	unsigned int bot_zombie_plan;
-	qboolean bot_zombie_plan_complete; /* Rotate at the next intermission, never on death. */
+	qboolean bot_mutations_started, bot_zombie_ultimates_started;
 	qboolean initialized;
 } dm_loadout_t;
 
@@ -1351,7 +1353,7 @@ typedef struct
 	int passive_remainder;
 	byte economy_remainder;
 	unsigned int upgrades_bought; /* one tier per track across all visits this round */
-	int ultimate_charge; /* in server frames, preserved through respawns */
+	int ultimate_charge; /* units out of DM_CHARGE_FULL, preserved through respawns */
 	int ultimate_end;
 	int spores;
 	int throw_frame;
@@ -1511,13 +1513,15 @@ struct gclient_s
 
 	/* Deathmatch only, never saved. */
 	int spawn_protect_framenum; /* damage from others is absorbed until then */
-	qboolean respawn_shop; /* Private in-match shop, also open to living zombies. */
+	qboolean respawn_shop; /* Private in-match shop, also open to both sides in Zombies. */
 	dm_loadout_t loadout;
 	/* Purchases edit the persistent kit. Keep the current life intact
 	 * until PutClientInServer clears these transient fields. */
-	qboolean zombie_gear_deferred;
-	unsigned life_mutations;
-	int life_zombie_ultimate;
+	qboolean gear_deferred;
+	dm_loadout_t life_loadout;
+	byte life_tier[QM_UPGRADE_COUNT];
+	qboolean leaping;
+	byte leap_hits[(MAX_CLIENTS + 7) / 8];
 	qboolean ultraspeed_half_frame;
 	float grapple_ready;
 	float grapple_end;
@@ -1541,9 +1545,14 @@ struct gclient_s
 	int rail_landing_frame; /* transient, skip duplicate carry on touchdown */
 };
 
+static inline const dm_loadout_t *DM_LifeLoadout(const gclient_t *client)
+{
+	return client->gear_deferred ? &client->life_loadout : &client->loadout;
+}
+
 static inline unsigned Z_LifeMutations(const gclient_t *client)
 {
-	return client->zombie_gear_deferred ? client->life_mutations : client->loadout.mutations;
+	return DM_LifeLoadout(client)->mutations;
 }
 
 struct edict_s
@@ -1699,20 +1708,36 @@ struct edict_s
 	monsterinfo_t monsterinfo;
 };
 
-/* The clock belongs to the hull. Changing drivers cannot restart it. */
+/* Keep fuel on the hull, including across saves and driver changes. Zero
+ * means unclaimed, positive is the active deadline, negative is the
+ * remaining seconds parked. An already empty hull still expires on exit. */
+#define PP_VEHICLE_FUEL_SECONDS 30.0f
+
 static inline void PP_VehicleStartTimer(edict_t *vehicle)
 {
-	if (!vehicle->vehicle_expires)
-		vehicle->vehicle_expires = level.time + 60.0f;
+	if (vehicle->vehicle_expires <= 0)
+		vehicle->vehicle_expires = level.time + (vehicle->vehicle_expires ?
+			-vehicle->vehicle_expires : PP_VEHICLE_FUEL_SECONDS);
 	vehicle->activator->flags &= ~FL_VEHICLE_EJECTED;
+}
+
+static inline void PP_VehiclePark(edict_t *vehicle)
+{
+	if (vehicle->vehicle_expires > level.time)
+		vehicle->vehicle_expires = -Q_min(PP_VEHICLE_FUEL_SECONDS, vehicle->vehicle_expires - level.time);
+	vehicle->activator = NULL;
 }
 
 static inline qboolean PP_VehicleExpired(edict_t *vehicle)
 {
-	/* An occupied vehicle from an older save has no deadline yet. */
-	if (!vehicle->vehicle_expires && vehicle->activator)
+	/* Older saves can lack a deadline or have the old longer timer. */
+	if (vehicle->activator && !vehicle->vehicle_expires)
 		PP_VehicleStartTimer(vehicle);
-	return vehicle->vehicle_expires && level.time >= vehicle->vehicle_expires;
+	if (!vehicle->activator && vehicle->vehicle_expires > level.time)
+		PP_VehiclePark(vehicle);
+	if (vehicle->vehicle_expires > level.time + PP_VEHICLE_FUEL_SECONDS)
+		vehicle->vehicle_expires = level.time + PP_VEHICLE_FUEL_SECONDS;
+	return vehicle->vehicle_expires > 0 && level.time >= vehicle->vehicle_expires;
 }
 
 /*

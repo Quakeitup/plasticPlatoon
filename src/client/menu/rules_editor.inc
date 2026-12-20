@@ -288,7 +288,7 @@ RE_Offers(qm_page_t page)
 	for (int i = 0; i < QM_UnlockRows(page); ++i)
 	{
 		int id = page == QM_PAGE_PERKS ? QM_PerkForRow(i) : page == QM_PAGE_ULTIMATES ?
-			QM_UltimateForRow(i) : i + (page == QM_PAGE_ZOMBIE_ULTIMATES);
+			QM_UltimateForRow(i) : page == QM_PAGE_ZOMBIE_ULTIMATES ? QM_ZombieUltimateForRow(i) : i;
 		pp_offer_t *offer = &PP_OfferRules(r, page)[id];
 		const char *name = PP_OfferCatalog(page)[id].name;
 		RE_Row(name, re_states[offer->state], "Select to set state or cost", RE_OFFER, id);

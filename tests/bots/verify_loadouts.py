@@ -11,11 +11,12 @@ from verify_sandbox import ROOT, fixture, package_fixture, sandbox_server, send,
 def check_zombies(runtime, override):
     # Either bot can be randomly infected. Give both enough to afford their
     # preferred kit and a charged meter so the duel doesn't end mid-recharge.
+    # Leave neither enough for another upgrade before the carryover check.
     rules = runtime / "baseq2/rulesets"
     rules.mkdir(exist_ok=True)
     (rules / "zduel.json").write_text(
         '{"economy":{"starting_sprues":500,"earning_percent":0},'
-        '"mutations":{"clawed_feet":{"cost":11}},'
+        '"mutations":{"clawed_feet":{"cost":11},"toxic_fumes":{"cost":375}},'
         '"zombie_ultimates":{"spawn_charge":100,"invisibility":{"cost":17}}}')
     settings = (("maxclients", 3), ("sv_matchmode", 3), ("sv_roundlimit", 1), ("sv_ruleset", "zduel"))
     log = runtime / "zombies.log"
@@ -89,15 +90,16 @@ def main():
         with sandbox_server(runtime, override, 45, log, 29619, 0x200 | 0x20, combat=True) as server:
             process, reader, deadline = server
             send(process, "set bot_difficulty brutal", "addbot Ace", "addbot Jack", "set fraglimit 2")
-            wait_for(process, reader, lambda line: line.startswith("bot_shop "), deadline)
+            # The first purchase can now happen on a respawn before awards.
+            wait_for(process, reader, lambda line: line == "Score limit hit.", deadline)
             send(process, "set fraglimit 0", "set timelimit 5")
             observed = set()
 
             def used_loadouts(line):
                 if " item=item_sprue " in line:
                     observed.add("Sprue Spree")
-                if line == 'bot_ultimate slot=4 name="Ultraspeed"':
-                    observed.add("Ultraspeed")
+                if line == 'bot_ultimate slot=4 name="Helicopter"':
+                    observed.add("Helicopter")
                 return len(observed) == 2
 
             wait_for(process, reader, used_loadouts, deadline)
@@ -107,16 +109,23 @@ def main():
         assert "Score limit hit." in shop
         for slot in (3, 4):
             assert f"bot_item slot={slot} item=item_sprue_pack " in shop
-            purchases = re.findall(rf'bot_shop slot={slot} purchase="(.+?)" cost=(\d+) balance=(\d+)', shop)
+            # Frags and awards can fund a later visit. Check each uninterrupted
+            # series of purchases against the wallet at the previous item.
+            pattern = rf'bot_shop slot={slot} purchase="(.+?)" cost=(\d+) balance=(\d+)'
+            purchases = list(re.finditer(pattern, lines))
             assert len(purchases) >= 2
             for previous, current in zip(purchases, purchases[1:]):
-                assert int(previous[2]) - int(current[1]) == int(current[2])
+                if not lines[previous.end():current.start()].strip():
+                    assert int(previous[3]) - int(current[2]) == int(current[3])
         assert 'slot=3 purchase="Sprue Spree" cost=300 ' in shop
         assert 'slot=4 purchase="Dual Pistols" cost=150 ' in shop
         assert 'slot=4 purchase="Ultraspeed" cost=300 ' in shop
         assert " item=item_sprue " in play  # Loose Sprues only come from Spree in this fixture.
-        assert 'bot_ultimate slot=4 name="Ultraspeed"' in play
-        print("Bots earned, spent, equipped, collected Spree drops and activated Ultraspeed across rounds.")
+        upgrade = 'slot=4 purchase="Helicopter" cost=1000 '
+        assert lines.count(upgrade) == 1
+        assert lines.index('slot=4 purchase="Ultraspeed"') < lines.index(upgrade)
+        assert lines.index(upgrade) < lines.index('bot_ultimate slot=4 name="Helicopter"')
+        print("Bots earned Sprues, collected Spree drops and upgraded Ultraspeed to a working Helicopter.")
         check_zombies(runtime, override)
 
 

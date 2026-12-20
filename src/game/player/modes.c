@@ -131,7 +131,8 @@ DM_ZombieSpawn(edict_t *player)
 {
 	gclient_t *client = player->client;
 	QM_ApplyLoadout(client);
-	client->zombie_gear_deferred = false;
+	client->gear_deferred = false;
+	client->leaping = false;
 	/* Spend starting Sprues and earnings from previous lives in time for
 	 * this spawn's armor, spore inventory and minimum ultimate charge. */
 	if ((player->svflags & SVF_BOT) && client->deathmatch_round.in_round &&
@@ -455,6 +456,19 @@ DM_ModeLeave(edict_t *ent)
 	if (match.last_infected == ent) match.last_infected = NULL;
 }
 
+/* Score the frag before DM_ModeDeath converts the victim. */
+void
+DM_ChangeScore(edict_t *player, int delta)
+{
+	if (dm_match_mode == MATCH_DEATHMATCH)
+		DM_AddPoints(player, delta * DM_ModeValue(delta > 0 ? MR_DM_FRAG : MR_DM_PENALTY));
+	else if (dm_match_mode == MATCH_HILL && delta > 0)
+		DM_AddPoints(player, delta * DM_ModeValue(MR_HILL_FRAG));
+	else if (dm_match_mode == MATCH_ZOMBIES && delta > 0 && match.phase == ROUND_LIVE &&
+		Playing(player) && player->client->deathmatch_round.in_round)
+		DM_AddPoints(player, delta);
+}
+
 void
 DM_ModeDeath(edict_t *ent, edict_t *attacker)
 {
@@ -596,15 +610,17 @@ EndRound(int result)
 static void
 FinishZombieRound(int side)
 {
-	for (int i = 1; i <= game.maxclients; ++i)
+	if (side == ZOMBIE_WIN_SURVIVORS)
 	{
-		edict_t *p = &g_edicts[i];
-		if (!Playing(p) || !p->client->deathmatch_round.in_round) continue;
-		/* The last conversion ends the round before the victim can join
-		 * the winning side. Zombies waiting to respawn still get credit. */
-		if (side == ZOMBIE_WIN_INFECTED ? DM_IsZombie(p) && p != match.last_infected :
-			!DM_IsZombie(p) && Alive(p))
-			DM_AddPoints(p, 1);
+		int points = DM_ModeValue(MR_ZOMBIE_SURVIVAL_POINTS);
+		int sprues = DM_ModeValue(MR_ZOMBIE_SURVIVAL_SPRUES);
+		for (int i = 1; i <= game.maxclients; ++i)
+		{
+			edict_t *p = &g_edicts[i];
+			if (!Alive(p) || !p->client->deathmatch_round.in_round || DM_IsZombie(p)) continue;
+			DM_AddPoints(p, points);
+			QM_CreditSprues(p, sprues, false);
+		}
 	}
 	gi.bprintf(PRINT_HIGH, "%s win the round!\n",
 		side == ZOMBIE_WIN_INFECTED ? "Zombies" : "Survivors");

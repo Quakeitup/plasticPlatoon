@@ -1,6 +1,7 @@
 /* Team decisions run together, twice a second. Orders supply destinations to
  * the existing movement planner. They never confer sight or permission to fire. */
 #include "header/local.h"
+#include "header/bot_combat.h"
 #include "header/bot_graph.h"
 #include "header/bot_modes.h"
 #include <float.h>
@@ -167,6 +168,66 @@ Survivors(const int *humans, int count, const bot_order_t *previous)
 	}
 }
 
+/* Work from the same trail for both arrival estimates. A hunter out in
+ * front can take a wider line or give its partner a moment to catch up
+ * behind cover. Never delay a climb or wait for a distant respawn. */
+static void
+PackApproach(int slot, const bot_order_t *previous)
+{
+	bot_order_t *order = &orders[slot];
+	edict_t *bot = &g_edicts[slot];
+	if (order->role != BOT_HUNT || BotCombat_SkillOf(bot) < 2) return;
+	vec3_t run;
+	VectorSubtract(order->point, bot->s.origin, run);
+	float distance = hypotf(run[0], run[1]);
+	if (fabsf(run[2]) > 44 || distance < 180 || distance > 1100) return;
+
+	int partner = 0;
+	float nearest = 750;
+	for (int j = 1; j <= game.maxclients; ++j)
+	{
+		if (j == slot || orders[j].focus != order->focus ||
+			(orders[j].role != BOT_HUNT && orders[j].role != BOT_FLANK)) continue;
+		float d = Distance(bot->s.origin, g_edicts[j].s.origin);
+		if (d < nearest && fabsf(g_edicts[j].s.origin[2] - order->point[2]) <= 44)
+		{
+			partner = j;
+			nearest = d;
+		}
+	}
+	if (!partner) return;
+	vec3_t other;
+	VectorSubtract(order->point, g_edicts[partner].s.origin, other);
+	float gap = hypotf(other[0], other[1]) - distance;
+	/* Widen the angle they already have. Break a single-file tie by slot. */
+	float cross = (run[0] * other[1] - run[1] * other[0]) / distance;
+	int side = fabsf(cross) < 1 ? (slot < partner ? 1 : -1) : cross > 0 ? -1 : 1;
+	if (DotProduct(run, other) > 0 && fabsf(cross) < 300)
+		order->flank = side * (gap > 90 ? 225 : gap < -90 ? 75 : 155);
+
+	if (previous->focus == order->focus) order->rally_until = previous->rally_until;
+	if (!order->rally_until && gap > 140 && gap < 440 && distance > 280 && distance < 720 &&
+		bot->groundentity && bot->waterlevel < 2)
+	{
+		vec3_t eye, target;
+		VectorCopy(bot->s.origin, eye);
+		VectorCopy(order->point, target);
+		eye[2] += bot->viewheight;
+		target[2] += 22;
+		if (gi.trace(eye, NULL, NULL, target, bot, MASK_SOLID).fraction < 1)
+			order->rally_until = level.framenum + Q_min(8, (int)(gap / 38));
+	}
+	if (gap < 80 && order->rally_until > level.framenum)
+		order->rally_until = level.framenum;
+	if (order->flank && distance > 310 && level.framenum >= order->rally_until)
+	{
+		float angle = atan2f(run[1], run[0]) - copysignf(M_PI / 2, order->flank);
+		const float *point = Nearby(order->point, angle, 175);
+		if (point != order->point)
+			Assign(slot, BOT_FLANK, point, 72, order->focus);
+	}
+}
+
 static void
 Hunt(const bot_order_t *previous)
 {
@@ -196,6 +257,15 @@ Hunt(const bot_order_t *previous)
 		tracks[last].seen_until = level.framenum + 5;
 	}
 	Survivors(humans, count, previous);
+	/* Estimate mutual cover from sampled positions, never live hidden players. */
+	int support[MAX_CLIENTS + 1] = {0};
+	for (int j = 0; j < count; ++j)
+		for (int k = 0; k < j; ++k)
+			if (Distance(tracks[humans[j]].trail, tracks[humans[k]].trail) < 360)
+			{
+				support[humans[j]]++;
+				support[humans[k]]++;
+			}
 	for (int i = 1; i <= game.maxclients; i++)
 	{
 		edict_t *bot = &g_edicts[i];
@@ -205,6 +275,7 @@ Hunt(const bot_order_t *previous)
 		float best = 0;
 		const float *goal = NULL;
 		qboolean senses = Z_HasMutation(bot, MUT_UNNATURAL_SENSES);
+		qboolean coordinated = BotCombat_SkillOf(bot) >= 2;
 		for (int j = 0; j < count; j++)
 		{
 			int n = humans[j];
@@ -214,7 +285,15 @@ Hunt(const bot_order_t *previous)
 			/* Prefer a chase already underway to a slightly closer trail.
 			 * A human one floor up can be a much longer run away. */
 			float climb = Q_max(0, point[2] - bot->s.origin[2]);
-			float cost = Distance(bot->s.origin, point) + climb + 460 * hunters[n];
+			float cost = Distance(bot->s.origin, point) + climb;
+			/* Prefer stragglers and reinforce a chase in twos or threes
+			 * before starting a second one. */
+			if (coordinated)
+			{
+				cost += 180 * Q_min(2, support[n]);
+				if (hunters[n]) cost += 420 * Q_max(0, hunters[n] - 2) - 330;
+			}
+			else cost += 460 * hunters[n];
 			if (sighted) cost -= 320;
 			/* Keep following the pack's trail if every survivor is
 			 * protected, but prefer a nearby vulnerable alternative. */
@@ -238,11 +317,13 @@ Hunt(const bot_order_t *previous)
 		}
 		/* A flank on a different shelf can have no connection to the
 		 * survivor. Keep the actual landing as the goal during an ascent. */
-		else if (pack && distance > 310 && goal[2] < bot->s.origin[2] + 64)
+		else if (!coordinated && pack && distance > 310 && goal[2] < bot->s.origin[2] + 64)
 			Assign(i, BOT_FLANK, Nearby(goal, pack * 2.4f, 175), 72, enemy);
 		else
 			Assign(i, BOT_HUNT, goal, 56, enemy);
 	}
+	for (int i = 1; i <= game.maxclients; ++i)
+		PackApproach(i, &previous[i]);
 }
 
 typedef struct

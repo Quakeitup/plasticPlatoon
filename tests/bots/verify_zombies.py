@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check Climbing Claw, Tentacles and Wings on a live Play Room server."""
+"""Check pack attacks, Climbing Claw, Tentacles and Wings on a live Play Room server."""
 
 import argparse
 import binascii
@@ -94,6 +94,25 @@ def run_scenario(release, port, scenario, humans, hunters, *, settings=(), timeo
                                           hook=int(hook), grapple=bool(int(grapple)), ult=int(ult),
                                           mutations=int(mutations), attack=bool(int(attack)), claw=int(claw)))
         return frames, log
+
+
+def check_pincer(release, port, fps):
+    # Two survivors stand a few steps apart. Split around the front one
+    # and get both claws in before a single hunter could swing twice.
+    frames, log = run_scenario(release, port, "pincer", [(0, -450, 31), (0, -520, 31)],
+                               [(-40, 60, 31), (40, 60, 31)], seconds=4,
+                               settings=(("sv_fps", fps), ("bot_difficulty", "brutal")))
+    victim = frames[0]["humans"][0]["slot"]
+    hunters = {z["slot"] for z in frames[0]["hunters"]}
+    hitters = re.findall(rf"bot_combat hit slot=(\d+) enemy={victim} mod=47 damage=45 ", log)
+    assert {int(slot) for slot in hitters[:2]} == hunters, hitters
+    assert any(f["hunters"][0]["x"] < -75 and f["hunters"][1]["x"] > 75
+               for f in frames), "Hunters stayed in the same lane"
+    damage = [f for f in frames if f["humans"][0]["hp"] < 100]
+    assert any(f["humans"][0]["hp"] <= 10 and f["time"] - damage[0]["time"] < .4
+               for f in damage), "Hunters arrived one at a time"
+    assert frames[-1]["humans"][0]["hp"] <= 0 and frames[-1]["time"] < 3, frames[-1]
+    print(f"Play Room {fps} Hz Brutal pincer, both hunters hit, infection in {frames[-1]['time']}s")
 
 
 def check_player_claw(release, port, fps):
@@ -233,6 +252,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     for offset, rate in enumerate((10, 20, 40)):
         port = args.port + offset * 10
+        check_pincer(args.release.resolve(), args.port + 30 + offset, rate)
         check_tentacles(args.release.resolve(), port, rate)
         check_wings(args.release.resolve(), port + 4, rate)
         check_player_claw(args.release.resolve(), port + 5, rate)

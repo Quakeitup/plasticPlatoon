@@ -88,8 +88,8 @@ const pp_item_def_t pp_items[RI_COUNT] = { ITEMS(ITEM_DEF) };
 	X(MUT_TENTACLES, tentacles, "Tentacles", 250) \
 	X(MUT_UNNATURAL_SENSES, unnatural_senses, "Unnatural Senses", 300)
 #define ZOMBIE_ULTIMATES(X) \
-	X(ZULT_VOMIT, vomit, "Vomit", 50) \
-	X(ZULT_RAGE, rage, "Rage", 100) \
+	X(ZULT_RAGE, rage, "Rage", 50) \
+	X(ZULT_VOMIT, vomit, "Vomit", 100) \
 	X(ZULT_INVISIBILITY, invisibility, "Invisibility", 150) \
 	X(ZULT_WINGS, wings, "Wings", 200) \
 	X(ZULT_QUANTUM_TUNNELING, quantum_tunneling, "Quantum Tunneling", 250) \
@@ -139,6 +139,8 @@ const pp_offer_def_t pp_upgrades[QM_UPGRADE_COUNT] = {
 	X(MR_ZOMBIE_RESPAWN, MATCH_ZOMBIES, zombie_respawn, "Respawn delay", 1, 0, 30, 1, "s", "Also after conversion") \
 	X(MR_ZOMBIE_SECONDS, MATCH_ZOMBIES, zombie_seconds, "Round length", 180, 15, 1800, 15, "s", "Survive the timer") \
 	X(MR_ZOMBIE_BREAK, MATCH_ZOMBIES, zombie_break, "Round break", 4, 1, 30, 1, "s", "Pause after each round") \
+	X(MR_ZOMBIE_SURVIVAL_POINTS, MATCH_ZOMBIES, zombie_survival_points, "Survival points", 5, 0, 50, 1, "", "Points per surviving human") \
+	X(MR_ZOMBIE_SURVIVAL_SPRUES, MATCH_ZOMBIES, zombie_survival_sprues, "Survival Sprues", 25, 0, 500, 5, "", "Base Sprues per surviving human") \
 	X(MR_CTF_RETURN, MATCH_CTF, ctf_return, "Flag return", 20, 1, 180, 1, "s", "Auto-return delay") \
 	X(MR_CTF_RADIUS, MATCH_CTF, ctf_radius, "Touch radius", 48, 32, 144, 4, "", "Steal, return or score") \
 	X(MR_CTF_AWAY, MATCH_CTF, ctf_away, "Capture while away", 0, 0, 1, 1, "", "Score with flag missing") \
@@ -156,7 +158,7 @@ const pp_mode_rule_t pp_mode_rules[MR_COUNT] = { MODE_RULES(MODE_DEF) };
 	.mutations_enabled = 1, .zombie_ultimates_enabled = 1, .mutation_slots = QM_MUTATION_SLOTS, \
 	.bot_mutations = 1, .bot_zombie_ultimates = 1, .zombie_spawn_charge = -1, \
 	.mutations = { MUTATIONS(INITIAL_OFFER) }, .zombie_ultimates = { ZOMBIE_ULTIMATES(INITIAL_OFFER) }, \
-	.recharge_seconds = 120, .earning_percent = 100, .persistence = true, .group = "main" \
+	.recharge_seconds = 200, .earning_percent = 100, .persistence = true, .group = "main" \
 }
 pp_rules_t pp_rules = STANDARD;
 

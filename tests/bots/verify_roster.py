@@ -44,7 +44,8 @@ def check_pair(runtime, override, styles):
         later = re.findall(pattern, second)
         assert tuple(buys[:4]) == PLANS[style], (style, buys)
         assert later and not set(later).intersection(buys[i] for i in (0, 1, 3)), (style, later)
-        print(style, "kept", buys[:4], "across rounds", flush=True)
+        assert "Helicopter" in buys + later, (style, buys, later)
+        print(style, "started with", buys[:4], "and progressed to Helicopter", flush=True)
 
 
 def main():

@@ -615,7 +615,7 @@ static void test_player_helicopter(const char *filename)
     assert(PP_HelicopterForPilot(pilot) == self && self->activator == pilot);
     assert((self->s.renderfx & RF_PP_PLAYER_COLOR) && self->s.skinnum == 0);
     assert(pilot->solid == SOLID_NOT && (pilot->svflags & SVF_NOCLIENT));
-    float deadline = level.time + 60;
+    float deadline = level.time + 30;
     assert(self->vehicle_expires == deadline);
 
     initial_phase = self->chain->speed;
@@ -695,8 +695,10 @@ static void test_player_helicopter(const char *filename)
 
     VectorCopy(self->s.origin, pilot->s.origin);
     pilot->s.origin[0] -= 100;
-    assert(PP_HelicopterTryBoard(pilot));
-    assert(self->vehicle_expires == deadline);
+    level.time += 65;
+    G_RunEntity(self);
+    assert(self->inuse && PP_HelicopterTryBoard(pilot));
+    assert(fabsf(self->vehicle_expires - (deadline + 65)) < .001f);
     G_FreeEdict(self);
     assert(!PP_HelicopterForPilot(pilot) && pilot->solid == SOLID_BBOX);
     unlink(filename);

@@ -701,12 +701,15 @@ static void test_tank_timeout(void)
     G_RunEntity(tank);
     assert(tank->inuse && !tank->vehicle_expires);
     assert(PP_Tank_ClientThink(player, &use));
-    assert(tank->vehicle_expires == 180);
-    level.time = 150;
+    assert(tank->vehicle_expires == 150);
+    level.time = 140;
     PP_Tank_ReleaseDriver(player);
     player->client->buttons = 0;
     level.time = 170;
+    G_RunEntity(tank);
+    assert(tank->inuse && !tank->activator);
     assert(PP_Tank_ClientThink(player, &use));
+    assert(tank->vehicle_expires == 180);
     level.time = 179.875f;
     G_RunEntity(tank);
     assert(tank->inuse && tank->health == 800 && player->client->tank == tank);

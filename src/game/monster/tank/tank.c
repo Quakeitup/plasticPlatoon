@@ -1726,7 +1726,7 @@ PP_Tank_Unmount(edict_t *player)
 
 	if (PP_Tank_IsVehicle(tank) && tank->activator == player)
 	{
-		tank->activator = NULL;
+		PP_VehiclePark(tank);
 		tank->moveinfo.current_speed = 0;
 		PP_Tank_SetOwnerColor(tank, NULL);
 	}
@@ -2060,7 +2060,7 @@ PP_Tank_Think(edict_t *tank)
 		PP_Tank_ReleaseDriver(player);
 		return;
 	}
-	tank->activator = NULL;
+	PP_VehiclePark(tank);
 	tank->moveinfo.current_speed = 0;
 	PP_Tank_SetOwnerColor(tank, NULL);
 }

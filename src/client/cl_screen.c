@@ -1681,6 +1681,61 @@ static const loadout_art_t zombie_ultimate_art[ZULT_COUNT] = {
 
 static void SCR_DrawClimbingClaw(const player_state_t *ps, int slot, int x, int y, int side);
 
+/* Each movement ability has its own status under the badges. The server
+ * reports actual takeoff, landing and dash timers for this player. */
+static int
+SCR_DrawZombieMovement(const player_state_t *ps, int x, int y, int side)
+{
+	int perks = ps->stats[STAT_DM_PERKS];
+	int count = !!(perks & (1 << MUT_LUNGE)) + !!(perks & (1 << MUT_LEAP));
+	if (!count) return y;
+
+	int glyph = Q_min(Q_max(8, side / 3), (11 * side - 5 * count) / (12 * count));
+	int width = 12 * glyph + 4;
+	int bar = Q_max(1, glyph / 4);
+	int height = glyph + bar + 4;
+	for (int i = MUT_LUNGE; i <= MUT_LEAP; ++i)
+	{
+		if (!(perks & (1 << i))) continue;
+		char label[24];
+		int percent = 0;
+		if (i == MUT_LEAP)
+		{
+			int state = ps->stats[STAT_LEAP];
+			const char *status = state == LEAP_READY ? "READY" : state == LEAP_ACTIVE ? "ACTIVE" :
+				state == LEAP_RELEASE ? "RELEASE" : "WAIT";
+			Com_sprintf(label, sizeof(label), "Leap %s", status);
+			if (state == LEAP_READY || state == LEAP_ACTIVE) percent = 100;
+		}
+		else
+		{
+			int ticks = ps->stats[STAT_LUNGE];
+			if (ticks >= Z_LUNGE_BLOCKED)
+				Q_strlcpy(label, "Lunge WAIT", sizeof(label));
+			else if (ticks < 0)
+			{
+				Q_strlcpy(label, "Lunge HOLD", sizeof(label));
+				percent = 100 + ticks * 100 / Z_LUNGE_WINDUP;
+			}
+			else
+			{
+				if (ticks) Com_sprintf(label, sizeof(label), "Lunge %d.%ds", ticks / 10, ticks % 10);
+				else Q_strlcpy(label, "Lunge READY", sizeof(label));
+				percent = 100 - ticks * 100 / Z_LUNGE_RECOVERY;
+			}
+		}
+		Draw_Fill(x, y, width, height, PP_UI_SURFACE);
+		DrawStringScaled(x + 2, y + 1, label, glyph / 8.0f);
+		Draw_Fill(x + 2, y + glyph + 2, width - 4, bar, PP_UI_EDGE);
+		if (percent > 0)
+			Draw_Fill(x + 2, y + glyph + 2, (width - 4) * percent / 100, bar, PP_UI_BRASS);
+		SCR_AddDirtyPoint(x, y);
+		SCR_AddDirtyPoint(x + width - 1, y + height - 1);
+		x += width + 1;
+	}
+	return y + height + 1;
+}
+
 void
 SCR_DrawLoadoutHUD(const player_state_t *ps, int slot, int x, int y, float scale)
 {
@@ -1713,10 +1768,14 @@ SCR_DrawLoadoutHUD(const player_state_t *ps, int slot, int x, int y, float scale
 		x = left;
 		y += side + gap;
 	}
-	if (zombie && !(perks & (1 << MUT_TENTACLES)) && ps->stats[STAT_OBJECTIVE] == ROUND_LIVE &&
+	if (zombie && ps->stats[STAT_OBJECTIVE] == ROUND_LIVE &&
 		!ps->stats[STAT_SPECTATOR] && !ps->stats[STAT_CHASE] && ps->stats[STAT_HEALTH] > 0 &&
 		ps->pmove.pm_type == PM_NORMAL && !(ps->stats[STAT_LAYOUTS] & (3 | LAYOUT_QUARTERMASTER)))
-		SCR_DrawClimbingClaw(ps, slot, left, y + side + gap, side);
+	{
+		int next = SCR_DrawZombieMovement(ps, left, y + side + gap, side);
+		if (!(perks & (1 << MUT_TENTACLES)))
+			SCR_DrawClimbingClaw(ps, slot, left, next, side);
+	}
 	if (!perks && !ultimate) return;
 	if (ultimate > ULT_NONE && ultimate < (zombie ? ZULT_COUNT : ULT_COUNT))
 	{
@@ -2633,7 +2692,7 @@ SCR_QMUnlockArt(qm_page_t page, int row)
 	if (page == QM_PAGE_MUTATIONS)
 		return &mutation_art[row];
 	if (page == QM_PAGE_ZOMBIE_ULTIMATES)
-		return &zombie_ultimate_art[row + 1];
+		return &zombie_ultimate_art[QM_ZombieUltimateForRow(row)];
 	return page == QM_PAGE_PERKS ? &perk_art[QM_PerkForRow(row)] : &ultimate_art[QM_UltimateForRow(row)];
 }
 
@@ -4582,7 +4641,7 @@ SCR_DrawVehicleHint(const player_state_t *ps, int local_player,
 	{
 		int seconds = ps->stats[STAT_VEHICLE_SECONDS];
 		char timer[24];
-		Com_sprintf(timer, sizeof(timer), "EJECT IN %d:%02d", seconds / 60, seconds % 60);
+		Com_sprintf(timer, sizeof(timer), "REMAINING FUEL %d:%02d", seconds / 60, seconds % 60);
 		int length = (int)strlen(timer);
 		glyph = Q_max(1, Q_min(Q_min((w - 8) / length, h / 20), (int)(8 * Q_max(1.0f, scale))));
 		text_width = length * glyph;
@@ -4681,10 +4740,10 @@ SCR_TipText(pp_tip_t tip, const ss_local_player_t *slot)
 	{
 		case PP_TIP_ZOMBIE_SHOP:
 #ifdef PP_VR
-			return "Open Menu and choose Quartermaster for mutations.";
+			return "Open Menu and choose Quartermaster for both loadouts.";
 #else
-			return gamepad ? "Press Start and choose Quartermaster for mutations." :
-				"Press Enter to open the zombie Quartermaster.";
+			return gamepad ? "Press Start and choose Quartermaster for both loadouts." :
+				"Press Enter to shop for both loadouts.";
 #endif
 		case PP_TIP_DEPLOY:
 			return "Enter the door on the right to deploy.";

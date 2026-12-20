@@ -54,7 +54,7 @@ TestRules(void)
 		"\"zombie_ultimates\":{\"spawn_charge\":0,\"recharge_seconds\":24,\"wings\":{\"state\":\"forced\"}}}");
 	assert(PP_RulesLoad(&r, ".", "infected", error));
 	assert(!r.bot_mutations && r.mutation_slots == 1 && r.mutations[MUT_LEAP].cost == 31);
-	assert(r.zombie_spawn_charge == 0 && r.zombie_recharge_seconds == 24 && r.recharge_seconds == 120);
+	assert(r.zombie_spawn_charge == 0 && r.zombie_recharge_seconds == 24 && r.recharge_seconds == 200);
 	assert(r.zombie_ultimates[ZULT_WINGS].state == RULE_FORCED && r.bot_zombie_ultimates);
 	assert(PP_RulesSave(&r, ".", "copy", error) && PP_RulesLoad(&loaded, ".", "copy", error));
 	assert(!memcmp(&loaded, &r, sizeof(r)));
@@ -64,9 +64,11 @@ TestRules(void)
 	for (int i = 0; i < MR_COUNT; ++i)
 		assert(loaded.mode_values[i] == pp_mode_rules[i].standard);
 	Write("rulesets/modes.json", "{\"modes\":{\"zombie_health\":222,\"zombie_speed\":80,"
+		"\"zombie_survival_points\":10,\"zombie_survival_sprues\":40,"
 		"\"zombie_jump\":275,\"zombie_fall_damage\":40,\"ctf_away\":true,\"hill_points\":2}}");
 	assert(PP_RulesLoad(&loaded, ".", "modes", error));
 	assert(loaded.mode_values[MR_ZOMBIE_HEALTH] == 222 && loaded.mode_values[MR_ZOMBIE_SPEED] == 80);
+	assert(loaded.mode_values[MR_ZOMBIE_SURVIVAL_POINTS] == 10 && loaded.mode_values[MR_ZOMBIE_SURVIVAL_SPRUES] == 40);
 	assert(loaded.mode_values[MR_ZOMBIE_JUMP] == 275 && loaded.mode_values[MR_ZOMBIE_FALL_DAMAGE] == 40);
 	assert(loaded.mode_values[MR_CTF_AWAY] && loaded.mode_values[MR_HILL_POINTS] == 2);
 	assert(PP_RulesSave(&loaded, ".", "copy", error) && PP_RulesLoad(&r, ".", "copy", error));

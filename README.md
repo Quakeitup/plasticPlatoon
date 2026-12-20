@@ -154,9 +154,10 @@ to fly, look to turn and aim, jump to climb, and
 crouch to descend. Fire shoots the twin machine guns and Aim launches rockets.
 Land in an open spot and press **E** or **X** to get out.
 
-In every mode, tanks and helicopters have **60 seconds from first boarding**.
-The HUD shows the time until ejection separately from hull health. Getting
-out or changing drivers keeps the clock running. At zero the vehicle explodes
+In every mode, tanks and helicopters have **30 seconds of fuel**.
+The HUD shows **Remaining Fuel** separately from hull health. Fuel drains
+while the seat is occupied, even when stationary. Getting out pauses fuel
+use. The next driver or pilot inherits the balance. At zero the vehicle explodes
 and launches its occupant clear, protecting them from the first landing.
 Enemy fire can still destroy the vehicle early and kill a tank driver.
 
@@ -271,7 +272,7 @@ The pickup bonus includes ammo bundled with arena weapons and excludes
 dropped items. Fractions carry over by ammo type within a round.
 
 **Field Training** boosts both passive charge and charge from frags. **Lucky Soldier**
-boosts frag rewards, bounties, Sprue pickups and match awards. Most Sprues Found
+boosts frag rewards, bounties, Sprue pickups, survival bonuses and match awards. Most Sprues Found
 counts the original pickup value. Fractional bonuses add up throughout the round.
 
 ### Quartermaster prices
@@ -292,21 +293,24 @@ can fill both perk slots with Item Magnet and Parachute and equip Resupply.
 | Grappling Hook | 400 | Air Support | 750 |
 | Crackshot | 500 | Helicopter | 1000 |
 
-Bots collect Sprues and spend their own balances at the Quartermaster.
-Regular bots vary their purchases by player slot. A bot with a
-[specialized personality](doc/060_multiplayer.md#bot-shopping) saves for
-two favorite perks and an ultimate, then prioritizes upgrades that suit
-its play style. All bots ready up automatically.
+Bots spend their own Sprues at spawn and after match awards. Regular bots
+vary their starting choices by player slot. [Specialists](doc/060_multiplayer.md#bot-shopping)
+save for favorite perks and an ultimate. Both upgrade their gear as they
+earn more Sprues and ready up automatically.
 
 ### Zombies
+
+The highest individual score wins. Each enemy frag earns 1 point on
+either side. Stay human until the round timer expires for **5 bonus
+points and 25 Sprues**. Infecting everyone wins the round without a
+group bonus.
 
 Infected players start with claws, 125 health, 25% more running speed,
 1.5× jump height and immunity to fall damage. Aim at a shelf, tap **Use**
 and stay grounded for one second to launch the **Climbing Claw**.
-Spend Sprues on up to **two mutations and one zombie ultimate** for
-your next spawn. Survivors can prepare their infected loadout in advance.
-See the
-[Zombies guide](doc/zombies.md) for prices, controls and durations.
+Press **Enter** on either side to shop for both loadouts. Equip up to
+**two mutations and one zombie ultimate** for your next infected spawn.
+See the [Zombies guide](doc/zombies.md) for prices, controls and durations.
 
 ### Using perks and ultimates
 
@@ -339,7 +343,8 @@ down the fuse during the 1.4-second countdown.
 **Salvage** restores 15 armor for each enemy frag you
 score while alive, up to your armor cap. It gives you a jacket if you have none.
 
-At the base rate, the ultimate meter fills in two minutes of play while alive.
+At the base rate, the ultimate meter gains 1% every two seconds while alive.
+An empty meter takes 3 minutes 20 seconds to fill from passive charge alone.
 Enemy frags add 10% unless you're driving a tank or piloting a helicopter
 when the frag registers. You still earn Sprues, build streaks and gain passive
 charge in either vehicle. Charge survives death and resets each round.
@@ -361,7 +366,8 @@ equipped the sight shows the mortar impact in gold. A red cross warns of
 a blocked shot. Deploy vehicles
 on clear ground and press Use to board. A blocked deployment keeps your
 charge. Each caller can have one vehicle in play. An unclaimed deployment
-despawns after 45 seconds. Boarding starts the usual 60-second countdown.
+despawns after 45 seconds. Once boarded, it has 30 seconds of fuel shared
+across all rides.
 
 Three ultimates are designed for short fights.
 

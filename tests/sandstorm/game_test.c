@@ -1250,11 +1250,12 @@ static void test_deathmatch_upgrades(void)
 
     wallet->tier[QM_FIELD_TRAINING] = wallet->tier[QM_LUCKY_SOLDIER] = 1;
     client->loadout.ultimate = ULT_MEDIC;
-    for (int i = 0; i < 20; i++)
+    /* Ten seconds earns 5% plus the tier I bonus on both sources. */
+    for (int i = 0; i < 100; i++)
         DM_LoadoutFrame(player);
-    assert(round->ultimate_charge == 21);
+    assert(round->ultimate_charge == 63);
     DM_RewardFrag(player, &g_edicts[2]);
-    assert(round->ultimate_charge == 21 + 126 && wallet->sprues == 5);
+    assert(round->ultimate_charge == 63 + 126 && wallet->sprues == 5);
     for (int i = 0; i < 5; i++)
         QM_CreditSprues(player, 1, true);
     assert(wallet->sprues == 11);
@@ -1434,8 +1435,11 @@ static void test_deathmatch_loadout(void)
     DM_LoadoutStats(player);
     assert(client->ps.stats[STAT_DM_CHARGE] == 10);
     int confirmations = purchase_sounds[1];
-    for (int i = 0; i < 1100; i++)
+    /* One frag plus 180 seconds of passive charge, including the two
+     * pickup frames before respawn. */
+    for (int i = 2; i < 1800; i++)
     {
+        assert(!DM_UltimateReady(player));
         level.framenum++;
         DM_LoadoutFrame(player);
     }
@@ -1704,6 +1708,7 @@ static void test_deathmatch_bot_shop(void)
     for (int visit = 0; visit < 150; ++visit)
     {
         quartermaster_progress_t old = *wallet;
+        int previous = pp_ultimates[kit->ultimate].cost;
         wallet->sprues += 100;
         InitClientResp(client);
         QM_Enter(bot);
@@ -1712,22 +1717,25 @@ static void test_deathmatch_bot_shop(void)
         unsigned int second = kit->perks & (kit->perks - 1);
         assert(!(second & (second - 1)));
         assert(kit->ultimate > ULT_NONE && kit->ultimate < ULT_COUNT);
+        assert(pp_ultimates[kit->ultimate].cost >= previous);
         assert(kit->owned_ultimates & (1u << kit->ultimate));
         seen_perks |= kit->perks;
         seen_ultimates |= 1u << kit->ultimate;
         for (int i = 0; i < QM_UPGRADE_COUNT; ++i)
             assert(wallet->tier[i] >= old.tier[i] && wallet->tier[i] <= old.tier[i] + 1);
     }
-    assert(seen_perks == (1u << PERK_COUNT) - 1 && kit->owned_perks == seen_perks);
-    assert(seen_ultimates == (1u << ULT_COUNT) - 2 && kit->owned_ultimates == seen_ultimates);
+    /* Skip weaker offers when the balance can already buy a better one. */
+    assert(kit->perks == ((1u << PERK_CRACKSHOT) | (1u << PERK_GRAPPLING_HOOK)));
+    assert(kit->ultimate == ULT_HELICOPTER);
+    assert(kit->owned_perks == seen_perks && kit->owned_ultimates == seen_ultimates);
     for (int i = 0; i < QM_UPGRADE_COUNT; ++i)
         assert(wallet->tier[i] == 5);
     int perk_cost = 0;
     for (int i = 0; i < PERK_COUNT; ++i)
-        perk_cost += perk_prices[i].cost;
+        if (seen_perks & (1u << perk_prices[i].id)) perk_cost += perk_prices[i].cost;
     int ultimate_cost = 0;
     for (int i = 0; i < ARRLEN(ultimate_prices); ++i)
-        ultimate_cost += ultimate_prices[i].cost;
+        if (seen_ultimates & (1u << ultimate_prices[i].id)) ultimate_cost += ultimate_prices[i].cost;
     assert(wallet->sprues == 75 + 125 + 15000 - perk_cost - ultimate_cost -
         QM_UPGRADE_COUNT * (50 + 100 + 250 + 500 + 1000));
     ClientDisconnect(bot);
@@ -2118,8 +2126,10 @@ static void test_solo_awards_music(void)
             match_cues = 0;
             edict_t *winner = DM_IsZombie(&g_edicts[2]) ? &g_edicts[2] : &g_edicts[1];
             edict_t *victim = winner == &g_edicts[1] ? &g_edicts[2] : &g_edicts[1];
-            victim->health = 0;
-            DM_ModeDeath(victim, winner);
+            if (mode == MATCH_ZOMBIES)
+                test_round_kill(victim, winner, MOD_CLAWS);
+            else
+                victim->health = 0;
             CheckDMRules();
             assert(winner->client->resp.score == 1 && !victim->client->resp.score);
             assert(level.intermission_state == INTERMISSION_DM_AWARDS && !match_cues);
@@ -2136,17 +2146,26 @@ static void test_ultimate_ready_cue(void)
         mode_setup(mode, mode == MATCH_CTF);
         edict_t *player = &g_edicts[1];
         player->client->loadout.ultimate = ULT_MEDIC;
-        player->client->deathmatch_round.ultimate_charge = DM_CHARGE_FULL - 1;
-        for (int i = 0; i < 10; ++i)
+        if (mode == MATCH_ZOMBIES)
+        {
+            player->client->deathmatch_round.infected = true;
+            player->client->loadout.zombie_ultimate = ZULT_WINGS;
+        }
+        /* At ten game steps per second the HUD should advance exactly
+         * once every twenty steps, then stay full without another cue. */
+        for (int i = 1; i <= 2010; ++i)
         {
             level.framenum++;
             DM_LoadoutFrame(player);
+            DM_LoadoutStats(player);
+            assert(player->client->ps.stats[STAT_DM_CHARGE] == Q_min(i / 20, 100));
+            assert(DM_UltimateReady(player) == (i >= 2000));
         }
         assert(DM_UltimateReady(player) && purchase_sounds[1] == 1);
         assert(!strcmp(model_names[purchase_sound_index[1]], "misc/ultimate_ready.wav"));
         assert(!purchase_sounds[2] && !purchase_sounds[3]);
     }
-    puts("One private Ultimate Ready cue in each multiplayer mode passed");
+    puts("Two seconds per percent and one private Ultimate Ready cue in each multiplayer mode passed");
 }
 
 static void test_flags(void)
@@ -2412,7 +2431,15 @@ static void zombie_shop_pmove(pmove_t *pm)
 static void test_zombie_shop(void)
 {
     mode_setup(MATCH_ZOMBIES, false);
-    mode_step(31);
+    edict_t *opening = g_edicts + 1;
+    mode_step(1);
+    assert(DM_OpeningCountdown() && QM_CanShopLive(opening));
+    QM_Shortcut(opening, "open");
+    QM_Shortcut(opening, "5");
+    ClientBeginServerFrame(opening);
+    assert(strstr(layouts[1], "qmzults") && strstr(layouts[1], "qmrules 31 "));
+    QM_Shortcut(opening, "close");
+    mode_step(30);
     edict_t *p = NULL, *survivor = NULL;
     for (int i = 1; i <= game.maxclients; ++i)
         if (DM_IsZombie(&g_edicts[i])) p = &g_edicts[i];
@@ -2439,8 +2466,27 @@ static void test_zombie_shop(void)
     cl->deathmatch_round.ultimate_end = level.framenum + 100;
     G_SetStats(p);
     assert(PP_ZombieShopAvailable(cl->ps.stats) && !QM_CanShopDead(p));
+    gclient_t *human = survivor->client;
+    human->quartermaster.progress.sprues = 500;
+    human->loadout.ultimate = ULT_MEDIC;
+    human->deathmatch_round.ultimate_end = level.framenum + 100;
+    G_SetStats(survivor);
+    assert(PP_ZombieShopAvailable(human->ps.stats));
     QM_Shortcut(survivor, "open");
-    assert(!survivor->client->respawn_shop);
+    assert(human->respawn_shop && human->quartermaster.page == QM_PAGE_PERKS);
+    QM_Shortcut(survivor, "select");
+    QM_Shortcut(survivor, "2");
+    QM_Shortcut(survivor, "select");
+    QM_Shortcut(survivor, "4");
+    QM_Shortcut(survivor, "select");
+    QM_Shortcut(survivor, "close");
+    assert(human->loadout.perks && human->loadout.ultimate != ULT_MEDIC);
+    assert(human->loadout.mutations == (1u << MUT_LUNGE));
+    assert(!DM_HasPerk(survivor, QM_PerkForRow(0)) && DM_UltimateActive(survivor, ULT_MEDIC));
+    QM_Shortcut(survivor, "open");
+    G_SetStats(survivor);
+    assert(!human->ps.stats[STAT_DM_PERKS] && human->ps.stats[STAT_DM_ULTIMATE] == ULT_MEDIC);
+    QM_Shortcut(survivor, "close");
     p->svflags |= SVF_BOT;
     assert(!QM_CanShopLive(p));
     p->svflags &= ~SVF_BOT;
@@ -2460,9 +2506,14 @@ static void test_zombie_shop(void)
     assert(cl->loadout.mutations == (1u << MUT_LEAP) && !Z_HasMutation(p, MUT_LEAP));
     QM_Shortcut(p, "2");
     QM_Shortcut(p, "select");
+    assert(cl->loadout.ultimate && Z_Active(p, ZULT_RAGE));
+    int balance = cl->quartermaster.progress.sprues;
+    QM_Shortcut(p, "5");
+    QM_Shortcut(p, "down");
+    QM_Shortcut(p, "select");
     ClientBeginServerFrame(p);
     assert(strstr(layouts[slot], "qmzults") && cl->loadout.zombie_ultimate == ZULT_VOMIT);
-    assert(Z_Active(p, ZULT_RAGE) && cl->quartermaster.progress.sprues == 400);
+    assert(Z_Active(p, ZULT_RAGE) && cl->quartermaster.progress.sprues == balance - 100);
     QM_Shortcut(p, "close");
     G_SetStats(p);
     assert(!cl->respawn_shop && !cl->showscores && !cl->latched_buttons);
@@ -2492,9 +2543,12 @@ static void test_zombie_shop(void)
     assert(survivor->deadflag && survivor->client->respawn_shop);
     QM_Shortcut(survivor, "close");
     ClientBeginServerFrame(survivor);
-    assert(!survivor->deadflag && DM_IsZombie(survivor));
+    assert(!survivor->deadflag && Z_HasMutation(survivor, MUT_LUNGE));
     pp_rules.mutations_enabled = pp_rules.zombie_ultimates_enabled = 0;
-    assert(!QM_CanShopLive(p));
+    assert(QM_CanShopLive(p));
+    QM_Shortcut(p, "open");
+    assert(cl->quartermaster.page == QM_PAGE_PERKS);
+    QM_Shortcut(p, "close");
     pp_rules.zombie_ultimates_enabled = 1;
     QM_Shortcut(p, "open");
     assert(cl->quartermaster.page == QM_PAGE_ZOMBIE_ULTIMATES);
@@ -2638,17 +2692,66 @@ static void test_zombie_combat(void)
     DM_RewardFrag(p, survivor);
     assert(p->health == 125);
 
-    kit->mutations = 1u << MUT_LUNGE;
+    kit->mutations = (1u << MUT_LEAP) | (1u << MUT_LUNGE);
+    survivor->health = 500;
+    cl->ps.pmove.pm_flags = PMF_ON_GROUND;
+    G_SetStats(p);
+    assert(cl->ps.stats[STAT_LEAP] == LEAP_READY && !cl->ps.stats[STAT_LUNGE]);
+    pmove_t contact = {.numtouch = 2, .touchents = {survivor, survivor}};
+    Z_MoveContacts(p, &contact);
+    assert(survivor->health == 500); /* No passive damage on a walk or fall. */
+    contact.leap_started = true;
+    Z_MoveContacts(p, &contact);
+    G_SetStats(p);
+    assert(cl->ps.stats[STAT_LEAP] == LEAP_ACTIVE);
+    assert(survivor->health == 455 && meansOfDeath == MOD_LEAP);
+    edict_t *second = g_edicts + 1;
+    while (second == p || second == survivor) ++second;
+    second->health = 100;
+    second->client->spawn_protect_framenum = level.framenum + 1;
+    pmove_t bump = {.numtouch = 1, .touchents = {p}};
+    Z_MoveContacts(second, &bump);
+    assert(second->health == 100);
+    second->client->spawn_protect_framenum = 0;
+    Z_MoveContacts(second, &bump);
+    Z_MoveContacts(second, &bump);
+    assert(second->health == 55);
+    contact.leap_started = false;
+    contact.groundentity = survivor;
+    Z_MoveContacts(p, &contact);
+    assert(survivor->health == 455 && !cl->leaping);
+    contact.leap_started = true;
+    Z_MoveContacts(p, &contact);
+    assert(survivor->health == 410 && !cl->leaping);
+    cl->ps.pmove.pm_flags = PMF_ON_GROUND | PMF_JUMP_HELD;
+    G_SetStats(p);
+    assert(cl->ps.stats[STAT_LEAP] == LEAP_RELEASE);
     VectorClear(cl->v_angle);
     VectorClear(p->velocity);
     cl->buttons = BUTTON_ATTACK;
     Weapon_Claws(p);
     assert(!p->velocity[0]);
+    G_SetStats(p);
+    assert(cl->ps.stats[STAT_LUNGE] == -3);
     level.framenum += 3;
     Weapon_Claws(p);
     assert(p->velocity[0] > 700 && r->lunge_frame > level.framenum);
+    /* The survivor moved into the side of the dash after the aimed trace missed. */
+    pmove_t reverse = {.numtouch = 1, .touchents = {p}};
+    Z_MoveContacts(survivor, &reverse);
+    Z_MoveContacts(survivor, &reverse);
+    assert(survivor->health == 320 && meansOfDeath == MOD_LUNGE && !r->lunge_frame);
+    G_SetStats(p);
+    assert(cl->ps.stats[STAT_LUNGE] == 13);
+    level.framenum += 12;
+    G_SetStats(p);
+    assert(cl->ps.stats[STAT_LUNGE] == 1);
+    ++level.framenum;
+    G_SetStats(p);
+    assert(!cl->ps.stats[STAT_LUNGE]);
+    survivor->health = 39;
     cl->buttons = 0;
-    level.framenum += 20;
+    level.framenum += 7;
     kit->mutations = 0;
     for (int id = ZULT_VOMIT; id <= ZULT_WINGS; ++id)
     {
@@ -2815,8 +2918,9 @@ static void test_round_modes(void)
     z->health = 1;
     PutClientInServer(z);
     assert(z->health == 125 && z->client->pers.weapon == claws);
-    DM_ModeDeath(human, z);
+    test_round_kill(human, z, MOD_CLAWS);
     assert(z->client->deathmatch_round.infections == 1);
+    assert(z->client->resp.score == 1);
     assert(OnSameTeam(human, z));
     PutClientInServer(human);
     assert(human->health == 125 && human->max_health == 125 && human->client->pers.weapon == claws);
@@ -2839,7 +2943,11 @@ static void test_round_modes(void)
     mode_step(1);
     DM_ModeStats(z);
     assert(!hunt[STAT_OBJECTIVE_B] && stats[STAT_OBJECTIVE] == ROUND_OVER);
-    assert(other->client->resp.score == 1 && !human->client->resp.score && !z->client->resp.score);
+    assert(other->client->resp.score == 5 && !human->client->resp.score && z->client->resp.score == 1);
+    assert(other->client->quartermaster.progress.sprues == 25);
+    assert(!human->client->quartermaster.progress.sprues && z->client->quartermaster.progress.sprues == 5);
+    assert(!other->client->deathmatch_round.stats[DM_FRAGS]);
+    assert(!other->client->deathmatch_round.stats[DM_SPRUES_FOUND]);
     assert(stats[STAT_OBJECTIVE_A+2] == ZOMBIE_WIN_SURVIVORS && match_cues == 3);
     assert(!strcmp(model_names[match_cue_index], "misc/zombie_round_complete.wav"));
     mode_step(40);
@@ -2853,12 +2961,20 @@ static void test_round_modes(void)
         else assert(DM_CanPickup(p, FindItem("Shotgun")) && p->client->pers.weapon != claws);
     }
     assert(!strcmp(Info_ValueForKey(c->client->pers.userinfo, "skin"), "soldier/red"));
-    /* Both remaining humans win if the timer expires without an infection. */
+    /* Pay both survivors once, on top of their previous scores and wallets. */
     int before[] = {0, a->client->resp.score, b->client->resp.score, c->client->resp.score};
+    int wallets[4];
+    for (int i = 1; i <= 3; ++i)
+        wallets[i] = g_edicts[i].client->quartermaster.progress.sprues;
     mode_step(1800);
     assert(stats[STAT_OBJECTIVE_A+2] == ZOMBIE_WIN_SURVIVORS);
+    mode_step(1);
     for (int i = 1; i <= 3; ++i)
-        assert(g_edicts[i].client->resp.score == before[i] + !DM_IsZombie(&g_edicts[i]));
+    {
+        edict_t *p = &g_edicts[i];
+        assert(p->client->resp.score == before[i] + (DM_IsZombie(p) ? 0 : 5));
+        assert(p->client->quartermaster.progress.sprues == wallets[i] + (DM_IsZombie(p) ? 0 : 25));
+    }
 
     mode_setup(MATCH_ZOMBIES, false);
     c->client->resp.spectator = true;
@@ -2867,13 +2983,13 @@ static void test_round_modes(void)
     human = z == a ? b : a;
     DM_ModeStats(z);
     assert(z->client->ps.stats[STAT_OBJECTIVE_B] == (int)lroundf(human->s.origin[0]));
-    DM_ModeDeath(z, human);
+    test_round_kill(z, human, MOD_BLASTER);
     mode_step(1);
-    assert(stats[STAT_OBJECTIVE] == ROUND_LIVE && !human->client->resp.score);
-    DM_ModeDeath(human, z);
+    assert(stats[STAT_OBJECTIVE] == ROUND_LIVE && human->client->resp.score == 1);
+    test_round_kill(human, z, MOD_CLAWS);
     mode_step(1);
     assert(stats[STAT_OBJECTIVE] == ROUND_OVER && z->client->resp.score == 1);
-    assert(!human->client->resp.score && !c->client->resp.score);
+    assert(human->client->resp.score == 1 && !c->client->resp.score);
     assert(match_cues == 5 && stats[STAT_OBJECTIVE_A+2] == ZOMBIE_WIN_INFECTED);
     assert(!strcmp(model_names[match_cue_index], "misc/zombie_round_complete.wav"));
     mode_setup(MATCH_SURVIVAL, false);
@@ -2882,23 +2998,31 @@ static void test_round_modes(void)
     assert(stats[STAT_OBJECTIVE] == ROUND_OVER && !stats[STAT_OBJECTIVE_A+2]);
     assert(match_cues == 6 && !strcmp(model_names[match_cue_index], "misc/round_draw.wav"));
 
-    /* An infection on the final tick beats the timer. The first convert
-     * shares the win, but the final victim does not. */
+    /* A final-tick infection beats the timer. Only the player who got
+     * both frags should win the match, even though everyone is infected. */
     mode_setup(MATCH_ZOMBIES, false);
     mode_step(31);
     z = DM_IsZombie(a) ? a : DM_IsZombie(b) ? b : c;
     human = z == a ? b : a;
     other = z == c ? b : c;
-    DM_ModeDeath(human, z);
+    Q_strlcpy(z->client->pers.netname, "Hunter", sizeof(z->client->pers.netname));
+    test_round_kill(human, z, MOD_CLAWS);
     PutClientInServer(human);
     mode_step(1799);
     assert(stats[STAT_OBJECTIVE] == ROUND_LIVE);
-    DM_ModeDeath(other, human);
+    test_round_kill(other, z, MOD_CLAWS);
     mode_step(1);
     assert(stats[STAT_OBJECTIVE] == ROUND_OVER && match_cues == 7);
     assert(stats[STAT_OBJECTIVE_A+2] == ZOMBIE_WIN_INFECTED);
-    assert(z->client->resp.score == 1 && human->client->resp.score == 1);
-    assert(!other->client->resp.score);
+    assert(z->client->resp.score == 2 && !human->client->resp.score && !other->client->resp.score);
+    assert(!human->client->quartermaster.progress.sprues && !other->client->quartermaster.progress.sprues);
+    DM_ChangeScore(human, 1); /* No points during the break. */
+    assert(!human->client->resp.score);
+    DM_AwardMatchSprues();
+    DM_SendAwards(human);
+    assert(strstr(layout_message, DM_WINNER_LAYOUT "1 2 \"Hunter\" \"\""));
+    assert(!strcmp(PP_ScoreUnit(MATCH_ZOMBIES, 2), "POINTS"));
+    puts("Individual zombie frags, survivor points and Sprues, and match winner passed");
     puts("Round winners, countdown and one reliable cue per win or draw passed");
     puts("Survival squads, Zombies timeouts, final survivor tracking and last infections passed");
 }

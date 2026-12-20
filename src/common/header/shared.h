@@ -837,6 +837,7 @@ typedef struct
 	int zombie_speed_percent, zombie_jump_percent; /* local prediction inputs */
 	qboolean leap, wings, monstrosity;
 	qboolean vehicle_latch, climbing_claw;
+	qboolean leap_started; /* result of a real jump impulse, never a walk off a ledge */
 } pmove_t;
 
 /* entity_state_t->effects
@@ -1472,6 +1473,17 @@ enum {
 	ZULT_QUANTUM_TUNNELING, ZULT_MONSTROSITY, ZULT_COUNT
 };
 
+/* Profile bits and network IDs stay fixed when prices change. */
+static inline int
+QM_ZombieUltimateForRow(int row)
+{
+	static const int order[ZULT_COUNT - 1] = {
+		ZULT_RAGE, ZULT_VOMIT, ZULT_INVISIBILITY, ZULT_WINGS,
+		ZULT_QUANTUM_TUNNELING, ZULT_MONSTROSITY
+	};
+	return order[row];
+}
+
 /* Stable layout rows. The NONE entries have no shop button. */
 static inline int
 QM_UnlockRows(qm_page_t page)
@@ -1552,8 +1564,15 @@ enum
 #define STAT_COOP_RESCUE 28
 #define STAT_COOP_BLEEDOUT 29
 #define STAT_COOP_REVIVE 30
-#define STAT_CLIMBING_CLAW STAT_COOP_REVIVE /* infected only, tenths to ready or negative windup */
 #define STAT_COOP_TEAMMATE 31
+/* Infected only. Positive tenths until the next dash, negative while winding up. */
+#define STAT_LUNGE STAT_COOP_BLEEDOUT
+#define Z_LUNGE_WINDUP 3
+#define Z_LUNGE_RECOVERY 13
+#define Z_LUNGE_BLOCKED (Z_LUNGE_RECOVERY + 1)
+#define STAT_LEAP STAT_COOP_TEAMMATE
+enum { LEAP_WAIT, LEAP_READY, LEAP_ACTIVE, LEAP_RELEASE };
+#define STAT_CLIMBING_CLAW STAT_COOP_REVIVE /* infected only, tenths to ready or negative windup */
 /* The current weapon's aim-down-sights walk speed in thousandths, 1000 when
  * aiming does not slow the player. */
 #define STAT_ADS_MOVE_SCALE 32
@@ -1616,7 +1635,7 @@ PP_InfectedView(const short *stats)
 static inline qboolean
 PP_ZombieShopAvailable(const short *stats)
 {
-	return PP_InfectedView(stats) && !stats[STAT_SPECTATOR] &&
+	return stats[STAT_MATCH_MODE] == MATCH_ZOMBIES && !stats[STAT_SPECTATOR] &&
 		(stats[STAT_LAYOUTS] & (LAYOUT_LOCAL_SHOP | LAYOUT_RESPAWN_SHOP)) &&
 		!(stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER);
 }
@@ -1648,10 +1667,10 @@ PP_ScoreUnit(int mode, int score)
 {
 	switch (mode)
 	{
-		case MATCH_HILL: return score == 1 ? "POINT" : "POINTS";
+		case MATCH_HILL:
+		case MATCH_ZOMBIES: return score == 1 ? "POINT" : "POINTS";
 		case MATCH_CTF: return score == 1 ? "CAPTURE" : "CAPTURES";
-		case MATCH_SURVIVAL:
-		case MATCH_ZOMBIES: return score == 1 ? "WIN" : "WINS";
+		case MATCH_SURVIVAL: return score == 1 ? "WIN" : "WINS";
 		default: return score == 1 ? "FRAG" : "FRAGS";
 	}
 }

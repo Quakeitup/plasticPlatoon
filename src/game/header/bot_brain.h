@@ -7,8 +7,8 @@
 #define BOT_MAX_PERSONALITIES 16
 #define BOT_MAX_ZONES 8
 
-/* A specialist saves for a pair of perks and an ultimate. ULT_NONE
- * keeps the regular bot's rotating, slot-based shopping preferences. */
+/* A specialist saves for a starter pair and ultimate. ULT_NONE selects
+ * the regular bot's slot-based starter choices. */
 typedef struct
 {
 	int perks[DM_MAX_PERKS];

@@ -106,6 +106,8 @@ in King of the Hill.
 | Zombies | `zombie_respawn` | 1s | 0–30s | Respawn delay |
 | Zombies | `zombie_seconds` | 180s | 15–1800s | Round length |
 | Zombies | `zombie_break` | 4s | 1–30s | Round break |
+| Zombies | `zombie_survival_points` | 5 | 0–50 | Extra points per surviving human |
+| Zombies | `zombie_survival_sprues` | 25 | 0–500 | Base Sprues per surviving human |
 | Capture the Flag | `ctf_return` | 20s | 1–180s | Flag return |
 | Capture the Flag | `ctf_radius` | 48 | 32–144 | Touch radius |
 | Capture the Flag | `ctf_away` | Off | Off or on | Capture while away |
@@ -115,7 +117,8 @@ in King of the Hill.
   a survivor as 100%. Zero fall damage grants immunity. At 100% zombies
   take normal damage on hard landings. The global falling damage switch
   still applies. Leap and Monstrosity guarantee at least 300% jump height.
-  Rage adds 50 percentage points to running speed. Lunge adds 45 damage.
+  Leap deals `zombie_claws` damage once per survivor touched during a jump.
+  Lunge adds 45 damage. Rage adds 50 percentage points to running speed.
 * **Deathmatch** applies the penalty to suicides and team kills. Healing on
   a frag stops at max health. Deathmatch and Survival add purchased health
   upgrades on top of the selected starting HP.
@@ -186,7 +189,7 @@ Use JSON booleans for switches and whole numbers for prices and quantities.
 | `map_vehicles` | Allow map-placed jeeps, tanks and helicopters. Vehicle ultimates have independent settings |
 | `items.<key>` | `allowed`, `start` (weapons 0 or 1, ammo and throwables 0–999), `map`, `drop`, `replace` |
 | `perks` | `enabled`, `slots` (0–10), `forced_consumes_slot`, individual offers |
-| `ultimates` | `enabled`, `spawn_charge` (minimum 0–100% every life), `recharge_seconds` (1–600), individual offers |
+| `ultimates` | `enabled`, `spawn_charge` (minimum 0–100% every life), `recharge_seconds` (1–600, default 200), individual offers |
 | `mutations` | `enabled`, `bots`, `slots` (0–2), individual offers |
 | `zombie_ultimates` | `enabled`, `bots`, optional `spawn_charge` (0–100%) and `recharge_seconds` (1–600), individual offers |
 | `upgrades` | `enabled`, individual tracks with `max_tier` (0 disables, 5 maximum) and `costs` (five prices in tier order) |

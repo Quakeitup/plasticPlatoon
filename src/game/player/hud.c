@@ -532,7 +532,7 @@ G_StrikeSight(edict_t *ent)
 		stats[tag] = Mortar_PredictBlast(ent, start, eye, forward, target) ?
 			STRIKE_MORTAR : STRIKE_BLOCKED;
 	}
-	else if (client->loadout.ultimate == ULT_AIR_SUPPORT && DM_UltimateReady(ent))
+	else if (DM_LifeLoadout(client)->ultimate == ULT_AIR_SUPPORT && DM_UltimateReady(ent))
 	{
 		vec3_t points[AIR_MAX_BOMBS];
 		stats[tag] = DM_AirTargets(ent, client->v_angle, target, points) ?
@@ -585,13 +585,8 @@ G_SetStats(edict_t *ent)
 	stats[STAT_WEAPON_BLOOM] = (short)lroundf(1000.0f * Q_clamp(bloom, 0.0f, 10.0f));
 	Coop_RescueStats(ent);
 	/* Zombies have no co-op rescue meter or air strike sight. */
-	if (DM_InfectedInPlay(ent) && !Z_HasMutation(ent, MUT_TENTACLES))
-	{
-		if (ent->client->claw_windup)
-			stats[STAT_CLIMBING_CLAW] = -((ent->client->claw_windup + 99) / 100);
-		else if (ent->client->grapple_ready > level.time)
-			stats[STAT_CLIMBING_CLAW] = Q_max(1, (int)lroundf(10 * (ent->client->grapple_ready - level.time)));
-	}
+	if (DM_InfectedInPlay(ent))
+		Z_MovementStats(ent);
 	/* Campaign views borrow the clock for the sight. Clear it even while
 	 * in a vehicle, in a rescue or otherwise skipping the aiming trace. */
 	if (!deathmatch->value)

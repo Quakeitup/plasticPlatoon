@@ -321,6 +321,109 @@ Z_Frame(edict_t *p)
 	}
 }
 
+void
+Z_MovementStats(edict_t *p)
+{
+	gclient_t *cl = p->client;
+	const deathmatch_round_t *r = &cl->deathmatch_round;
+	short *stats = cl->ps.stats;
+	int flags = cl->ps.pmove.pm_flags;
+	if (!Z_HasMutation(p, MUT_TENTACLES))
+	{
+		if (cl->claw_windup)
+			stats[STAT_CLIMBING_CLAW] = -((cl->claw_windup + 99) / 100);
+		else if (cl->grapple_ready > level.time)
+			stats[STAT_CLIMBING_CLAW] = Q_max(1, (int)lroundf(10 * (cl->grapple_ready - level.time)));
+	}
+	if (Z_HasMutation(p, MUT_LEAP))
+	{
+		if (cl->leaping)
+			stats[STAT_LEAP] = LEAP_ACTIVE;
+		else if ((flags & PMF_ON_GROUND) && !(flags & (PMF_TIMED | PMF_GRAPPLING | PMF_ON_LADDER)) &&
+			p->waterlevel < 2 && !Z_Active(p, ZULT_WINGS))
+			stats[STAT_LEAP] = flags & PMF_JUMP_HELD ? LEAP_RELEASE : LEAP_READY;
+	}
+	if (Z_HasMutation(p, MUT_LUNGE))
+	{
+		int hold = r->lunge_hold - level.framenum;
+		int cooldown = r->lunge_recovery - level.framenum;
+		if (Climbing(p) || Z_Active(p, ZULT_VOMIT))
+			stats[STAT_LUNGE] = Z_LUNGE_BLOCKED;
+		else if (hold > 0 && hold > cooldown && hold <= Z_LUNGE_WINDUP)
+			stats[STAT_LUNGE] = -hold;
+		else
+			stats[STAT_LUNGE] = Q_max(0, cooldown);
+	}
+}
+
+static void
+ClawHit(edict_t *p, edict_t *target, vec3_t dir, vec3_t point, vec3_t normal,
+		int mod, qboolean lunge)
+{
+	qboolean monster = mod == MOD_PUNCH;
+	/* Count each survivor once per jump, including a midair dash that
+	 * connects by swipe before the hull reaches the same survivor. */
+	if (p->client->leaping && target->client && (lunge || mod == MOD_LEAP))
+	{
+		int slot = target - g_edicts - 1;
+		if ((unsigned)slot >= MAX_CLIENTS) return;
+		byte bit = 1u << (slot % 8);
+		if (!lunge && (p->client->leap_hits[slot / 8] & bit)) return;
+		p->client->leap_hits[slot / 8] |= bit;
+	}
+	int damage = (monster ? 130 : DM_ModeValue(MR_ZOMBIE_CLAWS)) + (lunge ? 45 : 0);
+	p->client->spawn_protect_framenum = 0;
+	gi.sound(p, CHAN_AUTO, gi.soundindex("weapons/knife_hit.wav"), 1, ATTN_NORM, 0);
+	T_Damage(target, p, p, dir, point, normal, damage, monster ? 180 : 20, 0, mod);
+}
+
+static void
+ContactHit(edict_t *p, edict_t *target)
+{
+	gclient_t *cl = p->client;
+	deathmatch_round_t *r = &cl->deathmatch_round;
+	qboolean lunge = r->lunge_frame > level.framenum;
+	if ((!lunge && !cl->leaping) || !DM_InfectedInPlay(p) || p->health <= 0 || Climbing(p) ||
+		!target->inuse || !target->takedamage || target->health <= 0 || DM_IsZombie(target) ||
+		target->client->resp.spectator || !target->client->deathmatch_round.in_round ||
+		DM_SpawnProtected(target))
+		return;
+
+	r->lunge_frame = 0;
+	vec3_t dir;
+	VectorSubtract(target->s.origin, p->s.origin, dir);
+	int mod = !lunge ? MOD_LEAP : Z_Active(p, ZULT_MONSTROSITY) ? MOD_PUNCH : MOD_LUNGE;
+	ClawHit(p, target, dir, target->s.origin, vec3_origin, mod, lunge);
+}
+
+/* Either player's movement can report the collision. Include the landing
+ * command, then disarm before another player can walk into a grounded zombie. */
+void
+Z_MoveContacts(edict_t *player, const pmove_t *pm)
+{
+	gclient_t *cl = player->client;
+	qboolean zombie = DM_IsZombie(player);
+	if (zombie)
+	{
+		if (pm->wings || pm->waterlevel >= 2 ||
+			(pm->s.pm_flags & (PMF_GRAPPLING | PMF_TIME_TELEPORT | PMF_ON_LADDER)))
+			cl->leaping = false;
+		else if (pm->leap_started)
+		{
+			cl->leaping = true;
+			memset(cl->leap_hits, 0, sizeof(cl->leap_hits));
+		}
+	}
+	for (int i = 0; i < pm->numtouch; ++i)
+	{
+		edict_t *other = pm->touchents[i];
+		if (!other->client) continue;
+		if (zombie) ContactHit(player, other);
+		else if (DM_IsZombie(other)) ContactHit(other, player);
+	}
+	if (pm->groundentity) cl->leaping = false;
+}
+
 /* Trace a short swept claw volume. Cover and other players block the swipe. */
 static qboolean
 Swipe(edict_t *p, qboolean lunge, qboolean monster)
@@ -333,10 +436,8 @@ Swipe(edict_t *p, qboolean lunge, qboolean monster)
 	trace_t tr = gi.trace(start, mins, maxs, end, p, MASK_SHOT);
 	if (tr.startsolid || tr.fraction == 1 || !tr.ent || !tr.ent->takedamage || DM_IsZombie(tr.ent))
 		return false;
-	int damage = (monster ? 130 : DM_ModeValue(MR_ZOMBIE_CLAWS)) + (lunge ? 45 : 0);
-	gi.sound(p, CHAN_AUTO, gi.soundindex("weapons/knife_hit.wav"), 1, ATTN_NORM, 0);
-	T_Damage(tr.ent, p, p, dir, tr.endpos, tr.plane.normal, damage, monster ? 180 : 20,
-		0, monster ? MOD_PUNCH : lunge ? MOD_LUNGE : MOD_CLAWS);
+	int mod = monster ? MOD_PUNCH : lunge ? MOD_LUNGE : MOD_CLAWS;
+	ClawHit(p, tr.ent, dir, tr.endpos, tr.plane.normal, mod, lunge);
 	return true;
 }
 
@@ -372,7 +473,7 @@ Weapon_Claws(edict_t *p)
 	}
 	if (!attack || Z_Active(p, ZULT_VOMIT)) return;
 	if (held && can_lunge && !r->lunge_hold)
-		r->lunge_hold = Q_max(now + 3, r->lunge_recovery);
+		r->lunge_hold = Q_max(now + Z_LUNGE_WINDUP, r->lunge_recovery);
 	qboolean lunge = r->lunge_hold && now >= r->lunge_hold;
 	if (now < r->claw_frame && !lunge) return;
 	if (lunge)
@@ -382,7 +483,7 @@ Weapon_Claws(edict_t *p)
 		VectorScale(dir, 740, p->velocity);
 		p->velocity[2] = Q_max(135, p->velocity[2]);
 		p->groundentity = NULL;
-		r->lunge_hold = r->lunge_recovery = now + 13;
+		r->lunge_hold = r->lunge_recovery = now + Z_LUNGE_RECOVERY;
 		r->lunge_frame = now + 5;
 	}
 	cl->spawn_protect_framenum = 0;

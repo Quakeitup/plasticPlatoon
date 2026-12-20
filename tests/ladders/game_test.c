@@ -1157,6 +1157,7 @@ JumpHeight(int msec)
 	for (int ms = 0; ms < 2000; ms += msec)
 	{
 		Think(0, 0, ms ? 0 : 300, 0, msec);
+		assert(player->client->leaping == (Z_HasMutation(player, MUT_LEAP) && !player->groundentity));
 		peak = Q_max(peak, player->s.origin[2]);
 		if (player->groundentity) break;
 	}

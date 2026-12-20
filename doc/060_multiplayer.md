@@ -11,7 +11,7 @@ modes and resets an incompatible selection to Deathmatch. Co-op has its own setu
 | Deathmatch | 0 | No or Yes | Frags |
 | King of the Hill | 1 | No or Yes | Enemy kills plus seconds in control |
 | Survival | 2 | No or Yes | Rounds won |
-| Zombies | 3 | No | Rounds won |
+| Zombies | 3 | No | 1 point per enemy frag plus 5 for surviving a round |
 | Capture the Flag | 4 | Yes | Captures |
 
 **Custom rules → Mode settings** lets hosts change each competitive mode
@@ -83,10 +83,11 @@ Every zombie has a [Climbing Claw](zombies.md#climbing-claw). Aim at
 scenery, tap **Use** and stay grounded for one second. Tap **Use** again
 to let go. Each catch starts a 10-second cooldown.
 
-As a zombie, press **Enter** or open the match menu and choose **Quartermaster**.
-Equip up to **two mutations and one zombie ultimate** for your next spawn.
-You can also shop on the death screen. After match awards, survivors can
-prepare their infected loadout too.
+On either side, press **Enter** or open the match menu and choose
+**Quartermaster** to edit both loadouts. Changes apply on your next spawn
+on the corresponding side. You can also shop on the death screen and
+after match awards. The default zombie kit allows **two mutations and one
+zombie ultimate**.
 
 **Clawed Feet** unlocks unlimited climbing and wall-running. **Tentacles**
 upgrades the Climbing Claw to fire instantly and grab survivors.
@@ -106,11 +107,14 @@ can set `sv_zombie_mutations` and `sv_zombie_ultimates` to `1` (use ruleset,
 the default), `2` (exclude bots) or `0` (disable for everyone). Saving the
 server settings includes both values in `admin.cfg`.
 
-Survivors win if anyone remains human when the round timer runs out.
-Each surviving human earns a round win. Zombies win by infecting everyone.
-Each zombie except the last player converted earns a round win. The same
-rules apply with two players. Personal infections on the zombie HUD count
-separately from round wins.
+The player with the most points wins the Zombies match. Each enemy frag
+earns 1 point on either side. You keep your points when you turn.
+If the timer runs out, each living human earns **5 extra points and 25
+Sprues** by default. Zombies win the round by infecting everyone. That
+earns no group bonus. The zombie HUD counts personal infections separately.
+
+The host menu defaults to a **25-point limit** for Zombies. Set it to
+zero to play to a round or time limit alone. Equal top scores share the win.
 
 When one human remains, their HUD says **MARKED**. Zombies see a gold
 chevron above that survivor through walls and a direction on their HUD.
@@ -399,14 +403,14 @@ stops in `bot_objective`, and the pickups the bot actually takes.
 ### Bot shopping
 
 Bots earn Sprues from pickups, frags and awards. Each spends its own balance
-at the Quartermaster and readies up automatically. Regular bots vary their purchases by
-player slot and try new equipment as they unlock it. Auto-filled bots use the
+at spawn and after awards, then readies up automatically. Regular bots vary
+their starting purchases by player slot. Auto-filled bots use the
 personality assigned in the roster. A custom personality inherits its shopping
 plan from its base, including after saving or reloading the roster. Changing
 a bot's personality changes its priorities on its next visit.
 
 Give a bot a personality with a command like `addbot Scout blue sniper`.
-It will work toward the following equipment and keep it across rounds.
+It will work toward the following starter equipment.
 
 | Personality | Preferred perks | Ultimate | Top upgrade priorities |
 |---|---|---|---|
@@ -417,9 +421,17 @@ It will work toward the following equipment and keep it across rounds.
 | Hunter | Dual Pistols, Grappling Hook | Power Surge | Bandolier, Reinforced Body |
 | Recruit | Item Magnet, Parachute | Hard Shell | Reinforced Body, Reinforced Vest |
 
-If the first perk is too expensive, bots can start with the cheaper one.
-They buy a tier of their favorite upgrade early, then save for the rest
-of their equipment before buying more tiers.
+If the first perk is too expensive, specialists can start with the cheaper
+one. They buy a tier of their favorite upgrade early, then save for the
+rest of their starter kit.
+
+Once equipped, bots check for higher-tier ultimates and perks. They fill
+empty perk slots before replacing the lowest-tier optional perk. The
+standard Sprue prices determine the tier. The server's prices, free unlocks
+and previous purchases determine what the bot can afford. Bots keep their
+old unlocks and save toward stronger gear when they can't afford it yet.
+In Zombies, infected bots apply the same priorities to their mutations
+and zombie ultimates.
 
 With `bot_combat_debug 1`, look for `bot_shop` to see purchases and remaining
 balances and `bot_ultimate` to see activations. Run `python3 tests/bots/verify_roster.py`

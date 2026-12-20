@@ -1018,6 +1018,7 @@ static void
 PM_JumpImpulse(void)
 {
 	float speed = 270;
+	pm->leap_started = pm->leap;
 	if (pm->zombie)
 	{
 		/* Height varies with the square of takeoff speed. Account for
@@ -1835,6 +1836,7 @@ PM_Move(pmove_t *pmove, qboolean presentation)
 
 	/* clear results */
 	pm->numtouch = 0;
+	pm->leap_started = false;
 	VectorClear(pm->viewangles);
 	pm->viewheight = 0;
 	pm->groundentity = 0;

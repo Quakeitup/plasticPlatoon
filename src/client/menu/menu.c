@@ -744,7 +744,7 @@ InitMainMenu(void)
 		void (*callback)(void *);
 	} actions[] = {
 		{"Resume mission", "Return to the action", ResumeGameFunc},
-		{"Quartermaster", "Mutations and ultimates", ZombieQuartermasterFunc},
+		{"Quartermaster", "Human and zombie gear", ZombieQuartermasterFunc},
 		{"Spectate match", "Follow players and bots", SpectatorToggleFunc},
 		{"New game / saves", "Difficulty & saves", GameFunc},
 		{"Multiplayer", "Local & network play", MultiplayerFunc},
@@ -6084,11 +6084,13 @@ StartServer_MenuInit(void)
 	for (int mode = MATCH_HILL; mode < MATCH_COUNT; ++mode)
 	{
 		menufield_s *limit = &s_mode_limits[mode];
+		qboolean points = mode == MATCH_HILL || mode == MATCH_ZOMBIES;
 		*limit = s_fraglimit_field;
-		limit->generic.name = mode == MATCH_HILL ? "point limit" :
+		limit->generic.name = points ? "point limit" :
 			mode == MATCH_CTF ? "capture limit" : "win limit";
-		limit->generic.statusbar = mode == MATCH_HILL ? "D-PAD +/-5   0 = NO LIMIT" : "D-PAD +/-1   0 = NO LIMIT";
-		Q_strlcpy(limit->buffer, mode == MATCH_HILL ? "100" : "3", sizeof(limit->buffer));
+		limit->generic.statusbar = points ? "D-PAD +/-5   0 = NO LIMIT" : "D-PAD +/-1   0 = NO LIMIT";
+		Q_strlcpy(limit->buffer, mode == MATCH_HILL ? "100" : mode == MATCH_ZOMBIES ? "25" : "3",
+			sizeof(limit->buffer));
 		limit->cursor = strlen(limit->buffer);
 	}
 
@@ -6179,7 +6181,7 @@ StartServer_MenuKey(int key)
 	{
 		long limit = strtol(field->buffer, NULL, 10);
 		int step = max_players || bot_count || field == &s_roundlimit_field ||
-			(field == &s_mode_limits[StartServer_Mode()] && StartServer_Mode() != MATCH_HILL) ? 1 : 5;
+			field == &s_mode_limits[MATCH_SURVIVAL] || field == &s_mode_limits[MATCH_CTF] ? 1 : 5;
 		int min = max_players ? 2 : 0;
 		int max = max_players ? (StartServer_IsCoop() ? COOP_MAX_PLAYERS : MAX_CLIENTS) :
 			(bot_count ? MAX_CLIENTS - 1 : 999);

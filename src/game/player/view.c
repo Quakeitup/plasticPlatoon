@@ -1068,7 +1068,7 @@ G_SetClientEffects(edict_t *ent)
 		if (remaining > 20 || (remaining & 2))
 		{
 			ent->s.effects |= EF_COLOR_SHELL;
-			ent->s.renderfx |= ent->client->loadout.ultimate == ULT_HARD_SHELL ?
+			ent->s.renderfx |= DM_LifeLoadout(ent->client)->ultimate == ULT_HARD_SHELL ?
 				RF_SHELL_BLUE : RF_SHELL_RED | RF_SHELL_GREEN;
 		}
 	}

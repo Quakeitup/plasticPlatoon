@@ -903,7 +903,7 @@ helicopter_exit_point(edict_t *helicopter, edict_t *pilot, qboolean forced, vec3
 static void
 helicopter_clear_pilot(edict_t *helicopter)
 {
-	helicopter->activator = NULL;
+	PP_VehiclePark(helicopter);
 	helicopter->s.renderfx &= ~RF_PP_PLAYER_COLOR;
 	helicopter->s.skinnum = 0;
 	VectorClear(helicopter->movedir);

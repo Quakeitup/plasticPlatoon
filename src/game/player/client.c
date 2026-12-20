@@ -456,11 +456,11 @@ ClientObituary(edict_t *self, edict_t *inflictor,
 					message2 = DM_HasPerk(attacker, PERK_DUAL_PISTOLS) ? "'s Dual Pistols" : "'s Pistol";
 					break;
 				case MOD_CLAWS: case MOD_LUNGE: case MOD_FUMES: case MOD_BLOAT:
-				case MOD_SPORE: case MOD_VOMIT: case MOD_BOULDER: case MOD_PUNCH:
+				case MOD_SPORE: case MOD_VOMIT: case MOD_BOULDER: case MOD_PUNCH: case MOD_LEAP:
 				{
 					static const char *const names[] = {
 						"'s Claws", "'s Lunge", "'s Toxic Fumes", "'s Bloat",
-						"'s Volatile Spores", "'s Vomit", "'s Boulder", "'s Monstrous Punch"
+						"'s Volatile Spores", "'s Vomit", "'s Boulder", "'s Monstrous Punch", "'s Leap"
 					};
 					message = "fell to";
 					message2 = names[mod - MOD_CLAWS];
@@ -2885,6 +2885,7 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 	if (DM_OpeningCountdown() && !client->resp.spectator)
 	{
 		client->ps.pmove.pm_type = PM_FREEZE;
+		if (client->respawn_shop) QM_Input(ent, ucmd);
 		for (i = 0; i < 3; ++i)
 		{
 			client->resp.cmd_angles[i] = SHORT2ANGLE(ucmd->angles[i]);
@@ -3103,6 +3104,9 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 			return;
 		}
 
+		if (dm_match_mode == MATCH_ZOMBIES && pm.s.pm_type == PM_NORMAL)
+			Z_MoveContacts(ent, &pm);
+
 		/* touch other objects */
 		for (i = 0; i < pm.numtouch; i++)
 		{
@@ -3295,6 +3299,8 @@ ClientBeginServerFrame(edict_t *ent)
 		return;
 	}
 
+	if (client->respawn_shop && !ent->deadflag)
+		QM_RespawnShopFrame(ent);
 	if (DM_OpeningCountdown() && !client->resp.spectator)
 		return;
 	Base_Frame(ent);
@@ -3317,7 +3323,7 @@ ClientBeginServerFrame(edict_t *ent)
 	/* tick burn damage over time */
 	Player_TickBurn(ent);
 
-	if (client->respawn_shop)
+	if (ent->deadflag && client->respawn_shop)
 		QM_RespawnShopFrame(ent);
 	if (ent->deadflag)
 	{

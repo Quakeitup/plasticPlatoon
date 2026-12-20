@@ -615,6 +615,8 @@ BotCombat_Observe(edict_t *ent, bot_combat_t *combat)
 			/* Finish a pull or keep clawing the occupied hull. Otherwise
 			 * leave ground targets to the pack when Wings can reach a pilot. */
 			int priority = interceptor && body->think == PP_HelicopterThink;
+			if (!interceptor && DM_IsZombie(ent) && difficulty >= 2 && distance <= KNIFE_REACH + 20)
+				priority = 1;
 			if (ent->client->ps.stats[STAT_GRAPPLE_FLIGHT] >= GRAPPLE_SURVIVOR &&
 				ent->client->grapple_target == body - g_edicts)
 				priority = 2;
@@ -1218,6 +1220,30 @@ BotCombat_Wings(edict_t *ent, const vec3_t angles, usercmd_t *cmd)
 		cmd->sidemove = (ent - g_edicts) & 1 ? 300 : -300;
 }
 
+static qboolean BotCombat_Footing(edict_t *ent, vec3_t angles, const usercmd_t *cmd);
+
+/* Move across a runner's path while keeping the claws aimed at the runner.
+ * The forward hunter arcs out while the trailer takes the shorter line.
+ * Ease off the lateral input on the way into striking distance. */
+static void
+BotCombat_CutOff(edict_t *ent, edict_t *enemy, bot_combat_t *combat,
+	float distance, vec3_t angles, usercmd_t *cmd)
+{
+	const bot_order_t *order = BotOrders_Get(ent);
+	vec3_t flat = {0, angles[YAW], 0}, forward, right;
+	AngleVectors(flat, forward, right, NULL);
+	float lateral = DotProduct(enemy->velocity, right);
+	float retreat = DotProduct(enemy->velocity, forward);
+	float side = order->focus == combat->enemy ? order->flank : 0;
+	if (!side && distance > 260)
+		side = 110 * BotCombat_Strafe(ent, combat);
+	/* Don't give away the speed advantage in a straight footrace. */
+	side *= Q_clamp((distance - 175) / 160, 0, 1) * Q_clamp(1 - retreat / 300, .2f, 1);
+	cmd->sidemove = Q_clamp(side + lateral * .65f, -225, 225);
+	float speed = Q_clamp((distance - 48) * 7 + Q_max(0, retreat), 0, 300);
+	cmd->forwardmove = speed * sqrtf(1 - cmd->sidemove * cmd->sidemove / 90000.f);
+}
+
 /* Directed abilities need to aim at a real, visible target. Wings may also
  * follow the normal pack's last known position between sightings. */
 qboolean
@@ -1283,7 +1309,34 @@ BotCombat_InfectedMove(edict_t *ent, bot_combat_t *combat)
 		 (Z_HasMutation(ent, MUT_LEAP) && rise > 45 && distance < 410));
 	if (!cable && !wings && !activate && !grasp && !toss && !lunge && !jump &&
 		!(enemy && (vomit || (melee && (giant || body != enemy)))))
-		return false;
+	{
+		/* Leave short attacks to BotCombat_Run, and blocked paths, gaps
+		 * and changes of floor to the normal movement planner. */
+		if (!contact || body != enemy || combat->difficulty < 2 || distance <= 220 ||
+			distance > 900 || fabsf(rise) > 24 || !ent->groundentity || ent->waterlevel >= 2 ||
+			client->claw_windup)
+			return false;
+		/* Ignore step-height bumps on the long probe. Check the actual
+		 * player hull and the floor again for the immediate move. */
+		vec3_t mins;
+		VectorCopy(ent->mins, mins);
+		mins[2] += 18;
+		if (gi.trace(ent->s.origin, mins, ent->maxs, body->s.origin, ent, MASK_SOLID).fraction < 1)
+			return false;
+		usercmd_t run = {.msec = BOT_MOVE_MSEC * BOT_MOVES_PER_FRAME};
+		BotCombat_Direction(eye, point, desired);
+		BotCombat_Look(ent, &difficulties[combat->difficulty], desired, &run, angles);
+		if (fabsf(remainderf(angles[YAW] - desired[YAW], 360)) > 35) return false;
+		BotCombat_CutOff(ent, enemy, combat, distance, angles, &run);
+		if (!BotCombat_Footing(ent, angles, &run))
+		{
+			run.sidemove = 0;
+			run.forwardmove = 300;
+			if (!BotCombat_Footing(ent, angles, &run)) return false;
+		}
+		ClientThink(ent, &run);
+		return true;
+	}
 
 	qboolean detour = false;
 	if (enemy)
@@ -1740,7 +1793,11 @@ BotCombat_Run(edict_t *ent, bot_combat_t *combat, edict_t *perch)
 			{
 				/* On a narrow landing, brake while turning back toward the
 				 * survivor. Charging along the old heading runs off the lip. */
-				if (DM_IsZombie(ent))
+				if (DM_IsZombie(ent) && combat->difficulty >= 2 && ent->groundentity != opponent &&
+					fabsf(remainderf(angles[YAW] - desired[YAW], 360)) < 55 &&
+					fabsf(opponent->s.origin[2] - ent->s.origin[2]) <= 24)
+					BotCombat_CutOff(ent, opponent, combat, distance, angles, &cmd);
+				else if (DM_IsZombie(ent))
 					cmd.forwardmove = ent->groundentity != opponent && distance > 54 &&
 						fabsf(remainderf(angles[YAW] - desired[YAW], 360)) < 55 ?
 						Q_clamp((distance - 40) * 3, 100, 300) : 0;

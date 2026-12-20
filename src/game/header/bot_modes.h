@@ -25,6 +25,8 @@ typedef struct
 	int focus; /* one-based opponent slot, only relevant after normal sight checks */
 	int ally; /* survivor leader or nearby teammate asking for help */
 	int threat; /* recent attacker, never used as a movement destination */
+	int flank; /* signed sidemove on the visible approach to a shared quarry */
+	int rally_until; /* game step to leave cover, even if backup is late */
 	float radius;
 	qboolean cautious;
 } bot_order_t;

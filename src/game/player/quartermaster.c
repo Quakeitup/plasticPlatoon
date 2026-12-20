@@ -67,8 +67,8 @@ static const char *const ultimate_description[ULT_COUNT] = {
 };
 
 static const char *const mutation_description[MUT_COUNT] = {
-	[MUT_LUNGE] = "Hold attack to lunge and hit harder.",
-	[MUT_LEAP] = "Jump at least 3x as high as survivors.",
+	[MUT_LUNGE] = "Hold Attack 0.3s. Dash into a human.",
+	[MUT_LEAP] = "Jump 3x as high. Hit on contact.",
 	[MUT_TOXIC_FUMES] = "Poison nearby survivors over time.",
 	[MUT_FEAST] = "Heal up to 50 HP per kill.",
 	[MUT_BLOAT] = "Explode on death.",
@@ -265,7 +265,11 @@ QM_RowEnabled(int page, int row)
 	if (!deathmatch->value)
 		return true;
 	if (QM_ZombiePage(page))
-		return QM_ZombieState(page == QM_PAGE_MUTATIONS, row + (page == QM_PAGE_ZOMBIE_ULTIMATES)) != RULE_DISABLED;
+	{
+		qboolean mutation = page == QM_PAGE_MUTATIONS;
+		int id = mutation ? row : QM_ZombieUltimateForRow(row);
+		return QM_ZombieState(mutation, id) != RULE_DISABLED;
+	}
 	if (page == QM_PAGE_UPGRADES)
 		return QM_MaxTier(row) > 0;
 	if (page == QM_PAGE_PERKS)
@@ -308,14 +312,11 @@ QM_PageEnabled(int page)
 	return false;
 }
 
-/* Survivors can prepare for infection. Infected players see only their
- * own equipment, with shortcuts numbered in the same order as the tabs. */
+/* Both sides prepare both kits. Shortcuts follow the visible tab order. */
 static qboolean
 QM_TabAvailable(const edict_t *player, int page)
 {
 	if (QM_ZombiePage(page) && !DM_ZombieGear(player, page == QM_PAGE_MUTATIONS))
-		return false;
-	if (DM_IsZombie(player) && !QM_ZombiePage(page))
 		return false;
 	return QM_PageEnabled(page);
 }
@@ -407,9 +408,6 @@ QM_InMatchShop(const edict_t *ent)
 	if (!deathmatch->value || level.intermissiontime || level.intermission_state != INTERMISSION_WAITING ||
 		(ent->svflags & SVF_BOT) || !QM_IsPlayer(ent) || ent->client->pers.spectator)
 		return false;
-	if (dm_match_mode == MATCH_ZOMBIES)
-		return DM_InfectedInPlay(ent) && (QM_TabAvailable(ent, QM_PAGE_MUTATIONS) ||
-			QM_TabAvailable(ent, QM_PAGE_ZOMBIE_ULTIMATES));
 	return dm_match_mode != MATCH_SURVIVAL && QM_ShopEnabled();
 }
 
@@ -422,7 +420,7 @@ QM_CanShopDead(const edict_t *ent)
 qboolean
 QM_CanShopLive(const edict_t *ent)
 {
-	return DM_IsZombie(ent) && !ent->deadflag && ent->health > 0 && QM_InMatchShop(ent);
+	return dm_match_mode == MATCH_ZOMBIES && !ent->deadflag && ent->health > 0 && QM_InMatchShop(ent);
 }
 
 int
@@ -502,6 +500,12 @@ QM_Tier(const gclient_t *client, int upgrade)
 	return Q_min(client->quartermaster.progress.tier[upgrade], QM_MaxTier(upgrade));
 }
 
+static int
+QM_LifeTier(const gclient_t *client, int upgrade)
+{
+	return client->gear_deferred ? client->life_tier[upgrade] : QM_Tier(client, upgrade);
+}
+
 int
 QM_ApplyBonus(const gclient_t *client, int upgrade, int amount, byte *remainder)
 {
@@ -511,7 +515,7 @@ QM_ApplyBonus(const gclient_t *client, int upgrade, int amount, byte *remainder)
 	}
 
 	/* A single grenade or charge tick must benefit even at tier I. */
-	int64_t bonus = (int64_t)amount * QM_DMUpgradeBonus(upgrade, QM_Tier(client, upgrade)) + *remainder;
+	int64_t bonus = (int64_t)amount * QM_DMUpgradeBonus(upgrade, QM_LifeTier(client, upgrade)) + *remainder;
 	*remainder = bonus % 100;
 	return (int)Q_min(amount + bonus / 100, INT_MAX);
 }
@@ -534,7 +538,7 @@ QM_AmmoCap(const gclient_t *client, int ammo_tag)
 		{
 			if (deathmatch->value)
 			{
-				int tier = QM_Tier(client, QM_BANDOLIER);
+				int tier = QM_LifeTier(client, QM_BANDOLIER);
 				if (ammo_tag == AMMO_GRENADES || ammo_tag == AMMO_PROX_MINES)
 				{
 					return dm_throwable_cap[tier];
@@ -563,7 +567,7 @@ QM_ArmorCap(const gclient_t *client)
 int
 QM_DeathmatchArmorBonus(const gclient_t *client)
 {
-	return deathmatch->value ? QM_DMUpgradeBonus(QM_ARMOR, QM_Tier(client, QM_ARMOR)) : 0;
+	return deathmatch->value ? QM_DMUpgradeBonus(QM_ARMOR, QM_LifeTier(client, QM_ARMOR)) : 0;
 }
 
 static qboolean
@@ -602,18 +606,32 @@ QM_TestUltimate(edict_t *ent, int id)
 	{
 		Z_EndUltimate(ent);
 		client->loadout.zombie_ultimate = id;
+		if (client->gear_deferred) client->life_loadout.zombie_ultimate = id;
 	}
-	else client->loadout.ultimate = id;
+	else
+	{
+		client->loadout.ultimate = id;
+		if (client->gear_deferred) client->life_loadout.ultimate = id;
+	}
 	client->deathmatch_round.ultimate_end = 0;
 	client->deathmatch_round.ultimate_charge = DM_CHARGE_FULL;
 	gi.centerprintf(ent, "%s ready", QM_UltimateName(id, infected));
 }
 
+static void QM_BotHumanShop(edict_t *bot);
+
 void
 QM_ApplyDeathmatchUpgrades(edict_t *ent)
 {
 	gclient_t *client = ent->client;
+	/* A retained bot has just shopped at intermission. In Zombies keep
+	 * the opening balance intact until the first infection is decided. */
+	qboolean opening = client->resp.enterframe == level.framenum && client->loadout.initialized;
 	QM_ApplyLoadout(client);
+	if ((ent->svflags & SVF_BOT) && !opening && !level.intermissiontime &&
+		!client->deathmatch_round.verifying_navigation && !client->pers.spectator &&
+		!client->resp.spectator && (dm_match_mode != MATCH_ZOMBIES || client->deathmatch_round.in_round))
+		QM_BotHumanShop(ent);
 	if (QM_TestLoadoutEnabled(ent))
 	{
 		dm_loadout_t *kit = &client->loadout;
@@ -794,7 +812,8 @@ QM_SelectUnlock(edict_t *ent, qboolean perk, int id)
 			loadout->ultimate = ULT_NONE;
 			if (loadout->preferred_ultimate == id)
 				loadout->preferred_ultimate = ULT_NONE;
-			ent->client->deathmatch_round.ultimate_end = 0;
+			if (!DM_IsZombie(ent) && !ent->client->gear_deferred)
+				ent->client->deathmatch_round.ultimate_end = 0;
 		}
 		return "Unequipped";
 	}
@@ -822,7 +841,8 @@ QM_SelectUnlock(edict_t *ent, qboolean perk, int id)
 	else
 	{
 		/* A deployed Mounted timer can outlive the player. Do not transfer it. */
-		ent->client->deathmatch_round.ultimate_end = 0;
+		if (!DM_IsZombie(ent) && !ent->client->gear_deferred)
+			ent->client->deathmatch_round.ultimate_end = 0;
 		loadout->ultimate = id;
 		if (*owned & bit)
 			loadout->preferred_ultimate = id;
@@ -831,7 +851,7 @@ QM_SelectUnlock(edict_t *ent, qboolean perk, int id)
 }
 
 static const char *
-QM_SelectZombie(edict_t *player, int page, int row)
+QM_SelectZombie(edict_t *player, int page, int id)
 {
 	if (!deathmatch->value || !QM_TabAvailable(player, page))
 		return "Unavailable on this server";
@@ -839,7 +859,6 @@ QM_SelectZombie(edict_t *player, int page, int row)
 	gclient_t *client = player->client;
 	dm_loadout_t *kit = &client->loadout;
 	qboolean mutation = page == QM_PAGE_MUTATIONS;
-	int id = mutation ? row : row + 1;
 	unsigned bit = 1u << id;
 	unsigned *owned = mutation ? &kit->owned_mutations : &kit->owned_zombie_ultimates;
 	int state = QM_ZombieState(mutation, id);
@@ -881,7 +900,7 @@ QM_SelectZombie(edict_t *player, int page, int row)
 	}
 	else
 	{
-		if (DM_IsZombie(player) && !client->zombie_gear_deferred)
+		if (DM_IsZombie(player) && !client->gear_deferred)
 			client->deathmatch_round.ultimate_end = 0;
 		if (kit->zombie_ultimate == id)
 		{
@@ -946,6 +965,16 @@ QM_LogBotPurchase(edict_t *bot, const char *name, int cost)
 	}
 }
 
+static int
+QM_WeakestPerk(unsigned choices)
+{
+	int weakest = -1;
+	for (int i = 0; i < PERK_COUNT; ++i)
+		if ((choices & (1u << i)) && (weakest < 0 || pp_perks[i].cost < pp_perks[weakest].cost))
+			weakest = i;
+	return weakest;
+}
+
 /* The interactive shop toggles equipped items. Keep an existing choice
  * and only free a slot once the replacement is within budget. */
 static qboolean
@@ -969,16 +998,8 @@ QM_BotEquip(edict_t *bot, qboolean perk, int id, unsigned int keep)
 	if (perk && QM_CountBits(kit->perks) >= QM_PerkLimit())
 	{
 		/* Keep the other favorite and replace the cheapest remaining perk. */
-		unsigned int replaceable = kit->perks & ~keep & ~QM_ForcedPerks();
-		int replace = -1;
-		for (int i = 0; i < PERK_COUNT; ++i)
-		{
-			if ((replaceable & (1u << i)) && (replace < 0 || QM_Price(true, i) < QM_Price(true, replace)))
-			{
-				replace = i;
-			}
-		}
-		if (replace < 0)
+		int replace = QM_WeakestPerk(kit->perks & ~keep & ~QM_ForcedPerks());
+		if (replace < 0 || pp_perks[replace].cost >= pp_perks[id].cost)
 		{
 			return false;
 		}
@@ -1097,11 +1118,10 @@ QM_BotBuildKit(edict_t *bot, const bot_personality_t *style)
 }
 
 static qboolean
-QM_BotRotateKit(edict_t *bot, const bot_personality_t *style)
+QM_BotStartKit(edict_t *bot)
 {
 	quartermaster_progress_t *progress = &bot->client->quartermaster.progress;
 	dm_loadout_t *kit = &bot->client->loadout;
-	int tiers = 0, available = 0;
 
 	qboolean perks = QM_PageEnabled(QM_PAGE_PERKS);
 	qboolean ultimates = QM_PageEnabled(QM_PAGE_ULTIMATES);
@@ -1130,36 +1150,97 @@ QM_BotRotateKit(edict_t *bot, const bot_personality_t *style)
 				budget -= cheapest_ultimate;
 			}
 		}
-		if (!QM_BotUnlock(bot, true, budget))
-		{
-			return false;
-		}
+		QM_BotUnlock(bot, true, budget);
 	}
 	if (ultimates && !kit->ultimate && !QM_BotUnlock(bot, false, progress->sprues))
 	{
 		return false;
 	}
 
-	/* Alternate basic upgrades with new equipment. Bank the balance for
-	 * the next choice if necessary, so a steady trickle can buy a vehicle. */
-	int np = QM_CountBits(kit->owned_perks);
-	int nu = QM_CountBits(kit->owned_ultimates);
-	for (int i = 0; i < QM_UPGRADE_COUNT; ++i)
-	{
-		tiers += QM_Tier(bot->client, i);
-		available += QM_MaxTier(i);
-	}
-	if (tiers < available && tiers < np + nu - 1 && !QM_BotUpgrade(bot, style))
-	{
-		return false;
-	}
-	if (perks && (np <= nu || !ultimates) && QM_BotUnlock(bot, true, progress->sprues))
-		return true;
-	if (ultimates && QM_BotUnlock(bot, false, progress->sprues))
-		return true;
-	if (perks && np > nu && ultimates)
+	if (perks && !(kit->perks & ~QM_ForcedPerks())) return false;
+	if (perks && QM_CountBits(kit->perks) < QM_PerkLimit())
 		QM_BotUnlock(bot, true, progress->sprues);
 	return true;
+}
+
+/* Use the standard catalog tiers to compare equipment. Discounts, grants
+ * and existing ownership change affordability, not the item's rank. */
+static int
+QM_BotBetter(int page, unsigned choices, int current, unsigned owned, int budget, qboolean *saving)
+{
+	const pp_offer_def_t *catalog = PP_OfferCatalog(page);
+	const pp_offer_t *offers = PP_OfferRules(&pp_rules, page);
+	int best = current, top = current;
+	for (int id = 0; choices; ++id, choices >>= 1)
+	{
+		if (!(choices & 1) || (best >= 0 && catalog[id].cost <= catalog[best].cost)) continue;
+		if (top < 0 || catalog[id].cost > catalog[top].cost) top = id;
+		if (offers[id].state == RULE_PURCHASABLE && !(owned & (1u << id)) && offers[id].cost > budget)
+			continue;
+		best = id;
+	}
+	if (saving && best != top) *saving = true;
+	return best;
+}
+
+static void
+QM_BotHumanShop(edict_t *bot)
+{
+	gclient_t *client = bot->client;
+	dm_loadout_t *kit = &client->loadout;
+	const bot_personality_t *style = BotCombat_Personality(bot);
+	unsigned forced = QM_ForcedPerks();
+	qboolean starter = (QM_PageEnabled(QM_PAGE_PERKS) && !(kit->perks & ~forced)) ||
+		(QM_PageEnabled(QM_PAGE_ULTIMATES) && !kit->ultimate);
+	/* A specialist with an open slot can still finish its initial pair.
+	 * Never reapply that plan over a full, upgraded kit. */
+	if (style->shop.ultimate && QM_CountBits(kit->perks) < QM_PerkLimit() &&
+		kit->ultimate == style->shop.ultimate)
+		for (int i = 0; i < 2; ++i)
+			if (!(kit->perks & (1u << style->shop.perks[i])) && QM_OfferState(true, style->shop.perks[i]))
+				starter = true;
+	if (starter)
+	{
+		qboolean ready = style->shop.ultimate ? QM_BotBuildKit(bot, style) : QM_BotStartKit(bot);
+		if (!ready) return;
+	}
+	else
+	{
+		qboolean saving = false;
+		int *balance = &client->quartermaster.progress.sprues;
+		unsigned choices = 0;
+		for (int i = 1; i < ULT_COUNT; ++i)
+		{
+			int state = QM_OfferState(false, i);
+			if (state && state != RULE_FORCED) choices |= 1u << i;
+		}
+		int ult = QM_BotBetter(QM_PAGE_ULTIMATES, choices, kit->ultimate, kit->owned_ultimates, *balance, &saving);
+		if (ult != kit->ultimate)
+			QM_BotEquip(bot, false, ult, 0);
+
+		/* Fill open slots first, then replace only the weakest optional perk. */
+		choices = 0;
+		for (int i = 0; i < PERK_COUNT; ++i)
+			if (QM_OfferState(true, i) && !((forced | kit->perks) & (1u << i)))
+				choices |= 1u << i;
+		while (choices)
+		{
+			int weakest = -1;
+			if (QM_CountBits(kit->perks) >= QM_PerkLimit())
+			{
+				weakest = QM_WeakestPerk(kit->perks & ~forced);
+				if (weakest < 0) break;
+			}
+			int perk = QM_BotBetter(QM_PAGE_PERKS, choices, weakest, kit->owned_perks, *balance, &saving);
+			if (perk == weakest || !QM_BotEquip(bot, true, perk, 0)) break;
+			choices &= ~(1u << perk);
+		}
+		if (saving) return;
+	}
+	while (QM_BotUpgrade(bot, style))
+	{
+		/* One tier per track per round, including previous lives. */
+	}
 }
 
 /* Pick from the actual server catalog. Skip disabled and required offers,
@@ -1174,6 +1255,24 @@ static int
 QM_BotZombiePrice(const pp_offer_t *offers, unsigned owned, int id)
 {
 	return offers[id].state == RULE_PURCHASABLE && !(owned & (1u << id)) ? offers[id].cost : 0;
+}
+
+/* Preserve the mobility slot while improving the other mutation. Compare
+ * only offers in this part of the kit, using the balance left after any
+ * reservation for the ultimate. */
+static void
+QM_BotImproveZombie(const dm_loadout_t *kit, int page, zombie_plan_t *pick, int budget)
+{
+	qboolean mutation = page == QM_PAGE_MUTATIONS;
+	unsigned active = mutation ? kit->mutations : 1u << kit->zombie_ultimate;
+	unsigned owned = mutation ? kit->owned_mutations : kit->owned_zombie_ultimates;
+	for (int i = 0; i < (mutation ? MUT_COUNT : ZULT_COUNT); ++i)
+	{
+		if (!(active & pick->choices & (1u << i))) continue;
+		pick->target = QM_BotBetter(page, pick->choices, i, owned, budget, NULL);
+		pick->target_price = QM_BotZombiePrice(PP_OfferRules(&pp_rules, page), owned, pick->target);
+		return;
+	}
 }
 
 static zombie_plan_t
@@ -1207,20 +1306,20 @@ QM_BotZombiePlan(edict_t *bot, int page, unsigned mask, unsigned plan)
 	return pick;
 }
 
-static qboolean
+static void
 QM_BotZombieEquip(edict_t *bot, int page, zombie_plan_t pick, int budget, unsigned required)
 {
 	int id = pick.target;
-	if (id < 0) return true;
+	if (id < 0) return;
 	dm_loadout_t *kit = &bot->client->loadout;
 	qboolean mutation = page == QM_PAGE_MUTATIONS;
 	unsigned active = mutation ? kit->mutations : 1u << kit->zombie_ultimate;
-	if (active & (1u << id)) return true;
+	if (active & (1u << id)) return;
 	unsigned owned = mutation ? kit->owned_mutations : kit->owned_zombie_ultimates;
 	const pp_offer_t *offers = PP_OfferRules(&pp_rules, page);
 	if (budget < pick.target_price)
 	{
-		if ((active & pick.choices) || budget < pick.price) return false;
+		if ((active & pick.choices) || budget < pick.price) return;
 		id = pick.cheapest;
 	}
 
@@ -1237,12 +1336,11 @@ QM_BotZombieEquip(edict_t *bot, int page, zombie_plan_t pick, int budget, unsign
 				break;
 			}
 	}
-	QM_SelectZombie(bot, page, mutation ? id : id - 1);
+	QM_SelectZombie(bot, page, id);
 	if (mutation ? !(kit->mutations & (1u << id)) : kit->zombie_ultimate != id)
-		return false;
+		return;
 	if (!(owned & (1u << id)) && offers[id].state == RULE_PURCHASABLE)
 		QM_LogBotPurchase(bot, PP_OfferCatalog(page)[id].name, offers[id].cost);
-	return id == pick.target;
 }
 
 void
@@ -1250,18 +1348,21 @@ QM_BotZombieShop(edict_t *bot, qboolean spawning)
 {
 	const unsigned mobility = (1u << MUT_LEAP) | (1u << MUT_CLAWED_FEET) | (1u << MUT_TENTACLES);
 	dm_loadout_t *kit = &bot->client->loadout;
-	/* Work toward one kit across lives. Do not rotate a freshly purchased
-	 * kit away before its owner has played a match with it. */
-	unsigned rotation = kit->bot_zombie_plan + (!spawning && kit->bot_zombie_plan_complete);
-	unsigned plan = (bot - g_edicts - 1) + rotation;
+	unsigned plan = bot - g_edicts - 1;
 	unsigned required = QM_ForcedMutations();
 	unsigned ultimates = ~0u;
-	if (spawning)
+	/* Respect opening grants on the first eligible life. On later lives
+	 * only forced items are permanent, just as in the player shop. */
+	if (spawning && !kit->bot_mutations_started && DM_ZombieGear(bot, true))
 	{
-		/* Keep the host's opening loadout. Fill any remaining slots. */
+		kit->bot_mutations_started = true;
 		for (int i = 0; i < MUT_COUNT; ++i)
 			if ((kit->mutations & (1u << i)) && QM_ZombieState(true, i) == RULE_EQUIPPED)
 				required |= 1u << i;
+	}
+	if (spawning && !kit->bot_zombie_ultimates_started && DM_ZombieGear(bot, false))
+	{
+		kit->bot_zombie_ultimates_started = true;
 		if (kit->zombie_ultimate && QM_ZombieState(false, kit->zombie_ultimate) == RULE_EQUIPPED)
 			ultimates = 0;
 	}
@@ -1289,21 +1390,22 @@ QM_BotZombieShop(edict_t *bot, qboolean spawning)
 
 	int *balance = &bot->client->quartermaster.progress.sprues;
 	int budget = *balance;
+	QM_BotImproveZombie(kit, QM_PAGE_ZOMBIE_ULTIMATES, &ult, budget);
 	/* Reserve flight for the hunters assigned to it. A grappler can
 	 * reach a shelf with Tentacles alone even before it can afford both. */
-	if (ult.target == ZULT_WINGS && budget >= ult.target_price)
+	if ((kit->zombie_ultimate || ult.target == ZULT_WINGS) && budget >= ult.target_price)
 		budget -= ult.target_price;
 	else if (!kit->zombie_ultimate && ult.choices && budget >= ult.price &&
 		!(first.target == MUT_TENTACLES && budget >= first.target_price))
 		budget -= ult.price;
-	qboolean complete = slots < 1 || QM_BotZombieEquip(bot, QM_PAGE_MUTATIONS, first, budget, required);
-	complete &= QM_BotZombieEquip(bot, QM_PAGE_ZOMBIE_ULTIMATES, ult, *balance, 0);
+	QM_BotImproveZombie(kit, QM_PAGE_MUTATIONS, &first, budget);
+	if (slots > 0)
+		QM_BotZombieEquip(bot, QM_PAGE_MUTATIONS, first, budget, required);
+	QM_BotZombieEquip(bot, QM_PAGE_ZOMBIE_ULTIMATES, ult, *balance, 0);
 	if (slots > 1)
-		complete &= QM_BotZombieEquip(bot, QM_PAGE_MUTATIONS, second, *balance, required);
-	if (!spawning)
 	{
-		kit->bot_zombie_plan = rotation;
-		kit->bot_zombie_plan_complete = complete;
+		QM_BotImproveZombie(kit, QM_PAGE_MUTATIONS, &second, *balance);
+		QM_BotZombieEquip(bot, QM_PAGE_MUTATIONS, second, *balance, required);
 	}
 }
 
@@ -1321,18 +1423,7 @@ QM_BotShop(edict_t *bot)
 		if (DM_IsZombie(bot))
 			return;
 	}
-	const bot_personality_t *style = BotCombat_Personality(bot);
-	qboolean surplus = style->shop.ultimate == ULT_NONE ?
-		QM_BotRotateKit(bot, style) : QM_BotBuildKit(bot, style);
-
-	if (!surplus)
-	{
-		return;
-	}
-	while (QM_BotUpgrade(bot, style))
-	{
-		/* Spend surplus on remaining tracks. */
-	}
+	QM_BotHumanShop(bot);
 }
 
 static const char *
@@ -1759,8 +1850,10 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 			Q_strlcat(tabs, shop->page == QM_DMPage(i) ? va("[%s]", label) : label, sizeof(tabs));
 		}
 
-		QM_LayoutLine(layout, 44, respawning ? "Changes apply on your next spawn" :
-			va("Next round in %ds", seconds), false);
+		const char *notice = "Changes apply on your next spawn";
+		if (dm_match_mode == MATCH_ZOMBIES && unlocks)
+			notice = zombie ? "Applies on your next zombie spawn" : "Applies on your next human spawn";
+		QM_LayoutLine(layout, 44, respawning ? notice : va("Next round in %ds", seconds), false);
 		QM_LayoutLine(layout, 61, tabs, true);
 	}
 	else if (weapons)
@@ -1789,7 +1882,7 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 
 		if (zombie)
 		{
-			int id = mutation ? i : i + 1;
+			int id = mutation ? i : QM_ZombieUltimateForRow(i);
 			const char *name = PP_OfferCatalog(shop->page)[id].name;
 			int state = QM_ZombieState(mutation, id);
 			int cost = state == RULE_PURCHASABLE ? PP_OfferRules(&pp_rules, shop->page)[id].cost : 0;
@@ -1872,7 +1965,7 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 	{
 		if (focus < rows)
 			QM_LayoutLine(layout, 169, mutation ? mutation_description[focus] :
-				zombie_ultimate_description[focus + 1], false);
+				zombie_ultimate_description[QM_ZombieUltimateForRow(focus)], false);
 		QM_LayoutLine(layout, 180, mutation ?
 			va("Mutations %d/%d", QM_CountBits(loadout->mutations), pp_rules.mutation_slots) :
 			va("Ultimate %d/1", loadout->zombie_ultimate != ZULT_NONE), false);
@@ -1964,6 +2057,7 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 	gi.unicast(ent, true);
 }
 
+static void QM_Move(quartermaster_t *shop, int rows, int direction, int page);
 static void QM_Tab(edict_t *ent, int index, int direction);
 
 static void
@@ -1977,9 +2071,14 @@ QM_ResetShop(edict_t *ent)
 	if (deathmatch->value)
 		QM_ApplyLoadout(ent->client);
 	QM_Tab(ent, 0, 0);
-	/* All of this role's offers may be disabled or forced. */
-	if (DM_IsZombie(ent) && !QM_ZombiePage(shop->page))
-		shop->ready = true;
+	/* Start on the current side without changing the numbered shortcuts. */
+	if (DM_IsZombie(ent))
+	{
+		if (QM_TabAvailable(ent, QM_PAGE_MUTATIONS))
+			QM_Move(shop, 0, 0, QM_PAGE_MUTATIONS);
+		else if (QM_TabAvailable(ent, QM_PAGE_ZOMBIE_ULTIMATES))
+			QM_Move(shop, 0, 0, QM_PAGE_ZOMBIE_ULTIMATES);
+	}
 	shop->input = ~0u;
 	shop->redraw = true;
 	ent->client->showscores = false;
@@ -2138,12 +2237,23 @@ QM_Select(edict_t *ent, gitem_t *offers[], int refills[], int rows)
 	else if (!shop->ready)
 	{
 		const char *result;
+		gclient_t *client = ent->client;
+		/* A shop can stay open through the opening infection. Snapshot
+		 * the life being edited on the first selection after each spawn. */
+		if (client->respawn_shop && !ent->deadflag && !client->gear_deferred)
+		{
+			client->life_loadout = client->loadout;
+			for (int i = 0; i < QM_UPGRADE_COUNT; ++i)
+				client->life_tier[i] = QM_Tier(client, i);
+			client->gear_deferred = true;
+		}
 
 		switch (shop->page)
 		{
 			case QM_PAGE_MUTATIONS:
 			case QM_PAGE_ZOMBIE_ULTIMATES:
-				result = QM_SelectZombie(ent, shop->page, shop->row);
+				result = QM_SelectZombie(ent, shop->page, shop->page == QM_PAGE_MUTATIONS ?
+					shop->row : QM_ZombieUltimateForRow(shop->row));
 				break;
 			case QM_PAGE_PERKS:
 				result = QM_SelectUnlock(ent, true, QM_PerkForRow(shop->row));
@@ -2183,8 +2293,6 @@ QM_Select(edict_t *ent, gitem_t *offers[], int refills[], int rows)
 static qboolean
 QM_CanNavigate(const edict_t *ent)
 {
-	if (DM_IsZombie(ent) && !QM_ZombiePage(ent->client->quartermaster.page))
-		return false;
 	if (ent->client->base.mode == BASE_LOCKER)
 		return true;
 	if (ent->client->respawn_shop)
@@ -2205,12 +2313,6 @@ QM_Shortcut(edict_t *ent, const char *action)
 		if (!client->respawn_shop && (QM_CanShopDead(ent) || QM_CanShopLive(ent)))
 		{
 			QM_ResetShop(ent);
-			if (!ent->deadflag && !client->zombie_gear_deferred)
-			{
-				client->life_mutations = client->loadout.mutations;
-				client->life_zombie_ultimate = client->loadout.zombie_ultimate;
-				client->zombie_gear_deferred = true;
-			}
 			client->buttons = 0;
 			client->latched_buttons = 0;
 			client->respawn_shop = true;

@@ -878,6 +878,71 @@ CheckHunterOrders(void)
 }
 
 static void
+CheckPack(void)
+{
+	Start();
+	edict_t *partner = Spawn(3, -260);
+	edict_t *other = Spawn(4, 480);
+	Bot_ResetLevel();
+	cvar_t *mode = Cvar("sv_matchmode", "0", 0);
+	mode->value = MATCH_ZOMBIES;
+	DM_ResetMode();
+	for (int i = 0; i <= 30; ++i)
+	{
+		level.time = ++level.framenum * FRAMETIME;
+		DM_ModeFrame();
+	}
+	for (int i = 1; i <= 4; ++i)
+	{
+		edict_t *p = &g_edicts[i];
+		p->client->spawn_protect_framenum = 0;
+		p->client->deathmatch_round.infected = p == bot || p == partner;
+		if (!DM_IsZombie(p)) continue;
+		p->svflags |= SVF_BOT;
+		Info_SetValueForKey(p->client->pers.userinfo, "skill", "brutal");
+		p->groundentity = world;
+	}
+	Place(bot, 0, -40);
+	Place(partner, -260, 40);
+	Place(target, 400, 0);
+	Place(other, 480, 0);
+	wall_up = true;
+	BotOrders_Frame();
+	const bot_order_t *front = BotOrders_Get(bot), *back = BotOrders_Get(partner);
+	assert(front->focus == 2 && back->focus == 2);
+	assert(front->flank > 0 && back->flank < 0 && front->flank > abs(back->flank));
+	int release = front->rally_until;
+	assert(release > level.framenum && release <= level.framenum + 8 && !back->rally_until);
+	/* Even when the trailer is stuck the leader must eventually commit. */
+	level.framenum += 10;
+	BotOrders_Frame();
+	assert(front->rally_until == release && release < level.framenum);
+
+	/* In the open, never wait for a teammate or chase a protected target. */
+	wall_up = false;
+	target->client->spawn_protect_framenum = level.framenum + 50;
+	level.framenum += 5;
+	BotOrders_Frame();
+	assert(front->focus == 4 && back->focus == 4 && !front->rally_until);
+	mode->value = MATCH_DEATHMATCH;
+	DM_ResetMode();
+
+	Hunter(0, ZULT_NONE);
+	Info_SetValueForKey(bot->client->pers.userinfo, "skill", "brutal");
+	Place(target, 120, 0);
+	target->velocity[0] = 300;
+	Looks(1);
+	BotCombat_Run(bot, &combat, NULL);
+	assert(movement.forwardmove >= 295); /* keep up with a retreating survivor */
+	VectorSet(target->velocity, 0, 250, 0);
+	Look();
+	BotCombat_Run(bot, &combat, NULL);
+	assert(movement.forwardmove > 200 && movement.sidemove < -120);
+	gi.Pmove = Pmove;
+	dm_match_mode = MATCH_DEATHMATCH;
+}
+
+static void
 CheckSurvivors(void)
 {
 	Start();
@@ -1062,6 +1127,8 @@ main(void)
 	puts("A winged zombie intercepts and claws down a moving helicopter");
 	CheckHunterOrders();
 	puts("Hidden survivor tracking, Wings on approach, clear-shot and spawn protection checks passed");
+	CheckPack();
+	puts("Brutal hunters share a target, time a rush behind cover and cut off runners");
 	CheckTeamSupport();
 	puts("Team bots prioritize visible attackers and respect cover");
 	CheckHighLedge();

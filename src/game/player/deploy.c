@@ -109,8 +109,8 @@ DM_FindPad(edict_t *player, int ultimate, vec3_t point)
 	return false;
 }
 
-/* Clean up unclaimed deployments. After boarding the hull's own countdown
- * takes over, even if the crew leaves. Keep prethink for owner tracking. */
+/* Only unclaimed deployments time out. A parked vehicle keeps its fuel.
+ * Keep prethink for owner tracking. */
 void
 DM_VehicleLifetime(edict_t *vehicle)
 {

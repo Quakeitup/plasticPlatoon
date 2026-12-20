@@ -2517,17 +2517,20 @@ Bot_FollowOrder(edict_t *ent, bot_actor_t *actor, qboolean was_fighting, qboolea
 	}
 	if (DM_IsZombie(ent))
 	{
-		/* Chase visible survivors first, then fresh sounds, then the pack trail. */
+		/* Keep a flanking route around obstacles. On open ground the
+		 * combat movement handles the split and the final turn in. */
 		if (actor->combat.visible)
 		{
-			VectorCopy(actor->combat.last_seen, order.point);
-			order.focus = actor->combat.enemy;
-			/* Two player hulls cannot get their centers 28 units apart.
-			 * Use a reachable stand within claw range, like the pack order. */
-			order.radius = 56;
-			order.role = BOT_HUNT;
+			if (!order.flank || order.role != BOT_FLANK || order.focus != actor->combat.enemy ||
+				actor->combat.distance <= 310 || fabsf(actor->combat.last_seen[2] - ent->s.origin[2]) > 44)
+			{
+				VectorCopy(actor->combat.last_seen, order.point);
+				order.focus = actor->combat.enemy;
+				order.radius = 56;
+				order.role = BOT_HUNT;
+			}
 		}
-		else if (actor->combat.heard_until > level.time &&
+		else if (!order.flank && actor->combat.heard_until > level.time &&
 			actor->combat.heard_kind != BOT_HEARD_NONE)
 		{
 			VectorCopy(actor->combat.heard, order.point);
@@ -2575,6 +2578,17 @@ Bot_FollowOrder(edict_t *ent, bot_actor_t *actor, qboolean was_fighting, qboolea
 		actor->pursue_after = actor->next_decision = 0;
 	}
 	if (!order.role || level.time < actor->pursue_after) return false;
+	if (order.rally_until > level.framenum && !actor->combat.visible &&
+		!ent->waterlevel && !ent->client->claw_windup &&
+		(!actor->combat.attacker || level.time - actor->combat.attacked_at > 1))
+	{
+		Bot_ClearRoute(ent, actor);
+		float yaw = atan2f(order.point[1] - ent->s.origin[1], order.point[0] - ent->s.origin[0]) * 180 / M_PI;
+		for (int i = 0; i < BOT_MOVES_PER_FRAME && !ent->deadflag; ++i)
+			Bot_Steer(ent, yaw, 0, 0);
+		*handled = true;
+		return true;
+	}
 	if (dm_match_mode == MATCH_CTF && Bot_TileTideAscent(ent, actor, &order, was_fighting))
 	{
 		*handled = true;

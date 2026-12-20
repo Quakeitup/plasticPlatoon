@@ -32,8 +32,9 @@ static void test_vehicle_charge(edict_t *player)
     DM_RewardFrag(player, NULL);
     assert(round->stats[DM_FRAGS] == 1 && round->streak == 1);
     assert(round->ultimate_charge == 0);
-    DM_LoadoutFrame(player);
-    assert(round->ultimate_charge == 1);
+    for (int i = 0; i < 20; ++i)
+        DM_LoadoutFrame(player);
+    assert(round->ultimate_charge == DM_CHARGE_FULL / 100);
 }
 
 extern void P_FallingDamage(edict_t *ent);
@@ -48,16 +49,16 @@ static void test_vehicle_timeouts(void)
     edict_t *main = heli->chain, *tail = main->chain;
     player->client->pers.selected_item = -1;
     G_SetStats(player);
-    assert(player->client->ps.stats[STAT_VEHICLE_SECONDS] == 60);
+    assert(player->client->ps.stats[STAT_VEHICLE_SECONDS] == 30);
     heli->s.origin[2] += 1000;
-    for (int tick = 1; tick < 600; ++tick)
+    for (int tick = 1; tick < 300; ++tick)
     {
         level.time = 10 + tick * FRAMETIME;
         G_RunEntity(heli);
         assert(heli->inuse && heli->health == 300 && heli->activator == player);
     }
     int before = explosions;
-    level.time = 70;
+    level.time = 40;
     G_RunEntity(heli);
     assert(explosions == before + 1 && !heli->inuse && !main->inuse && !tail->inuse);
     assert(!player->target_ent && player->client->ps.pmove.pm_type == PM_NORMAL);
@@ -79,11 +80,15 @@ static void test_vehicle_timeouts(void)
     DM_UseUltimate(player);
     edict_t *tank = PP_Tank_BoardingTarget(player);
     assert(tank && PP_Tank_ClientThink(player, &(usercmd_t){.buttons = BUTTON_USE}));
+    level.time = 30;
     PP_Tank_ReleaseDriver(player);
-    level.time = 60;
+    level.time = 80;
     G_RunEntity(tank);
     assert(tank->inuse && !tank->activator);
-    level.time = 70;
+    player->client->buttons = 0;
+    assert(PP_Tank_ClientThink(player, &(usercmd_t){.buttons = BUTTON_USE}));
+    assert(tank->vehicle_expires == 90);
+    level.time = 90;
     G_RunEntity(tank);
     assert(!tank->inuse && explosions == before + 2 && player->health == 100);
     player = deployment_player(ULT_BATTLE_TANK);
@@ -93,7 +98,7 @@ static void test_vehicle_timeouts(void)
     level.time += 45;
     G_RunEntity(tank);
     assert(!tank->inuse && explosions == before + 2);
-    puts("Zombie mode airborne ejection, landing and abandoned tank explosion passed");
+    puts("Zombie mode airborne ejection, landing and parked tank fuel passed");
 }
 
 static void test_deployments(void)
@@ -141,15 +146,17 @@ static void test_deployments(void)
     usercmd_t use = {.buttons = BUTTON_USE};
     assert(PP_Tank_ClientThink(player, &use));
     test_vehicle_charge(player);
-    level.time += 50;
+    level.time += 20;
     G_RunEntity(tank);
     assert(tank->inuse && client->tank == tank);
     PP_Tank_ReleaseDriver(player);
     DM_RewardFrag(player, NULL);
-    assert(client->deathmatch_round.ultimate_charge == 121);
+    assert(client->deathmatch_round.ultimate_charge == DM_CHARGE_FULL * 11 / 100);
     level.time += 50;
     G_RunEntity(tank);
-    assert(!tank->inuse && !client->tank);
+    assert(tank->inuse && !client->tank);
+    DM_DeployDisconnect(player);
+    assert(!tank->inuse);
 
     player = deployment_player(ULT_MOUNTED);
     client->pers.weapon = FindItem("Pistol");
