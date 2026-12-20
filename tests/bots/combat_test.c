@@ -95,7 +95,7 @@ Enter(const vec3_t mins, const vec3_t maxs, const vec3_t start, const vec3_t end
 		if (enter > leave)
 			return 2;
 	}
-	return enter;
+	return leave > 0 ? enter : 2; /* Touching a face while moving away. */
 }
 
 static trace_t
@@ -116,15 +116,26 @@ Trace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, edict_t *pass, int mas
 		trace.fraction = f;
 		trace.ent = world;
 	}
-	for (int i = 1; i <= game.maxclients; i++)
+	for (int i = 1; i < globals.num_edicts; i++)
 	{
 		edict_t *other = &g_edicts[i];
-		if (mask == MASK_SOLID || !other->inuse || other == pass || other->solid == SOLID_NOT)
+		if (mask == MASK_SOLID || !other->inuse || other == pass || other->solid != SOLID_BBOX)
 			continue;
-		if ((f = Enter(other->absmin, other->absmax, start, end)) < trace.fraction)
+		/* Movement and claw sweeps meet the outside of a vehicle hull. */
+		vec3_t low, high;
+		VectorSubtract(other->absmin, (maxs ? maxs : vec3_origin), low);
+		VectorSubtract(other->absmax, (mins ? mins : vec3_origin), high);
+		if ((f = Enter(low, high, start, end)) < trace.fraction)
 		{
 			trace.fraction = f;
 			trace.ent = other;
+			VectorClear(trace.plane.normal);
+			for (int axis = 0; axis < 3; ++axis)
+			{
+				float hit = start[axis] + f * (end[axis] - start[axis]);
+				if (fabsf(hit - low[axis]) < .001f) trace.plane.normal[axis] = -1;
+				if (fabsf(hit - high[axis]) < .001f) trace.plane.normal[axis] = 1;
+			}
 		}
 	}
 	for (int i = 0; i < 3; ++i)
@@ -501,6 +512,17 @@ CheckMemoryReport(void)
 	Brain_Forget("");
 }
 
+static cvar_t *
+SetAccess(const char *name, const char *value)
+{
+	cvar_t *setting = Cvar(name, "1", 0);
+	setting->value = atoi(value);
+	static char values[ARRLEN(vars)][16];
+	setting->string = values[setting - vars];
+	Q_strlcpy(setting->string, value, 16);
+	return setting;
+}
+
 static void
 CheckServerMenu(void)
 {
@@ -517,6 +539,45 @@ CheckServerMenu(void)
 	assert(Admin_ClientCommand(bot, "ppmenu") && strstr(queued, "gamemap "));
 	queued[0] = 0;
 	assert(!Admin_ClientCommand(third, "callvote"));
+
+	/* Admin changes take effect together at the next Zombies round. */
+	cvar_t *mode = Cvar("sv_matchmode", "0", 0);
+	mode->value = MATCH_ZOMBIES;
+	DM_ResetMode();
+	gi.cvar_set = SetAccess;
+	args[2] = "set";
+	args[3] = "sv_zombie_mutations";
+	args[4] = "2";
+	assert(Admin_ClientCommand(target, "ppmenu") && Cvar(args[3], "1", 0)->value == 1);
+	assert(Admin_ClientCommand(bot, "ppmenu") && Cvar(args[3], "1", 0)->value == 2);
+	args[3] = "sv_zombie_ultimates";
+	args[4] = "0";
+	assert(Admin_ClientCommand(bot, "ppmenu") && !Cvar(args[3], "1", 0)->value);
+	args[3] = "sv_zombie_health";
+	args[4] = "210";
+	assert(Admin_ClientCommand(target, "ppmenu") && DM_PendingRule(MR_ZOMBIE_HEALTH) == 125);
+	assert(Admin_ClientCommand(bot, "ppmenu") && DM_PendingRule(MR_ZOMBIE_HEALTH) == 210);
+	args[4] = "900";
+	assert(Admin_ClientCommand(bot, "ppmenu") && DM_PendingRule(MR_ZOMBIE_HEALTH) == 210);
+	assert(DM_ModeValue(MR_ZOMBIE_HEALTH) == 125);
+	assert(DM_ZombieGear(third, true) && DM_ZombieGear(third, false));
+	for (int i = 0; i <= 30; ++i)
+	{
+		level.time = ++level.framenum * FRAMETIME;
+		DM_ModeFrame();
+	}
+	assert(DM_ZombieGear(target, true) && !DM_ZombieGear(third, true));
+	assert(!DM_ZombieGear(target, false) && !DM_ZombieGear(third, false));
+	assert(DM_ModeValue(MR_ZOMBIE_HEALTH) == 210);
+	args[2] = "reset_mode";
+	assert(Admin_ClientCommand(bot, "ppmenu") && DM_PendingRule(MR_ZOMBIE_HEALTH) == 125);
+	assert(DM_ModeValue(MR_ZOMBIE_HEALTH) == 210);
+	SetAccess("sv_zombie_mutations", "1");
+	SetAccess("sv_zombie_ultimates", "1");
+	mode->value = MATCH_DEATHMATCH;
+	DM_ResetMode();
+	gi.cvar_set = NULL;
+	args[3] = args[4] = NULL;
 
 	/* A departed kick target's slot must be safe for the next connection. */
 	args[1] = "kick";
@@ -552,10 +613,268 @@ static void
 RecordMove(pmove_t *pm)
 {
 	movement = pm->cmd;
+	for (int i = 0; i < 3; i++)
+		pm->viewangles[i] = SHORT2ANGLE((short)(pm->cmd.angles[i] + pm->s.delta_angles[i]));
 	pm->groundentity = world;
 	pm->viewheight = 22;
 	VectorCopy(bot->mins, pm->mins);
 	VectorCopy(bot->maxs, pm->maxs);
+}
+
+static void
+Hunter(int mutations, int ultimate)
+{
+	dm_match_mode = MATCH_DEATHMATCH;
+	Start();
+	BotOrders_Reset();
+	dm_match_mode = MATCH_ZOMBIES;
+	bot->svflags |= SVF_BOT;
+	bot->client->deathmatch_round.in_round = target->client->deathmatch_round.in_round = true;
+	bot->client->deathmatch_round.infected = true;
+	bot->client->loadout.initialized = true;
+	bot->client->loadout.mutations = mutations;
+	bot->client->loadout.zombie_ultimate = ultimate;
+	DM_ZombieSpawn(bot);
+	bot->client->deathmatch_round.ultimate_charge = DM_CHARGE_FULL;
+	target->client->spawn_protect_framenum = bot->client->spawn_protect_framenum = 0;
+	bot->groundentity = world;
+	gi.Pmove = RecordMove;
+	g_step_frame = true;
+	Looks(1.0f);
+	assert(combat.visible && combat.enemy == 2 && level.framenum >= combat.react_frame);
+}
+
+static void
+CheckHunters(void)
+{
+	Hunter(0, ZULT_NONE);
+	assert(!BotCombat_InfectedMove(bot, &combat));
+	/* Land on the survivor after a bounce. The vertical gap exceeds
+	 * the ordinary chase cutoff, but claws can reach straight down. */
+	Place(target, 8, 0);
+	bot->s.origin[2] = target->s.origin[2] + 56;
+	bot->groundentity = target;
+	gi.linkentity(bot);
+	Look();
+	assert(BotCombat_Select(bot, &combat) == FindItem("Claws"));
+	Place(target, 165, 0);
+	Look();
+	assert(!BotCombat_Select(bot, &combat));
+	Hunter(1 << MUT_TENTACLES, ZULT_NONE);
+	for (int i = 0; i < 6 && !target->velocity[0]; ++i)
+		assert(BotCombat_InfectedMove(bot, &combat));
+	assert(bot->client->ps.stats[STAT_GRAPPLE_FLIGHT] == GRAPPLE_SURVIVOR);
+	assert(target->velocity[0] < -500);
+	/* A long cast has to lead a runner for the full flight, then
+	 * reel them in without tapping Use again to release the cable. */
+	Hunter(1 << MUT_TENTACLES, ZULT_NONE);
+	Place(target, 1090, -190);
+	target->velocity[1] = 300;
+	for (int i = 0; i < 9 && !target->velocity[0]; ++i)
+	{
+		Look();
+		assert(BotCombat_InfectedMove(bot, &combat));
+		VectorMA(target->s.origin, FRAMETIME, target->velocity, target->s.origin);
+		gi.linkentity(target);
+	}
+	assert(bot->client->ps.stats[STAT_GRAPPLE_FLIGHT] == GRAPPLE_SURVIVOR);
+	assert(target->velocity[0] < -500);
+	Hunter(1 << MUT_VOLATILE_SPORES, ZULT_NONE);
+	for (int i = 0; i < 3 && bot->client->deathmatch_round.spores == 2; ++i)
+		assert(BotCombat_InfectedMove(bot, &combat));
+	assert(bot->client->deathmatch_round.spores == 1);
+	edict_t *shot = &g_edicts[globals.num_edicts - 1];
+	assert(shot->owner == bot && shot->style == MOD_SPORE);
+	float travel = target->s.origin[0] / shot->velocity[0];
+	float height = shot->s.origin[2] + shot->velocity[2] * travel -
+		sv_gravity->value * .5f * travel * (travel + FRAMETIME);
+	assert(height > target->absmin[2] && height < target->absmax[2]);
+	Hunter(1 << MUT_LUNGE, ZULT_NONE);
+	target->s.origin[0] = 250;
+	gi.linkentity(target);
+	Look();
+	assert(BotCombat_InfectedMove(bot, &combat) && (movement.buttons & BUTTON_ATTACK));
+	/* Leave the route to a jump pad intact when charging from below
+	 * cannot reach the visible player. */
+	Hunter((1 << MUT_LUNGE) | (1 << MUT_LEAP), ZULT_NONE);
+	VectorSet(target->s.origin, 110, 0, 244);
+	gi.linkentity(target);
+	Look();
+	assert(combat.visible && !BotCombat_InfectedMove(bot, &combat));
+	Hunter(1 << MUT_LEAP, ZULT_NONE);
+	VectorSet(target->s.origin, 250, 0, 110);
+	gi.linkentity(target);
+	Look();
+	for (int i = 0; i < 3; ++i)
+		assert(BotCombat_InfectedMove(bot, &combat));
+	assert(movement.upmove > 0);
+	for (int u = ZULT_NONE + 1; u < ZULT_COUNT; ++u)
+	{
+		Hunter(0, u);
+		BotCombat_UseUltimate(bot, &combat);
+		if (u == ZULT_VOMIT || u == ZULT_QUANTUM_TUNNELING)
+		{
+			assert(DM_UltimateReady(bot));
+			assert(BotCombat_InfectedMove(bot, &combat));
+			assert(movement.buttons & BUTTON_ULTIMATE);
+		}
+		assert(!DM_UltimateReady(bot));
+		if (u != ZULT_QUANTUM_TUNNELING) assert(Z_Active(bot, u));
+		if (u == ZULT_MONSTROSITY)
+		{
+			assert(BotCombat_InfectedMove(bot, &combat));
+			assert(movement.upmove > 0);
+			shot = &g_edicts[globals.num_edicts - 1];
+			assert(shot->owner == bot && shot->style == MOD_BOULDER);
+		}
+		if (u == ZULT_WINGS)
+			assert(BotCombat_InfectedMove(bot, &combat) && movement.forwardmove > 0);
+	}
+	dm_match_mode = MATCH_DEATHMATCH;
+	gi.Pmove = Pmove;
+}
+
+static void
+CheckAirHunt(void)
+{
+	Hunter((1 << MUT_LUNGE) | (1 << MUT_TENTACLES), ZULT_WINGS);
+	gi.Pmove = Pmove;
+	/* A nearby survivor was already being chased when an occupied
+	 * helicopter came into view. The pilot is hidden inside its hull. */
+	Place(target, 180, -90);
+	edict_t *pilot = Spawn(3, 780);
+	pilot->client->deathmatch_round.in_round = true;
+	pilot->client->spawn_protect_framenum = 0;
+	edict_t *helicopter = G_Spawn();
+	helicopter->classname = "vehicle_plastic_helicopter";
+	VectorSet(helicopter->s.origin, 780, 180, 470);
+	SP_vehicle_plastic_helicopter(helicopter);
+	helicopter->activator = pilot;
+	pilot->target_ent = helicopter;
+	PP_HelicopterEnterPlayer(pilot, helicopter);
+	wall_up = true;
+	Look();
+	assert(combat.enemy != pilot - g_edicts);
+	wall_up = false;
+	Look();
+	assert(combat.visible && combat.enemy == pilot - g_edicts);
+
+	/* Fly across the hunter's path. Exercise actual bot steering,
+	 * collision, claw cooldowns, vehicle damage and pilot ejection. */
+	usercmd_t fly = {.sidemove = 200};
+	for (int frame = 0; frame < 120 && helicopter->health > 0; ++frame)
+	{
+		PP_HelicopterPilotCommand(helicopter, &fly, vec3_origin);
+		PP_HelicopterThink(helicopter);
+		Look();
+		BotCombat_UseUltimate(bot, &combat);
+		if (Z_Active(bot, ZULT_WINGS))
+			assert(BotCombat_InfectedMove(bot, &combat));
+		ClientBeginServerFrame(bot);
+		assert(!bot->client->deathmatch_round.lunge_frame);
+		assert(!bot->client->ps.stats[STAT_GRAPPLE_FLIGHT]);
+	}
+	assert(helicopter->s.origin[1] < -500 && bot->s.origin[2] > 350);
+	assert(helicopter->deadflag && helicopter->health <= 0);
+	assert(!PP_HelicopterForPilot(pilot) && pilot->solid == SOLID_BBOX);
+	dm_match_mode = MATCH_DEATHMATCH;
+}
+
+static void
+CheckHunterOrders(void)
+{
+	/* Start a real round. Keep only the movement recorder in place so
+	 * Bot_RunFrame has to choose the order, react and issue each input. */
+	Start();
+	Spawn(3, 900);
+	Bot_ResetLevel();
+	cvar_t *mode = Cvar("sv_matchmode", "0", 0);
+	mode->value = MATCH_ZOMBIES;
+	DM_ResetMode();
+	for (int i = 1; i <= 3; ++i)
+	{
+		gclient_t *client = g_edicts[i].client;
+		client->loadout.initialized = true;
+		client->loadout.mutations = (1 << MUT_UNNATURAL_SENSES) | (1 << MUT_VOLATILE_SPORES);
+		client->loadout.zombie_ultimate = ZULT_WINGS;
+	}
+	for (int i = 0; i <= 30; ++i)
+	{
+		level.time = ++level.framenum * FRAMETIME;
+		DM_ModeFrame();
+	}
+	for (int i = 1; i <= 3; ++i)
+	{
+		g_edicts[i].client->spawn_protect_framenum = 0;
+		if (DM_IsZombie(&g_edicts[i])) bot = &g_edicts[i];
+	}
+	assert(DM_IsZombie(bot) && bot->client->deathmatch_round.spores == 2);
+	target = &g_edicts[1 + (bot - g_edicts) % 3];
+	edict_t *other = &g_edicts[1 + (target - g_edicts) % 3];
+	Place(bot, 0, 0);
+	VectorClear(bot->client->v_angle);
+	bot->svflags |= SVF_BOT;
+	bot->groundentity = world;
+	VectorSet(target->s.origin, 400, 0, 200);
+	gi.linkentity(target);
+	Place(other, 900, 120);
+	wall_up = true;
+	gi.Pmove = RecordMove;
+	g_step_frame = true;
+	DM_ModeStats(bot);
+	BotOrders_Frame();
+	const bot_order_t *order = BotOrders_Get(bot);
+	assert(order->role == BOT_HUNT && order->focus == target - g_edicts);
+	/* Knowing the silhouette never allows a direct shot through a wall. */
+	const int aimed[] = {ZULT_VOMIT, ZULT_QUANTUM_TUNNELING};
+	for (int i = 0; i < ARRLEN(aimed); ++i)
+	{
+		bot->client->loadout.zombie_ultimate = aimed[i];
+		bot->client->deathmatch_round.ultimate_charge = DM_CHARGE_FULL;
+		BotCombat_Observe(bot, &combat);
+		BotCombat_UseUltimate(bot, &combat);
+		assert(!combat.visible && !BotCombat_InfectedMove(bot, &combat) && DM_UltimateReady(bot));
+	}
+	bot->client->loadout.zombie_ultimate = ZULT_WINGS;
+	/* Without a sighting, marker or Senses, the periodic search point
+	 * alone should not spend an ultimate. */
+	bot->client->loadout.mutations &= ~(1 << MUT_UNNATURAL_SENSES);
+	BotCombat_UseUltimate(bot, &combat);
+	assert(DM_UltimateReady(bot));
+	bot->client->loadout.mutations |= 1 << MUT_UNNATURAL_SENSES;
+	Bot_RunFrame();
+	/* The direct line runs through the wall. Gain altitude in the open
+	 * column on this side before moving onto the survivor's floor. */
+	assert(Z_Active(bot, ZULT_WINGS) && movement.upmove > 0 && !movement.forwardmove);
+	assert(movement.buttons == 0 && bot->client->deathmatch_round.spores == 2);
+	target->s.origin[0] = 315;
+	gi.linkentity(target);
+	level.framenum += 5;
+	level.time = level.framenum * FRAMETIME;
+	PlayerNoise(other, other->s.origin, PNOISE_WEAPON);
+	BotCombat_Observe(bot, &combat);
+	assert(!combat.visible && combat.heard_kind == BOT_HEARD_NONE);
+	Bot_RunFrame();
+	assert(order->point[0] == 315 && bot->client->deathmatch_round.spores == 2);
+
+	/* Switch from a protected target to a vulnerable one. A spore should
+	 * be aimed at the second survivor as soon as the wall opens. */
+	Place(target, 285, 0);
+	target->client->spawn_protect_framenum = level.framenum + 50;
+	Place(other, 360, 115);
+	wall_up = false;
+	for (int i = 0; i < 18 && bot->client->deathmatch_round.spores == 2; ++i)
+	{
+		level.time = ++level.framenum * FRAMETIME;
+		Bot_RunFrame();
+	}
+	assert(bot->client->deathmatch_round.spores == 1);
+	edict_t *shot = &g_edicts[globals.num_edicts - 1];
+	assert(shot->owner == bot && shot->style == MOD_SPORE && shot->velocity[1] > 100);
+	Bot_ClientRemoved(bot);
+	mode->value = MATCH_DEATHMATCH;
+	DM_ResetMode();
+	gi.Pmove = Pmove;
 }
 
 static void
@@ -565,6 +884,10 @@ CheckSurvivors(void)
 	dm_match_mode = MATCH_ZOMBIES;
 	bot->client->deathmatch_round.in_round = target->client->deathmatch_round.in_round = true;
 	target->client->deathmatch_round.infected = true;
+	target->client->deathmatch_round.zombie_active = ZULT_INVISIBILITY;
+	target->client->deathmatch_round.ultimate_end = level.framenum + 2;
+	Look();
+	assert(!combat.visible && !combat.enemy);
 	edict_t *other = Spawn(3, 300);
 	other->client->deathmatch_round.in_round = other->client->deathmatch_round.infected = true;
 	other->s.origin[1] = 95;
@@ -650,6 +973,53 @@ CheckTeamSupport(void)
 	BotOrders_Reset();
 }
 
+static void
+CheckHighLedge(void)
+{
+	Start();
+	VectorSet(target->s.origin, 300, 0, 800);
+	gi.linkentity(target);
+	wall_up = true;
+	Look();
+	assert(!combat.visible);
+	wall_up = false;
+	target->s.origin[0] = -200;
+	gi.linkentity(target);
+	Look();
+	assert(!combat.visible);
+	target->s.origin[0] = 200;
+	gi.linkentity(target);
+	Look();
+	assert(combat.visible && combat.enemy == 2 && combat.aim[2] >= 800);
+}
+
+static void
+CheckPatrols(void)
+{
+	Start();
+	BotOrders_Reset();
+	sv_team_deathmatch->value = 1;
+	Spawn(3, 800);
+	Spawn(4, 1200);
+	for (int i = 1; i <= 4; ++i)
+	{
+		Info_SetValueForKey(g_edicts[i].client->pers.userinfo, "skin", "soldier/green");
+		if (i > 1) g_edicts[i].svflags |= SVF_BOT;
+	}
+	BotOrders_Frame();
+	assert(BotOrders_Get(target)->role == BOT_REGROUP && BotOrders_Get(target)->ally == 1);
+	assert(BotOrders_Get(&g_edicts[4])->role == BOT_REGROUP && BotOrders_Get(&g_edicts[4])->ally == 3);
+	level.framenum += 50;
+	Place(&g_edicts[4], 875, 0);
+	BotOrders_Frame();
+	const bot_order_t *leader = BotOrders_Get(&g_edicts[3]);
+	const bot_order_t *follower = BotOrders_Get(&g_edicts[4]);
+	assert(leader->role == BOT_SWEEP && follower->role == BOT_SWEEP);
+	assert(VectorCompare(leader->point, follower->point));
+	sv_team_deathmatch->value = 0;
+	BotOrders_Reset();
+}
+
 int
 main(void)
 {
@@ -686,8 +1056,18 @@ main(void)
 	puts("A hit outranks other gunfire for a second; a new map forgets all sounds");
 	CheckSurvivors();
 	puts("Survivors cover allies, shoot while retreating and escape sideways without ammo");
+	CheckHunters();
+	puts("Infected bots aim tentacles, spores and boulders, lunge, leap and use all six ultimates");
+	CheckAirHunt();
+	puts("A winged zombie intercepts and claws down a moving helicopter");
+	CheckHunterOrders();
+	puts("Hidden survivor tracking, Wings on approach, clear-shot and spawn protection checks passed");
 	CheckTeamSupport();
 	puts("Team bots prioritize visible attackers and respect cover");
+	CheckHighLedge();
+	puts("Bots notice steep ledges ahead and respect walls and facing");
+	CheckPatrols();
+	puts("Disjoint pairs regroup and patrol");
 	CheckMemoryReport();
 	puts("Bot memory preserves weapon results and reports omitted threats");
 	CheckServerMenu();

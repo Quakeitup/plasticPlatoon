@@ -42,7 +42,7 @@ typedef struct
 	int boolean;
 } sm_trait_t;
 
-#define SM_MAX_KV 64
+#define SM_MAX_KV (64 + MR_COUNT)
 #define SM_MAX_MAPS 48
 #define SM_MAX_PLAYERS 32
 #define SM_MAX_ROSTER 24
@@ -377,7 +377,7 @@ static struct
 
 static struct
 {
-	qboolean active, mask;
+	qboolean active, mask, numeric;
 	char prompt[64], template_[192], buffer[64];
 } sm_input;
 
@@ -772,7 +772,14 @@ SM_BuildLimits(void)
 	SM_Choice("Score limit", SM_Get("fraglimit"), frags, NULL, ARRLEN(frags), "cmd ppmenu do set fraglimit",
 		"Frags, points, captures or round wins. 0 = no limit.");
 	SM_Choice("Time limit (minutes)", SM_Get("timelimit"), times, NULL, ARRLEN(times), "cmd ppmenu do set timelimit",
-		"The round ends after this long. 0 = no limit.");
+		"The match ends after this long. 0 = no limit.");
+	int mode = SM_GetInt("matchmode");
+	if (mode == MATCH_SURVIVAL || mode == MATCH_ZOMBIES)
+		SM_Choice("Round limit", SM_Get("sv_roundlimit"), frags, NULL, ARRLEN(frags), "cmd ppmenu do set sv_roundlimit",
+			"Total rounds including draws. 0 = no limit.");
+	else if (mode == MATCH_HILL)
+		SM_Choice("Hill time (seconds)", SM_Get("sv_hilltime"), times, NULL, ARRLEN(times), "cmd ppmenu do set sv_hilltime",
+			"Seconds between moves. 0 = fixed hill.");
 	SM_Header("Server");
 	SM_Choice("Player slots", SM_Get("maxclients"), slots, NULL, ARRLEN(slots), "cmd ppmenu do set maxclients",
 		"Humans and bots together. Takes effect on the next map.");
@@ -847,11 +854,62 @@ SM_BuildPlayer(int slot)
 }
 
 static void
+SM_ZombieRules(void)
+{
+	if (SM_GetInt("matchmode") != MATCH_ZOMBIES || !*SM_Get("sv_zombie_mutations"))
+		return;
+	static const char *const values[] = {"1", "2", "0"};
+	static const char *const labels[] = {"Use ruleset", "No bots", "Off"};
+	SM_Header("Zombies   Next round");
+	SM_Choice("Mutations", SM_Get("sv_zombie_mutations"), values, labels, ARRLEN(values),
+		"cmd ppmenu do set sv_zombie_mutations", "Restrict mutations for bots or everyone next round.");
+	SM_Choice("Zombie ultimates", SM_Get("sv_zombie_ultimates"), values, labels, ARRLEN(values),
+		"cmd ppmenu do set sv_zombie_ultimates", "Restrict zombie ultimates for bots or everyone next round.");
+}
+
+static void
+SM_ModeSettings(int mode)
+{
+	qboolean found = false;
+	for (int i = 0; i < MR_COUNT; ++i)
+	{
+		const pp_mode_rule_t *rule = &pp_mode_rules[i];
+		if ((int)rule->mode != mode || !*SM_Get(rule->cvar)) continue;
+		if (!found)
+		{
+			SM_Header(mode == MATCH_ZOMBIES || mode == MATCH_SURVIVAL ?
+				"Rules for next round" : "Mode settings");
+			found = true;
+		}
+		int value = Q_clamp(SM_GetInt(rule->cvar), rule->min, rule->max);
+		char command[64];
+		Com_sprintf(command, sizeof(command), "cmd ppmenu do set %s", rule->cvar);
+		if (rule->max == 1)
+		{
+			SM_Toggle(i == MR_CTF_AWAY ? "Flag can be away" : rule->label, value, command, rule->help);
+			continue;
+		}
+		sm_row_t *r = SM_Row(R_VALUE, rule->label);
+		Com_sprintf(r->value, sizeof(r->value), "%d%s", value, rule->suffix);
+		if (viddef.width < 520 * SCR_GetMenuScale())
+			Q_strlcpy(r->hint, rule->help, sizeof(r->hint));
+		else
+			Com_sprintf(r->hint, sizeof(r->hint), "%s. Select to enter %d to %d.", rule->help, rule->min, rule->max);
+		Com_sprintf(r->left, sizeof(r->left), "%s %d", command, Q_max(rule->min, value - rule->step));
+		Com_sprintf(r->right, sizeof(r->right), "%s %d", command, Q_min(rule->max, value + rule->step));
+		Com_sprintf(r->enter, sizeof(r->enter), "?%s (%d-%d)|%s %%s|2", rule->label, rule->min, rule->max, command);
+		r->locked = !sm.admin;
+	}
+	if (found)
+		SM_Action("Restore mode rules", "!Restore this mode from the ruleset?|cmd ppmenu do reset_mode",
+			"Clear overrides for this mode. Match flags and gear restrictions stay as set.", true);
+}
+
+static void
 SM_BuildModes(void)
 {
 	static const struct { const char *key, *label, *hint; } rules[] = {
 		{"weapons_stay", "Weapons stay", "Weapon pickups stay when taken."},
-		{"instant_items", "Instant items", "Powerups work at once."},
 		{"infinite_ammo", "Infinite ammo", "Nobody runs dry."},
 		{"falling_damage", "Falling damage", "Long falls hurt."},
 		{"spawn_farthest", "Spawn far away", "Respawn far from opponents."},
@@ -861,6 +919,21 @@ SM_BuildModes(void)
 		{"armor", "Armor pickups", "Armor on the map."},
 		{"same_map", "Stay on this map", "Ignore the rotation."},
 	};
+	if (SM_GetInt("coop"))
+	{
+		SM_Header("Co-op rescue");
+		for (int i = 0; i < ARRLEN(rescue_settings); ++i)
+		{
+			const char *name = rescue_settings[i].cvar;
+			int count = 0;
+			while (rescue_settings[i].choices[count]) ++count;
+			SM_Choice(rescue_settings[i].label, SM_Get(name), rescue_settings[i].choices, NULL,
+				count, va("cmd ppmenu do set %s", name), rescue_settings[i].hint);
+		}
+		SM_Toggle("Friendly fire", SM_GetInt("flag_friendly_fire"), "cmd ppmenu do flag friendly_fire",
+			"Teammates can hurt each other.");
+		return;
+	}
 	qboolean teams = !strcmp(SM_Get("mode"), "team");
 	int current = SM_GetInt("matchmode");
 	int choices[] = {MATCH_DEATHMATCH, MATCH_HILL, MATCH_SURVIVAL, teams ? MATCH_CTF : MATCH_ZOMBIES};
@@ -886,6 +959,8 @@ SM_BuildModes(void)
 	Q_strlcpy(r->enter, r->right, sizeof(r->enter));
 	Q_strlcpy(r->hint, "Left or right changes mode. Check the score limit after switching.", sizeof(r->hint));
 	r->locked = !sm.admin;
+	SM_ModeSettings(current);
+	SM_ZombieRules();
 	SM_Header("Match rules");
 	for (int i = 0; i < ARRLEN(rules); i++)
 	{
@@ -918,6 +993,7 @@ SM_BuildBots(void)
 	SM_Choice("Difficulty", SM_Get("bot_difficulty"), difficulty_values, difficulty_shown, ARRLEN(difficulty_values),
 		"cmd ppmenu do set bot_difficulty", "Reaction, aim and turning speed for every bot.");
 
+	SM_ZombieRules();
 	SM_Header("Behaviour");
 	SM_Toggle("Learning", SM_GetInt("bot_learning"), "cmd ppmenu do set bot_learning",
 		"Bots remember where they died, who beat them, which weapons work.");
@@ -1013,7 +1089,7 @@ SM_BuildAddBot(void)
 	SM_Header("New bot");
 	r = SM_Row(R_VALUE, "Name");
 	Q_strlcpy(r->value, *addbot_name ? addbot_name : "(automatic)", sizeof(r->value));
-	Q_strlcpy(r->enter, "?Bot name (up to 15, no spaces)|&addbot_name %s|0", sizeof(r->enter));
+	Q_strlcpy(r->enter, "?Bot name (15, no spaces)|&addbot_name %s|0", sizeof(r->enter));
 	Q_strlcpy(r->hint, "ENTER to type a name; leave it empty for an automatic one.", sizeof(r->hint));
 	r = SM_Row(R_VALUE, "Personality");
 	Q_strlcpy(r->value, sm.pers_count ? sm.pers[addbot_pers % sm.pers_count].name : "regular", sizeof(r->value));
@@ -1137,7 +1213,7 @@ SM_BuildServer(void)
 	SM_Header("Server");
 	SM_TextSetting("Name", SM_Get("hostname"), "Server name", "cmd ppmenu do set hostname \"%s\"", false,
 		"What the server browser shows.");
-	SM_TextSetting("Join password", SM_GetInt("password_set") ? "set" : "none", "Join password (empty for none)",
+	SM_TextSetting("Join password", SM_GetInt("password_set") ? "set" : "none", "Join password (or blank)",
 		"cmd ppmenu do set password \"%s\"", true, "People need it to connect.");
 	SM_Header("Voting");
 	SM_Toggle("Players can vote", SM_GetInt("vote_allow"), "cmd ppmenu do set vote_allow",
@@ -1310,6 +1386,7 @@ SM_Run(const char *command)
 		memset(&sm_input, 0, sizeof(sm_input));
 		sm_input.active = true;
 		sm_input.mask = mask && *mask == '1';
+		sm_input.numeric = mask && *mask == '2';
 		Q_strlcpy(sm_input.prompt, prompt, sizeof(sm_input.prompt));
 		Q_strlcpy(sm_input.template_, template_, sizeof(sm_input.template_));
 		return;
@@ -1488,13 +1565,13 @@ SM_Draw(void)
 			SM_Fill(x + 12, ry, w - 36, row_h - 1, PP_UI_FOCUS);
 			SM_Fill(x + 12, ry, 3, row_h - 1, PP_UI_BRASS);
 		}
-		/* Leave a character of space before the actual value, even at 240px. */
+		/* The arrow pair takes 22 pixels. Include the gap in the 24-pixel allowance. */
 		int slider_width = w < 360 ? 32 : 96;
-		int value_chars = r->locked ? 5 : r->type == R_TOGGLE ? 4 :
-			r->type == R_SLIDER ? slider_width / 8 + 6 :
-			Q_min((int)strlen(r->value), chars / 2) + (focused && *r->left ? 3 : 0);
+		int value_chars = r->locked ? 6 : r->type == R_TOGGLE ? 5 :
+			r->type == R_SLIDER ? slider_width / 8 + 7 :
+			Q_min((int)strlen(r->value), chars / 2) + (focused && *r->left ? 3 : 1);
 		SM_Text(x + 24, ry + 3, r->label, r->type == R_INFO || r->locked || (r->accent && !focused),
-			Q_max(1, (valx - x - 24) / 8 - value_chars - 1), 1);
+			Q_max(1, (valx - x - 24) / 8 - value_chars), 1);
 		if (r->locked)
 		{
 			SM_TextRight(valx, ry + 3, "admin", true, 8);
@@ -1554,7 +1631,8 @@ SM_Draw(void)
 	if (sm.toast[0] && Sys_Milliseconds() - sm.toast_time < 5000)
 		SM_Text(x + 12, y + h - 14, sm.toast, true, chars + 2, 1);
 	else
-		SM_Text(x + 12, y + h - 14, "UP/DOWN select   LEFT/RIGHT change   ENTER open   ESC back", true, chars + 2, 1);
+		SM_Text(x + 12, y + h - 14, chars < 32 ? "< > CHANGE   A SELECT" :
+			"UP/DOWN select   LEFT/RIGHT change   ENTER open   ESC back", true, chars + 2, 1);
 
 	/* overlays */
 	if (sm_confirm.active || sm_input.active)
@@ -1593,6 +1671,15 @@ SM_Draw(void)
  * Keys
  * ---------------------------------------------------------------------- */
 
+static void
+SM_SubmitInput(const char *value)
+{
+	char command[256];
+	Com_sprintf(command, sizeof(command), sm_input.template_, value);
+	memset(&sm_input, 0, sizeof(sm_input));
+	SM_Run(command);
+}
+
 static const char *
 SM_Key(int key)
 {
@@ -1618,23 +1705,20 @@ SM_Key(int key)
 	if (sm_input.active)
 	{
 		int n = (int)strlen(sm_input.buffer);
-		if (key == K_ENTER || key == K_KP_ENTER)
+		if (menu_key == K_ENTER)
 		{
-			char command[256];
-			sm_input.active = false;
-			Com_sprintf(command, sizeof(command), sm_input.template_, sm_input.buffer);
-			SM_Run(command);
+			SM_SubmitInput(sm_input.buffer);
 			return menu_in_sound;
 		}
-		if (key == K_ESCAPE)
+		if (menu_key == K_ESCAPE)
 		{
-			sm_input.active = false;
+			memset(&sm_input, 0, sizeof(sm_input));
 			return menu_out_sound;
 		}
-		if (key == K_BACKSPACE && n)
+		if (menu_key == K_BACKSPACE && n)
 			sm_input.buffer[n - 1] = 0;
-		else if (key >= 32 && key < 127 && key != '"' && key != ';' && key != '\\' && key != '$' && key != '%' &&
-			n < (int)sizeof(sm_input.buffer) - 1)
+		else if (sm_input.numeric ? key >= '0' && key <= '9' && n < 4 :
+			Keyboard_CommandChar(key) && n < (int)sizeof(sm_input.buffer) - 1)
 		{
 			sm_input.buffer[n] = (char)key;
 			sm_input.buffer[n + 1] = 0;
@@ -1707,12 +1791,14 @@ SM_Key(int key)
 		case K_ENTER:
 			if (!r || !SM_Selectable(r))
 				return NULL;
-			if (r->locked)
+			SM_Run(r->locked ? "?Admin password|cmd ppmenu login \"%s\"|1" : r->enter);
+			if (sm_input.active && Keyboard_Wanted(key))
 			{
-				SM_Run("?Admin password|cmd ppmenu login \"%s\"|1");
-				return menu_in_sound;
+				sm_input.active = false;
+				Keyboard_Open(sm_input.prompt, "", sm_input.numeric ? 5 : sizeof(sm_input.buffer),
+					sm_input.numeric ? KB_NUMBER : KB_COMMAND, sm_input.mask, SM_SubmitInput);
+				return NULL;
 			}
-			SM_Run(r->enter);
 			return menu_in_sound;
 	}
 	return NULL;

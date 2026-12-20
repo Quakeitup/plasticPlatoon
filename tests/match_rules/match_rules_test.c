@@ -9,10 +9,10 @@
 static cvar_t zero, one = {.value = 1}, empty = {.string = ""};
 static cvar_t *Cvar(const char *name, const char *value, int flags)
 {
-	static cvar_t vars[16];
-	static char names[16][32];
+	static cvar_t vars[16 + MR_COUNT];
+	static char names[16 + MR_COUNT][32];
 	(void)flags;
-	for (int i = 0; i < 16; i++)
+	for (int i = 0; i < ARRLEN(vars); i++)
 	{
 		if (!names[i][0])
 		{
@@ -120,6 +120,17 @@ TestLocalPlaytest(edict_t *player)
 	client->pers.health = client->pers.max_health = 100;
 	QM_ApplyDeathmatchUpgrades(player);
 	assert(kit->ultimate == ULT_MEDIC && DM_UltimateReady(player));
+	dm_match_mode = MATCH_ZOMBIES;
+	client->deathmatch_round.infected = true;
+	for (int id = 1; id < ZULT_COUNT; ++id)
+	{
+		QM_TestUltimate(player, id);
+		assert(kit->ultimate == ULT_MEDIC && kit->zombie_ultimate == id && DM_UltimateReady(player));
+	}
+	QM_TestUltimate(player, ZULT_COUNT);
+	assert(kit->zombie_ultimate == ZULT_MONSTROSITY);
+	client->deathmatch_round.infected = false;
+	dm_match_mode = MATCH_DEATHMATCH;
 	enabled->value = 0;
 	Admin_ClientDisconnect(player);
 	puts("Local playtest unlocks, switches, respawn and isolation passed");
@@ -239,6 +250,299 @@ TestQuartermasterRules(edict_t *player)
 	level.intermission_state = 0;
 	game.maxclients = max_clients;
 	puts("Shared purchases, server grants, filtered shop, tier caps, economy and recharge passed");
+}
+
+static void
+TestZombieShopping(edict_t *player)
+{
+	int max_clients = game.maxclients;
+	gclient_t *client = player->client;
+	dm_loadout_t *kit = &client->loadout;
+	quartermaster_t *shop = &client->quartermaster;
+	game.maxclients = 1;
+	player->svflags = 0;
+	dm_match_mode = MATCH_ZOMBIES;
+	level.intermission_state = INTERMISSION_QUARTERMASTER;
+	PP_RulesDefault(&pp_rules);
+	kit->preferred_perks = kit->owned_perks = 1u << PERK_PARACHUTE;
+	kit->preferred_ultimate = ULT_HELICOPTER;
+	kit->owned_ultimates = 1u << ULT_HELICOPTER;
+	QM_Enter(player);
+	assert(shop->page == QM_PAGE_PERKS && !QM_Frame() && strstr(last_layout, "qmrules 31 55555 "));
+	QM_Shortcut(player, "2");
+	assert(!QM_Frame() && strstr(last_layout, "Helicopter"));
+	QM_Shortcut(player, "4");
+	assert(shop->page == QM_PAGE_MUTATIONS && !QM_Frame());
+	assert(strstr(last_layout, "qmmuts") && strstr(last_layout, "Unnatural Senses"));
+	assert(strstr(last_layout, "qmrules 31 55555 "));
+	shop->progress.sprues = 24;
+	QM_Shortcut(player, "select");
+	assert(shop->progress.sprues == 24 && !kit->mutations && !kit->owned_mutations);
+	shop->progress.sprues = 200;
+	QM_Shortcut(player, "select");
+	QM_Shortcut(player, "down");
+	QM_Shortcut(player, "select");
+	unsigned pair = (1u << MUT_LUNGE) | (1u << MUT_LEAP);
+	assert(kit->mutations == pair && kit->owned_mutations == pair && shop->progress.sprues == 125);
+	QM_Shortcut(player, "down");
+	QM_Shortcut(player, "select");
+	assert(strstr(shop->feedback, "Unequip") && kit->mutations == pair && shop->progress.sprues == 125);
+	QM_Shortcut(player, "4");
+	QM_Shortcut(player, "select");
+	assert(kit->mutations == (1u << MUT_LEAP));
+	QM_Shortcut(player, "select");
+	assert(kit->mutations == pair && shop->progress.sprues == 125);
+	QM_Shortcut(player, "5");
+	assert(shop->page == QM_PAGE_ZOMBIE_ULTIMATES && !QM_Frame());
+	assert(strstr(last_layout, "qmzults") && strstr(last_layout, "Quantum Tunneling"));
+	QM_Shortcut(player, "select");
+	assert(kit->zombie_ultimate == ZULT_VOMIT && shop->progress.sprues == 75);
+	QM_Shortcut(player, "down");
+	QM_Shortcut(player, "select");
+	assert(kit->zombie_ultimate == ZULT_VOMIT && shop->progress.sprues == 75);
+	shop->progress.sprues += 25;
+	QM_Shortcut(player, "select");
+	assert(kit->zombie_ultimate == ZULT_RAGE && !shop->progress.sprues);
+	assert(kit->owned_zombie_ultimates == ((1u << ZULT_VOMIT) | (1u << ZULT_RAGE)));
+	assert(kit->ultimate == ULT_HELICOPTER && kit->perks == (1u << PERK_PARACHUTE));
+	client->deathmatch_round.infected = true;
+	QM_Enter(player);
+	assert(shop->page == QM_PAGE_MUTATIONS && !QM_Frame());
+	assert(strstr(last_layout, "qmrules 24 55555 ") && !strstr(last_layout, "PERKS"));
+	QM_Shortcut(player, "3");
+	assert(shop->page == QM_PAGE_MUTATIONS);
+	QM_Shortcut(player, "prev");
+	assert(shop->page == QM_PAGE_ZOMBIE_ULTIMATES);
+	QM_Shortcut(player, "select");
+	assert(kit->zombie_ultimate == ZULT_VOMIT && kit->ultimate == ULT_HELICOPTER);
+	QM_Shortcut(player, "next");
+	assert(shop->page == QM_PAGE_MUTATIONS);
+
+	dm_match_mode = MATCH_DEATHMATCH;
+	level.intermission_state = INTERMISSION_WAITING;
+	game.maxclients = max_clients;
+	puts("Zombie shopping, separate survivor gear, slot limits and tabs passed");
+}
+
+static void
+TestZombieServerRules(edict_t *player)
+{
+	gclient_t *client = player->client;
+	dm_loadout_t *kit = &client->loadout;
+	quartermaster_t *shop = &client->quartermaster;
+	int max_clients = game.maxclients;
+	game.maxclients = 1;
+	dm_match_mode = MATCH_ZOMBIES;
+	level.intermission_state = INTERMISSION_QUARTERMASTER;
+	PP_RulesDefault(&pp_rules);
+	pp_rules.mutations[MUT_LUNGE].state = RULE_DISABLED;
+	pp_rules.mutations[MUT_LEAP].cost = 13;
+	pp_rules.mutations[MUT_FEAST].state = RULE_UNLOCKED;
+	pp_rules.mutations[MUT_CARAPACE].state = RULE_FORCED;
+	pp_rules.zombie_ultimates[ZULT_WINGS].state = RULE_FORCED;
+	pp_rules.zombie_spawn_charge = 50;
+	pp_rules.zombie_recharge_seconds = 2;
+	client->deathmatch_round.infected = true;
+	DM_ZombieSpawn(player);
+	assert(Z_HasMutation(player, MUT_CARAPACE) && !kit->owned_mutations);
+	assert(kit->zombie_ultimate == ZULT_WINGS && !kit->owned_zombie_ultimates);
+	assert(client->deathmatch_round.ultimate_charge == DM_CHARGE_FULL / 2);
+	for (int frame = 0; frame < 10; ++frame) DM_LoadoutFrame(player);
+	assert(DM_UltimateReady(player));
+	shop->progress.sprues = 13;
+	QM_Enter(player);
+	assert(shop->page == QM_PAGE_MUTATIONS && shop->row == MUT_LEAP && !QM_Frame());
+	assert(!strstr(last_layout, "Lunge") && strstr(last_layout, "FORCED") && strstr(last_layout, "FREE"));
+	assert(strstr(last_layout, "qmrules 8 55555 ") && strstr(last_layout, "Mutations 1/2"));
+	QM_Shortcut(player, "select");
+	assert(!shop->progress.sprues && kit->preferred_mutations == (1u << MUT_LEAP));
+	assert(kit->owned_mutations == kit->preferred_mutations);
+	QM_Shortcut(player, "select");
+	shop->row = MUT_FEAST;
+	QM_Shortcut(player, "select");
+	assert(Z_HasMutation(player, MUT_FEAST) && !kit->preferred_mutations);
+	shop->row = MUT_CARAPACE;
+	QM_Shortcut(player, "select");
+	assert(strstr(shop->feedback, "Required") && Z_HasMutation(player, MUT_CARAPACE));
+
+	/* No selectable tabs must be safe with the survivor shop still open. */
+	pp_rules.mutation_slots = 1;
+	kit->initialized = false;
+	QM_Enter(player);
+	assert(shop->ready && kit->mutations == (1u << MUT_CARAPACE));
+	QM_Shortcut(player, "next");
+	QM_Shortcut(player, "select");
+	assert(shop->ready && !shop->progress.sprues);
+
+	/* Bot restrictions cover granted abilities, HUD and purchases. */
+	Player(player, client);
+	player->svflags |= SVF_BOT;
+	client->deathmatch_round.infected = true;
+	pp_rules.bot_mutations = pp_rules.bot_zombie_ultimates = false;
+	pp_rules.mutation_slots = 2;
+	shop->progress.sprues = 100;
+	DM_ZombieSpawn(player);
+	client->deathmatch_round.ultimate_charge = DM_CHARGE_FULL;
+	DM_LoadoutStats(player);
+	assert(!Z_HasMutation(player, MUT_CARAPACE) && !DM_UltimateReady(player));
+	assert(!client->ps.stats[STAT_DM_PERKS] && !client->ps.stats[STAT_DM_ULTIMATE]);
+	assert(!client->pers.inventory[ITEM_INDEX(FindItem("Jacket Armor"))]);
+	QM_Enter(player);
+	assert(shop->ready && shop->progress.sprues == 100);
+	pp_rules.bot_mutations = true;
+	QM_Enter(player);
+	assert(kit->mutations == ((1u << MUT_CARAPACE) | (1u << MUT_LEAP)));
+	assert(shop->progress.sprues == 87 && !DM_UltimateReady(player));
+
+	/* One allowed mutation and one ultimate at custom prices. */
+	Player(player, client);
+	player->svflags |= SVF_BOT;
+	client->deathmatch_round.infected = true;
+	PP_RulesDefault(&pp_rules);
+	pp_rules.mutation_slots = 1;
+	for (int i = 0; i < MUT_COUNT; ++i)
+		pp_rules.mutations[i].state = i == MUT_BLOAT ? RULE_PURCHASABLE : RULE_DISABLED;
+	for (int i = 1; i < ZULT_COUNT; ++i)
+		pp_rules.zombie_ultimates[i].state = i == ZULT_MONSTROSITY ? RULE_PURCHASABLE : RULE_DISABLED;
+	pp_rules.mutations[MUT_BLOAT].cost = 11;
+	pp_rules.zombie_ultimates[ZULT_MONSTROSITY].cost = 9;
+	shop->progress.sprues = 20;
+	QM_Enter(player);
+	assert(!shop->progress.sprues && kit->mutations == (1u << MUT_BLOAT));
+	assert(kit->zombie_ultimate == ZULT_MONSTROSITY);
+	PP_RulesDefault(&pp_rules);
+	dm_match_mode = MATCH_DEATHMATCH;
+	level.intermission_state = INTERMISSION_WAITING;
+	game.maxclients = max_clients;
+	puts("Zombie server grants, filtered tabs, charge settings, bot restrictions and custom costs passed");
+}
+
+static void
+TestZombieBotShopping(edict_t *bot)
+{
+	int max_clients = game.maxclients;
+	gclient_t *client = bot->client;
+	dm_loadout_t *kit = &client->loadout;
+	quartermaster_t *shop = &client->quartermaster;
+	unsigned pair = (1u << MUT_LUNGE) | (1u << MUT_LEAP);
+	game.maxclients = 2;
+	dm_match_mode = MATCH_ZOMBIES;
+	level.intermission_state = INTERMISSION_QUARTERMASTER;
+	bot->svflags |= SVF_BOT;
+
+	/* Slot 1 prefers Clawed Feet and Rage. Even as a survivor it can
+	 * prepare cheaper options without exceeding its actual balance. */
+	QM_Enter(bot);
+	assert(shop->ready && !kit->mutations && !kit->zombie_ultimate);
+	shop->progress.sprues = 100;
+	QM_Enter(bot);
+	assert(!shop->progress.sprues && kit->mutations == (1u << MUT_LEAP));
+	assert(kit->zombie_ultimate == ZULT_VOMIT && !Z_HasMutation(bot, MUT_LEAP));
+	shop->progress.sprues = 25;
+	QM_Enter(bot);
+	assert(!shop->progress.sprues && kit->mutations == pair);
+	shop->progress.sprues = 125;
+	QM_Enter(bot);
+	assert(kit->perks && kit->ultimate && kit->mutations == pair && kit->zombie_ultimate == ZULT_VOMIT);
+	unsigned perks = kit->perks;
+	int ultimate = kit->ultimate;
+
+	/* Simulate small match awards until the same bot has equipped
+	 * everything. The full catalog costs 2,700 including the starter kit. */
+	shop->progress.sprues = 0;
+	unsigned used = 0, castable = 0;
+	for (int earned = 125; earned <= 2700; earned += 25)
+	{
+		InitClientResp(client);
+		client->deathmatch_round.infected = true;
+		if (earned > 125)
+			shop->progress.sprues += 25;
+		QM_Enter(bot);
+		assert(shop->ready && shop->progress.sprues >= 0);
+		assert(kit->perks == perks && kit->ultimate == ultimate);
+		assert(!(kit->mutations & ~kit->owned_mutations));
+		assert(kit->owned_zombie_ultimates & (1u << kit->zombie_ultimate));
+		DM_ZombieSpawn(bot);
+		int equipped = 0;
+		for (int i = 0; i < MUT_COUNT; ++i)
+			if (Z_HasMutation(bot, i))
+				equipped++;
+		assert(equipped == QM_MUTATION_SLOTS);
+		assert(kit->mutations & ((1u << MUT_LEAP) | (1u << MUT_CLAWED_FEET) | (1u << MUT_TENTACLES)));
+		assert(client->deathmatch_round.spores == (Z_HasMutation(bot, MUT_VOLATILE_SPORES) ? 2 : 0));
+		assert(client->pers.inventory[ITEM_INDEX(FindItem("Jacket Armor"))] ==
+			(Z_HasMutation(bot, MUT_CARAPACE) ? 50 : 0));
+		used |= kit->mutations;
+		castable |= 1u << kit->zombie_ultimate;
+	}
+	assert(!shop->progress.sprues);
+	assert(used == (1u << MUT_COUNT) - 1 && castable == (1u << ZULT_COUNT) - 2);
+	dm_match_mode = MATCH_DEATHMATCH;
+	level.intermission_state = INTERMISSION_WAITING;
+	game.maxclients = max_clients;
+	puts("Survivor bot preparation, paid zombie rotations and spawn effects passed");
+}
+
+static void
+TestZombieBotSpawnShopping(edict_t *bot)
+{
+	gclient_t *client = bot->client;
+	dm_loadout_t *kit = &client->loadout;
+	int *wallet = &client->quartermaster.progress.sprues;
+	dm_match_mode = MATCH_ZOMBIES;
+	PP_RulesDefault(&pp_rules);
+	pp_rules.zombie_spawn_charge = 100;
+	bot->svflags |= SVF_BOT;
+	client->deathmatch_round.in_round = client->deathmatch_round.infected = true;
+
+	/* Slot 2 has exactly enough to buy Tentacles on infection. Earnings
+	 * after spawning must wait for the next life, not the next map. */
+	*wallet = 250;
+	DM_ZombieSpawn(bot);
+	assert(!*wallet && Z_HasMutation(bot, MUT_TENTACLES) && !kit->zombie_ultimate);
+	QM_CreditSprues(bot, 250, true);
+	assert(*wallet == 250 && !DM_UltimateReady(bot));
+	DM_ZombieSpawn(bot);
+	assert(!*wallet && Z_HasMutation(bot, MUT_FEAST) && Z_HasMutation(bot, MUT_TENTACLES));
+	assert(kit->zombie_ultimate == ZULT_INVISIBILITY && DM_UltimateReady(bot));
+	DM_UseUltimate(bot);
+	assert(Z_Active(bot, ZULT_INVISIBILITY));
+	QM_CreditSprues(bot, 500, false);
+	DM_ZombieSpawn(bot);
+	assert(*wallet == 500 && kit->zombie_ultimate == ZULT_INVISIBILITY);
+
+	/* The next kit specializes in flight. Keep enough for Wings even on a
+	 * tight budget, and apply the spawn charge to the new purchase. */
+	Player(bot, client);
+	bot->svflags |= SVF_BOT;
+	client->deathmatch_round.in_round = client->deathmatch_round.infected = true;
+	kit->bot_zombie_plan = 1;
+	*wallet = 200;
+	DM_ZombieSpawn(bot);
+	assert(!*wallet && kit->zombie_ultimate == ZULT_WINGS && DM_UltimateReady(bot));
+	DM_UseUltimate(bot);
+	assert(Z_Active(bot, ZULT_WINGS));
+
+	/* Honor the host's opening equipment and access switches even if a
+	 * different plan is affordable. A free unlock can fill the last slot. */
+	Player(bot, client);
+	bot->svflags |= SVF_BOT;
+	client->deathmatch_round.in_round = client->deathmatch_round.infected = true;
+	pp_rules.mutations[MUT_CLAWED_FEET].state = RULE_EQUIPPED;
+	pp_rules.mutations[MUT_FEAST].state = RULE_UNLOCKED;
+	pp_rules.zombie_ultimates[ZULT_WINGS].state = RULE_EQUIPPED;
+	pp_rules.bot_mutations = pp_rules.bot_zombie_ultimates = false;
+	*wallet = 500;
+	DM_ZombieSpawn(bot);
+	assert(*wallet == 500 && !Z_HasMutation(bot, MUT_CLAWED_FEET) && !DM_UltimateReady(bot));
+	pp_rules.bot_mutations = pp_rules.bot_zombie_ultimates = true;
+	DM_ZombieSpawn(bot);
+	assert(*wallet == 500 && !kit->owned_mutations && !kit->owned_zombie_ultimates);
+	assert(Z_HasMutation(bot, MUT_CLAWED_FEET) && Z_HasMutation(bot, MUT_FEAST));
+	assert(kit->zombie_ultimate == ZULT_WINGS && DM_UltimateReady(bot));
+	PP_RulesDefault(&pp_rules);
+	dm_match_mode = MATCH_DEATHMATCH;
+	puts("Infected bot spawn purchases, live earnings, flight, grants and bot restrictions passed");
 }
 
 static void
@@ -460,7 +764,7 @@ KnifeDeath(edict_t *self, edict_t *inflictor, edict_t *attacker, int damage, vec
 }
 
 static void
-TestZombieKnife(edict_t *zombie, edict_t *human)
+TestZombieClaws(edict_t *zombie, edict_t *human)
 {
 	vec3_t dir = {1, 0, 0}, normal = {-1, 0, 0};
 
@@ -472,14 +776,52 @@ TestZombieKnife(edict_t *zombie, edict_t *human)
 	human->client->pers.inventory[ITEM_INDEX(FindItem("Body Armor"))] = 150;
 	human->client->spawn_protect_framenum = level.framenum + 1;
 	T_Damage(human, zombie, zombie, dir, human->s.origin, normal, 10, 0,
-		DAMAGE_NO_KNOCKBACK, MOD_KNIFE);
+		DAMAGE_NO_KNOCKBACK, MOD_CLAWS);
 	assert(human->health == 200);
 	human->client->spawn_protect_framenum = 0;
 	T_Damage(human, zombie, zombie, dir, human->s.origin, normal, 10, 0,
-		DAMAGE_NO_KNOCKBACK, MOD_KNIFE);
-	assert(human->health == 0 && human->deadflag == DEAD_DEAD);
+		DAMAGE_NO_KNOCKBACK, MOD_CLAWS);
+	assert(human->health > 190 && human->health < 200 && !human->deadflag);
+	int saved = level.framenum;
+	gi.trace = KnifeTrace;
+	knife_blocked = false;
+	VectorSet(knife_target, 64, 0, 0);
+	memset(human->client->pers.inventory, 0, sizeof(human->client->pers.inventory));
+	human->health = 1000;
+	zombie->client->loadout.mutations = 1 << MUT_LUNGE;
+	zombie->client->buttons = BUTTON_ATTACK;
+	zombie->client->pers.weapon = FindItem("Claws");
+	deathmatch_round_t *r = &zombie->client->deathmatch_round;
+	Weapon_Claws(zombie);
+	assert(human->health == 955 && meansOfDeath == MOD_CLAWS);
+	level.framenum += 3;
+	Weapon_Claws(zombie);
+	assert(human->health == 865 && meansOfDeath == MOD_LUNGE);
+	/* The same victim cannot take a second hit during the dash. */
+	++level.framenum;
+	Weapon_Claws(zombie);
+	assert(human->health == 865);
+	level.framenum += 20;
+	r->zombie_active = ZULT_MONSTROSITY;
+	r->ultimate_end = level.framenum + 600;
+	zombie->client->loadout.mutations = 0;
+	VectorSet(knife_target, 100, 0, 0);
+	Weapon_Claws(zombie);
+	assert(human->health == 735 && meansOfDeath == MOD_PUNCH);
+	knife_blocked = true;
+	level.framenum += 6;
+	Weapon_Claws(zombie);
+	assert(human->health == 735);
+	r->zombie_active = ZULT_RAGE;
+	level.framenum += 10;
+	knife_blocked = false;
+	VectorSet(knife_target, 64, 0, 0);
+	for (int i = 0; i < 20; ++i, ++level.framenum) Weapon_Claws(zombie);
+	assert(human->health == 735 - 7 * 45);
+	level.framenum = saved;
+	gi.trace = NULL;
 	dm_match_mode = MATCH_DEATHMATCH;
-	puts("Zombie knife, spawn protection, armor and overhealth passed");
+	puts("Claws, lunge damage, punch reach, cover, Rage timing and armor passed");
 }
 
 static void
@@ -943,11 +1285,19 @@ main(void)
 	Player(&edicts[1], &clients[1]);
 	TestQuartermasterRules(&edicts[1]);
 	Player(&edicts[1], &clients[1]);
+	TestZombieShopping(&edicts[1]);
+	Player(&edicts[1], &clients[1]);
+	TestZombieServerRules(&edicts[1]);
+	Player(&edicts[2], &clients[2]);
+	TestZombieBotShopping(&edicts[2]);
+	Player(&edicts[3], &clients[0]);
+	TestZombieBotSpawnShopping(&edicts[3]);
+	Player(&edicts[1], &clients[1]);
 	Player(&edicts[2], &clients[2]);
 	TestKnifeSwings(&edicts[1], &edicts[2]);
 	Player(&edicts[1], &clients[1]);
 	Player(&edicts[2], &clients[2]);
-	TestZombieKnife(&edicts[1], &edicts[2]);
+	TestZombieClaws(&edicts[1], &edicts[2]);
 	Player(&edicts[1], &clients[1]);
 	Player(&edicts[2], &clients[2]);
 	TestBounty(&edicts[1], &edicts[2]);

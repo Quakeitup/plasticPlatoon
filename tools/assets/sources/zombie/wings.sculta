@@ -1,0 +1,20 @@
+# Flexible membrane under the fingers. Left and right rotate around their roots.
+def sail(s) = tar(extrude2d([(s*3,14),(s*11,23),(s*20,32),(s*30,29),(s*37,23),(s*43,10),(s*35,12),(s*31,10),(s*27,3),(s*23,8),(s*19,8),(s*16,3),(s*13,8),(s*9,9),(s*5,5)],-0.58,0.58) | rot(90,0,0) | rot(0,0,90) | move(-6,0,0))
+def knuckle(s) = ink(sweep(quad(0,0,2.91,2.91),[(-5,s*2,12),(-6,s*10,23),(-6,s*20,32),(-6,s*30,29),(-6,s*37,23),(-6,s*43,10)],scale_end=0.26))
+def ridge(s,y,z) = ash(sweep(quad(0,0,1.87,1.87),[(-6,s*20,32),(-6,s*(y*0.41+15),19),(-6,s*y,z)],scale_end=0.42))
+def thumb(s) = ash(spike(-6,19*s,29.6,2.97,9,0,-1.75*s))
+LSail = sail(1)
+RSail = sail(-1)
+LKnuckle = knuckle(1)
+RKnuckle = knuckle(-1)
+LRidgeA = ridge(1,27,3)
+LRidgeB = ridge(1,16,3)
+RRidgeA = ridge(-1,27,3)
+RRidgeB = ridge(-1,16,3)
+LThumb = thumb(1)
+RThumb = thumb(-1)
+LHook = ink(stud(-6,6,12,2.23,2.91,4.01))
+RHook = ink(stud(-6,-6,12,2.23,2.91,4.01))
+# Fixed root under both hinges. Slope down into the back of the tunic so
+# the crouch offset still leaves the roots seated against the jacket.
+Mount = ink(forward([(-6.72,ring(0,13,3.23,2.61)),(-4.05,ring(0,12.47,3.58,3.01)),(1.57,ring(0,10.11,2.21,2.52))]))

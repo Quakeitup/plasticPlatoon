@@ -8,24 +8,16 @@ static qboolean
 Bot_AirSupportClear(edict_t *ent, const bot_combat_t *combat, vec3_t angles)
 {
 	const pp_airstrike_params_t *strike = &PP_Weapon_GetParams(WEAP_PP_AIRSTRIKE_MARKER)->airstrike;
-	vec3_t eye, forward, right, center, delta;
-	VectorCopy(ent->s.origin, eye);
-	eye[2] += ent->viewheight;
-	AngleVectors(angles, forward, right, NULL);
-	Mortar_FindTarget(ent, eye, forward, center);
+	vec3_t center, delta, points[AIR_MAX_BOMBS];
+	int count = DM_AirTargets(ent, angles, center, points);
 	VectorSubtract(combat->last_seen, center, delta);
-	if (VectorLength(delta) > strike->radius * .5f)
+	if (!count || VectorLength(delta) > strike->radius * .5f)
 		return false;
 
 	/* Avoid calling the pass across a teammate, including the outer markers. */
-	for (int i = 0; i < strike->bombs_count; i++)
-	{
-		vec3_t point;
-		int offset = ((i + 1) / 2) * ((i & 1) ? 1 : -1);
-		VectorMA(center, offset * strike->bomb_spacing_units, right, point);
-		if (!BotCombat_ClearBlast(ent, point, strike->radius * .6f))
+	for (int i = 0; i < count; i++)
+		if (!BotCombat_ClearBlast(ent, points[i], strike->radius * .6f))
 			return false;
-	}
 	return true;
 }
 

@@ -498,7 +498,9 @@ R_AliasProjectAndClipTestFinalVert( const entity_t *currententity, finalvert_t *
 	z = fv->xyz[2];
 	zi = 1.0 / z;
 
-	fv->cv.zi = PP_AliasDepthKey(zi, s_ziscale, currententity->flags & RF_WEAPONMODEL);
+	/* Survivor shells use foreground depth with ordinary world projection. */
+	fv->cv.zi = PP_AliasDepthKey(zi, s_ziscale,
+		currententity->flags & (RF_WEAPONMODEL | RF_PP_SURVIVOR));
 
 	fv->cv.u = (x * aliasxscale * zi) + aliasxcenter;
 	fv->cv.v = (y * aliasyscale * zi) + aliasycenter;

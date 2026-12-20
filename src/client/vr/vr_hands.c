@@ -35,7 +35,7 @@ static attachment_t attachments[] = {
 #undef STANDARD
 #undef HELD
 
-static struct model_s *hands[2];
+static struct model_s *hands[2], *claws[2], *fists[2];
 
 void
 VR_RegisterHands(void)
@@ -44,6 +44,10 @@ VR_RegisterHands(void)
 	static const vec3_t wand_tip = {17.4f, 0, 2.4f};
 	hands[0] = R_RegisterModel("models/vr/hand_r.md2");
 	hands[1] = R_RegisterModel("models/vr/hand_l.md2");
+	claws[0] = R_RegisterModel("models/zombie/right.md2");
+	claws[1] = R_RegisterModel("models/zombie/left.md2");
+	fists[0] = R_RegisterModel("models/zombie/fist_r.md2");
+	fists[1] = R_RegisterModel("models/zombie/fist_l.md2");
 	for (size_t i = 0; i < ARRLEN(attachments); ++i)
 	{
 		attachments[i].model = R_RegisterModel(attachments[i].model_path);
@@ -90,19 +94,24 @@ VR_AddHands(refdef_t *scene, XrVector3f head, float yaw, const vec3_t center)
 
 	vec3_t aim;
 	bool aiming = VR_ControllerAim(aim);
-	const attachment_t *held = aiming ? HeldModel(ps) : NULL;
+	/* A role change can arrive while the previous weapon is still selected. */
+	bool infected = PP_InfectedView(ps->stats);
+	const attachment_t *held = aiming && !infected ? HeldModel(ps) : NULL;
 	const clientinfo_t *owner = CL_ColorClientinfo(cl.playernum);
 	for (int i = 0; i < 2; ++i)
 	{
 		int hand = i ? 1 - primary : primary;
 		XrPosef pose;
 		bool squeezed;
-		if (!hands[hand] || !VR_GripPose(hand, &pose, &squeezed)) continue;
+		struct model_s *model = infected && claws[hand] ? claws[hand] : hands[hand];
+		if (infected && ps->stats[STAT_DM_ULTIMATE] == ZULT_MONSTROSITY &&
+			ps->stats[STAT_DM_CHARGE] < 0 && fists[hand])
+			model = fists[hand];
+		if (!model || !VR_GripPose(hand, &pose, &squeezed)) continue;
 		bool carrying = held && (!i || CL_DualPistols(ps));
 		if (scene->num_entities > MAX_ENTITIES - (carrying ? 2 : 1)) continue;
 
-		entity_t ent = {.model = hands[hand], .flags = RF_MINLIGHT | RF_NOSHADOW};
-		if (PP_InfectedView(ps->stats)) ent.flags |= RF_PP_INFECTED;
+		entity_t ent = {.model = model, .flags = RF_MINLIGHT | RF_NOSHADOW};
 		VR_Offset(pose.position, head, yaw, ent.origin);
 		if (VectorLength(ent.origin) > 1.5f * VR_UNITS_PER_METER) continue;
 		VectorAdd(ent.origin, center, ent.origin);
@@ -118,8 +127,16 @@ VR_AddHands(refdef_t *scene, XrVector3f head, float yaw, const vec3_t center)
 		/* GL3_RotateForEntity negates alias roll. Calculate the attachment
 		 * in the original pose basis, then submit both models in GL space. */
 		VectorSet(ent.angles, angles[PITCH], angles[YAW], -angles[ROLL]);
-		ent.frame = ent.oldframe = carrying || squeezed || (held && i && VR_WeaponBraced());
-		ent.skin = CL_PlayerWeaponSkin(owner, "models/weapons/v_machn/tris.md2");
+		if (infected)
+		{
+			ent.frame = ent.oldframe = squeezed || ps->gunframe != 0;
+			if (!claws[hand]) ent.flags |= RF_PP_INFECTED;
+		}
+		else
+		{
+			ent.frame = ent.oldframe = carrying || squeezed || (held && i && VR_WeaponBraced());
+			ent.skin = CL_PlayerWeaponSkin(owner, "models/weapons/v_machn/tris.md2");
+		}
 		scene->entities[scene->num_entities++] = ent;
 		if (!carrying) continue;
 

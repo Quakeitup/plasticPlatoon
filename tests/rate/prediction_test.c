@@ -11,9 +11,16 @@ static cvar_t yes = {.value = 1}, no;
 cvar_t *cl_predict = &yes, *cl_paused = &no, *cl_showmiss = &no;
 void Com_Printf(const char *fmt, ...) { abort(); }
 static qboolean expect_zombie;
+static int mutation, ultimate;
 void Pmove(pmove_t *pm)
 {
 	assert(pm->zombie == expect_zombie);
+	if (expect_zombie)
+		assert(pm->zombie_speed_percent == 140 && pm->zombie_jump_percent == 210);
+	assert(pm->leap == !!(mutation & (1 << MUT_LEAP)));
+	assert(pm->climbing_claw == (expect_zombie && !(mutation & (1 << MUT_TENTACLES))));
+	assert(pm->wings == (ultimate == ZULT_WINGS));
+	assert(pm->monstrosity == (ultimate == ZULT_MONSTROSITY));
 	pm->s.origin[0] += pm->cmd.msec;
 }
 int CM_HeadnodeForBox(vec3_t a, vec3_t b) { abort(); }
@@ -43,8 +50,22 @@ int main(void)
 	cl.frame.playerstate.stats[STAT_OBJECTIVE_A + 1] = 1;
 	CL_PredictMovement();
 	cl.frame.playerstate.stats[STAT_MATCH_MODE] = MATCH_ZOMBIES;
+	strcpy(cl.configstrings[CS_ZOMBIE_SPEED], "140");
+	strcpy(cl.configstrings[CS_ZOMBIE_JUMP], "210");
 	expect_zombie = true;
 	CL_PredictMovement();
+	cl.frame.playerstate.stats[STAT_DM_PERKS] = mutation = 1 << MUT_TENTACLES;
+	CL_PredictMovement();
+	cl.frame.playerstate.stats[STAT_DM_PERKS] = mutation = 1 << MUT_LEAP;
+	cl.frame.playerstate.stats[STAT_DM_ULTIMATE] = ZULT_WINGS;
+	cl.frame.playerstate.stats[STAT_DM_CHARGE] = 100;
+	CL_PredictMovement();
+	cl.frame.playerstate.stats[STAT_DM_CHARGE] = -30;
+	ultimate = ZULT_WINGS;
+	CL_PredictMovement();
+	cl.frame.playerstate.stats[STAT_DM_ULTIMATE] = ultimate = ZULT_MONSTROSITY;
+	CL_PredictMovement();
+	mutation = ultimate = 0;
 	cl.frame.playerstate.stats[STAT_OBJECTIVE_A + 1] = 0;
 	expect_zombie = false;
 	CL_PredictMovement();

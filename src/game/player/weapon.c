@@ -379,7 +379,7 @@ ChangeWeapon(edict_t *ent)
 	}
 
 	if (DM_IsZombie(ent) && ent->health > 0)
-		ent->client->newweapon = FindItem("Knife");
+		ent->client->newweapon = FindItem("Claws");
 
 	if (ent->client->grenade_time)
 	{
@@ -1855,7 +1855,7 @@ Machinegun_Fire(edict_t *ent)
 		hspread = (int)(DEFAULT_BULLET_HSPREAD * spread_mult);
 		vspread = (int)(DEFAULT_BULLET_VSPREAD * spread_mult);
 		Range_Shot(ent);
-		fire_bullet(ent, start, aimdir, damage, kick, hspread, vspread, MOD_MACHINEGUN);
+		fire_bullet(ent, start, aimdir, damage, kick, hspread, vspread, smg ? MOD_SMG : MOD_MACHINEGUN);
 		PP_Weapon_AddBloom(ent, weapon_id);
 	}
 

@@ -574,6 +574,26 @@ SV_LostEvents(const client_t *client, int e, const edict_t *ent)
 	return count > 1 ? count - 1 : 0;
 }
 
+/* Seated players are hidden. Their hull carries the driver's client number
+ * in skinnum, so reveal the occupied vehicle instead of the hidden body. */
+static qboolean
+SV_SurvivorTarget(const edict_t *ent)
+{
+	if (ent->client)
+		return (ent->s.renderfx & RF_PP_SURVIVOR) != 0;
+
+	int driver = ent->s.skinnum;
+	if (!(ent->s.renderfx & RF_PP_PLAYER_COLOR) || driver < 0 ||
+		driver >= maxclients->value || driver + 1 >= ge->num_edicts)
+		return false;
+	const edict_t *pilot = EDICT_NUM(driver + 1);
+	if (!pilot->client || !(pilot->svflags & SVF_NOCLIENT) ||
+		!(pilot->s.renderfx & RF_PP_SURVIVOR))
+		return false;
+	const player_state_t *ps = &pilot->client->ps;
+	return ps->pmove.pm_type == PM_VEHICLE || PP_HelicopterPilot(ps);
+}
+
 void
 SV_BuildClientFrame(client_t *client)
 {
@@ -614,6 +634,7 @@ SV_BuildClientFrame(client_t *client)
 	/* The camera boom extends beyond the signed viewoffset in the wire state.
 	 * Include visibility at both the camera and its anchor at the vehicle. */
 	const player_state_t *ps = &clent->client->ps;
+	const qboolean senses = (clent->s.renderfx & RF_PP_INFECTED) && PP_UnnaturalSenses(ps->stats);
 	if (ps->pmove.pm_type == PM_VEHICLE && ps->stats[STAT_VEHICLE_ENTITY] > 0 &&
 		ps->stats[STAT_VEHICLE_ENTITY] < ge->num_edicts)
 	{
@@ -677,8 +698,10 @@ SV_BuildClientFrame(client_t *client)
 			continue;
 		}
 
-		/* ignore if not touching a PV leaf */
-		if (ent != clent)
+		/* A mutation reveals individual targets through walls and closed
+		 * doors. Never expand the viewer's area bits or the PVS itself. */
+		qboolean highlight = senses && SV_SurvivorTarget(ent);
+		if (ent != clent && !highlight)
 		{
 			/* check area */
 			if (!CM_AreasConnected(clientarea, ent->areanum))
@@ -762,6 +785,10 @@ SV_BuildClientFrame(client_t *client)
 		}
 
 		*state = ent->s;
+		if (highlight)
+			state->renderfx |= RF_PP_SURVIVOR;
+		else
+			state->renderfx &= ~RF_PP_SURVIVOR;
 		state->event = event;
 		client->net_events += event != 0;
 		client->net_events_lost += SV_LostEvents(client, e, ent);

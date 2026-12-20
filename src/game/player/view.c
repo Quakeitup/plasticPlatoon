@@ -689,6 +689,14 @@ P_FallingDamage(edict_t *ent)
 
 	soft_contact = (ent->flags & FL_NOFALL_CONTACT) != 0;
 	ent->flags &= ~FL_NOFALL_CONTACT;
+	if (ent->flags & FL_VEHICLE_EJECTED)
+	{
+		if (ent->groundentity || ent->waterlevel >= 2)
+			ent->flags &= ~FL_VEHICLE_EJECTED;
+		return;
+	}
+	int fall_percent = DM_IsZombie(ent) ? DM_ModeValue(MR_ZOMBIE_FALL_DAMAGE) : 100;
+	if (!fall_percent) return;
 
 	if (ent->s.modelindex != 255)
 	{
@@ -772,6 +780,7 @@ P_FallingDamage(edict_t *ent)
 
 		ent->pain_debounce_time = level.time; /* no normal pain sound */
 		damage = (delta - safe_drop) / 2;
+		damage = (damage * fall_percent + 50) / 100;
 
 		if (damage < 1)
 		{
@@ -1014,15 +1023,29 @@ G_SetClientEffects(edict_t *ent)
 		return;
 	}
 
+	/* Only the body form survives death and the copy to the body queue. */
+	const int dead_form = ent->deadflag ? (ent->s.renderfx & RF_PP_MONSTER) : 0;
 	ent->s.effects = 0;
 	ent->s.renderfx = RF_IR_VISIBLE;
 	if (DM_IsZombie(ent))
-		ent->s.renderfx |= RF_PP_INFECTED;
+		ent->s.renderfx |= RF_PP_INFECTED | dead_form;
 
 	if ((ent->health <= 0) || level.intermissiontime)
 	{
 		return;
 	}
+
+	if (DM_IsZombie(ent))
+	{
+		if (!Z_HasMutation(ent, MUT_TENTACLES)) ent->s.renderfx |= RF_PP_CLIMBING_CLAW;
+		if (Z_Active(ent, ZULT_WINGS)) ent->s.renderfx |= RF_PP_WINGS;
+		if (Z_Active(ent, ZULT_MONSTROSITY)) ent->s.renderfx |= RF_PP_MONSTER;
+		if (Z_Active(ent, ZULT_INVISIBILITY)) ent->s.renderfx |= RF_PP_INVISIBLE;
+		if (Z_HasMutation(ent, MUT_TOXIC_FUMES)) ent->s.renderfx |= RF_PP_FUMES;
+	}
+	else if (dm_match_mode == MATCH_ZOMBIES && ent->client->deathmatch_round.in_round &&
+		!ent->client->resp.spectator)
+		ent->s.renderfx |= RF_PP_SURVIVOR;
 
 	if (ent->powerarmor_time > level.time)
 	{
@@ -1445,6 +1468,13 @@ ClientSubFrame(edict_t *ent)
 
 	if (ent->deadflag || (ent->health <= 0))
 	{
+		/* player_die starts one frame before the chosen fall. If the kill
+		 * lands between game steps, don't send the preceding corpse pose. */
+		if (client->anim_priority == ANIM_DEATH && ent->s.modelindex == 255 &&
+			ent->s.frame < client->anim_end && DM_IsZombie(ent) &&
+			(ent->s.frame == FRAME_crdeath1 - 1 || ent->s.frame == FRAME_death101 - 1 ||
+			 ent->s.frame == FRAME_death201 - 1 || ent->s.frame == FRAME_death301 - 1))
+			ent->s.frame++;
 		return;
 	}
 
@@ -1555,6 +1585,9 @@ ClientEndServerFrame(edict_t *ent)
 	ent->s.angles[YAW] = ent->client->v_angle[YAW];
 	ent->s.angles[ROLL] = 0;
 	ent->s.angles[ROLL] = SV_CalcRoll(ent->s.angles, ent->velocity) * 4;
+	/* A corpse must not inherit aim pitch or strafe roll. */
+	if (ent->deadflag)
+		ent->s.angles[PITCH] = ent->s.angles[ROLL] = 0;
 
 	/* calculate speed and cycle to be used for
 	   all cyclic walking effects */

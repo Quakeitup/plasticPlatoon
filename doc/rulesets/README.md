@@ -1,7 +1,7 @@
 # Hosting custom matches
 
 Open **Multiplayer → Configure session** (or **Set up split-screen**) and
-select deathmatch or team deathmatch. **Custom rules → Load ruleset** lists
+select a competitive mode. **Custom rules → Load ruleset** lists
 the five presets and up to 59 local JSON files. Select a profile, then
 **Use ruleset**. To change a preset, edit it and choose **Save and use**.
 The editor proposes a filename and asks before replacing an existing file.
@@ -40,6 +40,95 @@ separately to control special abilities. **Equip at spawn** changes the item
 in hand. **Give at spawn** adds gear to the inventory. **Map pickups** and
 **Death drops** control other sources. Bots follow the same rules.
 
+## Mode settings
+
+Open **Custom rules → Mode settings** and pick any mode. A single profile
+holds all five modes. **Restore defaults** resets the selected mode in the
+draft. **Save and use** writes the profile for the next match. Existing files
+inherit the standard values for settings they omit.
+
+In a running game, **Server → Game mode and rules** shows the active mode.
+Use left and right or select a number to type it. Changes to Survival and
+Zombies take effect together at the next round. In the other modes, new rules
+apply to subsequent events. For instance, changing respawn delay affects
+the next death. **Restore mode rules** clears overrides for that mode.
+It leaves global flags, round limits and ability access alone.
+
+For a dedicated server, prefix a key below with `sv_`. For example,
+`set sv_zombie_health 200` gives each zombie 200 HP. Use 1 or 0 for
+switches and -1 to inherit the profile. Overrides carry through map changes.
+Saving server settings writes them to `admin.cfg`. A fresh match started
+from the graphical host menu clears these overrides and uses its selected
+profile.
+
+For JSON, put the keys in a `modes` object and use true or false for switches.
+This example starts two zombies where possible, gives them double jump
+height and half falling damage, and makes hill control the only way to score
+in King of the Hill.
+
+```json
+{
+  "modes": {
+    "zombie_count": 2,
+    "zombie_health": 175,
+    "zombie_speed": 140,
+    "zombie_jump": 200,
+    "zombie_fall_damage": 50,
+    "hill_frag": 0
+  }
+}
+```
+
+| Mode | Key | Default | Range | Setting |
+| --- | --- | ---: | --- | --- |
+| Deathmatch | `dm_health` | 100 | 1–500 | Starting health |
+| Deathmatch | `dm_respawn` | 1s | 0–30s | Respawn delay |
+| Deathmatch | `dm_frag` | 1 | 1–10 | Points per frag |
+| Deathmatch | `dm_penalty` | 1 | 0–10 | Point penalty |
+| Deathmatch | `dm_heal` | 0 | 0–200 | Heal per frag |
+| King of the Hill | `hill_radius` | 144 | 64–384 | Hill radius |
+| King of the Hill | `hill_interval` | 1s | 1–30s | Hold time |
+| King of the Hill | `hill_points` | 1 | 1–10 | Hold points |
+| King of the Hill | `hill_frag` | 1 | 0–10 | Points per frag |
+| King of the Hill | `hill_starts` | Off | Off or on | Use player starts |
+| King of the Hill | `hill_respawn` | 1s | 0–30s | Respawn delay |
+| Survival | `survival_seconds` | 180s | 15–1800s | Round length |
+| Survival | `survival_break` | 4s | 1–30s | Round break |
+| Survival | `survival_health` | 100 | 1–500 | Starting health |
+| Survival | `survival_swap` | On | Off or on | Swap bases |
+| Survival | `survival_tiebreak` | Off | Off or on | Health tie-break |
+| Zombies | `zombie_health` | 125 | 1–500 | Starting health |
+| Zombies | `zombie_speed` | 125% | 25–300% | Run speed |
+| Zombies | `zombie_jump` | 150% | 25–500% | Jump height |
+| Zombies | `zombie_fall_damage` | 0% | 0–300% | Fall damage |
+| Zombies | `zombie_claws` | 45 | 1–200 | Claw damage |
+| Zombies | `zombie_count` | 1 | 1–32 | Initial zombies |
+| Zombies | `zombie_respawn` | 1s | 0–30s | Respawn delay |
+| Zombies | `zombie_seconds` | 180s | 15–1800s | Round length |
+| Zombies | `zombie_break` | 4s | 1–30s | Round break |
+| Capture the Flag | `ctf_return` | 20s | 1–180s | Flag return |
+| Capture the Flag | `ctf_radius` | 48 | 32–144 | Touch radius |
+| Capture the Flag | `ctf_away` | Off | Off or on | Capture while away |
+| Capture the Flag | `ctf_respawn` | 1s | 0–30s | Respawn delay |
+
+* **Zombies** leaves at least one survivor. Run speed and jump height use
+  a survivor as 100%. Zero fall damage grants immunity. At 100% zombies
+  take normal damage on hard landings. The global falling damage switch
+  still applies. Leap and Monstrosity guarantee at least 300% jump height.
+  Rage adds 50 percentage points to running speed. Lunge adds 45 damage.
+* **Deathmatch** applies the penalty to suicides and team kills. Healing on
+  a frag stops at max health. Deathmatch and Survival add purchased health
+  upgrades on top of the selected starting HP.
+* **King of the Hill** awards points after each uninterrupted interval.
+  The ring shows the scoring radius in world units. The site toggle chooses
+  player starts instead of eligible weapons. Hill movement still follows
+  `sv_hilltime`.
+* **Survival** can break a timeout tie using remaining health. Teams
+  compare the combined HP of living members. Equal HP still gives a draw.
+* **Capture the Flag** uses the touch radius for steals, returns and captures.
+  With `ctf_away` enabled, carry the enemy flag to your home base to score
+  even while your flag is stolen or dropped.
+
 ## Files and server startup
 
 The console prints the writable game directory on startup. It is also available
@@ -75,7 +164,7 @@ as `rulesets/rooftops.json` and set `sv_ruleset rooftops`.
   "preset": "snipers",
   "items": {
     "sniper_rounds": {"start": 20},
-    "quad": {"allowed": false}
+    "adrenaline": {"allowed": false}
   },
   "perks": {
     "enabled": true,
@@ -92,11 +181,14 @@ Use JSON booleans for switches and whole numbers for prices and quantities.
 
 | Key | Meaning |
 | --- | --- |
+| `modes` | [Mode settings](#mode-settings) for competitive matches |
 | `starting_weapon` | An allowed weapon key with `start` set to 1 and enough starting ammo for one shot |
 | `map_vehicles` | Allow map-placed jeeps, tanks and helicopters. Vehicle ultimates have independent settings |
 | `items.<key>` | `allowed`, `start` (weapons 0 or 1, ammo and throwables 0–999), `map`, `drop`, `replace` |
 | `perks` | `enabled`, `slots` (0–10), `forced_consumes_slot`, individual offers |
 | `ultimates` | `enabled`, `spawn_charge` (minimum 0–100% every life), `recharge_seconds` (1–600), individual offers |
+| `mutations` | `enabled`, `bots`, `slots` (0–2), individual offers |
+| `zombie_ultimates` | `enabled`, `bots`, optional `spawn_charge` (0–100%) and `recharge_seconds` (1–600), individual offers |
 | `upgrades` | `enabled`, individual tracks with `max_tier` (0 disables, 5 maximum) and `costs` (five prices in tier order) |
 | `economy` | `starting_sprues` (new wallets only) and `earning_percent` (0–1000, default 100) |
 | `progression` | `enabled`, `group`, `retention_days` (0–36500, zero keeps records indefinitely) |
@@ -104,11 +196,15 @@ Use JSON booleans for switches and whole numbers for prices and quantities.
 An explicit `replace` changes the original map location even when that source
 is disabled. The target must be allowed. Substitutions happen once. Set
 `replace` to `"none"` to clear it. Pickups use their normal refill caps even
-when the starting amount exceeds them. Death drops apply to eligible weapons,
-Sprue Spree and Quad. Quad also needs the corresponding Deathmatch flag.
-Other flags such as disabling health or armor continue to apply.
+when the starting amount exceeds them. Death drops apply to eligible weapons
+and Sprue Spree. Flags such as disabling health or armor continue to apply.
 
-Each perk and ultimate takes a `cost` and a `state`. All prices and starting
+Multiplayer ignores the retired Power Screen, Power Shield, Quad Damage,
+Invulnerability, Silencer, Rebreather, Environment Suit, Ancient Head,
+Bandolier and Ammo Pack pickups in older profiles. The Quartermaster's
+Bandolier upgrade remains available.
+
+Each perk, mutation and ultimate takes a `cost` and a `state`. All prices and starting
 balances range from 0 to 99999 Sprues.
 
 | State | In play |
@@ -119,11 +215,47 @@ balances range from 0 to 99999 Sprues.
 | `equipped` | Initially equipped, can be changed |
 | `forced` | Always equipped, cannot be changed |
 
-Choose at most one equipped or forced ultimate. Equipped perks and any forced
+Choose at most one equipped or forced ultimate per role. Equipped perks and any forced
 perks that consume slots must fit the slot limit. The game hides incompatible
 offers such as Dual Pistols with the pistol banned, Grenadier with grenades
 banned or Field Training without ultimates. Empty tabs disappear. The shop
-skips when there are no choices. Keys 1–3 select visible tabs in order.
+skips when there are no choices. Keys 1–5 select visible tabs in order.
+
+## Zombies
+
+Under **Custom rules**, open **Zombie mutations** or **Zombie ultimates**.
+Both categories start enabled for players and bots. Each **Allow bots** setting
+controls purchases and use, including server grants. Each forced mutation
+uses one slot. For a first-round ability, choose **Equipped** or **Forced**.
+**Unlocked** makes the ability free to select at the Quartermaster.
+Temporary grants and restrictions leave saved purchases intact.
+
+**Shared** uses the corresponding value from **Ultimates**. In a JSON file,
+omit either charge setting to inherit it. A spawn charge of zero is an
+explicit minimum of 0%. Server menu restrictions can further limit who uses
+each category on the [next round](../060_multiplayer.md).
+
+This example starts infected players and bots with Leap and a fully charged
+Wings ultimate. Tentacles costs 175 Sprues and Bloat is unavailable.
+
+```json
+{
+  "mutations": {
+    "enabled": true, "bots": true, "slots": 2,
+    "leap": {"state": "equipped"},
+    "tentacles": {"cost": 175},
+    "bloat": {"state": "disabled"}
+  },
+  "zombie_ultimates": {
+    "enabled": true, "bots": true,
+    "spawn_charge": 100, "recharge_seconds": 60,
+    "wings": {"state": "equipped"}
+  }
+}
+```
+
+The [catalog](../zombies.md) lists every ability. Use the lowercase name
+with underscores for spaces, such as `volatile_spores` or `quantum_tunneling`.
 
 ## Sharing progress on one machine
 
@@ -140,7 +272,7 @@ portable installations with the same local data path, after installing
 
 The parent directory must exist. By default the storage root is
 `<fs_writedir>/progression`. Servers using the same root and group share
-wallets, owned perks and ultimates, preferred
+wallets, owned perks, mutations and ultimates, preferred
 selections, upgrade tiers and statistics. Each server enforces its current
 restrictions and prices. Forced grants never become purchases. Give high-income
 or free-shop servers their own group to keep economies separate. Use the same

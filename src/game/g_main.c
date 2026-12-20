@@ -427,6 +427,13 @@ CheckDMRules(void)
 		return;
 	}
 
+	if (DM_RoundLimitHit())
+	{
+		gi.bprintf(PRINT_HIGH, "Round limit hit.\n");
+		EndDMLevel();
+		return;
+	}
+
 	if (DM_ScoreLimitHit())
 	{
 		gi.bprintf(PRINT_HIGH, DM_IsTeamMatch() ? "Team score limit hit.\n" : "Score limit hit.\n");

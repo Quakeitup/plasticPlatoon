@@ -37,7 +37,8 @@
 
 typedef enum
 {
-	ex_free, ex_explosion, ex_misc, ex_flash, ex_mflash, ex_mflash_cone_h, ex_mflash_cone_v, ex_mflash_billboard, ex_poly, ex_poly2, ex_sprite_explosion, ex_smoke_sprite, ex_impact_sprite
+	ex_free, ex_explosion, ex_misc, ex_flash, ex_mflash, ex_mflash_cone_h, ex_mflash_cone_v, ex_mflash_billboard, ex_poly, ex_poly2, ex_sprite_explosion, ex_smoke_sprite, ex_impact_sprite,
+	ex_stone_dust, ex_stone_chip
 } exptype_t;
 
 typedef struct
@@ -141,9 +142,12 @@ static struct sfx_s *cl_sfx_mortar_explode;
 /* models */
 static struct model_s *cl_mod_explode;
 static struct model_s *cl_mod_smoke;
-static struct model_s *cl_mod_flash;
+static struct model_s *cl_mod_flash, *cl_mod_splatter, *cl_mod_bloat;
+static struct model_s *cl_mod_stone_dust, *cl_mod_stone_chip;
 static struct model_s *cl_mod_parasite_segment;
 static struct model_s *cl_mod_grapple_cable, *cl_mod_grapple_hook;
+static struct model_s *cl_mod_climbing_claw, *cl_mod_sinew;
+static struct model_s *cl_mod_tentacle, *cl_mod_grabber;
 static struct model_s *cl_mod_parasite_tip;
 static struct model_s *cl_mod_explo4;
 static struct model_s *cl_mod_bfg_explo;
@@ -311,9 +315,17 @@ CL_RegisterTEntModels(void)
 	cl_mod_explode = R_RegisterModel("models/objects/explode/tris.md2");
 	cl_mod_smoke = R_RegisterModel("models/objects/smoke/tris.md2");
 	cl_mod_flash = R_RegisterModel("models/objects/flash/tris.md2");
+	cl_mod_splatter = R_RegisterModel("sprites/z_splash.sp2");
+	cl_mod_bloat = R_RegisterModel("sprites/z_bloat.sp2");
+	cl_mod_stone_dust = R_RegisterModel("sprites/z_dust.sp2");
+	cl_mod_stone_chip = R_RegisterModel("sprites/z_chip.sp2");
 	cl_mod_parasite_segment = R_RegisterModel("models/monsters/parasite/segment/tris.md2");
 	cl_mod_grapple_cable = R_RegisterModel("models/objects/grapple/rope.md2");
 	cl_mod_grapple_hook = R_RegisterModel("models/objects/grapple/hook.md2");
+	cl_mod_climbing_claw = R_RegisterModel("models/zombie/climbing_claw.md2");
+	cl_mod_sinew = R_RegisterModel("models/zombie/sinew.md2");
+	cl_mod_tentacle = R_RegisterModel("models/zombie/tentacle.md2");
+	cl_mod_grabber = R_RegisterModel("models/zombie/grabber.md2");
 	cl_mod_parasite_tip = R_RegisterModel("models/monsters/parasite/tip/tris.md2");
 	cl_mod_explo4 = R_RegisterModel("models/objects/r_explode/tris.md2");
 	cl_mod_bfg_explo = R_RegisterModel("sprites/s_bfg2.sp2");
@@ -376,9 +388,12 @@ CL_ClearTEntModelVars(void)
 {
 	cl_mod_explode = NULL;
 	cl_mod_smoke = NULL;
-	cl_mod_flash = NULL;
+	cl_mod_flash = cl_mod_splatter = cl_mod_bloat = NULL;
+	cl_mod_stone_dust = cl_mod_stone_chip = NULL;
 	cl_mod_parasite_segment = NULL;
 	cl_mod_grapple_cable = cl_mod_grapple_hook = NULL;
+	cl_mod_climbing_claw = cl_mod_sinew = NULL;
+	cl_mod_tentacle = cl_mod_grabber = NULL;
 	cl_mod_parasite_tip = NULL;
 	cl_mod_explo4 = NULL;
 	cl_mod_bfg_explo = NULL;
@@ -1199,6 +1214,60 @@ enum
 	PP_IMPACT_SPARK_GRAY = 236
 };
 
+/* Keep the impact directional even on walls. Fine grit and larger stone
+ * flakes fly ballistically, while the powder expands and loses speed. */
+static void
+CL_BoulderImpact(vec3_t pos, vec3_t normal, int count)
+{
+	vec3_t right, up;
+	qboolean compact = CL_UseCompactWeaponEffects();
+	int clouds = compact ? 2 : 4, chips = compact ? 5 : 11;
+	int grit = compact ? count/2 : count;
+	PerpendicularVector(right, normal);
+	CrossProduct(normal, right, up);
+	float phase = frandk() * 2*M_PI;
+	for (int i = 0; i < clouds + chips + grit; ++i)
+	{
+		vec3_t velocity;
+		float angle = phase + i*2.4f;
+		float speed = 95 + frandk()*150;
+		VectorScale(normal, 65 + frandk()*135, velocity);
+		VectorMA(velocity, speed*cosf(angle), right, velocity);
+		VectorMA(velocity, speed*sinf(angle), up, velocity);
+		velocity[2] += 45;
+		if (i >= clouds + chips)
+		{
+			cparticle_t *p = CL_AllocParticle();
+			if (!p) break;
+			p->time = cl.time;
+			p->color = 221 + randk()%26; /* neutral palette ramp */
+			VectorMA(pos, .025f, velocity, p->org);
+			VectorCopy(velocity, p->vel);
+			VectorSet(p->accel, 0, 0, -380);
+			p->alpha = 1;
+			p->alphavel = -1.f/(.28f + .32f*frandk());
+			continue;
+		}
+
+		qboolean dust = i < clouds;
+		struct model_s *model = dust ? cl_mod_stone_dust : cl_mod_stone_chip;
+		if (!model) continue;
+		explosion_t *ex = CL_AllocExplosion();
+		ex->type = dust ? ex_stone_dust : ex_stone_chip;
+		ex->ent.model = model;
+		ex->ent.flags = RF_FULLBRIGHT | RF_NOSHADOW | RF_TRANSLUCENT;
+		ex->start = cl.time;
+		ex->duration = dust ? 680 + 240*frandk() : 390 + 300*frandk();
+		ex->rotation_speed = crandk() * (dust ? 55 : 750);
+		ex->baseframe = i % 4;
+		ex->ent.skinnum = -(85 + randk()%105);
+		VectorCopy(pos, ex->ent.oldorigin);
+		VectorScale(velocity, dust ? .45f : 1, ex->velocity);
+	}
+	CL_Shake_Explosion(pos, 2, 700, 500);
+	S_StartSound(pos, 0, 0, cl_sfx_rockexp, 1, ATTN_NORM, 0);
+}
+
 void
 CL_ParseTEnt(void)
 {
@@ -1372,6 +1441,11 @@ CL_ParseTEnt(void)
 			MSG_ReadDir(&net_message, dir);
 			r = MSG_ReadByte(&net_message);
 
+			if (r == SPLASH_BOULDER)
+			{
+				CL_BoulderImpact(pos, dir, cnt);
+				break;
+			}
 			if (r == SPLASH_SHOCKWAVE)
 			{
 				CL_Shockwave(pos);
@@ -1901,6 +1975,25 @@ CL_ParseTEnt(void)
 			CL_WidowSplash(pos);
 			break;
 
+		case TE_Z_BLOAT:
+		case TE_Z_SPORES:
+			MSG_ReadPos(&net_message, pos);
+			ex = CL_AllocExplosion();
+			VectorCopy(pos, ex->ent.origin);
+			ex->type = ex_sprite_explosion;
+			ex->ent.flags = RF_FULLBRIGHT | RF_NOSHADOW | RF_TRANSLUCENT;
+			ex->ent.model = type == TE_Z_BLOAT ? cl_mod_bloat : cl_mod_splatter;
+			ex->start = cl.frame.servertime;
+			ex->duration = 700;
+			ex->rotation_speed = (float)(randk() % 90) - 45;
+			ex->light = type == TE_Z_BLOAT ? 460 : 260;
+			VectorSet(ex->lightcolor, .40f, 1, .06f);
+			CL_ParticleEffectShades(pos, vec3_origin,
+				plastic_impact_shades[0], type == TE_Z_BLOAT ? 170 : 70);
+			S_StartSound(pos, 0, 0, type == TE_Z_BLOAT ? cl_sfx_grenexp : cl_sfx_watrexp,
+				1, ATTN_NORM, 0);
+			break;
+
 		case TE_FLAME:
 			MSG_ReadPos(&net_message, pos);
 			CL_FlameEffect(pos);
@@ -1987,18 +2080,19 @@ CL_AddGrapplePart(refdef_t *scene, struct model_s *model, int frame,
 	return true;
 }
 
-/* The rope model has one pose per unit of length, up to 48. A shallow
- * hanging curve keeps the endpoints fixed as the player reels in. */
+/* Both cords have one pose per unit of length, up to 48. The human
+ * rope sags while the black sinew behind the Climbing Claw stays taut. */
 static void
-CL_AddRope(refdef_t *scene, const vec3_t start, const vec3_t end)
+CL_AddRope(refdef_t *scene, const vec3_t start, const vec3_t end, qboolean claw)
 {
+	struct model_s *cord = claw ? cl_mod_sinew : cl_mod_grapple_cable;
 	vec3_t span, prev;
 	VectorSubtract(end, start, span);
 	float distance = VectorLength(span);
-	if (!cl_mod_grapple_cable || distance < 1)
+	if (!cord || distance < 1)
 		return;
 	int count = (int)ceilf(distance / 44);
-	float sag = Q_min(18.0f, hypotf(span[0], span[1]) * .035f);
+	float sag = claw ? 0 : Q_min(18.0f, hypotf(span[0], span[1]) * .035f);
 	VectorCopy(start, prev);
 	for (int i = 1; i <= count; i++)
 	{
@@ -2008,32 +2102,63 @@ CL_AddRope(refdef_t *scene, const vec3_t start, const vec3_t end)
 		next[2] -= 4 * sag * t * (1 - t);
 		VectorSubtract(next, prev, dir);
 		int frame = Q_clamp((int)ceilf(VectorLength(dir)), 1, 48) - 1;
-		if (!CL_AddGrapplePart(scene, cl_mod_grapple_cable, frame, prev, dir))
+		if (!CL_AddGrapplePart(scene, cord, frame, prev, dir))
 			return;
 		VectorCopy(next, prev);
 	}
 }
 
-/* The model's crown sits on the impact point. End the rope at the eye,
- * 14 units behind it. Keep the head visible even on a nearly full scene. */
+/* Both heads pivot at the impact point. End the cord at the wrist or
+ * hook eye. Keep the head visible even on a nearly full scene. */
 static void
-CL_AddGrapple(refdef_t *scene, const vec3_t start, const vec3_t tip)
+CL_AddGrapple(refdef_t *scene, const vec3_t start, const vec3_t tip, qboolean claw)
 {
+	if (!cl_mod_climbing_claw || !cl_mod_sinew) claw = false;
+	struct model_s *head = claw ? cl_mod_climbing_claw : cl_mod_grapple_hook;
 	vec3_t dir, eye;
 	VectorSubtract(tip, start, dir);
 	float length = VectorNormalize(dir);
 	/* Allow room for a sprint away from the shot during flight. */
 	if (length > PP_GRAPPLE_RANGE + 512)
 		return;
-	if (!cl_mod_grapple_hook || length < 18)
+	if (!head || length < 18)
 	{
-		CL_AddRope(scene, start, tip);
+		CL_AddRope(scene, start, tip, claw);
 		return;
 	}
-	if (!CL_AddGrapplePart(scene, cl_mod_grapple_hook, 0, tip, dir))
+	if (!CL_AddGrapplePart(scene, head, 0, tip, dir))
 		return;
-	VectorMA(tip, -14, dir, eye);
-	CL_AddRope(scene, start, eye);
+	VectorMA(tip, (claw ? -16 : -14), dir, eye);
+	CL_AddRope(scene, start, eye, claw);
+}
+
+/* The claw tips touch the target. Space the 16-unit segments evenly with
+ * at least two units of overlap so the joints stay closed as it extends. */
+static void
+CL_AddTentacle(refdef_t *scene, const vec3_t start, const vec3_t tip, qboolean attached)
+{
+	if (!cl_mod_grabber || !cl_mod_tentacle)
+	{
+		CL_AddGrapple(scene, start, tip, false);
+		return;
+	}
+	vec3_t dir, origin;
+	VectorSubtract(tip, start, dir);
+	float length = VectorNormalize(dir);
+	if (length < 1 || length > PP_GRAPPLE_RANGE + 512)
+		return;
+	VectorMA(tip, -14, dir, origin);
+	int frame = attached ? 3 : (cl.time / 60) % 6;
+	if (!CL_AddGrapplePart(scene, cl_mod_grabber, frame, origin, dir))
+		return;
+	float span = length - 14;
+	int count = (int)ceilf(span / 14);
+	for (int i = 0; i < count; i++)
+	{
+		VectorMA(start, i * span / count, dir, origin);
+		if (!CL_AddGrapplePart(scene, cl_mod_tentacle, 0, origin, dir))
+			return;
+	}
 }
 
 void
@@ -2057,7 +2182,11 @@ CL_AddLocalGrapple(refdef_t *scene, const vec3_t start)
 			from = start[i];
 		tip[i] = from + cl.lerpfrac * (end - from);
 	}
-	CL_AddGrapple(scene, start, tip);
+	qboolean infected = PP_InfectedView(ps->stats);
+	if (infected && (ps->stats[STAT_DM_PERKS] & (1 << MUT_TENTACLES)))
+		CL_AddTentacle(scene, start, tip, ps->stats[STAT_GRAPPLE_FLIGHT] != GRAPPLE_OUTBOUND);
+	else
+		CL_AddGrapple(scene, start, tip, infected);
 }
 
 static void
@@ -2089,7 +2218,17 @@ CL_AddBeams(void)
 				float t = Q_clamp(elapsed / Q_max(1, cl.serverframetime), 0, 1);
 				VectorLerp(b->previous_tip, b->end, t, tip);
 				VectorAdd(b->start, b->offset, org);
-				CL_AddGrapple(NULL, org, tip);
+				int flags = b->entity > 0 && b->entity < cl_numentities ?
+					cl_entities[b->entity].current.renderfx : 0;
+				if ((flags & RF_PP_INFECTED) && !(flags & RF_PP_CLIMBING_CLAW))
+				{
+					/* Remote views receive the ordinary cable multicast. Slow
+					 * endpoints are following a target instead of flying out. */
+					VectorSubtract(b->end, b->previous_tip, dist);
+					CL_AddTentacle(NULL, org, tip, VectorLength(dist) <= 1.1f * cl.serverframetime);
+				}
+				else
+					CL_AddGrapple(NULL, org, tip, (flags & RF_PP_CLIMBING_CLAW) != 0);
 			}
 			continue;
 		}
@@ -2602,6 +2741,38 @@ CL_PrepareExplosions(void)
 				ent->frame = 0;
 				ent->oldframe = 0;
 				break;
+			}
+			case ex_stone_dust:
+			case ex_stone_chip:
+			{
+				float ms = Q_max(0.f, cl.time - ex->start);
+				float t = ms / ex->duration;
+				if (t >= 1)
+				{
+					ex->type = ex_free;
+					break;
+				}
+				float seconds = ms * .001f;
+				ent->angles[ROLL] = 90*ex->baseframe + seconds*ex->rotation_speed;
+				if (ex->type == ex_stone_dust)
+				{
+					float expansion = 1 - (1-t)*(1-t)*(1-t);
+					VectorMA(ex->spawn_origin, expansion*.32f, ex->velocity, ent->origin);
+					ent->origin[2] += t*16;
+					ent->alpha = .78f*(1-t)*(1-t);
+					ent->skinnum = -(int)(62 + 193*expansion);
+					ent->frame = (int)(8*t);
+				}
+				else
+				{
+					VectorMA(ex->spawn_origin, seconds, ex->velocity, ent->origin);
+					ent->origin[2] -= 380*seconds*seconds;
+					ent->alpha = Q_min(1.f, (1-t)*4);
+					ent->frame = ex->baseframe;
+				}
+				VectorCopy(ent->origin, ent->oldorigin);
+				ent->oldframe = ent->frame;
+				continue; /* These sprites own their frames, independent of 10 Hz. */
 			}
 			case ex_impact_sprite:
 			{

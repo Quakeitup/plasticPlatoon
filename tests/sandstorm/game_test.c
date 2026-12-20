@@ -18,6 +18,8 @@ extern void Killed(edict_t *target, edict_t *inflictor, edict_t *attacker,
 extern void CheckDMRules(void);
 extern void NoAmmoWeaponChange(edict_t *ent);
 extern void TossClientWeapon(edict_t *ent);
+extern void CopyToBodyQue(edict_t *ent);
+extern void ClientObituary(edict_t *self, edict_t *inflictor, edict_t *attacker);
 
 static cvar_t clients, entities, zero, cooperative;
 enum { TEST_CLIENT_CAPACITY = 3 };
@@ -64,6 +66,8 @@ static trace_t pickup_trace(vec3_t start, vec3_t mins, vec3_t maxs,
         trace.plane.normal[2] = 1;
         trace.plane.type = 2;
     }
+    if (trace.fraction == 1)
+        trace.ent = NULL;
     return trace;
 }
 static trace_t clear_spawn_trace(vec3_t start, vec3_t mins, vec3_t maxs,
@@ -106,8 +110,11 @@ static void unlink_entity(edict_t *self) { (void)self; }
 static char music_track[MAX_QPATH];
 static char awards_music[TEST_CLIENT_CAPACITY + 1][MAX_QPATH];
 static char player_skins[MAX_CLIENTS][MAX_QPATH];
+static int zombie_speed, zombie_jump;
 static void config_string(int index, char *value)
 {
+    if (index == CS_ZOMBIE_SPEED) zombie_speed = atoi(value);
+    if (index == CS_ZOMBIE_JUMP) zombie_jump = atoi(value);
     if (index >= CS_PLAYERSKINS && index < CS_PLAYERSKINS + MAX_CLIENTS)
         Q_strlcpy(player_skins[index - CS_PLAYERSKINS], value, MAX_QPATH);
     if (index == CS_CDTRACK)
@@ -155,7 +162,7 @@ static void center_print(edict_t *ent, const char *format, ...)
 static void print(const char *fmt, ...) { (void)fmt; }
 static cvar_t *cvar(const char *name, const char *value, int flags)
 {
-    static cvar_t defaults[32];
+    static cvar_t defaults[32 + MR_COUNT];
     static int count;
 
     if (!strcmp(name, "sv_mission_log"))
@@ -168,7 +175,14 @@ static cvar_t *cvar(const char *name, const char *value, int flags)
         .flags = flags, .value = strtof(value, NULL)};
     return &defaults[count++];
 }
-static void broadcast(int level, const char *fmt, ...) { (void)level; (void)fmt; }
+static char last_broadcast[256];
+static void broadcast(int priority, const char *fmt, ...)
+{
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(last_broadcast, sizeof(last_broadcast), fmt, args);
+    va_end(args);
+}
 static void client_print(edict_t *ent, int level, const char *fmt, ...) { (void)fmt; }
 static YQ2_ATTR_NORETURN void error(const char *fmt, ...)
 {
@@ -1661,6 +1675,12 @@ static void test_deathmatch_bot_shop(void)
     assert(!QM_Frame() && wallet->sprues == 125 && client->quartermaster.ready);
     assert(!layouts[2][0] && !purchase_sounds[2]);
     QM_Shortcut(human, "ready");
+    assert(!QM_Frame() && strstr(layouts[1], "qmscores") && strstr(layouts[1], "2/2 READY"));
+    QM_Shortcut(human, "select");
+    assert(!QM_Frame() && !strstr(layouts[1], "qmscores") && !level.dm_ready_until);
+    QM_Shortcut(human, "ready");
+    assert(!QM_Frame());
+    level.time += 3;
     assert(QM_Frame());
 
     /* The server uses ClientBegin on retained bot slots after a map change. */
@@ -1942,6 +1962,8 @@ static void mode_setup(pp_match_t mode, qboolean teams)
     gi.cvar("sv_matchmode", "0", 0)->value = mode;
     DM_ResetMode();
     DM_ResetTeamScores();
+    /* Reserve the corpse slots before allocating the round's spawn points. */
+    if (mode == MATCH_ZOMBIES) InitBodyQue();
     for (int i = 1; i <= game.maxclients; ++i)
     {
         gclient_t *cl = g_edicts[i].client;
@@ -1989,6 +2011,28 @@ static void test_hills(void)
     assert(stats[STAT_OBJECTIVE] == HILL_RED && DM_TeamScore(PP_TEAM_RED) == 1);
     mode_step(570);
     assert(stats[STAT_OBJECTIVE_A] != x && stats[STAT_OBJECTIVE_TIME] == 60);
+    gi.cvar("sv_hilltime", "60", 0)->value = 0;
+    mode_step(1200);
+    assert(stats[STAT_OBJECTIVE_A] != x && !stats[STAT_OBJECTIVE_TIME]);
+    gi.cvar("sv_hilltime", "60", 0)->value = 5;
+    mode_step(1);
+    assert(stats[STAT_OBJECTIVE_A] == x && stats[STAT_OBJECTIVE_TIME] == 5);
+    mode_step(50);
+    assert(stats[STAT_OBJECTIVE_A] != x);
+    gi.cvar("sv_hilltime", "60", 0)->value = 60;
+    mode_setup(MATCH_HILL, false);
+    for (int i = 0; i < 3; ++i)
+    {
+        edict_t *item = G_Spawn();
+        item->classname = i ? "weapon_shotgun" : "weapon_railgun";
+        item->item = FindItemByClassname(item->classname);
+        if (i == 1) item->s.renderfx |= RF_PP_RAIL;
+        VectorSet(item->s.origin, 1200 + i, 0, 24);
+    }
+    pp_rules.items[RI_SNIPER_RIFLE].allowed = 0;
+    mode_step(1);
+    pp_rules.items[RI_SNIPER_RIFLE].allowed = 1;
+    assert(stats[STAT_OBJECTIVE_A] == 1202 && !stats[STAT_OBJECTIVE_TIME]);
     mode_setup(MATCH_HILL, false);
     mode_step(1);
     VectorSet(a->s.origin, stats[STAT_OBJECTIVE_A], 0, 24);
@@ -2026,7 +2070,7 @@ static void test_team_awards_music(void)
             assert(!match_cues && DM_TeamScore(PP_TEAM_RED) == 1);
         }
         else
-            DM_AddTeamPoint(PP_TEAM_RED);
+            DM_AddTeamPoints(PP_TEAM_RED, 1);
         G_Spawn()->classname = "info_player_intermission";
         edict_t *exit = G_Spawn();
         exit->classname = "target_changelevel";
@@ -2043,8 +2087,8 @@ static void test_team_awards_music(void)
     G_Spawn()->classname = "info_player_intermission";
     edict_t *exit = G_Spawn();
     exit->map = "pp_sandbox2";
-    DM_AddTeamPoint(PP_TEAM_GREEN);
-    DM_AddTeamPoint(PP_TEAM_RED);
+    DM_AddTeamPoints(PP_TEAM_GREEN, 1);
+    DM_AddTeamPoints(PP_TEAM_RED, 1);
     BeginIntermission(exit);
     assert(!strcmp(awards_music[1], win) && !strcmp(awards_music[3], win));
     puts("Team awards music for match point, timeout, spectators and ties passed");
@@ -2142,6 +2186,584 @@ static void test_flags(void)
     puts("Flag steals, blocked capture, return, scoring cue, disconnect and auto-return passed");
 }
 
+static void test_opening_and_round_cap(void)
+{
+    for (int mode = MATCH_SURVIVAL; mode <= MATCH_ZOMBIES; ++mode)
+    {
+        mode_setup(mode, mode == MATCH_SURVIVAL);
+        gi.trace = pickup_trace;
+        vec3_t starts[TEST_CLIENT_CAPACITY];
+        for (int i = 1; i <= game.maxclients; ++i)
+        {
+            PutClientInServer(&g_edicts[i]);
+            assert(g_edicts[i].client->ps.pmove.pm_type == PM_FREEZE);
+            assert(g_edicts[i].s.origin[2] == 24 && g_edicts[i].client->ps.pmove.origin[2] == 24 * 8);
+            VectorCopy(g_edicts[i].s.origin, starts[i-1]);
+        }
+        assert(DM_OpeningCountdown());
+        mode_step(31);
+        assert(!DM_OpeningCountdown());
+        for (int i = 1; i <= game.maxclients; ++i)
+        {
+            edict_t *p = &g_edicts[i];
+            assert(p->client->life_id == 1 && !p->s.event && VectorCompare(starts[i-1], p->s.origin));
+            assert(p->client->ps.pmove.pm_type == PM_NORMAL);
+            if (DM_IsZombie(p))
+                assert(p->health == 125 && p->client->pers.weapon == FindItem("Claws"));
+        }
+        gi.cvar("sv_roundlimit", "0", 0)->value = 1;
+        match_cues = 0;
+        mode_step(1799);
+        assert(!DM_RoundLimitHit());
+        mode_step(1);
+        assert(DM_RoundLimitHit() && !match_cues);
+        gi.cvar("sv_roundlimit", "0", 0)->value = 0;
+    }
+    puts("Opening positions, first infection, round cap and draw counting passed");
+}
+
+static void test_mode_tuning(void)
+{
+    pp_rules_t saved = pp_rules;
+    edict_t *a = &g_edicts[1], *b = &g_edicts[2], *c = &g_edicts[3];
+    short *stats = a->client->ps.stats;
+    int *rules = pp_rules.mode_values;
+
+    rules[MR_DM_HEALTH] = 175;
+    rules[MR_DM_HEAL] = 30;
+    rules[MR_DM_PENALTY] = 0;
+    rules[MR_DM_FRAG] = 3;
+    rules[MR_DM_RESPAWN] = 6;
+    mode_setup(MATCH_DEATHMATCH, true);
+    assert(a->client->pers.health == 175);
+    a->health = 80;
+    test_round_kill(c, a, MOD_BLASTER);
+    assert(a->health == 100 && c->client->respawn_time == level.time + 6);
+    test_round_kill(b, a, MOD_BLASTER | MOD_FRIENDLY_FIRE);
+    assert(a->client->resp.score == 3 && DM_TeamScore(PP_TEAM_GREEN) == 3);
+
+    rules[MR_HILL_RADIUS] = 96;
+    rules[MR_HILL_INTERVAL] = 2;
+    rules[MR_HILL_POINTS] = 4;
+    rules[MR_HILL_FRAG] = 0;
+    mode_setup(MATCH_HILL, true);
+    edict_t *gun = G_Spawn();
+    gun->classname = "weapon_railgun";
+    gun->item = FindItem("Sniper Rifle");
+    VectorSet(gun->s.origin, 1000, 0, 24);
+    VectorSet(a->s.origin, 1100, 0, 24);
+    mode_step(1);
+    assert(stats[STAT_OBJECTIVE_B+2] == 96 && !stats[STAT_OBJECTIVE_B+1]);
+    test_round_kill(c, a, MOD_BLASTER);
+    a->s.origin[0] = 1095;
+    mode_step(19);
+    assert(stats[STAT_OBJECTIVE_B+1] && !DM_TeamScore(PP_TEAM_GREEN));
+    mode_step(1);
+    assert(a->client->resp.score == 4 && DM_TeamScore(PP_TEAM_GREEN) == 4);
+    gi.cvar("sv_hill_starts", "-1", 0)->value = 1;
+    mode_step(1);
+    assert(!stats[STAT_OBJECTIVE_B] && stats[STAT_OBJECTIVE_A] <= 500);
+    gi.cvar("sv_hill_starts", "-1", 0)->value = -1;
+
+    rules[MR_CTF_AWAY] = 1;
+    rules[MR_CTF_RADIUS] = 80;
+    rules[MR_CTF_RETURN] = 2;
+    mode_setup(MATCH_CTF, true);
+    VectorSet(a->s.origin, 430, 0, 24);
+    VectorSet(c->s.origin, -500, 0, 24);
+    mode_step(1);
+    assert(stats[STAT_OBJECTIVE] & 64);
+    assert(stats[STAT_CTF_RADIUS] == 80 && stats[STAT_OBJECTIVE] & CTF_HOME_TARGET);
+    assert(stats[STAT_OBJECTIVE_B] == -500);
+    DM_ModeStats(c);
+    assert(c->client->ps.stats[STAT_OBJECTIVE_A] == 500);
+    VectorSet(c->s.origin, 180, 0, 24);
+    VectorSet(a->s.origin, -500, 0, 24);
+    mode_step(1);
+    assert(a->client->resp.score == 1 && (stats[STAT_OBJECTIVE] & 3) == FLAG_TAKEN);
+    DM_ModeDeath(c, a);
+    c->health = 0;
+    mode_step(19);
+    assert((stats[STAT_OBJECTIVE] & 3) == FLAG_DROPPED);
+    mode_step(1);
+    assert((stats[STAT_OBJECTIVE] & 3) == FLAG_HOME);
+
+    rules[MR_SURVIVAL_HEALTH] = 160;
+    rules[MR_SURVIVAL_SECONDS] = 15;
+    rules[MR_SURVIVAL_BREAK] = 2;
+    rules[MR_SURVIVAL_SWAP] = 0;
+    rules[MR_SURVIVAL_TIEBREAK] = 1;
+    mode_setup(MATCH_SURVIVAL, true);
+    mode_step(31);
+    assert(a->health == 160 && stats[STAT_OBJECTIVE_TIME] == 15);
+    float start = a->s.origin[0];
+    mode_step(150);
+    assert(stats[STAT_OBJECTIVE_TIME] == 2 && DM_TeamScore(PP_TEAM_GREEN) == 1);
+    mode_step(20);
+    assert(stats[STAT_OBJECTIVE] == ROUND_LIVE && a->s.origin[0] == start);
+    a->health = b->health = 80;
+    mode_step(150);
+    assert(!stats[STAT_OBJECTIVE_A+2]); /* Equal health draws. */
+
+    rules[MR_ZOMBIE_COUNT] = 32;
+    rules[MR_ZOMBIE_HEALTH] = 230;
+    rules[MR_ZOMBIE_SPEED] = 155;
+    rules[MR_ZOMBIE_JUMP] = 200;
+    rules[MR_ZOMBIE_SECONDS] = 15;
+    rules[MR_ZOMBIE_BREAK] = 1;
+    mode_setup(MATCH_ZOMBIES, false);
+    mode_step(31);
+    assert(stats[STAT_OBJECTIVE_A] == 1 && stats[STAT_OBJECTIVE_TIME] == 15);
+    assert(zombie_speed == 155 && zombie_jump == 200);
+    int infected = 0;
+    for (int i = 1; i <= game.maxclients; ++i)
+    {
+        edict_t *p = &g_edicts[i];
+        if (!DM_IsZombie(p)) { assert(p->health == 100); continue; }
+        ++infected;
+        assert(p->health == 230 && p->max_health == 230 && p->client->pers.health == 230);
+        DM_ModeStats(p);
+        assert(p->client->ps.stats[STAT_OBJECTIVE_B+2] != 0);
+    }
+    assert(infected == 2);
+    gi.cvar("sv_zombie_speed", "-1", 0)->value = 90;
+    mode_step(150);
+    assert(zombie_speed == 155 && stats[STAT_OBJECTIVE_TIME] == 1);
+    mode_step(10);
+    assert(zombie_speed == 90 && DM_ModeValue(MR_ZOMBIE_SPEED) == 90);
+    gi.cvar("sv_zombie_speed", "-1", 0)->value = -1;
+    pp_rules = saved;
+    mode_setup(MATCH_DEATHMATCH, false);
+    puts("Custom mode scoring, spawns, timers, objectives and zombie round overrides passed");
+}
+
+static void test_body_and_weapon_names(void)
+{
+    static cvar_t gravity = {.value = 800};
+    mode_setup(MATCH_DEATHMATCH, false);
+    edict_t *p = &g_edicts[1], *attacker = &g_edicts[2];
+    static const struct { int mod; const char *name; } weapons[] = {
+        {MOD_BLASTER, "Pistol"}, {MOD_SMG, "SMG"}, {MOD_MACHINEGUN, "Rifle"},
+        {MOD_CHAINGUN, "Heavy Machinegun"}, {MOD_RAILGUN, "Sniper Rifle"},
+        {MOD_SSHOTGUN, "Double Barrel Shotgun"}, {MOD_FLAME_SPLASH, "M1 Flamethrower"},
+        {MOD_MORTAR, "Mortar Cannon"}, {MOD_G_SPLASH, "Grenade Launcher"},
+        {MOD_R_SPLASH, "Rocket Launcher"}, {MOD_AIR_SUPPORT, "Air Support"}
+    };
+    for (int i = 0; i < ARRLEN(weapons); ++i)
+    {
+        meansOfDeath = weapons[i].mod;
+        ClientObituary(p, attacker, attacker);
+        assert(strstr(last_broadcast, weapons[i].name));
+        if (weapons[i].mod == MOD_R_SPLASH || weapons[i].mod == MOD_G_SPLASH ||
+            weapons[i].mod == MOD_MORTAR || weapons[i].mod == MOD_AIR_SUPPORT)
+        {
+            ClientObituary(p, p, p);
+            assert(strstr(last_broadcast, weapons[i].name));
+        }
+    }
+    gi.trace = pickup_trace;
+    sv_gravity = &gravity;
+    edict_t *body = &g_edicts[game.maxclients+1];
+    body->groundentity = g_edicts;
+    p->s.modelindex = 255;
+    p->client->anim_priority = ANIM_DEATH;
+    p->client->anim_end = 197;
+    p->mins[2] = -24;
+    p->s.origin[2] = 240;
+    p->velocity[2] = -20;
+    CopyToBodyQue(p);
+    assert(!body->groundentity && body->velocity[2] == -20 && body->s.frame == 197);
+    assert(body->maxs[0] < 10);
+    for (int i = 0; i < 100 && !body->groundentity; ++i) G_RunEntity(body);
+    assert(body->groundentity && body->s.origin[2] == 24);
+    float top = body->s.origin[2] + body->maxs[2];
+    ThrowClientHead(body, 60);
+    assert(!body->groundentity && body->clipmask == MASK_SOLID);
+    assert(body->s.origin[2] + body->maxs[2] <= top);
+    for (int i = 0; i < 200 && !body->groundentity; ++i) G_RunEntity(body);
+    assert(body->groundentity && body->s.origin[2] == 4 && body->s.origin[2] + body->mins[2] == 0);
+    ThrowClientHead(p, 60);
+    p->s.effects = 0;
+    CopyToBodyQue(p);
+    ++body;
+    assert(!body->groundentity && body->movetype == MOVETYPE_BOUNCE);
+    for (int i = 0; i < 200 && !body->groundentity; ++i) G_RunEntity(body);
+    assert(body->groundentity && body->s.origin[2] == 4 && body->s.origin[2] + body->mins[2] == 0);
+    puts("Weapon names and airborne recycled bodies and parts settle on the floor");
+}
+
+static void zombie_write_vec(vec3_t point) { (void)point; }
+
+static trace_t zombie_ramp(vec3_t start, vec3_t mins, vec3_t maxs,
+                           vec3_t end, edict_t *pass, int mask)
+{
+    trace_t tr = {.ent = world, .fraction = .5f};
+    VectorSet(tr.plane.normal, .6f, 0, .8f);
+    VectorCopy(start, tr.endpos);
+    tr.endpos[2] -= 32;
+    return tr;
+}
+
+static void zombie_shop_pmove(pmove_t *pm)
+{
+    assert(!pm->cmd.forwardmove && !pm->cmd.sidemove && !pm->cmd.upmove && !pm->cmd.buttons);
+}
+
+static void test_zombie_shop(void)
+{
+    mode_setup(MATCH_ZOMBIES, false);
+    mode_step(31);
+    edict_t *p = NULL, *survivor = NULL;
+    for (int i = 1; i <= game.maxclients; ++i)
+        if (DM_IsZombie(&g_edicts[i])) p = &g_edicts[i];
+        else survivor = &g_edicts[i];
+    assert(p && survivor);
+    gclient_t *cl = p->client;
+    int slot = p - g_edicts;
+    /* A non-bot's strike sight must not clear the shared HUD word. */
+    cl->claw_windup = 501;
+    G_SetStats(p);
+    assert(cl->ps.stats[STAT_CLIMBING_CLAW] == -6);
+    cl->claw_windup = 0;
+    cl->grapple_ready = level.time + 9.5f;
+    G_SetStats(p);
+    assert(cl->ps.stats[STAT_CLIMBING_CLAW] == 95);
+    cl->loadout.mutations = 1u << MUT_TENTACLES;
+    G_SetStats(p);
+    assert(!cl->ps.stats[STAT_CLIMBING_CLAW]);
+    cl->loadout.mutations = 0;
+    cl->grapple_ready = 0;
+    cl->quartermaster.progress.sprues = 500;
+    cl->loadout.zombie_ultimate = ZULT_RAGE;
+    cl->deathmatch_round.zombie_active = ZULT_RAGE;
+    cl->deathmatch_round.ultimate_end = level.framenum + 100;
+    G_SetStats(p);
+    assert(PP_ZombieShopAvailable(cl->ps.stats) && !QM_CanShopDead(p));
+    QM_Shortcut(survivor, "open");
+    assert(!survivor->client->respawn_shop);
+    p->svflags |= SVF_BOT;
+    assert(!QM_CanShopLive(p));
+    p->svflags &= ~SVF_BOT;
+
+    QM_Shortcut(p, "open");
+    ClientBeginServerFrame(p);
+    G_SetStats(p);
+    assert(cl->respawn_shop && cl->quartermaster.page == QM_PAGE_MUTATIONS);
+    assert((cl->ps.stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER) && p->takedamage);
+    assert(strstr(layouts[slot], "qmmuts") && strstr(layouts[slot], "qmlive") &&
+        strstr(layouts[slot], "Close") && !strstr(layouts[slot], "Players ready"));
+    gi.Pmove = zombie_shop_pmove;
+    shop_input(p, 0, 0, BUTTON_ATTACK); /* Ignore a held opener. */
+    assert(cl->quartermaster.progress.sprues == 500);
+    shop_input(p, -200, 0, 0);
+    shop_input(p, 0, 0, BUTTON_ATTACK);
+    assert(cl->loadout.mutations == (1u << MUT_LEAP) && !Z_HasMutation(p, MUT_LEAP));
+    QM_Shortcut(p, "2");
+    QM_Shortcut(p, "select");
+    ClientBeginServerFrame(p);
+    assert(strstr(layouts[slot], "qmzults") && cl->loadout.zombie_ultimate == ZULT_VOMIT);
+    assert(Z_Active(p, ZULT_RAGE) && cl->quartermaster.progress.sprues == 400);
+    QM_Shortcut(p, "close");
+    G_SetStats(p);
+    assert(!cl->respawn_shop && !cl->showscores && !cl->latched_buttons);
+    assert(!cl->ps.stats[STAT_DM_PERKS] && cl->ps.stats[STAT_DM_ULTIMATE] == ZULT_RAGE);
+    QM_Shortcut(p, "open");
+    assert(!Z_HasMutation(p, MUT_LEAP));
+    p->health = 0;
+    player_die(p, survivor, survivor, 10, vec3_origin);
+    level.time += 2;
+    ClientBeginServerFrame(p);
+    G_SetStats(p);
+    assert(QM_CanShopDead(p) && cl->respawn_shop && p->deadflag && !cl->showscores);
+    assert(strstr(layouts[slot], "qmspawn") && strstr(layouts[slot], "Respawn"));
+    QM_Shortcut(p, "spawn");
+    ClientBeginServerFrame(p);
+    assert(!p->deadflag && !cl->respawn_shop && Z_HasMutation(p, MUT_LEAP));
+    DM_LoadoutStats(p);
+    assert(cl->ps.stats[STAT_DM_ULTIMATE] == ZULT_VOMIT);
+
+    /* Conversion offers both zombie tabs before the automatic respawn. */
+    survivor->health = 0;
+    player_die(survivor, p, p, 10, vec3_origin);
+    assert(DM_IsZombie(survivor) && QM_CanShopDead(survivor));
+    QM_Shortcut(survivor, "open");
+    level.time += 2;
+    ClientBeginServerFrame(survivor);
+    assert(survivor->deadflag && survivor->client->respawn_shop);
+    QM_Shortcut(survivor, "close");
+    ClientBeginServerFrame(survivor);
+    assert(!survivor->deadflag && DM_IsZombie(survivor));
+    pp_rules.mutations_enabled = pp_rules.zombie_ultimates_enabled = 0;
+    assert(!QM_CanShopLive(p));
+    pp_rules.zombie_ultimates_enabled = 1;
+    QM_Shortcut(p, "open");
+    assert(cl->quartermaster.page == QM_PAGE_ZOMBIE_ULTIMATES);
+    QM_Shortcut(p, "close");
+    pp_rules.mutations_enabled = 1;
+    gi.Pmove = dead_pmove;
+    puts("Zombie Quartermaster live, conversion, deferred kit, death and automatic respawn passed");
+}
+
+static char *quick_grenade_argv(int index)
+{
+    return index == 0 ? "quickgrenade" : "";
+}
+
+static vec3_t rock_hit_position, rock_hit_direction;
+static void rock_position(vec3_t point) { VectorCopy(point, rock_hit_position); }
+static void rock_direction(vec3_t dir) { VectorCopy(dir, rock_hit_direction); }
+static void rock_multicast(vec3_t origin, multicast_t to)
+{
+    assert(to == MULTICAST_PVS && VectorCompare(origin, rock_hit_position));
+    assert(message_count == 4 && message_bytes[0] == svc_temp_entity);
+    assert(message_bytes[1] == TE_SPLASH && message_bytes[2] > 0 && message_bytes[3] == SPLASH_BOULDER);
+    message_count = 0;
+}
+
+static void test_zombie_combat(void)
+{
+    mode_setup(MATCH_ZOMBIES, false);
+    mode_step(31);
+    edict_t *p = &g_edicts[1], *survivor = &g_edicts[2];
+    if (!DM_IsZombie(p)) p = DM_IsZombie(survivor) ? survivor : &g_edicts[3];
+    if (survivor == p) survivor = &g_edicts[1];
+    gclient_t *cl = p->client;
+    deathmatch_round_t *r = &cl->deathmatch_round;
+    dm_loadout_t *kit = &cl->loadout;
+    skill = &zero;
+    gi.WritePosition = gi.WriteDir = zombie_write_vec;
+    gi.multicast = multicast;
+    kit->mutations = (1u << MUT_CARAPACE) | (1u << MUT_VOLATILE_SPORES);
+    kit->zombie_ultimate = ZULT_MONSTROSITY;
+    kit->ultimate = ULT_MEDIC;
+    PutClientInServer(p);
+    assert(p->health == 125 && cl->pers.inventory[ITEM_INDEX(FindItem("Jacket Armor"))] == 50);
+    assert(!cl->pers.inventory[ITEM_INDEX(FindItem("Knife"))] && !p->s.modelindex2);
+    assert(!DM_DeathDropAllowed(cl->pers.weapon));
+    int before_drop = globals.num_edicts;
+    TossClientWeapon(p);
+    assert(globals.num_edicts == before_drop);
+    assert(!cl->pers.inventory[ITEM_INDEX(FindItem("Grappling Hook"))] && r->spores == 2);
+    DM_LoadoutStats(p);
+    assert(cl->ps.stats[STAT_DM_PERKS] == kit->mutations);
+    assert(cl->ps.stats[STAT_DM_ULTIMATE] == ZULT_MONSTROSITY);
+    assert(Z_Throw(p) && r->spores == 1 && !Z_Throw(p));
+    edict_t *spore = G_Find(NULL, FOFS(classname), "volatile_spore");
+    assert(spore && spore->movetype == MOVETYPE_BOUNCE);
+    spore->touch(spore, world, NULL, NULL);
+    assert(spore->inuse);
+    mode_step(8);
+    assert(Z_Throw(p) && !r->spores);
+    VectorSet(spore->s.origin, 120, 180, 40);
+    VectorSet(survivor->s.origin, 120, 180, 40);
+    survivor->health = 400;
+    survivor->client->spawn_protect_framenum = 0;
+    spore->touch(spore, survivor, NULL, NULL);
+    assert(!spore->inuse && survivor->health == 285);
+    Z_ClearProjectiles(p);
+    assert(!G_Find(NULL, FOFS(classname), "volatile_spore"));
+    mode_step(10);
+    assert(!Z_Throw(p));
+    r->ultimate_charge = DM_CHARGE_FULL;
+    p->health = 88;
+    DM_UseUltimate(p);
+    DM_LoadoutStats(p);
+    assert(Z_Active(p, ZULT_MONSTROSITY) && !DM_UltimateActive(p, ULT_MEDIC));
+    assert(cl->ps.stats[STAT_DM_CHARGE] == -60 && !r->ultimate_charge);
+    assert(p->health == 600 && p->max_health == 600 && Z_Throw(p));
+    assert(!strcmp(model_names[cl->ps.gunindex], "models/zombie/fists.md2"));
+    edict_t *rock = G_Find(NULL, FOFS(classname), "zombie_boulder");
+    assert(rock && rock->gravity == .5f && !Z_Throw(p));
+    VectorCopy(survivor->s.origin, rock->s.origin);
+    /* Halfway out to the 150-unit blast radius, a second target takes half damage. */
+    edict_t *nearby = G_Spawn();
+    nearby->takedamage = DAMAGE_YES;
+    nearby->health = 300;
+    VectorCopy(rock->s.origin, nearby->s.origin);
+    nearby->s.origin[0] += 75;
+    rock->touch(rock, survivor, NULL, NULL);
+    assert(!rock->inuse && survivor->health == 45 && nearby->health == 180);
+    G_FreeEdict(nearby);
+    /* Quick Grenade refills every 1.2 s even with no spores left. */
+    char *(*saved_argv)(int) = gi.argv;
+    gi.argv = quick_grenade_argv;
+    for (int repeat = 0; repeat < 2; ++repeat)
+    {
+        mode_step(11);
+        G_SetStats(p);
+        assert(!cl->ps.stats[STAT_GRENADES]);
+        ClientCommand(p);
+        assert(!G_Find(NULL, FOFS(classname), "zombie_boulder"));
+        mode_step(1);
+        G_SetStats(p);
+        assert(cl->ps.stats[STAT_GRENADES] == 1);
+        ClientCommand(p);
+        rock = G_Find(NULL, FOFS(classname), "zombie_boulder");
+        assert(rock && rock->owner == p && rock->style == MOD_BOULDER && !r->spores);
+        assert(p->s.frame == 201 && cl->anim_end == 205);
+        /* Isolate the impact message from the damage effects above. */
+        vec3_t hit = {1800, 1200, 500 + repeat}, up = {0, 0, 1};
+        cplane_t wall = {.normal = {-1, 0, 0}};
+        VectorCopy(hit, rock->s.origin);
+        gi.WritePosition = rock_position;
+        gi.WriteDir = rock_direction;
+        gi.multicast = rock_multicast;
+        rock->touch(rock, world, repeat ? NULL : &wall, NULL);
+        assert(!rock->inuse && !message_count && VectorCompare(hit, rock_hit_position));
+        assert(VectorCompare(rock_hit_direction, repeat ? up : wall.normal));
+        gi.WritePosition = gi.WriteDir = zombie_write_vec;
+        gi.multicast = multicast;
+    }
+    gi.argv = saved_argv;
+    level.framenum = r->ultimate_end;
+    DM_LoadoutFrame(p);
+    assert(!Z_Active(p, ZULT_MONSTROSITY) && p->health == 88 && p->max_health == 125);
+    assert(p->s.frame < 198 && !strcmp(model_names[cl->ps.gunindex], "models/zombie/claws.md2"));
+
+    kit->mutations = (1u << MUT_FEAST) | (1u << MUT_TOXIC_FUMES);
+    VectorCopy(survivor->s.origin, p->s.origin);
+    p->s.origin[0] += 64;
+    p->health = 40;
+    level.framenum += 5 - level.framenum % 5;
+    DM_LoadoutFrame(p);
+    assert(survivor->health == 39 && p->health == 40);
+    gi.trace = pickup_trace;
+    block_pickup_trace = true;
+    DM_LoadoutFrame(p);
+    assert(survivor->health == 39);
+    block_pickup_trace = false;
+    gi.trace = clear_spawn_trace;
+    DM_RewardFrag(p, survivor);
+    assert(p->health == 90);
+    DM_RewardFrag(p, survivor);
+    assert(p->health == 125);
+
+    kit->mutations = 1u << MUT_LUNGE;
+    VectorClear(cl->v_angle);
+    VectorClear(p->velocity);
+    cl->buttons = BUTTON_ATTACK;
+    Weapon_Claws(p);
+    assert(!p->velocity[0]);
+    level.framenum += 3;
+    Weapon_Claws(p);
+    assert(p->velocity[0] > 700 && r->lunge_frame > level.framenum);
+    cl->buttons = 0;
+    level.framenum += 20;
+    kit->mutations = 0;
+    for (int id = ZULT_VOMIT; id <= ZULT_WINGS; ++id)
+    {
+        kit->zombie_ultimate = id;
+        r->ultimate_charge = DM_CHARGE_FULL;
+        DM_UseUltimate(p);
+        assert(Z_Active(p, id) && r->ultimate_end == level.framenum + (id == ZULT_VOMIT ? 50 : 300));
+        DM_LoadoutFrame(p);
+        if (id == ZULT_VOMIT)
+        {
+            edict_t *flame = G_Find(NULL, FOFS(classname), "flame");
+            assert(flame && flame->style == MOD_VOMIT && flame->dmg == 25);
+            assert(!strcmp(model_names[flame->s.modelindex], "sprites/z_vomit.sp2"));
+            /* Exercise the same probabilistic ignition as the flamethrower
+             * for a full five-second stream, against a sloping floor. */
+            gi.trace = zombie_ramp;
+            edict_t *pool = NULL;
+            for (int tick = 0; tick < 50; ++tick)
+            {
+                if (tick)
+                {
+                    ++level.framenum;
+                    DM_LoadoutFrame(p);
+                    flame = G_Find(NULL, FOFS(classname), "flame");
+                    assert(flame);
+                }
+                flame->touch(flame, world, NULL, NULL);
+                pool = G_Find(NULL, FOFS(classname), "fire_puddle");
+                if (pool) break;
+            }
+            assert(pool && pool->style == MOD_VOMIT && (pool->s.renderfx & RF_ORIENTED_SPRITE));
+            vec3_t forward, right;
+            AngleVectors(pool->s.angles, forward, right, NULL);
+            assert(fabsf(.6f * forward[0] + .8f * forward[2]) < .02f);
+            assert(fabsf(.6f * right[0] + .8f * right[2]) < .02f);
+            gi.trace = clear_spawn_trace;
+            Z_ClearProjectiles(p);
+        }
+        level.framenum = r->ultimate_end;
+        DM_LoadoutFrame(p);
+        assert(!Z_Active(p, id) && !cl->weapon_sound);
+    }
+    kit->zombie_ultimate = ZULT_QUANTUM_TUNNELING;
+    for (int blocked = 0; blocked < 2; ++blocked)
+    {
+        r->ultimate_charge = DM_CHARGE_FULL;
+        DM_UseUltimate(p);
+        edict_t *shot = G_Find(NULL, FOFS(classname), "quantum_spore");
+        assert(shot && shot->movetype == MOVETYPE_FLYMISSILE);
+        VectorSet(shot->s.origin, 400 + 100 * blocked, 0, 32);
+        cplane_t wall = {.normal = {-1, 0, 0}};
+        gi.trace = pickup_trace;
+        block_pickup_trace = blocked;
+        shot->touch(shot, world, &wall, NULL);
+        assert(!shot->inuse && p->s.origin[0] == 383 && p->s.event == EV_PLAYER_TELEPORT);
+        block_pickup_trace = false;
+    }
+    kit->mutations = 1u << MUT_BLOAT;
+    survivor->health = 400;
+    VectorCopy(p->s.origin, survivor->s.origin);
+    p->health = 0;
+    meansOfDeath = MOD_SMG;
+    DM_RecordDeath(p);
+    assert(survivor->health == 240 && meansOfDeath == MOD_SMG);
+    puts("Zombie spawn, charges, lunge, healing, cover, bloat, projectiles and all six ultimates passed");
+}
+
+static void test_zombie_death_poses(void)
+{
+    mode_setup(MATCH_ZOMBIES, false);
+    mode_step(31);
+    edict_t *p = NULL, *survivor = NULL;
+    for (int i = 1; i <= game.maxclients; ++i)
+        if (DM_IsZombie(&g_edicts[i])) p = &g_edicts[i];
+        else survivor = &g_edicts[i];
+    assert(p && survivor);
+    gclient_t *cl = p->client;
+    /* Three standing falls and one crouching fall per body. */
+    for (int death = 0; death < 8; ++death)
+    {
+        qboolean monster = death < 4;
+        PutClientInServer(p);
+        if (monster)
+        {
+            cl->loadout.zombie_ultimate = ZULT_MONSTROSITY;
+            cl->deathmatch_round.ultimate_charge = DM_CHARGE_FULL;
+            DM_UseUltimate(p);
+        }
+        if (death % 4 == 3) cl->ps.pmove.pm_flags |= PMF_DUCKED;
+        assert(Z_Active(p, ZULT_MONSTROSITY) == monster);
+        cl->v_angle[PITCH] = 72;
+        p->health = 0;
+        player_die(p, survivor, survivor, 10, vec3_origin);
+        assert(!Z_Active(p, ZULT_MONSTROSITY) && cl->anim_priority == ANIM_DEATH);
+        int form = RF_PP_INFECTED | (monster ? RF_PP_MONSTER : 0);
+        int first = p->s.frame + 1;
+        ClientSubFrame(p);
+        ClientSubFrame(p);
+        assert(p->s.frame == first);
+        for (int i = 0; i < 9; ++i)
+        {
+            int next = Q_min(p->s.frame + 1, cl->anim_end);
+            ClientEndServerFrame(p);
+            ClientSubFrame(p);
+            assert(p->s.frame == next && p->s.modelindex == 255);
+            assert((p->s.renderfx & (RF_PP_INFECTED | RF_PP_MONSTER)) == form);
+            assert(!p->s.angles[PITCH] && !p->s.angles[ROLL]);
+        }
+        edict_t *body = &g_edicts[game.maxclients + level.body_que + 1];
+        CopyToBodyQue(p);
+        assert(body->s.frame == cl->anim_end && body->s.renderfx == p->s.renderfx);
+    }
+    puts("Monstrosity and zombie retain all four death animations through the body queue");
+}
+
 static void test_round_modes(void)
 {
     edict_t *a = &g_edicts[1], *b = &g_edicts[2], *c = &g_edicts[3];
@@ -2182,22 +2804,22 @@ static void test_round_modes(void)
         else other = &g_edicts[i];
     }
     assert(z && human && other && OnSameTeam(human, other) && !OnSameTeam(human, z));
-    gitem_t *knife = FindItem("Knife");
-    assert(z->health == 250 && z->max_health == 250 && z->client->pers.weapon == knife);
+    gitem_t *claws = FindItem("Claws");
+    assert(z->health == 125 && z->max_health == 125 && z->client->pers.weapon == claws);
     for (int i = 1; i < game.num_items; ++i)
-        assert(z->client->pers.inventory[i] == (i == ITEM_INDEX(knife)));
+        assert(z->client->pers.inventory[i] == (i == ITEM_INDEX(claws)));
     assert(!DM_CanPickup(z, FindItem("Shotgun")) && !DM_CanPickup(z, FindItem("Grenades")));
     assert(DM_CanPickup(human, FindItem("Shotgun")));
     assert(strstr(player_skins[z - g_edicts - 1], "\\soldier/gray"));
     assert(!strstr(player_skins[human - g_edicts - 1], "\\soldier/gray"));
     z->health = 1;
     PutClientInServer(z);
-    assert(z->health == 250 && z->client->pers.weapon == knife);
+    assert(z->health == 125 && z->client->pers.weapon == claws);
     DM_ModeDeath(human, z);
     assert(z->client->deathmatch_round.infections == 1);
     assert(OnSameTeam(human, z));
     PutClientInServer(human);
-    assert(human->health == 150 && human->max_health == 150 && human->client->pers.weapon == knife);
+    assert(human->health == 125 && human->max_health == 125 && human->client->pers.weapon == claws);
     assert(strstr(player_skins[human - g_edicts - 1], "\\soldier/gray"));
     human->client->loadout.perks = 1 << PERK_GRENADIER;
     assert(!DM_HasPerk(human, PERK_GRENADIER));
@@ -2227,8 +2849,8 @@ static void test_round_modes(void)
         edict_t *p = &g_edicts[i];
         const char *skin = DM_IsZombie(p) ? "soldier/gray" : Info_ValueForKey(p->client->pers.userinfo, "skin");
         assert(strstr(player_skins[i - 1], skin));
-        if (DM_IsZombie(p)) assert(p->health == 250 && p->client->pers.weapon == knife);
-        else assert(DM_CanPickup(p, FindItem("Shotgun")) && p->client->pers.weapon != knife);
+        if (DM_IsZombie(p)) assert(p->health == 125 && p->client->pers.weapon == claws);
+        else assert(DM_CanPickup(p, FindItem("Shotgun")) && p->client->pers.weapon != claws);
     }
     assert(!strcmp(Info_ValueForKey(c->client->pers.userinfo, "skin"), "soldier/red"));
     /* Both remaining humans win if the timer expires without an infection. */
@@ -2301,7 +2923,7 @@ static void test_bot_orders(void)
     assert(second->role == BOT_ASSIST && second->point[0] == 0 && second->threat == 3);
     level.framenum += 25;
     BotOrders_Frame();
-    assert(second->role == BOT_FREE && !second->threat);
+    assert(second->role == BOT_REGROUP && second->ally == 1 && !second->threat);
     a->svflags |= SVF_BOT;
     BotOrders_Hit(a, c);
     level.framenum += 5;
@@ -2309,7 +2931,7 @@ static void test_bot_orders(void)
     assert(second->role == BOT_ASSIST);
     BotOrders_Forget(c);
     BotOrders_Frame();
-    assert(!second->threat && second->role == BOT_FREE);
+    assert(!second->threat && second->role == BOT_REGROUP && second->ally == 1);
 
     mode_setup(MATCH_CTF, true);
     VectorSet(a->s.origin, 100, 0, 24);
@@ -2355,6 +2977,13 @@ static void test_bot_orders(void)
     BotOrders_Frame();
     assert(third->point[0] != x && third->point[0] == a->client->ps.stats[STAT_OBJECTIVE_A]);
 
+    mode_setup(MATCH_HILL, false);
+    gi.cvar("sv_hill_radius", "-1", 0)->value = 64;
+    mode_step(1);
+    mark_bots();
+    assert(first->role == BOT_TAKE_HILL && first->radius < 64);
+    gi.cvar("sv_hill_radius", "-1", 0)->value = -1;
+
     mode_setup(MATCH_SURVIVAL, true);
     mode_step(31);
     VectorSet(a->s.origin, 0, 0, 24);
@@ -2368,6 +2997,14 @@ static void test_bot_orders(void)
     c->health = 0;
     mark_bots();
     assert(first->cautious && second->cautious && !third->cautious);
+    /* The last two still search after the opening supply run. */
+    VectorSet(a->s.origin, 0, 0, 24);
+    VectorSet(b->s.origin, 140, 0, 24);
+    mode_step(45);
+    BotOrders_Frame();
+    assert(first->role == BOT_SWEEP && second->role == BOT_SWEEP);
+    assert(!first->focus && !second->focus && third->role == BOT_FREE);
+    assert(first->point[0] != b->s.origin[0] && second->point[0] != a->s.origin[0]);
 
     mode_setup(MATCH_ZOMBIES, false);
     mode_step(31);
@@ -2697,8 +3334,11 @@ int main(int argc, char **argv)
     test_team_match_scores();
     test_team_awards_music();
     test_solo_awards_music();
-    test_hills(); test_ultimate_ready_cue(); test_flags(); test_round_modes();
+    test_mode_tuning();
+    test_hills(); test_ultimate_ready_cue(); test_flags(); test_opening_and_round_cap(); test_round_modes(); test_zombie_shop(); test_zombie_combat();
+    test_zombie_death_poses();
     test_bot_orders();
+    test_body_and_weapon_names();
     puts("Sandstorm extraction, cinematic camera, Quartermaster purchases, co-op ready and save/load passed");
     puts("Deathmatch frags, pickups, tied awards and Quartermaster purchases passed");
     free_tags(TAG_LEVEL);

@@ -701,10 +701,11 @@ retry:
 	VectorCopy(trace.endpos, ent->s.origin);
 	gi.linkentity(ent);
 
-	/* Push slightly away from non-horizontal surfaces,
-	   prevent origin stuck in the plane which causes
-	   the entity to be rendered in full black. */
-	if (trace.plane.type != 2)
+	/* Push slightly away from non-horizontal surfaces to avoid black
+	 * lighting. A gib can come to rest on a slope this frame, so keep
+	 * the actual point of contact on those landings. */
+	if (trace.plane.type != 2 &&
+			!((ent->s.effects & EF_GIB) && trace.plane.normal[2] > 0.7f))
 	{
 		/* Limit the fix to gibs, debris and dead monsters.
 		   Everything else may break existing maps. Items

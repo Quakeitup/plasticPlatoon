@@ -76,6 +76,18 @@ game stutters. The menus and zoom panel keep their own resolution.
 | Left / right grip | Hold to aim / quick grenade |
 | Left / right stick click | Walk / activate a charged multiplayer ultimate |
 
+Menus, scoreboards and the Quartermaster stay in place when you move your
+head. Face the direction you want to read them before opening a menu.
+Recenter the headset to place the panel in front of you again.
+
+Select a text or number field with A or the right trigger. Navigate the
+on-screen keyboard with either stick. **SP** adds a space and **CAPS**
+switches case. Press Y to delete a character. On the number pad the first
+digit replaces the previous value. Select an arrow or **DEL** to edit the
+existing number instead.
+Choose **SAVE** to apply the change or B to discard the draft. Chat uses
+**SEND** and the console uses **RUN**.
+
 To change items or zoom, start at center and push the right stick at least
 85% of the way up or down. After moving the stick sideways to turn, let it
 return to center before switching. This applies to both smooth and snap turns.
@@ -113,6 +125,11 @@ With the Grappling Hook equipped, point and tap X to fire the hook. If the
 controller misses and you aren't firing, the hook tries the direction you're
 looking. The pull starts when the hook catches. Tap X again to cancel the
 shot or drop the rope early.
+
+In Zombies, aim at scenery with your controller and tap X for the
+**Climbing Claw**. Stay grounded for one second while it winds up.
+Tap X again to cancel or release. Equipping **Tentacles** removes
+the windup and lets you grab survivors or vehicles.
 
 The circular zoom view opens at 2× on first use. Flick the right stick up
 or down to step between 2×, 3× and 5×, returning to center between steps.
@@ -172,12 +189,16 @@ either stick left or right to change it by one slot.
 * Lean toward a nearby wall. Check that the eyes stay aligned. Recenter the
   headset, pause and resume, then make sure no held menu button activates
   an in-game action.
+* Put the headset to sleep while playing locally. Wake it and check that
+  movement and sound return. Repeat with the pause menu open. The menu
+  should stay open and the mission should remain paused until you close it.
 * Join a PC match, respawn, disconnect and try the saved **Join by IP** entry.
   Check positional sound and frame pacing on both small and large maps.
 
 For launch diagnostics use `adb logcat | grep -E 'Plastic Platoon|OpenXR|SDL'`.
 Check the OpenXR stereo dimensions, renderer initialization and map load.
-A lost EGL context currently requires relaunching the game.
+If Android replaces the EGL context on wake, the client restarts video
+and recreates the OpenXR session. Check the log for a second renderer startup.
 
 ## Build from source
 
@@ -230,7 +251,8 @@ python3 tests/vr/run_smoke.py --crossplay --vehicles --capture-dir build/vr-eyes
 ```
 
 The default run exercises both eyes in Bedroom, loss and recovery of
-tracking, movement, changing resolution and all three zoom levels. `--crossplay`
+tracking, movement, changing resolution, all three zoom levels, a stationary
+menu, headset focus changes and a simulated graphics reset. `--crossplay`
 adds a shared Switchyard match over loopback. `--vehicles` exercises the
 jeep, tank and helicopter on their test maps. Captures show the individual
 eye images, HUD and zoom layers before compositor blending.
@@ -248,7 +270,8 @@ Use `--verify` with either script to check the shipped files.
   Plastic Platoon commands using protocols 3401/3402.
 * Each compositor frame advances the game once. The renderer draws the
   same scene for two independently tracked views and draws UI once on a
-  transparent head-locked quad. One collision check limits lean to 12 world
+  transparent quad. Gameplay indicators follow the headset. Menu panels
+  stay in local tracking space. One collision check limits lean to 12 world
   units while preserving the distance between the eyes.
 * The controller poses drive local models. Other players see the usual
   soldier animations. Even with dual items the server receives a single

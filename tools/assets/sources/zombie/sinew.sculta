@@ -1,0 +1,2 @@
+# One taut black cord. Scale only X for each of the 48 length poses.
+Cord = resin(forward([(0,ring(0,0,1.08,1.08)),(48,ring(0,0,1.08,1.08))]))

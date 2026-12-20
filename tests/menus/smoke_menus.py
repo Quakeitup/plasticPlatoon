@@ -66,7 +66,7 @@ def main():
     symbols = {name: value for value, _, name in re.findall(
         r'^([0-9a-fA-F]+) ([a-zA-Z]) (\S+)$',
         subprocess.check_output(['nm', str(runtime/'quake2')], text=True), re.M)}
-    required = ['Cbuf_AddText', 'M_ForceMenuOff', 'M_Keydown', 'Key_SetEventGamepadIndex', 's_rules_editor',
+    required = ['Cbuf_AddText', 'M_ForceMenuOff', 'M_Keydown', 'Key_SetEventGamepadIndex', 's_rules_editor', 'keyboard',
                 'm_menudepth', 'm_popup_string', *MENU_SYMBOLS.values()]
     missing = [name for name in required if name not in symbols]
     if missing:
@@ -80,6 +80,7 @@ def main():
     if set(entries) != set(MENU_SYMBOLS):
         raise SystemExit('Menu registration changed; update MENU_SYMBOLS to cover '+str(set(entries) ^ set(MENU_SYMBOLS)))
     MENU_SYMBOLS['rules'] = 's_rules_editor'  # Nested, no standalone console command.
+    MENU_SYMBOLS['keyboard'] = 'keyboard'
     script, captures, expectations = [], [], {}
 
     def action(op, text='', delay=120):
@@ -104,6 +105,36 @@ def main():
         if menu in SCROLL_MENUS:
             action('bottom', symbols[MENU_SYMBOLS[menu]])
             capture(menu+'_bottom', menu)
+        if menu == 'playerconfig':
+            action('top', symbols[MENU_SYMBOLS[menu]])
+            action('buttons', 'A UA D RRRA UU RA DD A ULA')  # Clear, type "a b", save.
+            capture('player_name', menu)
+            action('cmd', 'set scr_gamebird_hud 1')
+            action('key', 'enter')
+            action('buttons', 'UA')  # Clear only the draft.
+            capture('gamebird_keyboard', 'keyboard')
+            action('buttons', 'B')
+            action('cmd', 'set scr_gamebird_hud 0')
+            capture('player_cancel', menu)
+            action('buttons', 'B')
+        if menu == 'options':
+            action('pad', 'enter')  # Go to console.
+            action('type', 'echo controller_line')
+            action('buttons', 'URA')
+            capture('console_result', 'keyboard')
+            action('buttons', 'B')
+            action('cmd', 'set scr_gamebird_hud 1')
+            action('open', 'messagemode2')
+            capture('team_chat_keyboard', 'keyboard')
+            action('buttons', 'B')
+            action('cmd', 'set scr_gamebird_hud 0')
+            # The fixture uses a solo map. Keep the local server running so
+            # the in-match controls receive their normal multiplayer replies.
+            action('open', 'servermenu; set paused 0')
+            action('buttons', 'DDDDDDA', delay=1000)  # Local admin, Server.
+            action('buttons', 'DA AAA')  # Password prompt, type 111, cancel.
+            capture('masked_keyboard', 'keyboard')
+            action('buttons', 'B')
         if menu == 'addressbook':
             # Enter a1.a:2 on the last row, starting at the keypad's 1.
             action('buttons', 'A RRRA LLLA UUA DDRRRA LUUA DDLA')
@@ -151,7 +182,13 @@ def main():
                         ('solo_dm', 'U'), ('coop_mode', 'RRRR')]:
         action('buttons', keys)
         capture(label, 'startserver')
-    action('buttons', 'LLLL')
+    action('buttons', 'DDD R')
+    capture('coop_bleedout', 'startserver')
+    action('buttons', 'D L')
+    capture('coop_revive', 'startserver')
+    action('buttons', 'D RR')
+    capture('coop_health', 'startserver')
+    action('buttons', 'UUUUU LLLL')
     action('bottom', symbols[MENU_SYMBOLS['startserver']])
     for _ in range(3):
         action('key', 'up')
@@ -160,13 +197,23 @@ def main():
     action('state', f"slots_raised {symbols[MENU_SYMBOLS['startserver']]}")
     action('pad', 'left')
     action('state', f"slots_restored {symbols[MENU_SYMBOLS['startserver']]}")
+    action('pad', 'enter')  # Touch sends a controller-tagged Enter.
+    action('buttons', 'A')
+    capture('slots_keyboard', 'keyboard')
+    action('buttons', 'B')
+    capture('slots_cancel', 'startserver')
+    action('buttons', 'A DA U ULA')  # Replace the old value with 4 and save.
+    capture('slots_saved', 'startserver')
+    action('buttons', 'D A UA DA URA')  # Hostname, clear, type 1, save.
+    capture('hostname_saved', 'startserver')
+    action('buttons', 'U')
     # Navigate the same menu path used for local and split-screen hosts.
     action('buttons', 'DDA')
     capture('rules', 'rules')
     # A real SDL mouse click on Load ruleset, including drawable scaling.
     scale = max(1, min(width // 400, height // 300))
     row = (26 if width < 352 * scale else 19) * scale
-    visible = min(11, max(1, (height - 80 * scale) // row))
+    visible = min(14, max(1, (height - 80 * scale) // row))
     top = (height - 76 * scale - visible * row) // 2 + 35 * scale
     action('click', f'{width // 2} {top + row // 2}')
     capture('rules_load', 'rules')
@@ -174,7 +221,7 @@ def main():
     capture('rules_weapons', 'rules')
     action('buttons', 'A DDD')  # Starting ammunition.
     action('key', 'right')
-    action('buttons', 'AX')  # Fine adjustment +1, then -1.
+    action('buttons', 'A RA DDDA DRA')  # Enter 20 on the number pad.
     capture('rules_sniper', 'rules')
     action('buttons', 'BB UA')  # Back to Save and use.
     capture('rules_save', 'rules')
@@ -192,12 +239,31 @@ def main():
     capture('rules_vehicles', 'rules')
     action('buttons', 'B D A')  # Perks.
     capture('rules_perks', 'rules')
-    action('buttons', 'B DDD A R DA')  # Save progress, edit group.
+    action('buttons', 'B DD A DL DL DD')  # No bot mutations, one slot, select Leap.
+    capture('rules_mutations', 'rules')
+    action('buttons', 'A RR D R')  # Start with Leap, price 75.
+    capture('rules_leap', 'rules')
+    action('buttons', 'BB D A DD')
+    capture('rules_zombie_ultimates', 'rules')
+    action('type', '65')
+    action('buttons', 'D RR DDDD A RRR')  # Ten seconds to recharge, force Wings.
+    capture('rules_wings', 'rules')
+    action('buttons', 'BB DD A R DA')  # Save progress, edit group.
     action('buttons', 'A URA')  # Append 1 and save using the on-screen keyboard.
     action('buttons', 'DR D')
     action('type', '275')
     capture('rules_group', 'rules')
-    action('buttons', 'B DDD A DA')  # Save the second profile.
+    action('buttons', 'B D A DDD A')  # Mode settings, Zombies.
+    capture('rules_zombies', 'rules')
+    action('type', '175')
+    action('buttons', 'D')
+    action('type', '140')
+    action('buttons', 'D RR D')
+    action('type', '50')
+    capture('rules_falls', 'rules')
+    action('buttons', 'B D A DD R')  # CTF, capture with own flag away.
+    capture('rules_ctf', 'rules')
+    action('buttons', 'BB DDD A DA')  # Save the second profile.
     resize = width > 400 and height > 300
     if resize:
         # Compact mode drops section headings. Reopen with the desktop
@@ -256,7 +322,7 @@ def main():
         check(state is not None, f'{label}: missing menu state')
         if state:
             check(state['depth'] > 0, f'{label}: menu did not open')
-            if menu not in ('credits', 'quit'):
+            if menu not in ('credits', 'quit', 'keyboard'):
                 check(state['items'] > 0, f'{label}: no menu items')
                 check(0 <= state['top'] <= state['cursor'] < state['items'], f'{label}: invalid selected row')
             if label.endswith('_bottom'):
@@ -280,7 +346,11 @@ def main():
         ('rules_save', 'File name', 'custom1'), ('rules_reload', 'custom1', 'JSON'),
         ('rules_restored', 'Sniper Rounds', '20'), ('rules_invalid', 'Save and use', ''),
         ('rules_vehicles', 'Map vehicles', 'Off'), ('rules_perks', 'Enable perks', 'On'),
+        ('rules_mutations', 'Leap', 'For sale'), ('rules_leap', 'Price', '75'),
+        ('rules_zombie_ultimates', 'Spawn charge', 'Shared'), ('rules_wings', 'State', 'Forced'),
         ('rules_group', 'Starting Sprues', '275'),
+        ('rules_zombies', 'Starting health', '125'), ('rules_falls', 'Fall damage', '50%'),
+        ('rules_ctf', 'Capture while away', 'On'),
     ]:
         state = snapshots.get(label, {})
         check(state.get('selected') == selected and state.get('value') == value,
@@ -301,6 +371,17 @@ def main():
               and not rules['map_vehicles'] and rules['economy']['starting_sprues'] == 275
               and rules['perks']['grappling_hook']['state'] == 'forced',
               'edited group, progression, items or perks missing from second profile')
+        modes = rules['modes']
+        check(modes['zombie_health'] == 175 and modes['zombie_speed'] == 140
+              and modes['zombie_jump'] == 160 and modes['zombie_fall_damage'] == 50
+              and modes['ctf_away'], 'custom mode settings missing from second profile')
+        mutations = rules['mutations']
+        ultimates = rules['zombie_ultimates']
+        check(not mutations['bots'] and mutations['slots'] == 1
+              and mutations['leap'] == {'state': 'equipped', 'cost': 75}
+              and ultimates['wings']['state'] == 'forced' and ultimates['bots']
+              and ultimates['spawn_charge'] == 65 and ultimates['recharge_seconds'] == 10,
+              'custom zombie rules missing from second profile')
     if resize:
         compact = snapshots.get('player_compact', {})
         check(compact.get('depth', 0) > 0 and
@@ -310,12 +391,25 @@ def main():
                           ('solo_zombies', 'Zombies'), ('teams_on', 'Yes'), ('team_dm', 'Deathmatch'),
                           ('team_hill', 'King of the Hill'), ('team_survival', 'Survival'),
                           ('team_ctf', 'Capture the Flag'), ('teams_off', 'No'),
-                          ('solo_dm', 'Deathmatch'), ('coop_mode', 'Co-op')]:
+                          ('solo_dm', 'Deathmatch'), ('coop_mode', 'Co-op'),
+                          ('coop_bleedout', '30'), ('coop_revive', '1.5'), ('coop_health', '50')]:
         check(snapshots.get(label, {}).get('value') == choice, f'{label}: expected {choice}')
     for label, slots in [('slots_initial', '4'), ('slots_raised', '5'), ('slots_restored', '4')]:
         state = snapshots.get(label, {})
         check(state.get('selected') == 'max players' and state.get('value') == slots,
               f'{label}: expected max players to be {slots}')
+    for label, value in [('slots_cancel', '4'), ('slots_saved', '4'), ('hostname_saved', '1'),
+                         ('player_name', 'a b'), ('player_cancel', 'a b')]:
+        check(snapshots.get(label, {}).get('value') == value, f'{label}: expected {value}')
+    for opened, closed in [('gamebird_keyboard', 'player_cancel'), ('slots_keyboard', 'slots_cancel')]:
+        check(snapshots.get(opened, {}).get('depth') == snapshots.get(closed, {}).get('depth', 0) + 1,
+              f'{opened}: keyboard did not open')
+    check(re.search(r'^controller_line *$', log, re.M), 'on-screen console did not submit the command')
+    check(snapshots.get('masked_keyboard', {}).get('depth') == 2, 'password prompt did not open the keyboard')
+    for label, title in [('gamebird_keyboard', 'name'), ('slots_keyboard', 'max players'),
+                         ('console_result', 'Console'), ('team_chat_keyboard', 'Team chat'),
+                         ('masked_keyboard', 'Join password')]:
+        check(snapshots.get(label, {}).get('title', '').startswith(title), f'{label}: expected {title}')
     for label in ('address_cancel', 'address_reopened'):
         state = snapshots.get(label, {})
         check(state.get('cursor') == 8 and state.get('value') == 'a1.a:2',

@@ -50,6 +50,7 @@ qboolean BotCombat_PrepareThrow(edict_t *ent, bot_combat_t *combat);
 gitem_t *BotCombat_Sniper(const edict_t *ent);
 void BotCombat_Observe(edict_t *ent, bot_combat_t *combat);
 void BotCombat_UseUltimate(edict_t *ent, const bot_combat_t *combat);
+qboolean BotCombat_InfectedMove(edict_t *ent, bot_combat_t *combat);
 qboolean BotCombat_DeployAim(edict_t *ent, const bot_combat_t *combat, usercmd_t *cmd, vec3_t angles);
 qboolean BotCombat_ClearBlast(edict_t *ent, const vec3_t landing, int radius);
 qboolean Bot_DeployThink(edict_t *ent, bot_combat_t *combat);

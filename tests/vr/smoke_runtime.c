@@ -37,6 +37,9 @@ static const char *pressed_path;
 static bool ultimate_command;
 static int expected_size = EYE_SIZE;
 static float eye_yaw, magnification;
+static float menu_yaw;
+static XrSessionState next_session;
+static unsigned sessions, startup_state, paths_used, actions_used;
 static vec3_t left_origin;
 static struct model_s *right_hand, *left_hand;
 static enum { NO_ZOOM, EQUIPPING, ZOOM_2X, ZOOM_3X, RECENTER_STICK, ZOOM_5X, CLOSING, REOPEN, FAIL_SCOPE, CHECK_FALLBACK, RELEASING } zoom;
@@ -56,7 +59,7 @@ void ObserveTankReticle(const refdef_t *eye, float dx, float dy)
 static float HeadYaw(void)
 {
 	if (*Vehicle()) return cl.frame.playerstate.pmove.pm_type == PM_NORMAL ? 0 : 8;
-	return stereo >= 14 && stereo < 30 ? 8 : 0;
+	return stereo >= 14 && stereo < 30 ? 8 : menu_yaw;
 }
 static float HandYaw(void) { return stereo < 22 ? -12 : 16; }
 static bool LostAim(void) { return stereo >= 18 && stereo < 22; }
@@ -172,6 +175,8 @@ XrResult xrGetSystem(XrInstance i, const XrSystemGetInfo *info, XrSystemId *out)
 }
 XrResult xrCreateSession(XrInstance i, const XrSessionCreateInfo *info, XrSession *out)
 {
+	++sessions;
+	startup_state = paths_used = actions_used = 0;
 	*out = (XrSession)&vr.session;
 	return XR_SUCCESS;
 }
@@ -182,13 +187,23 @@ XrResult xrDestroyInstance(XrInstance i) { return XR_SUCCESS; }
 
 XrResult xrPollEvent(XrInstance i, XrEventDataBuffer *event)
 {
-	static unsigned next;
-	if (next >= 2) return XR_EVENT_UNAVAILABLE;
+	if (startup_state >= 2 && !next_session) return XR_EVENT_UNAVAILABLE;
 	XrEventDataSessionStateChanged *change = (void *)event;
 	change->type = XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED;
 	change->session = vr.session;
-	change->state = next++ ? XR_SESSION_STATE_FOCUSED : XR_SESSION_STATE_READY;
+	change->state = startup_state < 2 ? (startup_state++ ? XR_SESSION_STATE_FOCUSED : XR_SESSION_STATE_READY) : next_session;
+	next_session = XR_SESSION_STATE_UNKNOWN;
 	return XR_SUCCESS;
+}
+
+static void SetFocus(bool focused)
+{
+	/* Waking Android can restore the window without a focus-gained event. */
+	SDL_Event event = {.type = SDL_WINDOWEVENT};
+	event.window.event = focused ? SDL_WINDOWEVENT_RESTORED : SDL_WINDOWEVENT_FOCUS_LOST;
+	int sent = SDL_PushEvent(&event);
+	assert(sent == 1);
+	next_session = focused ? XR_SESSION_STATE_FOCUSED : XR_SESSION_STATE_VISIBLE;
 }
 
 /* A single color texture per swapchain is enough to check ownership and
@@ -256,9 +271,8 @@ static char paths[32][XR_MAX_PATH_LENGTH];
 
 XrResult xrStringToPath(XrInstance i, const char *name, XrPath *out)
 {
-	static unsigned count;
-	assert(count + 1 < ARRLEN(paths));
-	*out = ++count;
+	assert(paths_used + 1 < ARRLEN(paths));
+	*out = ++paths_used;
 	Q_strlcpy(paths[*out], name, sizeof(paths[0]));
 	return XR_SUCCESS;
 }
@@ -269,9 +283,8 @@ XrResult xrCreateActionSet(XrInstance i, const XrActionSetCreateInfo *info, XrAc
 }
 XrResult xrCreateAction(XrActionSet set, const XrActionCreateInfo *info, XrAction *out)
 {
-	static unsigned count;
-	assert(count < ARRLEN(actions));
-	*out = &actions[count++];
+	assert(actions_used < ARRLEN(actions));
+	*out = &actions[actions_used++];
 	return XR_SUCCESS;
 }
 XrResult xrSuggestInteractionProfileBindings(XrInstance i, const XrInteractionProfileSuggestedBinding *info)
@@ -484,7 +497,9 @@ static void CombatControlsFrame(void)
 	static enum {
 		EQUIP_KNIFE, HOLD_TRIGGER, SWING, WAIT_SWING, RECOVER_KNIFE, IDLE_KNIFE,
 		GIVE_AMMO, WAIT_AMMO, BURST, RECOVER, WAIT_CYCLE, WAIT_THROW, WAIT_ULTIMATE,
-		OPEN_BINDINGS, CLEAR_BINDING, ASSIGN_BINDING, CAPTURE_TRIGGER, VERIFY_BINDING
+		OPEN_BINDINGS, CLEAR_BINDING, ASSIGN_BINDING, CAPTURE_TRIGGER, VERIFY_BINDING,
+		TURN_IN_MENU, SLEEP_IN_MENU, WAKE_IN_MENU, BACK_IN_GAME, SLEEP_IN_GAME, WAKE_IN_GAME,
+		SLEEP_BEFORE_RESET, RESTART_VIDEO, OPEN_NAME, SELECT_NAME, EDIT_NAME
 	} step;
 	static int attempts, icon, count, ticks, swing_sequence;
 	const short *stats = cl.frame.playerstate.stats;
@@ -590,7 +605,82 @@ static void CombatControlsFrame(void)
 		break;
 	case VERIFY_BINDING:
 		if (!keybindings[K_STICK_RIGHT] || strcmp(keybindings[K_STICK_RIGHT], "cyclegrenade")) break;
-		puts("Touch throwable cycle, quick throw, ultimate, menu rebinding and VR smoke passed");
+		menu_yaw = 30;
+		step = TURN_IN_MENU;
+		break;
+	case TURN_IN_MENU:
+		if (!vr.hud_drawn) break;
+		assert(vr.menu_anchored && fabsf(vr.menu_pose.position.x) < .001f);
+		assert(fabsf(vr.menu_pose.position.z + 1.5f) < .001f);
+		SetFocus(false);
+		step = SLEEP_IN_MENU;
+		break;
+	case SLEEP_IN_MENU:
+		assert(!vr.focused && cl_paused->value && !vr_auto_paused);
+		SetFocus(true);
+		step = WAKE_IN_MENU;
+		break;
+	case WAKE_IN_MENU:
+		if (!vr.hud_drawn) break;
+		assert(vr.focused && cl_paused->value && cls.key_dest == key_menu);
+		assert(fabsf(vr.menu_pose.position.x + .75f) < .001f);
+		M_ForceMenuOff();
+		step = BACK_IN_GAME;
+		break;
+	case BACK_IN_GAME:
+		assert(!cl_paused->value && !vr.menu_anchored);
+		SetFocus(false);
+		step = SLEEP_IN_GAME;
+		break;
+	case SLEEP_IN_GAME:
+		assert(!vr.focused && cl_paused->value && vr_auto_paused);
+		SetFocus(true);
+		step = WAKE_IN_GAME;
+		break;
+	case WAKE_IN_GAME:
+		assert(vr.focused && !cl_paused->value && !vr_auto_paused);
+		SetFocus(false);
+		step = SLEEP_BEFORE_RESET;
+		break;
+	case SLEEP_BEFORE_RESET:
+	{
+		assert(!vr.focused && cl_paused->value && vr_auto_paused);
+		SDL_Event event = {.type = SDL_RENDER_DEVICE_RESET};
+		SDL_GLContext replacement = SDL_GL_CreateContext(SDL_GL_GetCurrentWindow());
+		int sent = SDL_PushEvent(&event);
+		assert(replacement && sent == 1);
+		step = RESTART_VIDEO;
+		break;
+	}
+	case RESTART_VIDEO:
+		if (!vr.world_drawn) break;
+		assert(sessions == 2 && vr.focused && !cl_paused->value && !vr_auto_paused);
+		Cbuf_AddText("menu_playerconfig\n");
+		step = OPEN_NAME;
+		break;
+	case OPEN_NAME:
+		if (cls.key_dest != key_menu) break;
+		step = SELECT_NAME;
+		break;
+	case SELECT_NAME:
+		pressed_path = "/user/hand/right/input/a/click";
+		step = EDIT_NAME;
+		break;
+	case EDIT_NAME:
+		assert(M_TouchMenuKey(K_BTN_BACK, 0) == K_BACKSPACE);
+		/* Clear, enter 1, delete with Y, enter 2 and save. */
+		M_Keydown(K_UPARROW);
+		M_Keydown(K_ENTER);
+		M_Keydown(K_DOWNARROW);
+		M_Keydown(K_ENTER);
+		M_Keydown(M_TouchMenuKey(K_BTN_BACK, 0));
+		M_Keydown(K_RIGHTARROW);
+		M_Keydown(K_ENTER);
+		M_Keydown(K_UPARROW);
+		M_Keydown(K_ENTER);
+		M_Keydown(K_ESCAPE);
+		assert(!strcmp(Cvar_VariableString("name"), "2"));
+		puts("Touch controls, keyboard, menu anchoring, sleep/resume, context reset and VR smoke passed");
 		Cbuf_AddText("quit\n");
 		break;
 	}
@@ -677,6 +767,7 @@ XrResult xrEndFrame(XrSession session, const XrFrameEndInfo *info)
 	}
 	const XrCompositionLayerQuad *hud = (const void *)info->layers[1 + vr.scope_drawn];
 	assert(hud->type == XR_TYPE_COMPOSITION_LAYER_QUAD && hud->subImage.swapchain == vr.hud.handle);
+	assert(hud->space == (vr.menu_anchored ? vr.local : vr.view));
 	if (vr.scope_drawn)
 	{
 		const XrCompositionLayerQuad *scope = (const void *)info->layers[1];

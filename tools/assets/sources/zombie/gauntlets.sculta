@@ -1,0 +1,14 @@
+# Extra close-up detail for the desktop and controller fists. Follow each
+# knuckle over the back of the hand and taper the raised ridges into the cuff.
+def cuff(s) = web(forward([(7.93,oct(-8.05,18.75*s,7.91,6.21)),(8.64,oct(-7.87,18.67*s,8.31,6.68)),(11.07,oct(-7.05,18.38*s,7.49,6.17)),(11.54,oct(-6.94,18.31*s,6.69,5.64))]))
+def ridge(s,k,x,h) = resin(forward([(11.77,ring(s*(18+k*1.84),12.33-abs(k)*0.87,0.75,0.92)),(15.94,ring(s*(17.52+k*2.68),13.12-abs(k)*1.15,1.37,1.54)),(x-1.27,ring(s*(17.49+k*3.01),h-0.11,1.77,1.93)),(x+0.91,ring(s*(17.49+k*3.01),h-1.24,1.52,1.46))]))
+LForeCuff = cuff(1)
+RForeCuff = cuff(-1)
+LForeRidgeA = ridge(1,-1.5,21.14,9.51)
+LForeRidgeB = ridge(1,-0.5,22.01,10.77)
+LForeRidgeC = ridge(1,0.5,21.86,10.11)
+LForeRidgeD = ridge(1,1.5,20.34,8.51)
+RForeRidgeA = ridge(-1,-1.5,21.14,9.51)
+RForeRidgeB = ridge(-1,-0.5,22.01,10.77)
+RForeRidgeC = ridge(-1,0.5,21.86,10.11)
+RForeRidgeD = ridge(-1,1.5,20.34,8.51)

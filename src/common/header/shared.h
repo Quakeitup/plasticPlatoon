@@ -648,7 +648,27 @@ typedef enum
 	PM_VEHICLE /* Movement and aim are controlled by the occupied vehicle. */
 } pmtype_t;
 
+/* Use the same support footprint during dead-player movement and after
+ * respawn. A standing player's wide hull catches on the edge of shelves.
+ * Both head models have their pivot four units above the chin. */
+static inline void
+PM_DeadBounds(pmtype_t type, vec3_t mins, vec3_t maxs)
+{
+	if (type == PM_GIB)
+	{
+		VectorSet(mins, -4, -4, -4);
+		VectorSet(maxs, 4, 4, 8);
+	}
+	else
+	{
+		VectorSet(mins, -6, -6, -24);
+		VectorSet(maxs, 6, 6, 4);
+	}
+}
+
 #define PP_GRAPPLE_RANGE 1344.0f
+#define PP_CLAW_WINDUP_MSEC 1000
+#define PP_CLAW_PULL_SPEED 250.0f
 #define PP_FIRECRACKER_MODEL "models/objects/firecracker/tris.md2"
 #define PP_FIRECRACKER_FRAMES 14
 #define PP_PARACHUTE_MODEL "models/objects/parachute/tris.md2"
@@ -814,6 +834,9 @@ typedef struct
 	/* Local movement input, derived from the existing infection stat on
 	 * the client. Never accept the speed bonus from a user command. */
 	qboolean zombie;
+	int zombie_speed_percent, zombie_jump_percent; /* local prediction inputs */
+	qboolean leap, wings, monstrosity;
+	qboolean vehicle_latch, climbing_claw;
 } pmove_t;
 
 /* entity_state_t->effects
@@ -868,6 +891,7 @@ typedef struct
 #define RF_SHELL_GREEN 2048
 #define RF_SHELL_BLUE 4096
 #define RF_NOSHADOW 8192        /* don't draw a shadow */
+#define RF_PP_CLIMBING_CLAW 0x00004000 /* Basic zombie cable, distinct from Tentacles. */
 #define RF_IR_VISIBLE 0x00008000            /* 32768 */
 #define RF_SHELL_DOUBLE 0x00010000          /* 65536 */
 #define RF_SHELL_HALF_DAM 0x00020000
@@ -878,6 +902,12 @@ typedef struct
 #define RF_PP_INFECTED 0x00800000
 #define RF_PP_PLAYER_COLOR 0x00400000   /* skinnum carries the owning client number. */
 #define RF_PP_RAIL 0x01000000           /* Railcar or a pickup attached to its deck. */
+#define RF_PP_STRIKE 0x02000000         /* Ground warning before an Air Support shell falls. */
+#define RF_PP_MONSTER 0x04000000
+#define RF_PP_WINGS 0x08000000
+#define RF_PP_FUMES 0x10000000
+#define RF_PP_INVISIBLE 0x20000000
+#define RF_PP_SURVIVOR 0x40000000
 
 /* player_state_t->refdef flags */
 #define RDF_UNDERWATER 1            /* warp the screen as apropriate */
@@ -1222,7 +1252,9 @@ typedef enum
 	TE_EXPLOSION1_BIG,
 	TE_EXPLOSION1_NP,
 	TE_FLECHETTE,
-	TE_MORTAR_EXPLOSION
+	TE_MORTAR_EXPLOSION,
+	TE_Z_SPORES,
+	TE_Z_BLOAT
 } temp_event_t;
 
 #define SPLASH_UNKNOWN 0
@@ -1233,6 +1265,7 @@ typedef enum
 #define SPLASH_LAVA 5
 #define SPLASH_BLOOD 6
 #define SPLASH_SHOCKWAVE 7
+#define SPLASH_BOULDER 8
 
 /* Colored plastic hits use the existing TE_SPLASH packet layout. */
 typedef enum
@@ -1305,7 +1338,7 @@ typedef enum
 #define LAYOUT_DEATHMATCH 1024
 #define LAYOUT_LADDER_GRAB 2048 /* Use would grab a ladder */
 #define LAYOUT_TEAM_DEATHMATCH 4096
-#define LAYOUT_LOCAL_SHOP 16384 /* Immediate, per-player base menu */
+#define LAYOUT_LOCAL_SHOP 16384 /* Private base menu or live zombie shop available */
 #define LAYOUT_RESPAWN_SHOP 8192 /* Quartermaster available while dead */
 #define DM_AWARDS_DURATION 12
 #define DM_AWARD_COUNT 6
@@ -1319,8 +1352,28 @@ typedef enum
 	QM_PAGE_WEAPONS,
 	QM_PAGE_PERKS,
 	QM_PAGE_ULTIMATES,
+	QM_PAGE_MUTATIONS,
+	QM_PAGE_ZOMBIE_ULTIMATES,
 	QM_PAGE_COUNT
 } qm_page_t;
+
+/* The qmrules layout mask and numbered tab shortcuts use this order. */
+enum { QM_DM_TABS = 5, QM_MUTATION_SLOTS = 2 };
+
+static inline qm_page_t
+QM_DMPage(int index)
+{
+	static const qm_page_t pages[QM_DM_TABS] = {
+		QM_PAGE_PERKS, QM_PAGE_ULTIMATES, QM_PAGE_UPGRADES, QM_PAGE_MUTATIONS, QM_PAGE_ZOMBIE_ULTIMATES
+	};
+	return pages[index];
+}
+
+static inline qboolean
+QM_ZombiePage(int page)
+{
+	return page == QM_PAGE_MUTATIONS || page == QM_PAGE_ZOMBIE_ULTIMATES;
+}
 
 enum
 {
@@ -1408,6 +1461,44 @@ QM_UltimateForRow(int row)
 }
 
 #define DM_MAX_PERKS 2
+enum {
+	MUT_LUNGE, MUT_LEAP, MUT_TOXIC_FUMES, MUT_FEAST, MUT_BLOAT,
+	MUT_CLAWED_FEET, MUT_VOLATILE_SPORES, MUT_CARAPACE, MUT_TENTACLES,
+	MUT_UNNATURAL_SENSES, MUT_COUNT
+};
+
+enum {
+	ZULT_NONE, ZULT_VOMIT, ZULT_RAGE, ZULT_INVISIBILITY, ZULT_WINGS,
+	ZULT_QUANTUM_TUNNELING, ZULT_MONSTROSITY, ZULT_COUNT
+};
+
+/* Stable layout rows. The NONE entries have no shop button. */
+static inline int
+QM_UnlockRows(qm_page_t page)
+{
+	switch (page)
+	{
+		case QM_PAGE_PERKS: return PERK_COUNT;
+		case QM_PAGE_ULTIMATES: return ULT_COUNT - 1;
+		case QM_PAGE_MUTATIONS: return MUT_COUNT;
+		case QM_PAGE_ZOMBIE_ULTIMATES: return ZULT_COUNT - 1;
+		default: return 0;
+	}
+}
+
+static inline int Z_UltimateDuration(int id)
+{
+	switch (id)
+	{
+		case ZULT_VOMIT: return 5;
+		case ZULT_RAGE:
+		case ZULT_INVISIBILITY:
+		case ZULT_WINGS: return 30;
+		case ZULT_MONSTROSITY: return 60;
+		default: return 0;
+	}
+}
+
 #define DM_ULT_DURATION 30
 #define DM_SHOCKWAVE_RADIUS 224
 
@@ -1461,6 +1552,7 @@ enum
 #define STAT_COOP_RESCUE 28
 #define STAT_COOP_BLEEDOUT 29
 #define STAT_COOP_REVIVE 30
+#define STAT_CLIMBING_CLAW STAT_COOP_REVIVE /* infected only, tenths to ready or negative windup */
 #define STAT_COOP_TEAMMATE 31
 /* The current weapon's aim-down-sights walk speed in thousandths, 1000 when
  * aiming does not slow the player. */
@@ -1480,6 +1572,7 @@ enum
 #define STAT_FB_SPRUES_EVENT 39      /* seq | 0 << 8 */
 #define STAT_FB_SPRUES_AMOUNT 40     /* Sprues credited in that frame */
 #define STAT_AMMO_MAX 41             /* current weapon's ammo limit, 0 when it uses none */
+#define STAT_VEHICLE_SECONDS STAT_AMMO_MAX /* no player weapon while driving */
 #define STAT_WEAPON_READY 42         /* 1 when a trigger press would fire this tick */
 #define STAT_FB_DAMAGE_ATTACKER 43   /* attacker entity number, 0 for a fixed bearing */
 #define STAT_TEAM_GREEN_SCORE 44
@@ -1496,10 +1589,19 @@ enum
 #define STAT_OBJECTIVE_TIME 53
 #define STAT_OBJECTIVE_A 54 /* xyz: hill or green flag */
 #define STAT_OBJECTIVE_B 57 /* xyz: red flag or final survivor */
+/* Four words for private strike previews without expanding the 64-stat
+ * protocol. Arena games have no rescue HUD, campaigns have no match clock.
+ * A negative tag distinguishes previews from timers and rescue states. */
+#define PP_STRIKE_STAT(stats) (((stats)[STAT_LAYOUTS] & LAYOUT_DEATHMATCH) ? STAT_COOP_RESCUE : STAT_OBJECTIVE_TIME)
+enum { STRIKE_MORTAR = -1, STRIKE_BLOCKED = -2, STRIKE_AIR = -3, STRIKE_NO_PASS = -4 };
 #define STAT_INFECTIONS (STAT_OBJECTIVE_A + 2) /* live only, round result after that */
 #define HILL_RADIUS 144
 enum { HILL_OPEN, HILL_GREEN, HILL_RED, HILL_CONTESTED };
 enum { FLAG_HOME, FLAG_DROPPED, FLAG_TAKEN };
+/* CTF has no objective timer. A carrier who can score with the home
+ * flag away receives their base in place of their own position. */
+#define STAT_CTF_RADIUS STAT_OBJECTIVE_TIME
+enum { CTF_CARRYING = 64, CTF_HOME_TARGET = 128 };
 enum { ROUND_WAITING, ROUND_COUNTDOWN, ROUND_LIVE, ROUND_OVER };
 /* Negative results cannot collide with a player number or team color. */
 enum { ZOMBIE_WIN_INFECTED = -1, ZOMBIE_WIN_SURVIVORS = -2 };
@@ -1509,6 +1611,23 @@ static inline qboolean
 PP_InfectedView(const short *stats)
 {
 	return stats[STAT_MATCH_MODE] == MATCH_ZOMBIES && stats[STAT_OBJECTIVE_A+1];
+}
+
+static inline qboolean
+PP_ZombieShopAvailable(const short *stats)
+{
+	return PP_InfectedView(stats) && !stats[STAT_SPECTATOR] &&
+		(stats[STAT_LAYOUTS] & (LAYOUT_LOCAL_SHOP | LAYOUT_RESPAWN_SHOP)) &&
+		!(stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER);
+}
+
+/* Chasing a player can copy their HUD, including mutations and health. */
+static inline qboolean
+PP_UnnaturalSenses(const short *stats)
+{
+	return PP_InfectedView(stats) && stats[STAT_OBJECTIVE] == ROUND_LIVE &&
+		stats[STAT_HEALTH] > 0 && !stats[STAT_SPECTATOR] && !stats[STAT_CHASE] &&
+		(stats[STAT_DM_PERKS] & (1 << MUT_UNNATURAL_SENSES));
 }
 
 static inline const char *
@@ -1537,7 +1656,8 @@ PP_ScoreUnit(int mode, int score)
 	}
 }
 
-#define STAT_GRAPPLE_FLIGHT 60 /* hook is outbound, normal movement still applies */
+#define STAT_GRAPPLE_FLIGHT 60 /* outbound, pulling a survivor or clinging to a vehicle */
+enum { GRAPPLE_OUTBOUND = 1, GRAPPLE_SURVIVOR, GRAPPLE_VEHICLE };
 #define STAT_GRAPPLE_X 61      /* hook tip or anchor, in the same eighths as pmove.origin */
 #define STAT_GRAPPLE_Y 62
 #define STAT_GRAPPLE_Z 63
@@ -1587,6 +1707,7 @@ PM_GrapplePull(pmove_t *pm, const short *stats)
 	vec3_t dir;
 	float distance, speed;
 
+	pm->vehicle_latch = false;
 	if (!(s->pm_flags & PMF_GRAPPLING))
 	{
 		return;
@@ -1595,15 +1716,29 @@ PM_GrapplePull(pmove_t *pm, const short *stats)
 	{
 		dir[i] = (stats[STAT_GRAPPLE_X + i] - s->origin[i]) * 0.125f;
 	}
-	dir[2] += 40; /* feet are 24 below origin, plus clearance for the hull */
+	pm->vehicle_latch = pm->zombie && stats[STAT_GRAPPLE_FLIGHT] == GRAPPLE_VEHICLE;
+	if (!pm->vehicle_latch)
+		dir[2] += 40; /* feet are 24 below origin, plus clearance for the hull */
+	if (pm->climbing_claw && dir[2] > 48)
+	{
+		/* A steep pull directly to a shelf's rim can put the player's
+		 * head under it. Keep a hull width clear until the final lift. */
+		float gap = Q_min(24.0f, (dir[2] - 48) * 0.75f);
+		float run = hypotf(dir[0], dir[1]);
+		float scale = run > gap ? 1 - gap / run : 0;
+		dir[0] *= scale;
+		dir[1] *= scale;
+	}
 	distance = VectorNormalize(dir);
-	if (distance < 28)
+	if (!pm->vehicle_latch && distance < 28)
 	{
 		s->pm_flags &= ~PMF_GRAPPLING;
 		return;
 	}
 	/* Ease out near the hook and never move beyond it in one command. */
-	speed = Q_min(540.0f, distance * Q_min(7.0f, 1000.0f / Q_max(pm->cmd.msec, 1)));
+	float rate = 1000.0f / Q_max(pm->cmd.msec, 1);
+	speed = pm->vehicle_latch ? Q_min(850.0f, distance * rate) :
+		Q_min(pm->climbing_claw ? PP_CLAW_PULL_SPEED : 540.0f, distance * Q_min(7.0f, rate));
 	for (int i = 0; i < 3; ++i)
 	{
 		s->velocity[i] = (short)(dir[i] * speed * 8);
@@ -1649,6 +1784,7 @@ typedef enum
 	PP_TIP_AIM,
 	PP_TIP_QUICK_GRENADE,
 	PP_TIP_CYCLE_GRENADE,
+	PP_TIP_ZOMBIE_SHOP,
 	PP_TIP_COUNT
 } pp_tip_t;
 
@@ -1739,6 +1875,8 @@ PP_TeamFromColor(const char *color)
 #define CS_ITEMS (CS_LIGHTS + MAX_LIGHTSTYLES)
 #define CS_PLAYERSKINS (CS_ITEMS + MAX_ITEMS)
 #define CS_GENERAL (CS_PLAYERSKINS + MAX_CLIENTS)
+#define CS_ZOMBIE_SPEED CS_GENERAL
+#define CS_ZOMBIE_JUMP (CS_GENERAL + 1)
 #define MAX_CONFIGSTRINGS (CS_GENERAL + MAX_GENERAL)
 
 /* player skinnum bit layout for modelindex==255 player entities */

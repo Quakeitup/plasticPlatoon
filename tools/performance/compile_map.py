@@ -3,6 +3,7 @@
 import argparse
 from contextlib import contextmanager
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -53,6 +54,10 @@ def run_stage(name, source, a, manifest):
         cmd += ['-smooth', str(a.rad_smooth)]
     if name == 'rad' and a.rad_min is not None:
         cmd += ['-radmin', str(a.rad_min)]
+    if name == 'rad' and a.rad_maxlight is not None:
+        cmd += ['-maxlight', str(a.rad_maxlight)]
+    if name == 'rad' and a.rad_scale is not None:
+        cmd += ['-scale', str(a.rad_scale)]
     if name == 'rad' and a.rad_gpu:
         cmd.append('-rad-gpu')
     cmd.append(str(target))
@@ -164,6 +169,9 @@ def main():
     p.add_argument('--rad-smooth', type=float, metavar='DEGREES',
                    help='Phong smoothing angle for baked lighting (0..90); omit for compiler default')
     p.add_argument('--rad-min', type=float, help='Minimum patch transfer for bounced light (0..1)')
+    p.add_argument('--rad-maxlight', type=int, choices=range(1, 256), metavar='1..255',
+                   help='Peak lightmap sample, scaled preserving RGB ratios')
+    p.add_argument('--rad-scale', type=float, help='Light intensity multiplier before the peak limit')
     p.add_argument('--reuse-bsp-vis', action='store_true',
                    help='reuse full VIS and BSP for unchanged maps or numeric tweaks to existing named/targeted lights')
     p.add_argument('--large-bounds', action='store_true', help='Allow BSP geometry beyond the default 4096-unit bounds')
@@ -177,6 +185,8 @@ def main():
         p.error('--rad-smooth must be between 0 and 90 degrees')
     if a.rad_min is not None and not 0 <= a.rad_min <= 1:
         p.error('--rad-min must be between 0 and 1')
+    if a.rad_scale is not None and not (math.isfinite(a.rad_scale) and a.rad_scale > 0):
+        p.error('--rad-scale must be a positive, finite multiplier')
     if a.map and (Path(a.map).name != a.map or a.map in ('.', '..')):
         p.error('--map must be a basename; use --source for a path')
     src = (a.source or a.maps_dir / (a.map.removesuffix('.map') + '.map')).expanduser().resolve()
@@ -213,6 +223,10 @@ def build_map(a, src, tool, basedir, stage, destination):
         manifest['rad_smooth'] = a.rad_smooth
     if a.rad_min is not None:
         manifest['rad_min'] = a.rad_min
+    if a.rad_maxlight is not None:
+        manifest['rad_maxlight'] = a.rad_maxlight
+    if a.rad_scale is not None:
+        manifest['rad_scale'] = a.rad_scale
     if a.rad_gpu:
         manifest['rad_gpu'] = True
     manifest_path = stage / 'manifest.json'

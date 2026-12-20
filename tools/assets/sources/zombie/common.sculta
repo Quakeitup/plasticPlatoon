@@ -1,0 +1,18 @@
+# Black injection-molded troop and infected accessories. Z up, +X forward.
+def tar(p) = p | mat("Tar",color=(0.072,0.063,0.10),roughness=0.26)
+def ink(p) = p | mat("Ink",color=(0.145,0.135,0.176),roughness=0.28)
+def ash(p) = p | mat("Ash",color=(0.23,0.223,0.29),roughness=0.33)
+def horn(p) = p | mat("Horn",color=(0.62,0.61,0.63),roughness=0.24)
+def pupil(p) = p | mat("Pupil",color=(1,0.96,0.52),roughness=0.16)
+def bile(p) = p | mat("Bile",color=(0.66,0.92,0.12),roughness=0.2)
+def slime(p) = p | mat("Slime",color=(0.36,0.52,0.09),roughness=0.36)
+def gum(p) = p | mat("Gum",color=(0.41,0.105,0.21),roughness=0.39)
+def stone(p) = p | mat("Stone",color=(0.34,0.32,0.33),roughness=0.74)
+def oval(n,a,b,w,h) = [(a+w*cos((i+0.5)*2*pi/n),b+h*sin((i+0.5)*2*pi/n)) for i in range(n)]
+def oct(x,y,w,d) = oval(8,x,y,w,d)
+def hex(x,y,w,d) = oval(6,x,y,w,d)
+def quad(x,y,w,d) = oval(4,x,y,w,d)
+def ring(y,z,w,h) = hex(-z,y,h,w)
+def forward(rows) = loft(rows,exact=true) | rot(0,90,0)
+def stud(x,y,z,w,d,h) = loft([(z-h,quad(x,y,w*0.62,d*0.62)),(z,quad(x,y,w*1.34,d*1.34)),(z+h,quad(x,y,w*0.6,d*0.6))],exact=true)
+def spike(x,y,z,w,h,dx,dy) = loft([(z,quad(x,y,w,w)),(z+h*0.48,quad(x+dx*0.62,y+dy*0.62,w*0.66,w*0.66)),(z+h,quad(x+dx,y+dy,0.46,0.46))],exact=true)

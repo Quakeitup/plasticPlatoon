@@ -898,8 +898,14 @@ S_RegisterSexedSound(const entity_state_t *ent, const char *base)
 		strcpy(model, "male");
 	}
 
-	/* see if we already know of the model specific sound */
-	Com_sprintf(sexedFilename, sizeof(sexedFilename),
+	/* Keep one voice per player slot, including bots and split-screen
+	 * seats. Skin and team changes don't change the soldier's voice. */
+	int voice = n > 0 ? 1 + (n - 1) % 4 : 1;
+	if (voice > 1 && !Q_stricmp(model, "soldier"))
+		Com_sprintf(sexedFilename, sizeof(sexedFilename),
+			"#players/soldier/voice%d/%s", voice, base + 1);
+	else
+		Com_sprintf(sexedFilename, sizeof(sexedFilename),
 			"#players/%s/%s", model, base + 1);
 
 	sfx = S_GetSfxByName(sexedFilename);

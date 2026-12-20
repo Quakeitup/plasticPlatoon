@@ -8,6 +8,7 @@
 #endif
 
 client_state_t cl;
+int CL_MaxClients(void) { return 8; }
 client_static_t cls;
 centity_t *cl_entities;
 int cl_numentities;
@@ -174,6 +175,23 @@ static void Reset(void)
 	qalSource3f=Source3f; qalSourcei=Sourcei; qalSourcef=Sourcef;
 	qalSource3i=Source3i; qalSourceStop=SourceStop;
 #endif
+}
+
+static void TestPlayerVoices(void)
+{
+	Reset();
+	sfx_t *voices[] = {
+		S_FindOrCreateSfx("#players/soldier/jump1.wav"),
+		S_FindOrCreateSfx("#players/soldier/voice2/jump1.wav"),
+		S_FindOrCreateSfx("#players/soldier/voice3/jump1.wav"),
+		S_FindOrCreateSfx("#players/soldier/voice4/jump1.wav")
+	};
+	for (int slot = 0; slot < 8; ++slot)
+	{
+		entity_state_t player = {.number = slot + 1};
+		strcpy(cl.configstrings[CS_PLAYERSKINS + slot], "Test\\soldier/green");
+		assert(S_RegisterSexedSound(&player, "*jump1.wav") == voices[slot % 4]);
+	}
 }
 
 static void Split(void)
@@ -487,6 +505,7 @@ int main(void)
 	TestSDLStereoCache();
 	TestSDLVoiceVolume();
 	TestRoundMusic();
+	TestPlayerVoices();
 	TestOneShots(); TestEntitiesAndPriority(); TestLoops(); TestBrushOrigin();
 #ifdef USE_OPENAL
 	TestOpenAL();

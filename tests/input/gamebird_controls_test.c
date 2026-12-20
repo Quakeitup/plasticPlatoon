@@ -198,6 +198,22 @@ static void test_modifier_use(void)
     cmd = command_frame();
     assert((cmd.buttons & BUTTON_USE) && cmd.upmove == 0);
 
+    /* A modifier shortcut must not start a Climbing Claw windup. */
+    for (int tentacles = 0; tentacles <= 1; ++tentacles)
+    {
+        reset();
+        cl.frame.playerstate.stats[STAT_MATCH_MODE] = MATCH_ZOMBIES;
+        assert(!CL_HasGrapple(&cl.frame.playerstate));
+        cl.frame.playerstate.stats[STAT_OBJECTIVE_A + 1] = 1;
+        cl.frame.playerstate.stats[STAT_DM_PERKS] = tentacles << MUT_TENTACLES;
+        assert(CL_HasGrapple(&cl.frame.playerstate));
+        key(IN_GameBirdModifierDown, 120);
+        assert(!(command_frame().buttons & BUTTON_USE));
+        key(IN_UpDown, 130);
+        cmd = command_frame();
+        assert((cmd.buttons & BUTTON_USE) && cmd.upmove == 0);
+    }
+
     reset();
     cl.frame.playerstate.pmove.pm_type = PM_VEHICLE;
     key(IN_GameBirdModifierDown, 120);

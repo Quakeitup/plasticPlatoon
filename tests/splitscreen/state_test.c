@@ -780,7 +780,17 @@ static void test_notify_centerprint_and_dropout(void)
 	assert(!strcmp(guest->notify[SS_NOTIFY_LINES - 1].text, "five"));
 	assert(guest->notify[0].highlight);
 
-	assert(SS_SessionActionCount(guest) == SS_SESSION_ACTION_SAVE);
+	assert(SS_SessionActionCount(guest) == SS_SESSION_ACTION_SPECIAL);
+	guest->frame.valid = guest->snapshot_valid = true;
+	guest->servercount = cl.servercount;
+	short *stats = guest->frame.playerstate.stats;
+	stats[STAT_MATCH_MODE] = MATCH_ZOMBIES;
+	stats[STAT_OBJECTIVE_A+1] = 1;
+	stats[STAT_LAYOUTS] = LAYOUT_DEATHMATCH | LAYOUT_LOCAL_SHOP;
+	assert(SS_SessionActionCount(guest) == SS_SESSION_ACTION_COUNT);
+	assert(!strcmp(SS_SessionActionLabel(guest, SS_SESSION_ACTION_SPECIAL), "Quartermaster"));
+	stats[STAT_SPECTATOR] = 1;
+	assert(SS_SessionActionCount(guest) == SS_SESSION_ACTION_SPECIAL);
 	assert(!strcmp(SS_SessionActionLabel(guest, SS_SESSION_ACTION_EXIT), "Drop Out"));
 
 	sent_command[0] = '\0';

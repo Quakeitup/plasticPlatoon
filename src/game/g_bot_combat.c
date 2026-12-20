@@ -316,7 +316,12 @@ static qboolean
 BotCombat_Hostile(edict_t *ent, edict_t *other)
 {
 	if (other == ent || !other->inuse || other->health <= 0 || other->deadflag ||
-		!other->client || other->client->resp.spectator || (other->flags & FL_NOTARGET))
+		!other->client || other->client->resp.spectator || (other->flags & FL_NOTARGET) ||
+		Z_Active(other, ZULT_INVISIBILITY))
+		return false;
+	/* The pack can approach a fresh spawn, but save directed abilities
+	 * and pick a different victim while the shield is still up. */
+	if (DM_IsZombie(ent) && (!other->client->deathmatch_round.in_round || DM_SpawnProtected(other)))
 		return false;
 	edict_t *body = BotCombat_Body(other);
 	return body->inuse && body->health > 0 && body->takedamage && body->solid != SOLID_NOT && !OnSameTeam(ent, other);
@@ -336,7 +341,19 @@ BotCombat_Sight(edict_t *ent, edict_t *other, vec3_t eye, vec3_t aim)
 
 	BotCombat_Eye(target, aim);
 	trace = gi.trace(eye, NULL, NULL, aim, pass, MASK_SHOT);
-	return trace.ent == target;
+	if (trace.ent == target)
+		return true;
+	/* Looking up over a lip, the near edge of a helmet may be all that
+	 * clears it. Aim only at a point the shot trace can actually reach. */
+	if (target != other || target->s.origin[2] < eye[2] + 64)
+		return false;
+	vec3_t near;
+	VectorSubtract(eye, target->s.origin, near);
+	near[2] = 0;
+	VectorNormalize(near);
+	VectorMA(target->s.origin, 12, near, aim);
+	aim[2] += target->maxs[2] - 2;
+	return gi.trace(eye, NULL, NULL, aim, pass, MASK_SHOT).ent == target;
 }
 
 /* A mortar fired now: where it bursts, and whether a roof is in the way. */
@@ -353,16 +370,16 @@ BotCombat_MortarBlast(edict_t *ent, const vec3_t angles, vec3_t blast)
 }
 
 static qboolean
-BotCombat_KnifeReach(edict_t *ent, const edict_t *target, vec3_t eye, const vec3_t direction)
+BotCombat_KnifeReach(edict_t *ent, edict_t *target, vec3_t eye, const vec3_t direction)
 {
 	vec3_t end;
 	VectorMA(eye, KNIFE_REACH, direction, end);
 	trace_t trace = gi.trace(eye, NULL, NULL, end, ent, MASK_SHOT);
-	return !trace.startsolid && trace.fraction < 1.0f && trace.ent == target;
+	return !trace.startsolid && trace.fraction < 1.0f && trace.ent == BotCombat_Body(target);
 }
 
 static edict_t *
-BotCombat_ConfirmTarget(edict_t *ent, const bot_combat_t *combat, vec3_t eye, float *distance)
+BotCombat_ConfirmTarget(edict_t *ent, const bot_combat_t *combat, vec3_t eye, float *distance, vec3_t aim)
 {
 	vec3_t point, delta;
 	edict_t *enemy = &g_edicts[combat->enemy];
@@ -370,8 +387,9 @@ BotCombat_ConfirmTarget(edict_t *ent, const bot_combat_t *combat, vec3_t eye, fl
 	if (!combat->visible || level.framenum < combat->react_frame ||
 		!BotCombat_Hostile(ent, enemy) || !BotCombat_Sight(ent, enemy, eye, point))
 		return NULL;
-	VectorSubtract(enemy->s.origin, eye, delta);
+	VectorSubtract(BotCombat_Body(enemy)->s.origin, eye, delta);
 	*distance = VectorLength(delta);
+	if (aim) VectorCopy(point, aim);
 	return enemy;
 }
 
@@ -387,8 +405,10 @@ BotCombat_CanFire(edict_t *ent, const bot_combat_t *combat)
 	if (combat->fire_frame != level.framenum || !profile)
 		return false;
 	BotCombat_Eye(ent, eye);
-	enemy = BotCombat_ConfirmTarget(ent, combat, eye, &distance);
-	if (!enemy || distance < profile->min_range || distance > profile->max_range)
+	enemy = BotCombat_ConfirmTarget(ent, combat, eye, &distance, NULL);
+	if (!enemy)
+		return false;
+	if (distance < profile->min_range || distance > profile->max_range)
 		return false;
 	/* The target or a teammate can move during the firing animation.
 	 * Check again with the actual shot angles and current ADS state. */
@@ -524,6 +544,9 @@ BotCombat_Observe(edict_t *ent, bot_combat_t *combat)
 
 	qboolean was_visible = combat->visible;
 	qboolean survivor = Bot_IsSurvivor(ent);
+	qboolean interceptor = DM_IsZombie(ent) && (Z_Active(ent, ZULT_WINGS) ||
+		(ent->client->loadout.zombie_ultimate == ZULT_WINGS && DM_UltimateReady(ent)));
+	int best_priority = 0;
 	float nearest[2] = {460, 460};
 	combat->dangers = 0;
 	combat->visible = false;
@@ -541,11 +564,21 @@ BotCombat_Observe(edict_t *ent, bot_combat_t *combat)
 
 		if (!BotCombat_Hostile(ent, other))
 			continue;
-		VectorSubtract(other->s.origin, eye, delta);
+		edict_t *body = BotCombat_Body(other);
+		VectorSubtract(body->s.origin, eye, delta);
 		distance = VectorNormalize(delta);
-		if (distance > 2500 || (i != combat->enemy && distance > 160 &&
-			DotProduct(forward, delta) < style->view))
+		if (distance > 2500)
 			continue;
+		if (i != combat->enemy && distance > 160 && DotProduct(forward, delta) < style->view)
+		{
+			/* Walking commands generally face level. Check the same yaw
+			 * sector up and down the shelves, including directly overhead. */
+			float horizontal = hypotf(delta[0], delta[1]);
+			if (fabsf(delta[2]) * distance < 64 ||
+				forward[0] * delta[0] + forward[1] * delta[1] <
+					style->view * horizontal * hypotf(forward[0], forward[1]))
+				continue;
+		}
 		if (survivor)
 		{
 			if (!gi.inPVS(eye, other->s.origin) || !BotCombat_Sight(ent, other, eye, center))
@@ -579,9 +612,17 @@ BotCombat_Observe(edict_t *ent, bot_combat_t *combat)
 				score *= 0.5f;
 			if (i == combat->attacker && level.time - combat->attacked_at < 1.5f)
 				score *= 0.6f;
-			if ((best && score >= best_score) || !gi.inPVS(eye, other->s.origin) ||
+			/* Finish a pull or keep clawing the occupied hull. Otherwise
+			 * leave ground targets to the pack when Wings can reach a pilot. */
+			int priority = interceptor && body->think == PP_HelicopterThink;
+			if (ent->client->ps.stats[STAT_GRAPPLE_FLIGHT] >= GRAPPLE_SURVIVOR &&
+				ent->client->grapple_target == body - g_edicts)
+				priority = 2;
+			if (priority < best_priority || (priority == best_priority && best && score >= best_score) ||
+				!gi.inPVS(eye, body->s.origin) ||
 				!BotCombat_Sight(ent, other, eye, center))
 				continue;
+			best_priority = priority;
 		}
 		best = other;
 		best_score = score;
@@ -591,6 +632,14 @@ BotCombat_Observe(edict_t *ent, bot_combat_t *combat)
 	if (!best)
 	{
 		combat->difficulty = difficulty;
+		if (Z_HasMutation(ent, MUT_UNNATURAL_SENSES) && BotOrders_Get(ent)->focus)
+		{
+			/* A survivor silhouette gives a more reliable route than a
+			 * noise. Leave visible false so it never authorizes a shot. */
+			combat->heard_seq = sound_seq;
+			combat->heard_kind = BOT_HEARD_NONE;
+			return;
+		}
 		BotCombat_Listen(ent, combat, eye, &difficulties[difficulty]);
 		return;
 	}
@@ -616,7 +665,7 @@ BotCombat_Observe(edict_t *ent, bot_combat_t *combat)
 	Brain_Saw(ent, best, contact);
 	combat->visible = true;
 	combat->distance = best_distance;
-	VectorCopy(best->s.origin, combat->last_seen);
+	VectorCopy(BotCombat_Body(best)->s.origin, combat->last_seen);
 }
 
 /* Shot by someone it cannot see: the bot learns roughly where from, not
@@ -660,8 +709,18 @@ BotCombat_Select(edict_t *ent, const bot_combat_t *combat)
 	if (DM_IsZombie(ent))
 	{
 		if (!ent->client->pers.weapon || ent->client->pers.weapon->weapmodel != WEAP_KNIFE ||
-			combat->distance > 220 || fabsf(combat->last_seen[2] - ent->s.origin[2]) > 44)
+			combat->distance > 220)
 			return NULL;
+		/* A landing can put the hunter right on top of the survivor. */
+		if (fabsf(combat->last_seen[2] - ent->s.origin[2]) > 44)
+		{
+			vec3_t eye, direction;
+			BotCombat_Eye(ent, eye);
+			VectorSubtract(combat->aim, eye, direction);
+			VectorNormalize(direction);
+			if (!BotCombat_KnifeReach(ent, &g_edicts[combat->enemy], eye, direction))
+				return NULL;
+		}
 		return ent->client->pers.weapon;
 	}
 	for (i = 1; i < game.num_items; i++)
@@ -746,6 +805,37 @@ Bot_NeedsMedic(edict_t *ent)
 	return false;
 }
 
+/* A hunter can prepare for an ambush behind cover or take flight to
+ * reach a hidden ledge. Only use information the hunter already has.
+ * No attack or pack sighting is generated from an objective marker. */
+static qboolean
+BotCombat_ApproachUltimate(edict_t *ent, const bot_combat_t *combat, int ability)
+{
+	const bot_order_t *order = BotOrders_Get(ent);
+	if (combat->visible || (order->role != BOT_HUNT && order->role != BOT_FLANK) ||
+		!order->focus || !BotCombat_Hostile(ent, &g_edicts[order->focus]))
+		return false;
+	const short *stats = ent->client->ps.stats;
+	qboolean marked = stats[STAT_OBJECTIVE] == ROUND_LIVE && stats[STAT_OBJECTIVE_A] == 1;
+	qboolean pursuing = combat->enemy == order->focus && level.framenum >= combat->react_frame &&
+		level.time <= combat->seen_until;
+	if (!marked && !pursuing && !Z_HasMutation(ent, MUT_UNNATURAL_SENSES))
+		return false;
+	vec3_t delta;
+	VectorSubtract(order->point, ent->s.origin, delta);
+	float distance = VectorLength(delta);
+	switch (ability)
+	{
+		case ZULT_WINGS:
+			return delta[2] > 64 && distance < 1400 && ent->waterlevel < 2 &&
+				!(ent->client->ps.pmove.pm_flags & (PMF_ON_LADDER | PMF_WALL_RUN | PMF_GRAPPLING));
+		case ZULT_RAGE: return distance > 240 && distance < 1100;
+		case ZULT_INVISIBILITY: return distance < 750;
+		case ZULT_MONSTROSITY: return distance < 900;
+		default: return false;
+	}
+}
+
 /* Timed effects and Shockwave require no aiming or change of move. Share
  * the player's readiness and activation path, including normal kill credit. */
 void
@@ -755,6 +845,16 @@ BotCombat_UseUltimate(edict_t *ent, const bot_combat_t *combat)
 		return;
 	qboolean contact = combat->visible && combat->enemy && level.framenum >= combat->react_frame;
 	qboolean use = false;
+	if (DM_IsZombie(ent))
+	{
+		/* Vomit and Quantum Tunneling need to finish aiming first. */
+		int ability = ent->client->loadout.zombie_ultimate;
+		if ((contact && (ability == ZULT_RAGE || ability == ZULT_INVISIBILITY ||
+			ability == ZULT_WINGS || ability == ZULT_MONSTROSITY)) ||
+			BotCombat_ApproachUltimate(ent, combat, ability))
+			DM_UseUltimate(ent);
+		return;
+	}
 	switch (ent->client->loadout.ultimate)
 	{
 		case ULT_MEDIC:
@@ -1021,6 +1121,277 @@ BotCombat_Look(edict_t *ent, const bot_difficulty_t *settings, const vec3_t desi
 		cmd->angles[i] = (short)(ANGLE2SHORT(angles[i]) - ent->client->ps.pmove.delta_angles[i]);
 }
 
+/* Even a slowly drifting helicopter can crush a player on contact. Match
+ * the pilot's velocity and leave a short gap for the claws. PM_FlyMove
+ * doubles movement input and the forward axis follows the view pitch. */
+static qboolean
+BotCombat_FlyAlongside(edict_t *ent, edict_t *hull, const vec3_t angles, usercmd_t *cmd)
+{
+	trace_t tr = gi.trace(ent->s.origin, ent->mins, ent->maxs, hull->s.origin, ent, MASK_PLAYERSOLID);
+	if (tr.ent != hull)
+		return false;
+	vec3_t direction, velocity, flat = {0, angles[YAW], 0}, forward, right;
+	VectorSubtract(hull->s.origin, ent->s.origin, direction);
+	float gap = VectorNormalize(direction) * tr.fraction;
+	float speed = Q_clamp((gap - 24) * 7, -300, 600);
+	VectorMA(hull->velocity, speed, direction, velocity);
+	AngleVectors(flat, forward, right, NULL);
+	float pitch = angles[PITCH] * M_PI / 180;
+	cmd->forwardmove = Q_clamp(.5f * DotProduct(velocity, forward) / Q_max(.2f, cosf(pitch)), -400, 400);
+	cmd->sidemove = Q_clamp(.5f * DotProduct(velocity, right), -400, 400);
+	cmd->upmove = Q_clamp(.5f * velocity[2] + cmd->forwardmove * sinf(pitch), -400, 400);
+	return true;
+}
+
+/* If several floors separate us from the pack's last sighting, fly up
+ * beside them. Look for a lateral exit only when the ceiling blocks us. */
+static qboolean
+BotCombat_FlightPath(edict_t *ent, vec3_t goal)
+{
+	if (gi.trace(ent->s.origin, ent->mins, ent->maxs, goal, ent, MASK_SOLID).fraction == 1)
+		return false;
+
+	vec3_t side, top;
+	VectorCopy(ent->s.origin, top);
+	top[2] = goal[2];
+	qboolean rising = goal[2] > ent->s.origin[2] + 32;
+	if (rising && gi.trace(ent->s.origin, ent->mins, ent->maxs, top, ent, MASK_SOLID).fraction == 1)
+	{
+		VectorCopy(top, goal);
+		return true;
+	}
+	/* When level with the target, look for an entrance beside it
+	 * instead of trying to climb over the closed end of a shelf. */
+	const float *center = rising ? ent->s.origin : goal;
+	for (int reach = 112; reach <= 336; reach += 112)
+	{
+		for (int i = 0; i < 8; ++i)
+		{
+			float angle = i * (M_PI / 4);
+			VectorSet(side, center[0] + reach * cosf(angle),
+				center[1] + reach * sinf(angle), center[2]);
+			if (gi.trace(ent->s.origin, ent->mins, ent->maxs, side, ent, MASK_SOLID).fraction < 1)
+				continue;
+			top[0] = side[0];
+			top[1] = side[1];
+			if (gi.trace(side, ent->mins, ent->maxs, rising ? top : goal, ent, MASK_SOLID).fraction == 1)
+			{
+				VectorCopy(side, goal);
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+/* Climb past a lip in open air. Under a shelf or table, fly level or
+ * duck under its rim before trying to climb toward the target again. */
+static void
+BotCombat_Wings(edict_t *ent, const vec3_t angles, usercmd_t *cmd)
+{
+	vec3_t forward, end, start;
+	AngleVectors(angles, forward, NULL, NULL);
+	VectorMA(ent->s.origin, 130, forward, end);
+	cmd->forwardmove = 300;
+	if (gi.trace(ent->s.origin, ent->mins, ent->maxs, end, ent, MASK_SOLID).fraction == 1)
+		return;
+	VectorCopy(ent->s.origin, end);
+	end[2] += 128;
+	if (gi.trace(ent->s.origin, ent->mins, ent->maxs, end, ent, MASK_SOLID).fraction == 1)
+	{
+		cmd->upmove = 400;
+		return;
+	}
+	cmd->upmove = -forward[2] * cmd->forwardmove;
+	forward[2] = 0;
+	VectorNormalize(forward);
+	VectorMA(ent->s.origin, 96, forward, end);
+	if (gi.trace(ent->s.origin, ent->mins, ent->maxs, end, ent, MASK_SOLID).fraction == 1)
+		return;
+	VectorCopy(ent->s.origin, start);
+	start[2] -= 64;
+	end[2] -= 64;
+	if (gi.trace(ent->s.origin, ent->mins, ent->maxs, start, ent, MASK_SOLID).fraction == 1 &&
+		gi.trace(start, ent->mins, ent->maxs, end, ent, MASK_SOLID).fraction == 1)
+		cmd->upmove -= 180;
+	else
+		cmd->sidemove = (ent - g_edicts) & 1 ? 300 : -300;
+}
+
+/* Directed abilities need to aim at a real, visible target. Wings may also
+ * follow the normal pack's last known position between sightings. */
+qboolean
+BotCombat_InfectedMove(edict_t *ent, bot_combat_t *combat)
+{
+	gclient_t *client = ent->client;
+	int cable = client->ps.stats[STAT_GRAPPLE_FLIGHT];
+	qboolean riding = cable == GRAPPLE_VEHICLE;
+	qboolean wings = Z_Active(ent, ZULT_WINGS);
+	qboolean giant = Z_Active(ent, ZULT_MONSTROSITY);
+	qboolean vomit = Z_Active(ent, ZULT_VOMIT);
+	if ((!cable && !wings && !combat->visible) ||
+		(client->ps.pmove.pm_flags & (PMF_WALL_RUN | PMF_ON_LADDER)) ||
+		(!riding && (client->ps.pmove.pm_flags & PMF_GRAPPLING)))
+		return false;
+
+	vec3_t eye, point, aim, desired, angles;
+	float distance = 0;
+	BotCombat_Eye(ent, eye);
+	/* Running or jumping under a ledge during the reaction delay can
+	 * lose a clear tentacle shot before the hunter is ready to aim. */
+	if (!cable && !wings && ent->groundentity && combat->visible &&
+		level.framenum < combat->react_frame && combat->last_seen[2] > ent->s.origin[2] + 44 &&
+		combat->distance < PP_GRAPPLE_RANGE && level.time >= client->grapple_ready &&
+		Z_HasMutation(ent, MUT_TENTACLES))
+	{
+		usercmd_t wait = {.msec = BOT_MOVE_MSEC * BOT_MOVES_PER_FRAME};
+		BotCombat_Look(ent, &difficulties[combat->difficulty], client->v_angle, &wait, angles);
+		ClientThink(ent, &wait);
+		return true;
+	}
+	edict_t *enemy = BotCombat_ConfirmTarget(ent, combat, eye, &distance, point);
+	edict_t *body = enemy ? BotCombat_Body(enemy) : NULL;
+	qboolean contact = enemy && !DM_SpawnProtected(enemy);
+	qboolean intercept = wings && body && body->think == PP_HelicopterThink;
+	float rise = enemy ? body->s.origin[2] - ent->s.origin[2] : 0;
+	qboolean melee = contact && distance < (giant ? 110 : KNIFE_REACH) + 24;
+	if (contact && body != enemy && !melee && distance < 240)
+	{
+		/* A flying hunter can be pressed against a moving hull while
+		 * its center remains well outside the usual player range. */
+		vec3_t dir;
+		VectorSubtract(point, eye, dir);
+		VectorNormalize(dir);
+		melee = BotCombat_KnifeReach(ent, enemy, eye, dir);
+	}
+	int ready = contact && DM_UltimateReady(ent) ? client->loadout.zombie_ultimate : ZULT_NONE;
+	qboolean activate = (ready == ZULT_VOMIT && distance < 440 && ent->waterlevel < 2) ||
+		(ready == ZULT_QUANTUM_TUNNELING && distance > 315);
+	qboolean grasp = contact && !intercept && !activate && !vomit && !cable && Z_HasMutation(ent, MUT_TENTACLES) &&
+		level.time >= client->grapple_ready && !melee && distance < PP_GRAPPLE_RANGE;
+	qboolean toss = contact && !activate && !vomit && !grasp && !cable &&
+		(giant || client->deathmatch_round.spores > 0) &&
+		level.framenum >= client->deathmatch_round.throw_frame &&
+		distance > 210 && distance < (giant ? 1150 : 430);
+	/* Keep the route planner in control when a survivor is a floor
+	 * above us. Repeatedly charging the underside cancels pad detours. */
+	qboolean lunge = contact && !intercept && !vomit && Z_HasMutation(ent, MUT_LUNGE) && distance < 300 &&
+		(melee || (fabsf(rise) <= 44 && level.framenum + 3 >= client->deathmatch_round.lunge_recovery &&
+			gi.trace(ent->s.origin, ent->mins, ent->maxs, body->s.origin, ent, MASK_SOLID).fraction == 1));
+	qboolean jump = contact && ent->groundentity && !(client->ps.pmove.pm_flags & PMF_JUMP_HELD) &&
+		rise < 134 && ((giant && distance > 390 && distance < 930) ||
+		 (Z_HasMutation(ent, MUT_LEAP) && rise > 45 && distance < 410));
+	if (!cable && !wings && !activate && !grasp && !toss && !lunge && !jump &&
+		!(enemy && (vomit || (melee && (giant || body != enemy)))))
+		return false;
+
+	qboolean detour = false;
+	if (enemy)
+	{
+		VectorCopy(point, aim);
+		if (grasp || toss || activate || vomit)
+		{
+			float speed = grasp ? 1600 : ready == ZULT_QUANTUM_TUNNELING ? 950 : giant ? 850 : 600;
+			float travel = distance / speed;
+			/* Account for the separate upward impulse on spores. Refine
+			 * time of flight with the new elevation and target lead. */
+			for (int i = 0; i < 3; ++i)
+			{
+				vec3_t delta;
+				/* The cable advances during this command. A runner can
+				 * cross several body widths on a full-length cast. */
+				float lead = grasp ? Q_max(0, travel - g_frametime * .5f) : Q_min(travel, .45f);
+				VectorMA(point, lead, body->velocity, aim);
+				if (toss)
+					aim[2] += (giant ? 6 : 3) + (giant ? .25f : .5f) * sv_gravity->value *
+						travel * (travel + FRAMETIME) - (giant ? 0 : 175 * travel);
+				VectorSubtract(aim, eye, delta);
+				travel = VectorLength(delta) / speed;
+			}
+		}
+		else if (intercept && !melee && distance > 160)
+		{
+			/* Cut across the pilot's course, then face the hull to swipe. */
+			float lead = Q_min(.55f, (distance - 160) / 600);
+			VectorMA(point, lead, body->velocity, aim);
+		}
+	}
+	else if (wings && BotOrders_Get(ent)->role != BOT_FREE)
+	{
+		VectorCopy(BotOrders_Get(ent)->point, aim);
+		detour = BotCombat_FlightPath(ent, aim);
+		aim[2] += ent->viewheight;
+	}
+	else
+		VectorCopy(combat->last_seen, aim);
+	BotCombat_Direction(eye, aim, desired);
+	qboolean ascend = detour && aim[0] == eye[0] && aim[1] == eye[1];
+	if (ascend)
+	{
+		/* Face the destination on the way up. Flying forward during a
+		 * blind turn at the top can send us into a neighboring shelf. */
+		const float *goal = BotOrders_Get(ent)->point;
+		desired[YAW] = atan2f(goal[1] - eye[1], goal[0] - eye[0]) * 180 / M_PI;
+	}
+	usercmd_t cmd = {.msec = BOT_MOVE_MSEC * BOT_MOVES_PER_FRAME};
+	BotCombat_Look(ent, &difficulties[combat->difficulty], desired, &cmd, angles);
+	/* Four degrees of error can miss a distant runner by several widths. */
+	float tolerance = grasp ? Q_min(4, atan2f(6, distance) * 180 / M_PI) : 4;
+	qboolean aligned = fabsf(remainderf(angles[YAW] - desired[YAW], 360)) < tolerance &&
+		fabsf(remainderf(angles[PITCH] - desired[PITCH], 360)) < tolerance;
+	if (riding)
+	{
+		/* Abandon an empty hull or one whose pilot has escaped. */
+		if (body != &g_edicts[client->grapple_target])
+			cmd.upmove = 300;
+	}
+	else if (detour)
+	{
+		if (ascend)
+			cmd.upmove = 300;
+		else if (aligned)
+			cmd.forwardmove = 220;
+	}
+	else if (wings)
+	{
+		/* A long obstacle probe would see the floor behind a nearby
+		 * survivor and make the hunter hover just outside claw range. */
+		if (enemy && !intercept && distance < 155)
+			cmd.forwardmove = distance > 48 ? distance : 0;
+		else if ((!intercept || distance > 260 || !BotCombat_FlyAlongside(ent, body, angles, &cmd)) &&
+			(!enemy || distance > 48))
+			BotCombat_Wings(ent, angles, &cmd);
+	}
+	else if (enemy && distance > 40 && fabsf(remainderf(angles[YAW] - desired[YAW], 360)) < 60)
+	{
+		/* Keep the line clear of the lip until the victim is off it.
+		 * Running underneath leaves the survivor perched on the edge. */
+		if (rise <= 44 || (!grasp && !cable))
+		{
+			cmd.forwardmove = 300;
+			if (jump && aligned) cmd.upmove = 300;
+		}
+	}
+	if (aligned)
+	{
+		if (activate) cmd.buttons |= BUTTON_ULTIMATE;
+		else if (grasp && !(client->buttons & BUTTON_USE)) cmd.buttons |= BUTTON_USE;
+		/* Tap claws near aircraft. Holding Lunge would launch straight
+		 * into the moving hull even when the flight controls back off. */
+		else if (contact && !vomit && (lunge || melee) &&
+			(!intercept || level.framenum >= client->deathmatch_round.claw_frame))
+		{
+			cmd.buttons |= BUTTON_ATTACK;
+			combat->fire_frame = level.framenum;
+		}
+	}
+	ClientThink(ent, &cmd);
+	/* Both infected projectiles are harmless to the thrower and pack. */
+	if (aligned && toss && !ent->deadflag)
+		Z_Throw(ent);
+	return true;
+}
+
 /* Deployed players use the ordinary reaction delay, tracking and turn rates. */
 qboolean
 BotCombat_DeployAim(edict_t *ent, const bot_combat_t *combat, usercmd_t *cmd, vec3_t angles)
@@ -1029,7 +1400,7 @@ BotCombat_DeployAim(edict_t *ent, const bot_combat_t *combat, usercmd_t *cmd, ve
 	vec3_t eye, desired;
 	float distance;
 	BotCombat_Eye(ent, eye);
-	edict_t *enemy = BotCombat_ConfirmTarget(ent, combat, eye, &distance);
+	edict_t *enemy = BotCombat_ConfirmTarget(ent, combat, eye, &distance, NULL);
 	if (enemy)
 		BotCombat_Aim(ent, combat, NULL, eye, settings->scoped_error, desired);
 	else
@@ -1291,7 +1662,7 @@ BotCombat_Run(edict_t *ent, bot_combat_t *combat, edict_t *perch)
 		vec3_t eye, desired, angles;
 
 		BotCombat_Eye(ent, eye);
-		opponent = BotCombat_ConfirmTarget(ent, combat, eye, &distance);
+		opponent = BotCombat_ConfirmTarget(ent, combat, eye, &distance, NULL);
 		if (!opponent && combat->visible &&
 			(!combat->enemy || !BotCombat_Hostile(ent, &g_edicts[combat->enemy])))
 		{
@@ -1366,7 +1737,16 @@ BotCombat_Run(edict_t *ent, bot_combat_t *combat, edict_t *perch)
 			cmd.forwardmove = distance > preferred + 50 ? 175 :
 				distance < preferred - 55 ? -125 : 0;
 			if (weapon && weapon->weapmodel == WEAP_KNIFE)
-				cmd.forwardmove = DM_IsZombie(ent) ? 300 : (distance > 36 ? 210 : 0);
+			{
+				/* On a narrow landing, brake while turning back toward the
+				 * survivor. Charging along the old heading runs off the lip. */
+				if (DM_IsZombie(ent))
+					cmd.forwardmove = ent->groundentity != opponent && distance > 54 &&
+						fabsf(remainderf(angles[YAW] - desired[YAW], 360)) < 55 ?
+						Q_clamp((distance - 40) * 3, 100, 300) : 0;
+				else
+					cmd.forwardmove = distance > 36 ? 210 : 0;
+			}
 			/* Hold the gap instead of walking toward a distant zombie. */
 			if (survivor) cmd.forwardmove = 0;
 			if (distance < 550 && weapon_range > 76)
@@ -1392,7 +1772,7 @@ BotCombat_Run(edict_t *ent, bot_combat_t *combat, edict_t *perch)
 			const pp_throwable_params_t *params = PP_Throwable_GetParams(mine ? AMMO_THROWABLE_MINE : AMMO_THROWABLE_GRENADE);
 			combat->throw_item = NULL;
 			BotCombat_Eye(ent, eye);
-			if (BotCombat_ConfirmTarget(ent, combat, eye, &distance) &&
+			if (BotCombat_ConfirmTarget(ent, combat, eye, &distance, NULL) &&
 				BotCombat_ThrowPath(ent, opponent, params, mine, ent->client->v_angle, landing))
 			{
 				PP_ThrowQuickGrenade(ent, item);

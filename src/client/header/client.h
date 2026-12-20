@@ -293,6 +293,7 @@ typedef struct
 	clientinfo_t	clientinfo[MAX_CLIENTS];
 	clientinfo_t	baseclientinfo;
 	struct image_s	*zombie_skin;
+	struct model_s *zombie_body, *zombie_monster, *zombie_wings, *zombie_fumes;
 
 	/* One briefing overlay per display, including local split-screen. */
 	struct
@@ -570,6 +571,7 @@ void CL_PrepareViewBeamParticles(void);
 unsigned int CL_EffectNoise(unsigned int entity, unsigned int sample);
 
 void CL_ClearEffects (void);
+void CL_ClearFumeTrails(void);
 void CL_ClearTEnts (void);
 void CL_ClearTEntModels (void);
 void CL_BlasterTrail (vec3_t start, vec3_t end);
@@ -723,13 +725,20 @@ CL_GameBirdYawSpeed(void)
 	return Cvar_VariableValue("joy_yawspeed") * (110.0f / 160.0f);
 }
 
+static inline qboolean
+CL_HasGrapple(const player_state_t *ps)
+{
+	/* Tentacles replaces the default Climbing Claw on the same Use key. */
+	return PP_InfectedView(ps->stats) || (ps->stats[STAT_DM_PERKS] & (1 << PERK_GRAPPLING_HOOK));
+}
+
 /* Reserve the modifier for vehicle controls and weapon switching. With a
  * hook equipped, Mod alone would launch it on every modifier shortcut. */
 static inline qboolean
 CL_GameBirdUseNeedsJump(const player_state_t *ps)
 {
 	return ps->pmove.pm_type == PM_VEHICLE || (ps->stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_PILOT) ||
-		(ps->stats[STAT_DM_PERKS] & (1 << PERK_GRAPPLING_HOOK));
+		CL_HasGrapple(ps);
 }
 
 void CL_ReadPackets (void);
@@ -836,6 +845,7 @@ void CL_FlameTrail (vec3_t start, vec3_t end);
 
 void M_Init (void);
 void M_Keydown (int key);
+void M_CommandKeyboard(qboolean gamepad);
 void M_Draw (void);
 void M_Menu_Main_f (void);
 void M_ForceMenuOff (void);

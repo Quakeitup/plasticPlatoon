@@ -1,0 +1,11 @@
+# Climbing Claw. The three hooked digits spread around the cord.
+# X=0 is the impact plane, the wrist joins the cord at X=-16.
+Wrist = resin(forward([(-16,ring(0,0,1.45,1.45)),(-14,ring(0,0,2.07,2.07)),(-10.6,ring(0,0,3.9,3.9)),(-8.4,ring(0,0,3.17,3.17))]))
+def finger(a) = resin(forward([(-12.3,ring(0,2,1.84,1.63)),(-10,ring(0,5.56,1.94,2.16)),(-7.8,ring(0,7.61,1.72,1.89)),(-5.25,ring(-0.74,7.98,1.48,1.55)),(-2.84,ring(-2.34,7.04,1.12,1.4)),(-1.11,ring(-3.73,5.43,0.77,1.19)),(0,ring(-4.51,3.08,0.26,0.32))]) | rot(a,0,0))
+def spur(a) = resin(forward([(-13.11,ring(0,7.28,0.29,0.36)),(-10.6,ring(0,6.48,1.09,1.41)),(-8.27,ring(0,6.14,1.47,1.19))]) | rot(a,0,0))
+Upper = finger(0)
+Left = finger(120)
+Right = finger(240)
+UpperBarb = spur(0)
+LeftBarb = spur(120)
+RightBarb = spur(240)

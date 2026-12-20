@@ -31,7 +31,7 @@ typedef struct
 typedef struct
 {
 	bot_plan_t plan;
-	bot_route_step_t route[BOT_ROUTE_LIMIT + BOT_PATROL_STEPS];
+	bot_route_step_t route[BOT_ROUTE_LIMIT + Q_max(BOT_CLIMB_STEPS, BOT_PATROL_STEPS)];
 	bot_route_step_t wait_loop[BOT_WAIT_LOOP_STEPS];
 	int loop_cursor, loop_length;
 	qboolean loop_tried;
@@ -42,8 +42,12 @@ typedef struct
 	int ascent_turn;
 	float ascent_best, ascent_progress, ascent_retry;
 	float order_radius, next_cover, cover_until;
+	float next_climb, pad_until;
+	int climb_probe;
 	vec3_t cover;
 	float retry[MAX_EDICTS], next_jump_clear;
+	float steer_until, launch_yaw;
+	short launch_move;
 	byte deferred[MAX_EDICTS];
 	int cursor, length, lead_steps, target, hold_target;
 	int stall_msec, still_frames, tracked_goal;
@@ -104,6 +108,7 @@ typedef struct
 {
 	int search;
 	int local_moves;
+	int climb_moves;
 	long long deadline; /* end of this frame's search time, set by the first search */
 	int searchers;
 } bot_frame_budget_t;
@@ -870,7 +875,7 @@ Bot_EndGoal(edict_t *ent, bot_actor_t *actor, qboolean arrived)
 	if (actor->pursuing)
 	{
 		float delay = arrived ? 1 : 3;
-		if (actor->role) delay = arrived ? 0 : 1;
+		if (actor->role) delay = arrived || DM_IsZombie(ent) ? 0 : 1;
 		actor->pursue_after = level.time + delay;
 	}
 	if (number)
@@ -907,7 +912,7 @@ Bot_EndGoal(edict_t *ent, bot_actor_t *actor, qboolean arrived)
 }
 
 static void
-Bot_Idle(edict_t *ent, float yaw, byte buttons)
+Bot_Steer(edict_t *ent, float yaw, short forward, byte buttons)
 {
 	usercmd_t cmd = {0};
 	short *delta = ent->client->ps.pmove.delta_angles;
@@ -915,14 +920,67 @@ Bot_Idle(edict_t *ent, float yaw, byte buttons)
 	cmd.angles[YAW] = (short)(ANGLE2SHORT(yaw) - delta[YAW]);
 	cmd.angles[PITCH] = (short)-delta[PITCH];
 	cmd.angles[ROLL] = (short)-delta[ROLL];
+	cmd.forwardmove = forward;
 	cmd.buttons = buttons;
 	if (verification.bot != ent)
 		BotNav_CushionFall(ent, &cmd);
 	ClientThink(ent, &cmd);
 }
 
+/* A shove, a dropped route or a spawn above a pad can leave a bot
+ * in an unplanned vertical bounce. Keep a fallback heading so that it
+ * doesn't land on the same pad indefinitely. */
+void
+Bot_Launched(edict_t *ent)
+{
+	bot_actor_t *actor = actors[ent - g_edicts - 1];
+	if (!actor) return;
+	if (actor->steer_until > level.time)
+	{
+		/* A wide trigger can be touched on several successive inputs. */
+		actor->steer_until += BOT_MOVE_MSEC * 0.001f;
+		return;
+	}
+	const float *goal = NULL;
+	if (actor->target || actor->pursuing)
+		goal = Bot_GoalPoint(actor);
+	else if (actor->combat.enemy)
+		goal = actor->combat.last_seen;
+	else if (BotOrders_Get(ent)->role)
+		goal = BotOrders_Get(ent)->point;
+	else
+	{
+		bot_loadout_t loadout = {0};
+		Bot_ReadLoadout(ent, &loadout);
+		int target = verification.bot == ent ? Bot_VerificationGoal(ent, actor) :
+			Bot_Destination(ent, actor, &loadout, 0);
+		if (target) goal = g_edicts[target].s.origin;
+	}
+	actor->launch_yaw = ent->client->v_angle[YAW];
+	actor->launch_move = 300;
+	actor->steer_until = level.time + 1;
+	if (goal)
+	{
+		vec3_t d;
+		VectorSubtract(goal, ent->s.origin, d);
+		float run = hypotf(d[0], d[1]);
+		/* Normal air acceleration reaches the requested speed in one
+		 * second. Aim for the destination on the descending half. */
+		float v = ent->velocity[2], g = Q_max(1, sv_gravity->value);
+		float flight = (v + sqrtf(Q_max(0, v * v - 2 * g * d[2]))) / g;
+		if (run > 100 && flight > .5f)
+		{
+			actor->launch_yaw = atan2f(d[1], d[0]) * 180 / M_PI;
+			float travel = flight < 1 ? .5f * flight * flight : flight - .5f;
+			actor->launch_move = Q_clamp(run / travel, 100, 300);
+		}
+	}
+	if (Bot_CombatLog())
+		gi.dprintf("bot_launch slot=%d speed=%.0f\n", (int)(ent - g_edicts - 1), ent->velocity[2]);
+}
+
 static void
-Bot_Fall(edict_t *ent)
+Bot_Fall(edict_t *ent, bot_actor_t *actor)
 {
 	float yaw = ent->client->v_angle[YAW];
 	if (ent->client->ps.pmove.pm_flags & PMF_ON_LADDER)
@@ -932,10 +990,11 @@ Bot_Fall(edict_t *ent)
 	BotNav_Stop(ent);
 	for (int i = 0; i < BOT_MOVES_PER_FRAME && !ent->deadflag; i++)
 	{
-		byte buttons = 0;
-		if ((ent->client->ps.pmove.pm_flags & PMF_ON_LADDER) && !(ent->client->buttons & BUTTON_USE))
-			buttons = BUTTON_USE;
-		Bot_Idle(ent, yaw, buttons);
+		qboolean ladder = ent->client->ps.pmove.pm_flags & PMF_ON_LADDER;
+		if (!ladder && level.time < actor->steer_until)
+			Bot_Steer(ent, actor->launch_yaw, actor->launch_move, 0);
+		else
+			Bot_Steer(ent, yaw, 0, ladder && !(ent->client->buttons & BUTTON_USE) ? BUTTON_USE : 0);
 	}
 }
 
@@ -1367,7 +1426,7 @@ Bot_Move(edict_t *ent, bot_actor_t *actor)
 			}
 		}
 		else if (vantage)
-			Bot_Idle(ent, target->s.angles[YAW], 0);
+			Bot_Steer(ent, target->s.angles[YAW], 0, 0);
 	}
 	if (actor->cursor == actor->length)
 	{
@@ -1471,7 +1530,7 @@ Bot_FightOrChoosePerch(edict_t *ent, bot_actor_t *actor, qboolean was_fighting)
 static void
 Bot_StartPursuit(edict_t *ent, bot_actor_t *actor)
 {
-	if (Bot_IsSurvivor(ent) || (dm_match_mode == MATCH_SURVIVAL && BotOrders_Get(ent)->cautious))
+	if (Bot_IsSurvivor(ent))
 		return;
 	const bot_combat_t *combat = &actor->combat;
 	const float *where = NULL;
@@ -1793,18 +1852,229 @@ Bot_ApproachOpen(edict_t *ent, const vec3_t goal, const bot_nav_start_t *end)
 	return false;
 }
 
+/* Leave a quick launch to the hunters closest to the pad. Others
+ * can attack the ledge directly instead of queuing at one takeoff. */
+static qboolean
+Bot_PreferPad(edict_t *ent, bot_actor_t *actor, int skill)
+{
+	vec3_t pad;
+	if (Z_HasMutation(ent, MUT_TENTACLES) ||
+		!BotNav_PadApproach(ent->s.origin, actor->pursuit_origin, pad))
+		return false;
+
+	static const float patience[] = {3.0f, 2.0f, 1.2f, 0.8f};
+	if (!actor->pad_until)
+		actor->pad_until = level.time + patience[skill];
+	if (level.time >= actor->pad_until)
+		return false; /* The ballistic estimate doesn't prove a route. */
+
+	float run = hypotf(ent->s.origin[0] - pad[0], ent->s.origin[1] - pad[1]);
+	if (run > 700 - skill * 140)
+		return false;
+	int places = skill >= 2 ? 1 : 3 - skill;
+	for (int i = 1; i <= game.maxclients; ++i)
+	{
+		edict_t *other = &g_edicts[i];
+		if (other == ent || !other->inuse || !other->client || !(other->svflags & SVF_BOT) ||
+			other->deadflag || !DM_IsZombie(other) || BotOrders_Get(other)->focus != actor->focus ||
+			other->client->claw_windup || (other->client->ps.pmove.pm_flags & PMF_GRAPPLING))
+			continue;
+		float d = hypotf(other->s.origin[0] - pad[0], other->s.origin[1] - pad[1]);
+		if ((d < run || (d == run && other < ent)) && !--places)
+			return false;
+	}
+	return true;
+}
+
+/* Avoid sending two hunters through the same player-sized opening at
+ * the rim. Only look at committed climbs, never the target's future path. */
+static qboolean
+Bot_CrowdedLedge(edict_t *ent, const bot_actor_t *actor)
+{
+	vec3_t lip;
+	if (!BotNav_Ledge(ent, ent->s.origin, actor->pursuit_origin, lip))
+		return false;
+	for (int i = 0; i < game.maxclients; ++i)
+	{
+		const bot_actor_t *other = actors[i];
+		if (!other || other == actor || other->focus != actor->focus ||
+			other->cursor >= other->length || other->route[other->cursor].kind != BOT_MOVE_CLIMB)
+			continue;
+		const short *landing = other->route[other->length - 1].end;
+		if (fabsf(landing[2] * 0.125f - lip[2] - 24) < 40 &&
+			hypotf(landing[0] * 0.125f - lip[0], landing[1] * 0.125f - lip[1]) < 52)
+			return true;
+	}
+	return false;
+}
+
+/* A blocked or occupied edge may still have a clear landing a few
+ * steps to either side. Stay on a surface connected to the target. */
+static qboolean
+Bot_SideLanding(edict_t *ent, const vec3_t goal, float offset, vec3_t landing)
+{
+	vec3_t start, end, along = {ent->s.origin[1] - goal[1], goal[0] - ent->s.origin[0], 0};
+	if (VectorNormalize(along) < 1)
+		return false;
+	VectorMA(goal, offset, along, start);
+	VectorCopy(start, end);
+	start[2] += 24;
+	end[2] -= 48;
+	trace_t floor = gi.trace(start, NULL, NULL, end, ent, MASK_SOLID);
+	if (floor.startsolid || floor.fraction == 1 || floor.plane.normal[2] < 0.7f)
+		return false;
+	VectorCopy(floor.endpos, landing);
+	landing[2] += 24;
+	VectorCopy(goal, end);
+	return fabsf(landing[2] - goal[2]) <= 24 &&
+		gi.trace(landing, NULL, NULL, end, ent, MASK_SOLID).fraction == 1;
+}
+
+/* Reconsider the actual perch even during a walk or a graph search.
+ * Only replace the current plan after proving a landing with Pmove. */
+static qboolean
+Bot_HuntClimb(edict_t *ent, bot_actor_t *actor, bot_frame_budget_t *budget)
+{
+	const float *goal = actor->pursuit_origin;
+	if (!actor->pursuing || actor->role != BOT_HUNT || !ent->groundentity ||
+		goal[2] < ent->s.origin[2] + 76 || level.time < actor->next_climb ||
+		ent->client->grapple_ready > level.time || ent->client->claw_windup ||
+		ent->client->ps.stats[STAT_GRAPPLE_FLIGHT] || ent->waterlevel >= 2 ||
+		(actor->cursor < actor->length && actor->route[actor->cursor].kind != BOT_MOVE_WALK))
+		return false;
+
+	int skill = actor->combat.difficulty;
+	if (Bot_PreferPad(ent, actor, skill))
+		return false;
+	if (budget->climb_moves < BOT_CLIMB_STEPS)
+	{
+		if (actor->length || BotNav_Searching(ent))
+			return false;
+		Bot_Scan(ent, actor, NULL);
+		return true;
+	}
+	static const float retry[] = {0.9f, 0.55f, 0.3f, 0.2f};
+	actor->next_climb = level.time + retry[skill];
+	bot_route_step_t route[BOT_CLIMB_STEPS];
+	bot_nav_start_t end;
+	int length = 0;
+	qboolean flank = skill >= 2 && (actor->climb_probe || Bot_CrowdedLedge(ent, actor));
+	/* Alternate shoulders after a miss. Experienced hunters can probe
+	 * both sides before moving, within the shared simulation budget. */
+	int tries = skill >= 2 ? skill : 1;
+	for (int i = 0; i < tries && budget->climb_moves > 0; ++i)
+	{
+		vec3_t side;
+		const float *aim = goal;
+		int probe = flank ? (i + 1) % tries : i;
+		if (probe)
+		{
+			int sign = ((ent - g_edicts) + actor->climb_probe + probe) & 1 ? 1 : -1;
+			if (!Bot_SideLanding(ent, goal, sign * 56, side))
+				continue;
+			aim = side;
+		}
+		length = BotNav_Climb(ent, aim, &budget->climb_moves, route, &end);
+		if (length)
+			break;
+	}
+	if (!length)
+	{
+		actor->climb_probe++;
+		return false;
+	}
+	actor->climb_probe = 0;
+	Bot_ClearRoute(ent, actor);
+	actor->pursuing = actor->partial = true;
+	memcpy(actor->route, route, length * sizeof(*route));
+	Bot_StartRoute(ent, actor, length);
+	return true;
+}
+
+/* Walking toward a survivor on a suspended platform can put the whole
+ * pack under its overhang. Fan out until the near rim is visible and
+ * there's room to pull a player-sized hull past the underside. */
+static qboolean
+Bot_GrappleApproach(edict_t *ent, const vec3_t goal, vec3_t point)
+{
+	vec3_t delta, lip;
+	VectorSubtract(ent->s.origin, goal, delta);
+	float rise = -delta[2];
+	if (rise > PP_GRAPPLE_RANGE)
+		return false;
+	float run = hypotf(delta[0], delta[1]);
+	float clearance = Q_max(128, rise * 0.35f);
+	if (VectorLength(delta) > PP_GRAPPLE_RANGE || run > clearance + 160)
+	{
+		VectorSet(point, goal[0], goal[1], ent->s.origin[2]);
+		return true;
+	}
+	float yaw = run > 32 ? atan2f(delta[1], delta[0]) : (ent - g_edicts) * (M_PI / 4);
+	static const int turns[] = {0, 1, -1, 2, -2, 3, -3, 4};
+	for (int i = 0; i < ARRLEN(turns); ++i)
+	{
+		float angle = yaw + turns[i] * (M_PI / 4);
+		vec3_t direction = {cosf(angle), sinf(angle), 0}, start;
+		VectorMA(ent->s.origin, clearance, direction, point);
+		/* Don't retreat into a wall. Check beyond the next few walking
+		 * commands, allowing for a normal step up. */
+		vec3_t step;
+		VectorCopy(ent->s.origin, start);
+		start[2] += 18;
+		VectorMA(start, Q_min(clearance, 256), direction, step);
+		trace_t walk = gi.trace(start, ent->mins, ent->maxs, step, ent, MASK_PLAYERSOLID);
+		if (walk.startsolid || walk.fraction < 1)
+			continue;
+		if (!BotNav_Ledge(ent, point, goal, lip))
+			continue;
+		VectorCopy(point, start);
+		start[2] += ent->viewheight;
+		lip[2] -= 2;
+		trace_t shot = gi.trace(start, NULL, NULL, lip, ent, MASK_SOLID);
+		if (!shot.startsolid && shot.fraction >= 0.999f)
+			return true;
+	}
+	return false;
+}
+
 static int
 Bot_LocalMove(edict_t *ent, bot_actor_t *actor, const vec3_t goal,
 		bot_frame_budget_t *budget, bot_frame_profile_t *profile, qboolean *clear_walk)
 {
 	int length = 0;
+	vec3_t pad, approach;
+	qboolean via_pad = clear_walk && !actor->path_count &&
+		BotNav_PadApproach(ent->s.origin, goal, pad);
 	if (budget->local_moves > 0 && level.time >= actor->next_approach)
 	{
 		actor->next_approach = level.time + 0.4f;
-		if (clear_walk)
+		qboolean hunt = clear_walk && actor->pursuing && actor->role == BOT_HUNT &&
+			DM_IsZombie(ent) && actor->pursuit_origin[2] >= ent->s.origin[2] + 76 &&
+			ent->client->grapple_ready <= level.time;
+		if (clear_walk && !hunt)
 			length = BotNav_Climb(ent, goal, &budget->local_moves, actor->route, &actor->lead_end);
+		if (hunt && !via_pad && !actor->path_count && ent->groundentity &&
+			Bot_GrappleApproach(ent, goal, approach))
+		{
+			length = BotNav_Approach(ent, approach, &budget->local_moves, actor->route, &actor->lead_end);
+			if (length)
+			{
+				*clear_walk = true;
+				actor->next_approach = level.time;
+				return length;
+			}
+		}
 		if (!length)
 		{
+			/* The approach may lead away from the target. Leave the last
+			 * few strides to the jump search, including the takeoff. */
+			if (via_pad)
+			{
+				if (hypotf(pad[0] - ent->s.origin[0], pad[1] - ent->s.origin[1]) < 230)
+					return 0;
+				pad[2] = ent->s.origin[2];
+				goal = pad;
+			}
 			length = BotNav_Approach(ent, goal, &budget->local_moves, actor->route, &actor->lead_end);
 			if (length && !Bot_ApproachOpen(ent, goal, &actor->lead_end))
 			{
@@ -1831,7 +2101,7 @@ Bot_LocalMove(edict_t *ent, bot_actor_t *actor, const vec3_t goal,
 			}
 		}
 	}
-	if (!length && budget->local_moves > 0)
+	if (!length && !via_pad && budget->local_moves > 0)
 		length = Bot_Patrol(ent, actor, goal, budget, profile);
 	return length;
 }
@@ -2245,13 +2515,16 @@ Bot_FollowOrder(edict_t *ent, bot_actor_t *actor, qboolean was_fighting, qboolea
 			VectorCopy(actor->cover, order.point);
 		}
 	}
-	if (order.role == BOT_HUNT || order.role == BOT_SWEEP || order.role == BOT_FLANK)
+	if (DM_IsZombie(ent))
 	{
 		/* Chase visible survivors first, then fresh sounds, then the pack trail. */
 		if (actor->combat.visible)
 		{
 			VectorCopy(actor->combat.last_seen, order.point);
-			order.radius = 28;
+			order.focus = actor->combat.enemy;
+			/* Two player hulls cannot get their centers 28 units apart.
+			 * Use a reachable stand within claw range, like the pack order. */
+			order.radius = 56;
 			order.role = BOT_HUNT;
 		}
 		else if (actor->combat.heard_until > level.time &&
@@ -2259,6 +2532,30 @@ Bot_FollowOrder(edict_t *ent, bot_actor_t *actor, qboolean was_fighting, qboolea
 		{
 			VectorCopy(actor->combat.heard, order.point);
 			order.role = BOT_HUNT;
+		}
+	}
+	else if ((order.role == BOT_FREE || order.role == BOT_SWEEP) &&
+		(dm_match_mode == MATCH_SURVIVAL || dm_match_mode == MATCH_DEATHMATCH))
+	{
+		/* Fresh clues outrank a supply run. Cautious duelists still
+		 * seek out the last contact once they have left cover. */
+		const bot_combat_t *combat = &actor->combat;
+		qboolean survival = dm_match_mode == MATCH_SURVIVAL;
+		qboolean on_perch = actor->hold_target ||
+			(actor->target && Bot_IsHighGround(&g_edicts[actor->target]));
+		if (combat->enemy && level.framenum >= combat->react_frame &&
+			(survival || (!on_perch && combat->last_seen[2] > ent->s.origin[2] + 96)))
+		{
+			VectorCopy(combat->last_seen, order.point);
+			order.role = BOT_HUNT;
+			order.radius = 64;
+		}
+		else if (survival && !combat->visible && combat->heard_kind != BOT_HEARD_NONE &&
+			combat->heard_until > level.time)
+		{
+			VectorCopy(combat->heard, order.point);
+			order.role = BOT_HUNT;
+			order.radius = 80;
 		}
 	}
 	if ((!ent->groundentity && ent->waterlevel < 2 && !actor->ascent_turn) ||
@@ -2270,6 +2567,8 @@ Bot_FollowOrder(edict_t *ent, bot_actor_t *actor, qboolean was_fighting, qboolea
 	{
 		Bot_ClearRoute(ent, actor);
 		actor->graph_miss_until = 0;
+		actor->pad_until = actor->next_climb = 0;
+		actor->climb_probe = 0;
 		actor->role = order.role;
 		actor->focus = order.focus;
 		actor->plan.count = actor->hold_target = 0;
@@ -2293,7 +2592,7 @@ Bot_FollowOrder(edict_t *ent, bot_actor_t *actor, qboolean was_fighting, qboolea
 			/* Check the whole hiding spot or perimeter, including behind us. */
 			float yaw = anglemod(ent->client->v_angle[YAW] + g_frametime * 120);
 			for (int i = 0; i < BOT_MOVES_PER_FRAME && !ent->deadflag; ++i)
-				Bot_Idle(ent, yaw, 0);
+				Bot_Steer(ent, yaw, 0, 0);
 		}
 		*handled = true;
 		return true;
@@ -2318,6 +2617,8 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 	int result, i;
 
 	VectorCopy(ent->s.origin, actor->frame_origin);
+	if (ent->groundentity && ent->velocity[2] <= 0)
+		actor->steer_until = 0;
 	actor->combat.fire_frame = 0;
 	qboolean was_fighting = actor->fighting;
 	actor->fighting = false;
@@ -2347,7 +2648,10 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 			}
 			Bot_EndGoal(ent, actor, false);
 		}
-		Bot_Idle(ent, ent->s.angles[YAW], level.time > ent->client->respawn_time ? BUTTON_ATTACK : 0);
+		/* Death still uses player movement until the body queue takes over.
+		 * One 25 ms command per 100 ms frame leaves airborne bots hanging. */
+		for (int step = 0; step < BOT_MOVES_PER_FRAME; ++step)
+			Bot_Steer(ent, ent->s.angles[YAW], 0, level.time > ent->client->respawn_time ? BUTTON_ATTACK : 0);
 		return;
 	}
 	if (verification.bot == ent && verification.finished)
@@ -2378,14 +2682,22 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 			if (actor->combat.visible) BotOrders_Sighting(ent, actor->combat.enemy);
 			BotCombat_UseUltimate(ent, &actor->combat);
 		}
-		if (Bot_DeployThink(ent, &actor->combat))
+		/* Finish a planned jump or grapple through its landing. Turning
+		 * toward an enemy mid-cast would discard the simulated route. */
+		qboolean maneuver = actor->cursor < actor->length &&
+			actor->route[actor->cursor].kind != BOT_MOVE_WALK;
+		if (DM_IsZombie(ent) ?
+			((!maneuver || Z_Active(ent, ZULT_WINGS) ||
+				ent->client->ps.stats[STAT_GRAPPLE_FLIGHT] == GRAPPLE_VEHICLE) &&
+				BotCombat_InfectedMove(ent, &actor->combat)) :
+			Bot_DeployThink(ent, &actor->combat))
 		{
 			actor->recovering = false;
 			actor->hold_target = 0;
 			Bot_ClearRoute(ent, actor);
 			return;
 		}
-		qboolean speed = DM_UltimateActive(ent, ULT_ULTRASPEED);
+		qboolean speed = DM_UltimateActive(ent, ULT_ULTRASPEED) || Z_Active(ent, ZULT_RAGE);
 		if (actor->ultraspeed != speed)
 		{
 			/* Routes contain predicted positions at the previous speed. */
@@ -2412,7 +2724,8 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 
 	qboolean handled = false;
 	qboolean play_objective = !verify && !actor->ordered_vantage &&
-		(dm_match_mode != MATCH_DEATHMATCH || DM_IsTeamMatch()) &&
+		(dm_match_mode != MATCH_DEATHMATCH || DM_IsTeamMatch() ||
+			actor->role || (actor->combat.enemy && actor->combat.last_seen[2] > ent->s.origin[2] + 96)) &&
 		Bot_FollowOrder(ent, actor, was_fighting, &handled);
 	if (handled) return;
 
@@ -2428,7 +2741,14 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 	if (actor->cursor == actor->length && ((ent->client->ps.pmove.pm_flags & PMF_ON_LADDER) ||
 		(!actor->length && !ent->groundentity && ent->waterlevel < 2)))
 	{
-		Bot_Fall(ent);
+		Bot_Fall(ent, actor);
+		return;
+	}
+	/* Between the infection and the next team update there may be several
+	 * movement frames. Don't spend a grapple on loot during that gap. */
+	if (!verify && !actor->ordered_vantage && DM_IsZombie(ent) && !play_objective)
+	{
+		Bot_Scan(ent, actor, profile);
 		return;
 	}
 	if (!verify && !play_objective && ent->groundentity && (actor->cursor == actor->length ||
@@ -2440,6 +2760,8 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 		return;
 	}
 
+	if (!verify && DM_IsZombie(ent) && Bot_HuntClimb(ent, actor, budget))
+		return;
 	if (actor->target && !Bot_IsHighGround(&g_edicts[actor->target])
 		&& !Bot_IsPickup(&g_edicts[actor->target]))
 	{
@@ -2581,14 +2903,19 @@ Bot_RunFrame(void)
 {
 	int i;
 	int steps = Q_max(1, G_FramesPerStep());
-	bot_frame_budget_t budget = {.search = -1, .local_moves = Q_max(1, BOT_LOCAL_MOVE_BUDGET / steps)};
+	/* Spread long previews over successive frames. The rotating first
+	 * slot shares this allowance even when the pack is all in sight. */
+	bot_frame_budget_t budget = {.search = -1, .local_moves = Q_max(1, BOT_LOCAL_MOVE_BUDGET / steps),
+		.climb_moves = BOT_CLIMB_STEPS + BOT_CLIMB_STEPS / steps};
 	static cvar_t *profile_cvar;
 	bot_frame_profile_t stats = {.planner_slot = -1};
 	long long started;
 
 	Brain_Frame();
 	BotGraph_Frame();
-	if (!deathmatch->value || level.intermissiontime)
+	/* The opening spawn stays in place. Start perception and planning
+	 * with the live loadouts, once the initial zombie has been selected. */
+	if (!deathmatch->value || level.intermissiontime || DM_OpeningCountdown())
 		return;
 	if (g_step_frame) BotOrders_Frame();
 	if (!profile_cvar)

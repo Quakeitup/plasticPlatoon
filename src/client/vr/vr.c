@@ -52,12 +52,17 @@ static struct
 	XrView views[2];
 	XrFrameState frame;
 	XrTime recenter_time;
-	XrPosef head;
+	XrPosef head, menu_pose;
+	bool menu_anchored;
 	vr_vehicle_state_t vehicle;
 	XrVector3f origin;
 	float last_yaw;
 	bool running, focused, begun, tracked, anchored, world_drawn, hud_drawn, failed;
 } vr;
+
+/* A renderer restart replaces vr, but the game can still be paused from
+ * losing headset focus before Android replaced the EGL context. */
+static bool vr_auto_paused;
 
 static bool
 VR_Check(XrResult result, const char *call)
@@ -312,6 +317,11 @@ VR_ProcessEvents(void)
 		if (event.type != XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED) continue;
 
 		const XrEventDataSessionStateChanged *change = (const void *)&event;
+		if (!vr.focused && change->state == XR_SESSION_STATE_FOCUSED)
+		{
+			/* The player may have put the headset down between sessions. */
+			vr.anchored = vr.menu_anchored = false;
+		}
 		vr.focused = change->state == XR_SESSION_STATE_FOCUSED;
 		if (change->state == XR_SESSION_STATE_READY)
 		{
@@ -375,7 +385,7 @@ VR_BeginFrame(void)
 	/* A pending event can precede the first new-space pose by several frames. */
 	if (vr.recenter_time && vr.frame.predictedDisplayTime >= vr.recenter_time)
 	{
-		vr.anchored = false;
+		vr.anchored = vr.menu_anchored = false;
 		vr.recenter_time = 0;
 	}
 	vr.tracked = VR_Locate();
@@ -384,6 +394,27 @@ VR_BeginFrame(void)
 void
 VR_PollInput(void)
 {
+	/* SDL window focus and headset focus can change in either order. Use
+	 * OpenXR alone for pausing and only undo pauses we started ourselves. */
+	if (!vr.focused && cls.state == ca_active && cls.key_dest == key_game &&
+		!cl_paused->value && Com_ServerState() && Cvar_VariableValue("maxclients") == 1 &&
+		Cvar_VariableValue("vid_pauseonfocuslost") != 1)
+	{
+		vr_auto_paused = true;
+		Cvar_SetValue("paused", 1);
+		if (Cvar_VariableValue("ogg_pausewithgame") == 1 && OGG_Status() == PLAY)
+			Cbuf_AddText("ogg toggle\n");
+	}
+	else if (vr.focused && vr_auto_paused)
+	{
+		vr_auto_paused = false;
+		if (cls.key_dest != key_menu && cls.key_dest != key_console && cl_paused->value)
+		{
+			Cvar_SetValue("paused", 0);
+			if (Cvar_VariableValue("ogg_pausewithgame") == 1 && OGG_Status() == PAUSE)
+				Cbuf_AddText("ogg toggle\n");
+		}
+	}
 	/* Touch uses the gamepad bindings even before the first button press.
 	 * OpenXR stick movement alone doesn't generate a Key_Event. */
 	if (vr.begun && vr.focused) Key_SetInputGamepad(0);
@@ -649,8 +680,9 @@ VR_GrappleInReach(const usercmd_t *cmd)
 		angles[i] = SHORT2ANGLE((short)(cmd->angles[i] + ps->pmove.delta_angles[i]));
 	AngleVectors(angles, forward, NULL, NULL);
 	VectorMA(cl.refdef.vieworg, PP_GRAPPLE_RANGE, forward, end);
+	bool tentacles = PP_InfectedView(ps->stats) && (ps->stats[STAT_DM_PERKS] & (1 << MUT_TENTACLES));
 	trace_t hit = CL_TraceSnapshot(&cl.frame, cl_parse_entities, cl.playernum + 1,
-		MASK_SOLID, cl.refdef.vieworg, vec3_origin, vec3_origin, end);
+		tentacles ? MASK_SHOT : MASK_SOLID, cl.refdef.vieworg, vec3_origin, vec3_origin, end);
 	return hit.fraction < 1 && !hit.startsolid && !hit.allsolid &&
 		(!hit.surface || !(hit.surface->flags & SURF_SKY));
 }
@@ -758,6 +790,27 @@ VR_EndFrame(void)
 		.space = vr.view, .eyeVisibility = XR_EYE_VISIBILITY_BOTH,
 		.pose = {.orientation.w = 1, .position.z = -1.5f}, .size = {1.6f, 1.2f},
 		.subImage = {.swapchain = vr.hud.handle, .imageRect.extent = vr.hud.size}};
+	/* Keep one level panel through nested screens. Gameplay indicators still
+	 * travel with the headset once the menu or scoreboard closes. */
+	bool menu = cls.key_dest != key_game || (cl.frame.playerstate.stats[STAT_LAYOUTS] &
+		(1 | 2 | LAYOUT_QUARTERMASTER | LAYOUT_DM_AWARDS));
+	if (!menu)
+		vr.menu_anchored = false;
+	else if (vr.hud_drawn)
+	{
+		if (!vr.menu_anchored && vr.tracked)
+		{
+			vec3_t angles;
+			VR_Angles(vr.head.orientation, angles);
+			vr.menu_pose = VR_PanelPose(vr.head.position, 0, angles[YAW], 1.5f);
+			vr.menu_anchored = true;
+		}
+		if (vr.menu_anchored)
+		{
+			quad.space = vr.local;
+			quad.pose = vr.menu_pose;
+		}
+	}
 	XrFrameEndInfo end = {.type = XR_TYPE_FRAME_END_INFO,
 		.displayTime = vr.frame.predictedDisplayTime,
 		.environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE, .layers = layers};

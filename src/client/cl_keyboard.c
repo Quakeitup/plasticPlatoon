@@ -1382,6 +1382,10 @@ Key_QuartermasterCommand(int key, qboolean gamepad, int layouts)
 
 	if (!(layouts & LAYOUT_QUARTERMASTER))
 	{
+		/* Alive, Start still opens the match menu, which includes the shop.
+		 * On the death screen keep the direct Start/Menu shortcut. */
+		if (gamepad && (layouts & LAYOUT_LOCAL_SHOP))
+			return NULL;
 		/* The headset menu button sends gamepad Escape during gameplay. */
 		qboolean open = gamepad ? (key == K_BTN_START || key == K_ESCAPE) :
 			(key == K_ENTER || key == K_KP_ENTER);
@@ -1433,6 +1437,8 @@ Key_QuartermasterCommand(int key, qboolean gamepad, int layouts)
 		case '1': return "qm_nav 1";
 		case '2': return "qm_nav 2";
 		case '3': return "qm_nav 3";
+		case '4': return "qm_nav 4";
+		case '5': return "qm_nav 5";
 		case K_ENTER:
 		case K_KP_ENTER: return local || SCR_QuartermasterConfirm() ? "qm_nav select" : "";
 		default: return NULL;

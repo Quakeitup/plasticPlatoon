@@ -347,6 +347,41 @@ static void test_aim(void)
 	assert(hook_traces == 3 && look.forwardmove == 200 && !VR_ControllerAim(NULL));
 	cl.frame.playerstate.stats[STAT_LAYOUTS] = 0;
 	cl.frame.playerstate.stats[STAT_DM_PERKS] = 0;
+	cl.frame.playerstate.stats[STAT_MATCH_MODE] = MATCH_ZOMBIES;
+	cl.frame.playerstate.stats[STAT_OBJECTIVE_A + 1] = 1;
+	/* The basic Climbing Claw uses the same controller ray and fallback. */
+	look = (usercmd_t){.forwardmove = 200};
+	look.angles[YAW] = ANGLE2SHORT(cl.viewangles[YAW]);
+	VR_ApplyAim(&look, true, false);
+	assert(hook_traces == 5 && VR_ControllerAim(NULL) && look.forwardmove == 200);
+	assert(look.angles[YAW] == (short)ANGLE2SHORT(cl.viewangles[YAW]));
+	controller_hits = true;
+	for (int tentacles = 0; tentacles <= 1; ++tentacles)
+	{
+		cl.frame.playerstate.stats[STAT_DM_PERKS] = tentacles << MUT_TENTACLES;
+		look = (usercmd_t){.forwardmove = 200};
+		VR_ApplyAim(&look, true, false);
+		assert(hook_traces == 6 + tentacles && look.sidemove == 200 && look.angles[YAW] == cmd.angles[YAW]);
+	}
+	controller_hits = false;
+	cl.frame.playerstate.pmove.pm_flags = PMF_GRAPPLING;
+	cl.frame.playerstate.stats[STAT_GRAPPLE_FLIGHT] = GRAPPLE_VEHICLE;
+	look = (usercmd_t){.forwardmove = 200};
+	VR_ApplyAim(&look, false, true);
+	assert(VR_ControllerAim(aim) && look.angles[YAW] == cmd.angles[YAW]);
+	cl.frame.playerstate.pmove.pm_flags = 0;
+	cl.frame.playerstate.stats[STAT_GRAPPLE_FLIGHT] = 0;
+	cl.frame.playerstate.stats[STAT_DM_ULTIMATE] = ZULT_WINGS;
+	cl.frame.playerstate.stats[STAT_DM_CHARGE] = -30;
+	look = (usercmd_t){.forwardmove = 200, .angles = {ANGLE2SHORT(-25), ANGLE2SHORT(-30), 0}};
+	VR_ApplyAim(&look, false, false);
+	assert(look.forwardmove == 200 && look.angles[PITCH] == (short)ANGLE2SHORT(-25));
+	VR_ApplyAim(&look, false, true);
+	assert(VR_ControllerAim(aim) && look.sidemove == 200 && look.angles[YAW] == cmd.angles[YAW]);
+	cl.frame.playerstate.stats[STAT_DM_ULTIMATE] = cl.frame.playerstate.stats[STAT_DM_CHARGE] = 0;
+	cl.frame.playerstate.stats[STAT_MATCH_MODE] = MATCH_DEATHMATCH;
+	cl.frame.playerstate.stats[STAT_OBJECTIVE_A + 1] = 0;
+	cl.frame.playerstate.stats[STAT_DM_PERKS] = 0;
 	hand.value = 2;
 	cmd = frame();
 	assert(VR_ControllerAim(aim) && fabsf(aim[YAW] + 75) < .01f);

@@ -160,7 +160,8 @@ def main():
         key('Down')  # Difficulty.
         if args.save_resume:
             key('Right'); key('Right')  # Start on Hard+ and verify it is restored on load.
-        key('Down'); key('Down')  # Friendly Fire -> New Game.
+        for _ in range(5):  # Friendly fire, rescue settings, New Game.
+            key('Down')
     button(0, 0)
     shot('lobby')
     for pad in range(1, args.players):
@@ -582,7 +583,12 @@ def main():
         check((base/'splitprofiles'/'profile2.txt').is_file(), 'guest profile was never saved')
         script.clear()
         now = 1300
-        key('Down'); key('Return'); key('Right'); key('Right'); key('Down'); key('Down'); key('Down'); button(0, 0)
+        key('Down'); key('Return')
+        for _ in range(4):
+            key('Right')  # Co-op.
+        for _ in range(6):
+            key('Down')  # New Game.
+        button(0, 0)
         button(1, 0); button(1, 11); button(1, 11); button(1, 0)
         button(1, 11); button(1, 11); button(1, 0)  # Load profile.
         action('state', 'loaded_profile')

@@ -270,6 +270,8 @@ static void test_quartermaster_controls(void)
     assert(!strcmp(command_text, "cmd qm_nav prev\ncmd qm_nav prev\ncmd qm_nav next\n"
         "cmd qm_nav select\ncmd qm_nav select\n"));
     assert(!strcmp(Key_QuartermasterCommand('3', false, LAYOUT_QUARTERMASTER), "qm_nav 3"));
+    assert(!strcmp(Key_QuartermasterCommand('4', false, LAYOUT_QUARTERMASTER), "qm_nav 4"));
+    assert(!strcmp(Key_QuartermasterCommand('5', false, LAYOUT_QUARTERMASTER), "qm_nav 5"));
     assert(!strcmp(Key_QuartermasterCommand(K_ENTER, false, LAYOUT_QUARTERMASTER), "qm_nav select"));
 }
 
@@ -285,6 +287,11 @@ static void test_respawn_shop_controls(void)
     assert(!strcmp(Key_QuartermasterCommand(K_ESCAPE, false, base), "qm_nav close"));
     assert(!strcmp(Key_QuartermasterCommand(K_BTN_SOUTH, true, base), "qm_nav select"));
     assert(!strcmp(Key_QuartermasterCommand(K_BTN_EAST, true, base), "qm_nav close"));
+    int live = LAYOUT_DEATHMATCH | LAYOUT_LOCAL_SHOP;
+    assert(!strcmp(Key_QuartermasterCommand(K_ENTER, false, live), "qm_nav open"));
+    assert(!Key_QuartermasterCommand(K_BTN_START, true, live)); /* Preserve the pause menu. */
+    assert(!Key_QuartermasterCommand(K_ESCAPE, true, live));
+    assert(!strcmp(Key_QuartermasterCommand(K_BTN_START, true, live | LAYOUT_QUARTERMASTER), "qm_nav close"));
     int layouts = LAYOUT_DEATHMATCH | LAYOUT_RESPAWN_SHOP;
     cl.frame.playerstate.stats[STAT_LAYOUTS] = layouts | 1;
     assert(!Key_UseGamepadEscape(K_BTN_START, true, 0));

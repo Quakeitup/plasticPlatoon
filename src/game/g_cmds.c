@@ -342,14 +342,15 @@ Cmd_Give_f(edict_t *ent)
 	if (give_all || (Q_stricmp(name, "Power Shield") == 0))
 	{
 		it = FindItem("Power Shield");
-		it_ent = G_Spawn();
-		it_ent->classname = it->classname;
-		SpawnItem(it_ent, it);
-		Touch_Item(it_ent, ent, NULL, NULL);
-
-		if (it_ent->inuse)
+		if (DM_ItemAllowed(it))
 		{
-			G_FreeEdict(it_ent);
+			it_ent = G_Spawn();
+			it_ent->classname = it->classname;
+			SpawnItem(it_ent, it);
+			if (it_ent->inuse)
+				Touch_Item(it_ent, ent, NULL, NULL);
+			if (it_ent->inuse)
+				G_FreeEdict(it_ent);
 		}
 
 		if (!give_all)
@@ -1925,7 +1926,12 @@ PP_ThrowQuickGrenade(edict_t *ent, const gitem_t *item)
 	vec3_t forward, right;
 	vec3_t start;
 
-	if (DM_IsZombie(ent) || !DM_ItemAllowed(item) || ent->health <= 0 || ent->client->resp.spectator ||
+	if (DM_IsZombie(ent))
+	{
+		Z_Throw(ent);
+		return;
+	}
+	if (!DM_ItemAllowed(item) || ent->health <= 0 || ent->client->resp.spectator ||
 		ent->client->dm_mount || ent->client->tank || ent->client->jeep || PP_HelicopterForPilot(ent) ||
 		(ent->client->ps.pmove.pm_flags & PMF_ON_LADDER))
 	{
@@ -2078,7 +2084,8 @@ ClientCommand(edict_t *ent)
 		return;
 	}
 
-	if (level.intermissiontime || Coop_IsIncapacitated(ent))
+	if (level.intermissiontime || Coop_IsIncapacitated(ent) ||
+		(DM_OpeningCountdown() && !ent->client->resp.spectator))
 	{
 		return;
 	}

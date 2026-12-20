@@ -46,7 +46,34 @@ TestRules(void)
 	pp_rules_t r, loaded;
 	assert(PP_RulesLoad(&loaded, ".", "infantry", error) && !loaded.ultimates_enabled);
 	assert(PP_RulesLoad(&loaded, ".", "skyhook", error) && loaded.spawn_charge == 100);
+	assert(loaded.zombie_spawn_charge == -1 && !loaded.zombie_recharge_seconds);
+	assert(loaded.mutations_enabled && loaded.bot_mutations && loaded.mutation_slots == 2);
+	assert(loaded.zombie_ultimates_enabled && loaded.bot_zombie_ultimates);
+	assert(loaded.mutations[MUT_TENTACLES].cost == 250 && loaded.zombie_ultimates[ZULT_MONSTROSITY].cost == 500);
+	Write("rulesets/infected.json", "{\"mutations\":{\"bots\":false,\"slots\":1,\"leap\":{\"cost\":31}},"
+		"\"zombie_ultimates\":{\"spawn_charge\":0,\"recharge_seconds\":24,\"wings\":{\"state\":\"forced\"}}}");
+	assert(PP_RulesLoad(&r, ".", "infected", error));
+	assert(!r.bot_mutations && r.mutation_slots == 1 && r.mutations[MUT_LEAP].cost == 31);
+	assert(r.zombie_spawn_charge == 0 && r.zombie_recharge_seconds == 24 && r.recharge_seconds == 120);
+	assert(r.zombie_ultimates[ZULT_WINGS].state == RULE_FORCED && r.bot_zombie_ultimates);
+	assert(PP_RulesSave(&r, ".", "copy", error) && PP_RulesLoad(&loaded, ".", "copy", error));
+	assert(!memcmp(&loaded, &r, sizeof(r)));
 	assert(PP_RulesLoad(&loaded, ".", "sharpshooters", error) && loaded.items[RI_SNIPER_ROUNDS].start == 20);
+	Write("rulesets/old.json", "{\"items\":{\"quad\":{\"allowed\":true},\"shotgun\":{\"replace\":\"pack\"}}}");
+	assert(PP_RulesLoad(&loaded, ".", "old", error));
+	for (int i = 0; i < MR_COUNT; ++i)
+		assert(loaded.mode_values[i] == pp_mode_rules[i].standard);
+	Write("rulesets/modes.json", "{\"modes\":{\"zombie_health\":222,\"zombie_speed\":80,"
+		"\"zombie_jump\":275,\"zombie_fall_damage\":40,\"ctf_away\":true,\"hill_points\":2}}");
+	assert(PP_RulesLoad(&loaded, ".", "modes", error));
+	assert(loaded.mode_values[MR_ZOMBIE_HEALTH] == 222 && loaded.mode_values[MR_ZOMBIE_SPEED] == 80);
+	assert(loaded.mode_values[MR_ZOMBIE_JUMP] == 275 && loaded.mode_values[MR_ZOMBIE_FALL_DAMAGE] == 40);
+	assert(loaded.mode_values[MR_CTF_AWAY] && loaded.mode_values[MR_HILL_POINTS] == 2);
+	assert(PP_RulesSave(&loaded, ".", "copy", error) && PP_RulesLoad(&r, ".", "copy", error));
+	assert(!memcmp(&loaded, &r, sizeof(r)));
+	assert(PP_RulesLoad(&loaded, ".", "old", error));
+	assert(!loaded.items[RI_QUAD].allowed && !loaded.items[RI_PACK].map);
+	assert(loaded.items[RI_SHOTGUN].replace == -1 && loaded.items[RI_ADRENALINE].allowed);
 	for (int i = 0; pp_presets[i]; ++i)
 	{
 		assert(PP_RulesPreset(&r, pp_presets[i]));
@@ -57,6 +84,9 @@ TestRules(void)
 	}
 	assert(!PP_RulesLoad(&loaded, ".", "../secret", error));
 	const char *bad[] = {
+		"{\"modes\":{\"zombie_speed\":0}}", "{\"modes\":{\"zombie_jump\":501}}",
+		"{\"modes\":{\"zombie_health\":1.5}}", "{\"modes\":{\"zombie_fall_damage\":-1}}",
+		"{\"modes\":{\"ctf_away\":1}}", "{\"modes\":{\"unknown\":1}}",
 		"[]", "{} garbage", "{\"unknown\": 0}", "{\"map_vehicles\": 3}",
 		"{\"progression\":{\"group\":\"../other\"}}",
 		"{\"perks\":{\"slots\":1,\"slots\":2}}",
@@ -67,6 +97,11 @@ TestRules(void)
 		"{\"items\":{\"knife\":{\"allowed\":false},\"rifle\":{\"replace\":\"knife\"}}}",
 		"{\"upgrades\":{\"bandolier\":{\"costs\":[30]}}}",
 		"{\"ultimates\":{\"recharge_seconds\":0}}",
+		"{\"mutations\":{\"slots\":3}}", "{\"mutations\":{\"bots\":1}}",
+		"{\"mutations\":{\"slots\":1,\"leap\":{\"state\":\"forced\"},\"feast\":{\"state\":\"equipped\"}}}",
+		"{\"zombie_ultimates\":{\"wings\":{\"state\":\"forced\"},\"rage\":{\"state\":\"equipped\"}}}",
+		"{\"zombie_ultimates\":{\"spawn_charge\":101}}", "{\"zombie_ultimates\":{\"recharge_seconds\":0}}",
+		"{\"mutations\":{\"tentacles\":{\"cost\":-1}}}", "{\"zombie_ultimates\":{\"wings\":{\"state\":\"bad\"}}}",
 		"{\"ultimates\":{\"helicopter\":{\"state\":\"forced\"},\"medic\":{\"state\":\"equipped\"}}}",
 		"{\"economy\":{\"earning_percent\":1001}}", "{\"economy\":{\"starting_sprues\":0.5}}"
 	};
@@ -117,6 +152,10 @@ TestProgress(void)
 	cl->loadout.owned_ultimates = 1 << ULT_MEDIC;
 	cl->loadout.preferred_ultimate = ULT_MEDIC;
 	cl->loadout.perks = 1 << PERK_GRAPPLING_HOOK;
+	cl->loadout.owned_mutations = (1 << MUT_LEAP) | (1 << MUT_BLOAT) | (1 << MUT_TENTACLES);
+	cl->loadout.preferred_mutations = (1 << MUT_LEAP) | (1 << MUT_TENTACLES);
+	cl->loadout.owned_zombie_ultimates = (1 << ZULT_MONSTROSITY) | (1 << ZULT_RAGE);
+	cl->loadout.preferred_zombie_ultimate = ZULT_MONSTROSITY;
 	cl->deathmatch_round.upgrades_bought = 1 << QM_HEALTH;
 	cl->deathmatch_round.stats[DM_FRAGS] = 8;
 	cl->deathmatch_round.stats[DM_STREAK] = 7;
@@ -132,6 +171,17 @@ TestProgress(void)
 	assert(cl->quartermaster.progress.tier[QM_HEALTH] == 5);
 	assert(cl->loadout.owned_perks == (1 << PERK_PARACHUTE) && !cl->loadout.perks);
 	assert(cl->loadout.preferred_ultimate == ULT_MEDIC && !cl->loadout.ultimate);
+	assert(cl->loadout.owned_mutations == ((1 << MUT_LEAP) | (1 << MUT_BLOAT) | (1 << MUT_TENTACLES)));
+	assert(cl->loadout.preferred_mutations == ((1 << MUT_LEAP) | (1 << MUT_TENTACLES)));
+	assert(cl->loadout.owned_zombie_ultimates == ((1 << ZULT_MONSTROSITY) | (1 << ZULT_RAGE)));
+	assert(cl->loadout.preferred_zombie_ultimate == ZULT_MONSTROSITY);
+	/* A temporary server loadout must not be saved to the player profile. */
+	pp_rules.mutations[MUT_LEAP].state = RULE_DISABLED;
+	pp_rules.mutations[MUT_CARAPACE].state = RULE_EQUIPPED;
+	pp_rules.zombie_ultimates[ZULT_WINGS].state = RULE_FORCED;
+	QM_ApplyLoadout(cl);
+	assert(cl->loadout.mutations == ((1 << MUT_CARAPACE) | (1 << MUT_TENTACLES)));
+	assert(cl->loadout.zombie_ultimate == ZULT_WINGS);
 	assert(cl->deathmatch_round.upgrades_bought == (1 << QM_HEALTH));
 	cl->deathmatch_round.stats[DM_FRAGS] = 3;
 	cl->deathmatch_round.stats[DM_STREAK] = 2;
@@ -147,6 +197,49 @@ TestProgress(void)
 	Progress_Stats(&players[2]);
 	assert(strstr(message, "11 frags, 4 deaths, best streak 7"));
 	assert(cl->quartermaster.progress.sprues == 101);
+	QM_ApplyLoadout(cl);
+	assert(cl->loadout.mutations == ((1 << MUT_LEAP) | (1 << MUT_TENTACLES)));
+	assert(cl->loadout.zombie_ultimate == ZULT_MONSTROSITY);
+	Progress_Disconnect(&players[2]);
+
+	/* An invalid zombie selection must not grant equipment or overwrite
+	 * the saved profile with defaults. */
+	char legacy[4096] = {0};
+	FILE *old = fopen(record, "rb");
+	assert(old && fread(legacy, 1, sizeof(legacy) - 1, old) > 0);
+	fclose(old);
+	char *zombie = strstr(legacy, "  \"zombie\": {");
+	assert(zombie);
+	char *next = strchr(zombie, '\n');
+	assert(next);
+	const int invalid[][4] = {
+		{7, 0, 7, 0}, /* Too many equipped mutations. */
+		{1, 0, 2, 0}, /* Unowned mutation. */
+		{1, 0, 1, ZULT_MONSTROSITY} /* Unowned ultimate. */
+	};
+	for (int i = 0; i < ARRLEN(invalid); ++i)
+	{
+		char bad[8192];
+		snprintf(bad, sizeof(bad), "%.*s  \"zombie\": {\"owned_mutations\": %d, "
+			"\"owned_ultimates\": %d, \"mutations\": %d, \"ultimate\": %d},%s",
+			(int)(zombie - legacy), legacy, invalid[i][0], invalid[i][1],
+			invalid[i][2], invalid[i][3], next);
+		Write(record, bad);
+		cl = Join(2, id);
+		assert(strstr(message, "unreadable"));
+		assert(!cl->loadout.mutations && !cl->loadout.zombie_ultimate);
+		Progress_Disconnect(&players[2]);
+		struct stat state;
+		assert(!stat(record, &state) && state.st_size == strlen(bad));
+	}
+	/* Older v1 profiles lack the zombie block. Keep the human gear and
+	 * wallet on their first visit to the new shop. */
+	memmove(zombie, next + 1, strlen(next + 1) + 1);
+	Write(record, legacy);
+	cl = Join(2, id);
+	assert(cl->quartermaster.progress.sprues == 101 && cl->loadout.preferred_ultimate == ULT_MEDIC);
+	assert(!cl->loadout.owned_mutations && !cl->loadout.owned_zombie_ultimates);
+	assert(!cl->loadout.mutations && !cl->loadout.zombie_ultimate);
 	Progress_Disconnect(&players[2]);
 
 	cl = Join(1, "local1");

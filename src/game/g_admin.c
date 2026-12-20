@@ -335,6 +335,13 @@ typedef struct
 static const admin_setting_t settings[] = {
 	{"fraglimit", 0, 0, 500},
 	{"timelimit", 0, 0, 180},
+	{"sv_roundlimit", 0, 0, 999},
+	{"sv_hilltime", 0, 0, 999},
+	{"sv_zombie_mutations", 0, 0, 2},
+	{"sv_zombie_ultimates", 0, 0, 2},
+	{"pp_coop_bleedout_seconds", 3, FRAMETIME, 300},
+	{"pp_coop_revive_seconds", 3, FRAMETIME, 60},
+	{"pp_coop_revive_health_percent", 3, 1, 100},
 	{"maxclients", 0, 2, 32},
 	{"bot_count", 0, -1, 24},
 	{"bot_fill", 1, 0, 1},
@@ -367,9 +374,25 @@ static const struct
 	{"same_map", DF_SAME_LEVEL, false},
 };
 
+static qboolean Admin_Number(const char *arg, int max);
+
 static qboolean
 Admin_Set(const char *name, const char *value, char *message, size_t size)
 {
+	for (int i = 0; i < MR_COUNT; ++i)
+	{
+		const pp_mode_rule_t *rule = &pp_mode_rules[i];
+		if (rule->mode != dm_match_mode || Q_stricmp(rule->cvar, name)) continue;
+		if (strcmp(value, "-1") && (!Admin_Number(value, rule->max) || atoi(value) < rule->min))
+		{
+			Com_sprintf(message, size, "%s requires %d to %d.", rule->label, rule->min, rule->max);
+			return false;
+		}
+		gi.cvar_set(rule->cvar, value);
+		Com_sprintf(message, size, "%s = %d%s%s", rule->label, DM_PendingRule(i), rule->suffix,
+			dm_match_mode == MATCH_ZOMBIES || dm_match_mode == MATCH_SURVIVAL ? " next round" : "");
+		return true;
+	}
 	for (int i = 0; i < ARRLEN(settings); i++)
 	{
 		char text[64];
@@ -483,13 +506,26 @@ Admin_SendState(edict_t *ent, qboolean full)
 	char maps[48][32];
 	int count, admin = Admin_Is(ent);
 	static const char *keys[] = {"hostname", "fraglimit", "timelimit", "maxclients", "bot_difficulty",
+		"sv_roundlimit", "sv_hilltime", "sv_zombie_mutations", "sv_zombie_ultimates",
 		"bot_count", "bot_fill", "bot_free_slots", "bot_chat", "bot_learning", "bot_grudges", "bot_zones",
-		"vote_allow", "vote_time"};
+		"vote_allow", "vote_time", "coop"};
 
 	Out(ent, "ppm_begin %d", full);
 	Out(ent, "ppm_auth %d %d", admin, Admin_IsLocal(ent));
 	for (int i = 0; i < ARRLEN(keys); i++)
 		Out(ent, "ppm_kv %s \"%s\"", keys[i], Clean(gi.cvar(keys[i], "", 0)->string, a, sizeof(a)));
+	if (coop->value)
+	{
+		Out(ent, "ppm_kv pp_coop_bleedout_seconds \"%g\"", gi.cvar("pp_coop_bleedout_seconds", "25", 0)->value);
+		Out(ent, "ppm_kv pp_coop_revive_seconds \"%g\"", gi.cvar("pp_coop_revive_seconds", "2", 0)->value);
+		Out(ent, "ppm_kv pp_coop_revive_health_percent \"%g\"", gi.cvar("pp_coop_revive_health_percent", "30", 0)->value);
+	}
+	else if (deathmatch->value)
+	{
+		for (int i = 0; i < MR_COUNT; ++i)
+			if (pp_mode_rules[i].mode == dm_match_mode)
+				Out(ent, "ppm_kv %s \"%d\"", pp_mode_rules[i].cvar, DM_PendingRule(i));
+	}
 	Out(ent, "ppm_kv mapname \"%s\"", Clean(level.mapname, a, sizeof(a)));
 	Out(ent, "ppm_kv maplist \"%s\"", Clean(sv_maplist->string, a, sizeof(a)));
 	Out(ent, "ppm_kv mode \"%s\"", DM_IsTeamMatch() ? "team" : "ffa");
@@ -861,7 +897,9 @@ Admin_SaveConfig(char *message, size_t size)
 	char path[MAX_OSPATH];
 	cvar_t *dir = gi.cvar("fs_writedir", "", CVAR_NOSET);
 	static const char *keys[] = {"fraglimit", "timelimit", "dmflags", "bot_difficulty", "bot_count", "bot_fill",
+		"sv_roundlimit", "sv_hilltime", "sv_zombie_mutations", "sv_zombie_ultimates",
 		"bot_free_slots", "bot_chat", "bot_learning", "bot_grudges", "bot_zones", "vote_allow", "vote_time",
+		"pp_coop_bleedout_seconds", "pp_coop_revive_seconds", "pp_coop_revive_health_percent",
 		"sv_team_deathmatch", "sv_matchmode", "sv_maplist"};
 	FILE *f;
 	Com_sprintf(path, sizeof(path), "%s%sadmin.cfg", dir->string, *dir->string ? "/" : "");
@@ -876,6 +914,13 @@ Admin_SaveConfig(char *message, size_t size)
 	{
 		char clean[256];
 		fprintf(f, "set %s \"%s\"\n", keys[i], Clean(gi.cvar(keys[i], "", 0)->string, clean, sizeof(clean)));
+	}
+	for (int i = 0; i < MR_COUNT; ++i)
+	{
+		const pp_mode_rule_t *rule = &pp_mode_rules[i];
+		float value = gi.cvar(rule->cvar, "-1", 0)->value;
+		if (value >= rule->min && value <= rule->max)
+			fprintf(f, "set %s %d\n", rule->cvar, (int)value);
 	}
 	fclose(f);
 	Com_sprintf(message, size, "Saved the settings to %s.", path);
@@ -938,6 +983,14 @@ Admin_Do(edict_t *ent)
 	}
 	else if (!Q_stricmp(action, "set"))
 		Admin_Set(a1, a2, message, sizeof(message));
+	else if (!Q_stricmp(action, "reset_mode"))
+	{
+		for (int i = 0; i < MR_COUNT; ++i)
+			if (pp_mode_rules[i].mode == dm_match_mode)
+				gi.cvar_set(pp_mode_rules[i].cvar, "-1");
+		Com_sprintf(message, sizeof(message), "Restored %s rules%s.", PP_MatchName(dm_match_mode),
+			dm_match_mode == MATCH_ZOMBIES || dm_match_mode == MATCH_SURVIVAL ? " for next round" : "");
+	}
 	else if (!Q_stricmp(action, "flag"))
 		Admin_Flag(a1, atoi(a2) != 0, message, sizeof(message));
 	else if (!Q_stricmp(action, "mode"))

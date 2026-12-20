@@ -2,12 +2,12 @@
   "map": "pp_garden_infiltration",
   "published": {
     "archive": "baseq2/operation-garden-infiltration.pk3",
-    "archive_sha256": "ec68bf60f306e305366893d900ea5a8296b6d0bf2b343046b974f98d3c04665f",
+    "archive_sha256": "08d6f9e37f9184374d2deb0f743af6cda2995ad353da24ef3d89460754766153",
     "source": "maps/source/pp_garden_infiltration.map",
     "source_inside_archive": "maps/pp_garden_infiltration.map",
     "source_sha256": "f7d9703bc3c5c217c0ff564e49533d9f5a7874ae35d1055054fd57a6f5bb1647",
     "bsp": "baseq2/maps/pp_garden_infiltration.bsp",
-    "bsp_sha256": "d6b5d4233a9e66fd02fb98559c96cb9b76e4a24affa345d68978d217d6ff7d91",
+    "bsp_sha256": "4aaef9ef4e86a4546dbeb9b9afd31c212f67dab53a5c919b93a8cd33ab2578b4",
     "runtime_source_sha256": "010c458713f4db77752cb40ef41c307bad109e6b4e900910cb4ac6d0824204a3",
     "full_bsp_vis_rad_passed": true,
     "build_receipt_inside_archive": "maps/garden-infiltration-build.json",
@@ -17,7 +17,9 @@
       "rad_ambient": 16,
       "rad_smooth": 60,
       "threads": 8,
-      "tool_sha256": "7a7267efa9b4955c72ceda5e21085301296d181a396a021b190e999ab81b6df7"
+      "tool_sha256": "37d251d2a0ecfacb7766eb883f48e0dd975c3694e53c81539d87f9c7a8361f20",
+      "rad_maxlight": 192,
+      "rad_scale": 0.87
     },
     "validation": "Full BSP, VIS and RAD passed. Verified translated texture mapping, compiled gameplay entities, five clear player starts, the Sandbox Assault exit and GL1/GL3 map startup.",
     "sky": "pp_backyard",

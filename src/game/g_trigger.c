@@ -25,6 +25,7 @@
  */
 
 #include "header/local.h"
+#include "header/bot_nav.h"
 
 #define PUSH_ONCE 1
 
@@ -681,6 +682,8 @@ trigger_push_touch(edict_t *self, edict_t *other, cplane_t *plane /* unused */,
 			/* don't take falling damage
 			   immediately from this */
 			VectorCopy(other->velocity, other->client->oldvelocity);
+			if ((other->svflags & SVF_BOT) && self->movedir[2] == 1)
+				Bot_Launched(other);
 
 			if (self->noise_index)
 			{
@@ -736,6 +739,8 @@ SP_trigger_push(edict_t *self)
 	}
 
 	gi.linkentity(self);
+	if (deathmatch->value && !(self->spawnflags & PUSH_ONCE) && self->movedir[2] == 1)
+		BotNav_AddPad(self);
 }
 
 /*

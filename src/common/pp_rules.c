@@ -76,9 +76,30 @@ const pp_item_def_t pp_items[RI_COUNT] = { ITEMS(ITEM_DEF) };
 	X(ULT_AIR_SUPPORT, air_support, "Air Support", 750) \
 	X(ULT_HELICOPTER, helicopter, "Helicopter", 1000)
 
+#define MUTATIONS(X) \
+	X(MUT_LUNGE, lunge, "Lunge", 25) \
+	X(MUT_LEAP, leap, "Leap", 50) \
+	X(MUT_TOXIC_FUMES, toxic_fumes, "Toxic Fumes", 75) \
+	X(MUT_FEAST, feast, "Feast", 100) \
+	X(MUT_BLOAT, bloat, "Bloat", 125) \
+	X(MUT_CLAWED_FEET, clawed_feet, "Clawed Feet", 150) \
+	X(MUT_VOLATILE_SPORES, volatile_spores, "Volatile Spores", 175) \
+	X(MUT_CARAPACE, carapace, "Carapace", 200) \
+	X(MUT_TENTACLES, tentacles, "Tentacles", 250) \
+	X(MUT_UNNATURAL_SENSES, unnatural_senses, "Unnatural Senses", 300)
+#define ZOMBIE_ULTIMATES(X) \
+	X(ZULT_VOMIT, vomit, "Vomit", 50) \
+	X(ZULT_RAGE, rage, "Rage", 100) \
+	X(ZULT_INVISIBILITY, invisibility, "Invisibility", 150) \
+	X(ZULT_WINGS, wings, "Wings", 200) \
+	X(ZULT_QUANTUM_TUNNELING, quantum_tunneling, "Quantum Tunneling", 250) \
+	X(ZULT_MONSTROSITY, monstrosity, "Monstrosity", 500)
+
 #define OFFER(id, key, label, cost) [id] = {#key, label, cost},
 const pp_offer_def_t pp_perks[PERK_COUNT] = { PERKS(OFFER) };
 const pp_offer_def_t pp_ultimates[ULT_COUNT] = { ULTIMATES(OFFER) };
+const pp_offer_def_t pp_mutations[MUT_COUNT] = { MUTATIONS(OFFER) };
+const pp_offer_def_t pp_zombie_ultimates[ZULT_COUNT] = { ZOMBIE_ULTIMATES(OFFER) };
 const pp_offer_def_t pp_upgrades[QM_UPGRADE_COUNT] = {
 	[QM_HEALTH] = {"reinforced_body", "Reinforced Body", 0},
 	[QM_ARMOR] = {"reinforced_vest", "Reinforced Vest", 0},
@@ -89,12 +110,52 @@ const pp_offer_def_t pp_upgrades[QM_UPGRADE_COUNT] = {
 
 #define INITIAL_OFFER(id, key, label, cost) [id] = {RULE_PURCHASABLE, cost},
 #define TRACK {5, {50, 100, 250, 500, 1000}}
-#define INITIAL_ITEM(id, key, label, entity, category, ammo, start, map, drop) [id] = {1, start, map, drop, -1},
+#define INITIAL_ITEM(id, key, label, entity, category, ammo, start, map, drop) \
+	[id] = {!PP_RETIRED_PICKUP(id), start, map && !PP_RETIRED_PICKUP(id), drop && !PP_RETIRED_PICKUP(id), -1},
+/* Shared by the host editor, server menu, config overrides and JSON schema. */
+#define MODE_RULES(X) \
+	X(MR_DM_HEALTH, MATCH_DEATHMATCH, dm_health, "Starting health", 100, 1, 500, 5, "", "Before health upgrades") \
+	X(MR_DM_RESPAWN, MATCH_DEATHMATCH, dm_respawn, "Respawn delay", 1, 0, 30, 1, "s", "Wait after a death") \
+	X(MR_DM_FRAG, MATCH_DEATHMATCH, dm_frag, "Points per frag", 1, 1, 10, 1, "", "For each enemy kill") \
+	X(MR_DM_PENALTY, MATCH_DEATHMATCH, dm_penalty, "Point penalty", 1, 0, 10, 1, "", "Suicides and team kills") \
+	X(MR_DM_HEAL, MATCH_DEATHMATCH, dm_heal, "Heal per frag", 0, 0, 200, 5, "", "Capped at max health") \
+	X(MR_HILL_RADIUS, MATCH_HILL, hill_radius, "Hill radius", HILL_RADIUS, 64, 384, 8, "", "Distance from the center") \
+	X(MR_HILL_INTERVAL, MATCH_HILL, hill_interval, "Hold time", 1, 1, 30, 1, "s", "Time between awards") \
+	X(MR_HILL_POINTS, MATCH_HILL, hill_points, "Hold points", 1, 1, 10, 1, "", "Points per hold interval") \
+	X(MR_HILL_FRAG, MATCH_HILL, hill_frag, "Points per frag", 1, 0, 10, 1, "", "0 for hill points only") \
+	X(MR_HILL_STARTS, MATCH_HILL, hill_starts, "Use player starts", 0, 0, 1, 1, "", "Off favors weapon sites") \
+	X(MR_HILL_RESPAWN, MATCH_HILL, hill_respawn, "Respawn delay", 1, 0, 30, 1, "s", "Wait after a death") \
+	X(MR_SURVIVAL_SECONDS, MATCH_SURVIVAL, survival_seconds, "Round length", 180, 15, 1800, 15, "s", "Time until timeout") \
+	X(MR_SURVIVAL_BREAK, MATCH_SURVIVAL, survival_break, "Round break", 4, 1, 30, 1, "s", "Pause after each round") \
+	X(MR_SURVIVAL_HEALTH, MATCH_SURVIVAL, survival_health, "Starting health", 100, 1, 500, 5, "", "Before health upgrades") \
+	X(MR_SURVIVAL_SWAP, MATCH_SURVIVAL, survival_swap, "Swap bases", 1, 0, 1, 1, "", "Alternate sides in teams") \
+	X(MR_SURVIVAL_TIEBREAK, MATCH_SURVIVAL, survival_tiebreak, "Health tie-break", 0, 0, 1, 1, "", "Most HP at timeout wins") \
+	X(MR_ZOMBIE_HEALTH, MATCH_ZOMBIES, zombie_health, "Starting health", 125, 1, 500, 5, "", "HP on each zombie life") \
+	X(MR_ZOMBIE_SPEED, MATCH_ZOMBIES, zombie_speed, "Run speed", 125, 25, 300, 5, "%", "Relative to survivors") \
+	X(MR_ZOMBIE_JUMP, MATCH_ZOMBIES, zombie_jump, "Jump height", 150, 25, 500, 5, "%", "Relative to survivors") \
+	X(MR_ZOMBIE_FALL_DAMAGE, MATCH_ZOMBIES, zombie_fall_damage, "Fall damage", 0, 0, 300, 5, "%", "0% grants fall immunity") \
+	X(MR_ZOMBIE_CLAWS, MATCH_ZOMBIES, zombie_claws, "Claw damage", 45, 1, 200, 5, "", "Lunge adds 45 damage") \
+	X(MR_ZOMBIE_COUNT, MATCH_ZOMBIES, zombie_count, "Initial zombies", 1, 1, 32, 1, "", "Always keeps 1 survivor") \
+	X(MR_ZOMBIE_RESPAWN, MATCH_ZOMBIES, zombie_respawn, "Respawn delay", 1, 0, 30, 1, "s", "Also after conversion") \
+	X(MR_ZOMBIE_SECONDS, MATCH_ZOMBIES, zombie_seconds, "Round length", 180, 15, 1800, 15, "s", "Survive the timer") \
+	X(MR_ZOMBIE_BREAK, MATCH_ZOMBIES, zombie_break, "Round break", 4, 1, 30, 1, "s", "Pause after each round") \
+	X(MR_CTF_RETURN, MATCH_CTF, ctf_return, "Flag return", 20, 1, 180, 1, "s", "Auto-return delay") \
+	X(MR_CTF_RADIUS, MATCH_CTF, ctf_radius, "Touch radius", 48, 32, 144, 4, "", "Steal, return or score") \
+	X(MR_CTF_AWAY, MATCH_CTF, ctf_away, "Capture while away", 0, 0, 1, 1, "", "Score with flag missing") \
+	X(MR_CTF_RESPAWN, MATCH_CTF, ctf_respawn, "Respawn delay", 1, 0, 30, 1, "s", "Wait after a death")
+#define MODE_DEF(id, mode, key, label, start, min, max, step, suffix, help) \
+	[id] = {mode, #key, "sv_" #key, label, help, suffix, min, max, step, start},
+const pp_mode_rule_t pp_mode_rules[MR_COUNT] = { MODE_RULES(MODE_DEF) };
+#define INITIAL_MODE(id, mode, key, label, start, min, max, step, suffix, help) [id] = start,
 #define STANDARD { \
+	.mode_values = { MODE_RULES(INITIAL_MODE) }, \
 	.items = { ITEMS(INITIAL_ITEM) }, \
 	.starting_weapon = RI_PISTOL, .map_vehicles = 1, .perks_enabled = 1, .ultimates_enabled = 1, .upgrades_enabled = 1, \
 	.perk_slots = 2, .forced_consumes_slot = 1, .perks = { PERKS(INITIAL_OFFER) }, \
 	.ultimates = { ULTIMATES(INITIAL_OFFER) }, .upgrades = { TRACK, TRACK, TRACK, TRACK, TRACK }, \
+	.mutations_enabled = 1, .zombie_ultimates_enabled = 1, .mutation_slots = QM_MUTATION_SLOTS, \
+	.bot_mutations = 1, .bot_zombie_ultimates = 1, .zombie_spawn_charge = -1, \
+	.mutations = { MUTATIONS(INITIAL_OFFER) }, .zombie_ultimates = { ZOMBIE_ULTIMATES(INITIAL_OFFER) }, \
 	.recharge_seconds = 120, .earning_percent = 100, .persistence = true, .group = "main" \
 }
 pp_rules_t pp_rules = STANDARD;
@@ -283,6 +344,8 @@ Items(fields_t *root, pp_rules_t *r)
 	{
 		pp_item_rule_t *a = &r->items[i];
 		const pp_item_def_t *d = &pp_items[i];
+		if (items.out && PP_RETIRED_PICKUP(i))
+			continue;
 		if (!Section(&items, &it, d->key) ||
 			!Toggle(&it, "allowed", &a->allowed) ||
 			(d->category != RI_PICKUP && !Integer(&it, "start", &a->start, 0, d->category == RI_WEAPON ? 1 : 999)) ||
@@ -290,6 +353,10 @@ Items(fields_t *root, pp_rules_t *r)
 			!Toggle(&it, "drop", &a->drop) ||
 			!ItemKey(&it, "replace", &a->replace) || !End(&it, d->key))
 			return false;
+		if (PP_RETIRED_PICKUP(i))
+			*a = (pp_item_rule_t){.replace = -1};
+		else if (PP_RETIRED_PICKUP(a->replace))
+			a->replace = -1;
 	}
 	if (!End(&items, "items"))
 		return false;
@@ -309,27 +376,46 @@ Items(fields_t *root, pp_rules_t *r)
 }
 
 static qboolean
-Offers(fields_t *root, pp_rules_t *r, qboolean perk)
+Offers(fields_t *root, pp_rules_t *r, qm_page_t page)
 {
 	fields_t section, offer;
-	const char *key = perk ? "perks" : "ultimates";
-	int *enabled = perk ? &r->perks_enabled : &r->ultimates_enabled;
+	qboolean zombie = QM_ZombiePage(page);
+	qboolean perk = page == QM_PAGE_PERKS || page == QM_PAGE_MUTATIONS;
+	const char *key = zombie ? (perk ? "mutations" : "zombie_ultimates") : (perk ? "perks" : "ultimates");
+	int *enabled = zombie ? (perk ? &r->mutations_enabled : &r->zombie_ultimates_enabled) :
+		(perk ? &r->perks_enabled : &r->ultimates_enabled);
+	const pp_offer_def_t *catalog = PP_OfferCatalog(page);
+	pp_offer_t *offers = PP_OfferRules(r, page);
 	if (!Section(root, &section, key) || !Toggle(&section, "enabled", enabled))
 		return false;
+	if (zombie && !Toggle(&section, "bots", perk ? &r->bot_mutations : &r->bot_zombie_ultimates))
+		return false;
+	int *slots = zombie ? &r->mutation_slots : &r->perk_slots;
 	if (perk)
 	{
-		if (!Integer(&section, "slots", &r->perk_slots, 0, PERK_COUNT) ||
-			!Toggle(&section, "forced_consumes_slot", &r->forced_consumes_slot))
+		if (!Integer(&section, "slots", slots, 0, zombie ? QM_MUTATION_SLOTS : PERK_COUNT) ||
+			(!zombie && !Toggle(&section, "forced_consumes_slot", &r->forced_consumes_slot)))
+			return false;
+	}
+	else if (zombie)
+	{
+		/* Omitted settings keep tracking the shared meter, including after edits. */
+		if ((r->zombie_spawn_charge != -1 || JSON_GetMember(section.object, "spawn_charge")) &&
+			!Integer(&section, "spawn_charge", &r->zombie_spawn_charge, 0, 100))
+			return false;
+		if ((r->zombie_recharge_seconds || JSON_GetMember(section.object, "recharge_seconds")) &&
+			!Integer(&section, "recharge_seconds", &r->zombie_recharge_seconds, 1, 600))
 			return false;
 	}
 	else if (!Integer(&section, "spawn_charge", &r->spawn_charge, 0, 100) ||
 		!Integer(&section, "recharge_seconds", &r->recharge_seconds, 1, 600))
 		return false;
 	int used = 0;
-	for (int i = perk ? 0 : 1; i < (perk ? PERK_COUNT : ULT_COUNT); i++)
+	for (int row = 0; row < QM_UnlockRows(page); row++)
 	{
-		const char *name = (perk ? pp_perks : pp_ultimates)[i].key;
-		pp_offer_t *o = &(perk ? r->perks : r->ultimates)[i];
+		int i = perk ? row : row + 1;
+		const char *name = catalog[i].key;
+		pp_offer_t *o = &offers[i];
 		if (!Section(&section, &offer, name))
 			return false;
 		json_value_t *v = Field(&offer, "state");
@@ -345,10 +431,10 @@ Offers(fields_t *root, pp_rules_t *r, qboolean perk)
 			fprintf(offer.out, "\"%s\"", pp_states[o->state]);
 		if (!Integer(&offer, "cost", &o->cost, 0, 99999) || !End(&offer, name))
 			return false;
-		if (o->state == RULE_EQUIPPED || (o->state == RULE_FORCED && (!perk || r->forced_consumes_slot)))
+		if (o->state == RULE_EQUIPPED || (o->state == RULE_FORCED && (!perk || zombie || r->forced_consumes_slot)))
 			used++;
 	}
-	if (*enabled && used > (perk ? r->perk_slots : 1))
+	if (*enabled && used > (perk ? *slots : 1))
 		return Fail(root->error, "Too many forced or equipped %s", key);
 	return End(&section, key);
 }
@@ -358,7 +444,17 @@ Schema(fields_t *root, pp_rules_t *r)
 {
 	fields_t section, track;
 	json_value_t *v;
-	if (!Items(root, r) || !Offers(root, r, true) || !Offers(root, r, false) ||
+	if (!Section(root, &section, "modes"))
+		return false;
+	for (int i = 0; i < MR_COUNT; ++i)
+	{
+		const pp_mode_rule_t *rule = &pp_mode_rules[i];
+		if (rule->max == 1 ? !Toggle(&section, rule->key, &r->mode_values[i]) :
+			!Integer(&section, rule->key, &r->mode_values[i], rule->min, rule->max))
+			return false;
+	}
+	if (!End(&section, "modes") || !Items(root, r) || !Offers(root, r, QM_PAGE_PERKS) || !Offers(root, r, QM_PAGE_ULTIMATES) ||
+		!Offers(root, r, QM_PAGE_MUTATIONS) || !Offers(root, r, QM_PAGE_ZOMBIE_ULTIMATES) ||
 		!Section(root, &section, "upgrades") || !Toggle(&section, "enabled", &r->upgrades_enabled))
 		return false;
 	for (int i = 0; i < QM_UPGRADE_COUNT; i++)

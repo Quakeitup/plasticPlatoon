@@ -1,98 +1,149 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
- * Shared by the gamepad and VR menu controls. Included by menu.c. */
+ * Controller keyboard shared by menu fields, the rules editor and command
+ * prompts. Edits stay in a private draft until Save. Included by menu.c. */
 
-static menuframework_s address_keyboard;
-static menufield_s address_draft;
-static bool address_caps;
-static char *address_target;
+typedef enum { KB_TEXT, KB_ADDRESS, KB_IDENTIFIER, KB_NUMBER, KB_COMMAND, KB_CONSOLE } keyboard_kind_t;
 
-/* Keep digits and the IP separators together as a keypad on the right. */
-enum { ADDRESS_COLS = 12, ADDRESS_KEYPAD = 9 };
-static const char address_keys[][ADDRESS_COLS + 1] = {
+static menuframework_s keyboard;
+static menufield_s keyboard_draft;
+static keyboard_kind_t keyboard_kind;
+static bool keyboard_caps, keyboard_mask, keyboard_replace;
+static bool keyboard_output;
+static void (*keyboard_accept)(const char *value);
+static menufield_s *keyboard_field;
+static char *keyboard_name;
+
+/* Keep the address book's IP keypad on the right. Text fields offer a
+ * space key and additional punctuation in the same area as IP symbols. */
+enum { KB_COLS = 12, KB_KEYPAD = 9 };
+static const char keyboard_keys[][KB_COLS + 1] = {
 	"abcdefghi123",
 	"jklmnopqr456",
 	"stuvwxyz-789",
 	"_[]%+@/#?.0:"
 };
-enum { ADDRESS_ACTION_ROW = ARRLEN(address_keys) };
-enum { ADDRESS_CASE, ADDRESS_LEFT, ADDRESS_RIGHT, ADDRESS_DELETE, ADDRESS_CLEAR, ADDRESS_SAVE };
-static const char *const address_actions[] = {"CAPS", "<", ">", "DEL", "CLR", "SAVE"};
+enum { KB_ACTION_ROW = ARRLEN(keyboard_keys) };
+enum { KB_CAPS, KB_LEFT, KB_RIGHT, KB_DELETE, KB_CLEAR, KB_SAVE };
+static const char *const keyboard_actions[] = {"CAPS", "<", ">", "DEL", "CLR", "SAVE"};
+static const char keyboard_digits[] = "123456789<0>";
 
-/* Each action spans two columns. Preserve the column on vertical moves. */
+/* Each action spans two columns. The number pad uses three equal columns. */
 static int
-AddressKeyboard_Span(int row)
+Keyboard_Span(int row)
 {
-	return row == ADDRESS_ACTION_ROW ? ADDRESS_COLS / ARRLEN(address_actions) : 1;
+	if (keyboard_kind == KB_NUMBER)
+		return KB_COLS / 3;
+	return row == KB_ACTION_ROW ? KB_COLS / ARRLEN(keyboard_actions) : 1;
 }
 
 static int
-AddressKeyboard_Character(int row, int col)
+Keyboard_Action(int row, int col)
 {
-	int ch = address_keys[row][col];
-	return address_caps ? toupper(ch) : ch;
+	if (row == KB_ACTION_ROW)
+		return col / Keyboard_Span(row) + (keyboard_kind == KB_NUMBER ? KB_DELETE : 0);
+	if (keyboard_kind == KB_NUMBER && row == 3 && col != 4)
+		return col == 0 ? KB_LEFT : KB_RIGHT;
+	return -1;
+}
+
+static int
+Keyboard_Character(int row, int col)
+{
+	if (keyboard_kind == KB_NUMBER)
+		return keyboard_digits[row * 3 + col / 4];
+	if (row == 3 && keyboard_kind != KB_ADDRESS && keyboard_kind != KB_IDENTIFIER)
+		return (keyboard_caps ? "_ []&*()/,0:" : "_ !+=@/#?.0:")[col];
+	int ch = keyboard_keys[row][col];
+	return keyboard_caps ? toupper(ch) : ch;
+}
+
+/* Match the server menu's command template restrictions, including paste. */
+static bool
+Keyboard_CommandChar(int ch)
+{
+	return ch >= ' ' && ch <= '~' && !strchr("\";\\$%", ch);
+}
+
+static bool
+Keyboard_Allowed(int ch)
+{
+	switch (keyboard_kind)
+	{
+	case KB_NUMBER: return isdigit(ch);
+	case KB_IDENTIFIER: return isalnum(ch) || ch == '_' || ch == '-';
+	case KB_COMMAND: return Keyboard_CommandChar(ch);
+	default: return true;
+	}
 }
 
 static void
-AddressKeyboard_Draw(void)
+Keyboard_Draw(void)
 {
 	int scale = Q_max(1, Q_min(viddef.width / 240, viddef.height / 212));
 	int x = viddef.width / 2 - 108 * scale;
 	int y = viddef.height / 2 - 98 * scale;
-	int length = strlen(address_draft.buffer);
-	int offset = Q_max(0, address_draft.cursor - 24);
+	int length = strlen(keyboard_draft.buffer);
+	int offset = Q_max(0, keyboard_draft.cursor - 24);
 	char text[26];
 
+	if (keyboard_output)
+	{
+		Con_DrawConsole(1);
+		Draw_Fill(x, viddef.height - 16 * scale, 214 * scale, 16 * scale, PP_UI_SURFACE);
+		DrawStringScaled(x + 8 * scale, viddef.height - 12 * scale,
+			japanese_confirm ? "B  Type         A  Back" : "A  Type         B  Back", scale);
+		return;
+	}
 	Draw_Fill(x - 10 * scale, y - 6 * scale, 236 * scale, 208 * scale, PP_UI_SURFACE);
-	Draw_Fill(x, y, 3 * scale, 16 * scale, PP_UI_BRASS);
-	DrawStringScaled(x + 8 * scale, y, address_keyboard.title, address_target ? scale : 2 * scale);
+	Draw_Fill(x, y, 3 * scale, 19 * scale, PP_UI_BRASS);
+	Q_strlcpy(text, keyboard.title, sizeof(text));
+	DrawStringScaled(x + 8 * scale, y, text, scale);
 	/* The game's font uses the same glyphs for both cases. */
-	if (address_caps)
-	{
-		DrawAltStringScaled(x + 138 * scale, y + 5 * scale, "CAPS", scale);
-	}
-	Com_sprintf(text, sizeof(text), "%d/%d", length, address_draft.length - 1);
-	DrawAltStringScaled(x + (214 - 8 * (int)strlen(text)) * scale, y + 5 * scale, text, scale);
+	if (keyboard_caps)
+		DrawAltStringScaled(x + 8 * scale, y + 11 * scale, "CAPS", scale);
+	else if (keyboard_replace)
+		DrawAltStringScaled(x + 8 * scale, y + 11 * scale, "Type to replace", scale);
+	Com_sprintf(text, sizeof(text), "%d/%d", length, keyboard_draft.length - 1);
+	DrawAltStringScaled(x + (214 - 8 * (int)strlen(text)) * scale, y + 11 * scale, text, scale);
 
-	Draw_Fill(x, y + 24 * scale, 214 * scale, 22 * scale, PP_UI_ROW);
-	Q_strlcpy(text, address_draft.buffer + offset, sizeof(text));
-	if (length)
+	Draw_Fill(x, y + 24 * scale, 214 * scale, 22 * scale, keyboard_replace ? PP_UI_FOCUS : PP_UI_ROW);
+	Q_strlcpy(text, keyboard_draft.buffer + offset, sizeof(text));
+	for (int i = 0; text[i]; ++i)
 	{
-		for (int i = 0; text[i]; ++i)
-		{
-			int ch = (unsigned char)text[i];
-			Draw_CharScaled(x + (7 + 8 * i) * scale, y + 31 * scale,
-				isupper(ch) ? ch + 128 : ch, scale);
-		}
+		int ch = keyboard_mask ? '*' : (unsigned char)text[i];
+		Draw_CharScaled(x + (7 + 8 * i) * scale, y + 31 * scale,
+			isupper(ch) ? ch + 128 : ch, scale);
 	}
-	else
-	{
+	if (!length && (keyboard_kind == KB_ADDRESS || keyboard_kind == KB_IDENTIFIER))
 		DrawAltStringScaled(x + 7 * scale, y + 31 * scale,
-			address_target ? "Letters, digits, _ or -" : "Hostname or IP:port", scale);
-	}
-	Draw_Fill(x + (7 + 8 * (address_draft.cursor - offset)) * scale, y + 40 * scale,
+			keyboard_kind == KB_IDENTIFIER ? "Letters, digits, _ or -" : "Hostname or IP:port", scale);
+	Draw_Fill(x + (7 + 8 * (keyboard_draft.cursor - offset)) * scale, y + 40 * scale,
 		7 * scale, 2 * scale, PP_UI_BRASS);
 
-	for (int row = 0; row <= ADDRESS_ACTION_ROW; row++)
+	for (int row = 0; row <= KB_ACTION_ROW; row++)
 	{
-		int span = AddressKeyboard_Span(row);
+		int span = Keyboard_Span(row);
 		int width = span * 18 - 2;
-		int top = y + (54 + row * 24 + (row == ADDRESS_ACTION_ROW ? 4 : 0)) * scale;
-		for (int col = 0; col < ADDRESS_COLS; col += span)
+		int top = y + (54 + row * 24 + (row == KB_ACTION_ROW ? 4 : 0)) * scale;
+		for (int col = 0; col < KB_COLS; col += span)
 		{
 			int left = x + col * 18 * scale;
-			int index = row * ADDRESS_COLS + col;
-			M_PointerRow(&address_keyboard, index, left, top, width * scale, 22 * scale);
-			bool selected = address_keyboard.cursor >= index && address_keyboard.cursor < index + span;
+			int index = row * KB_COLS + col;
+			M_PointerRow(&keyboard, index, left, top, width * scale, 22 * scale);
+			bool selected = keyboard.cursor >= index && keyboard.cursor < index + span;
+			int action = Keyboard_Action(row, col);
 			const char *label;
-			if (row == ADDRESS_ACTION_ROW)
-			{
-				label = address_actions[col / span];
-			}
+			if (action == KB_SAVE && keyboard_kind == KB_CONSOLE)
+				label = "RUN";
+			else if (action == KB_SAVE && keyboard_kind == KB_COMMAND)
+				label = "SEND";
+			else if (action >= 0)
+				label = keyboard_actions[action];
 			else
 			{
-				text[0] = AddressKeyboard_Character(row, col);
+				text[0] = Keyboard_Character(row, col);
 				text[1] = '\0';
-				label = text;
+				label = text[0] == ' ' ? "SP" : text;
 			}
 
 			if (selected)
@@ -101,18 +152,13 @@ AddressKeyboard_Draw(void)
 				Draw_Fill(left + scale, top + scale, (width - 2) * scale, 20 * scale, PP_UI_FOCUS);
 			}
 			else
-			{
 				Draw_Fill(left, top, width * scale, 22 * scale, PP_UI_ROW);
-			}
+
 			int center = left + (width / 2 - 4 * (int)strlen(label)) * scale;
-			if (row != ADDRESS_ACTION_ROW && (col >= ADDRESS_KEYPAD || isupper(label[0])))
-			{
+			if (action < 0 && (col >= KB_KEYPAD || isupper(label[0])))
 				DrawAltStringScaled(center, top + 7 * scale, label, scale);
-			}
 			else
-			{
 				DrawStringScaled(center, top + 7 * scale, label, scale);
-			}
 		}
 	}
 
@@ -121,97 +167,174 @@ AddressKeyboard_Draw(void)
 }
 
 static const char *
-AddressKeyboard_Key(int key)
+Keyboard_Edit(int key)
 {
-	int row = address_keyboard.cursor / ADDRESS_COLS;
-	int col = address_keyboard.cursor % ADDRESS_COLS;
-	int step = AddressKeyboard_Span(row);
-
-	switch (Key_GetMenuKey(key))
+	if (key >= ' ' && key <= '~' && !keydown[K_CTRL])
 	{
-	case K_ESCAPE:
-		M_PopMenu();
-		return NULL;
-	case K_UPARROW:    row = row ? row - 1 : ADDRESS_ACTION_ROW; break;
-	case K_DOWNARROW:  row = row == ADDRESS_ACTION_ROW ? 0 : row + 1; break;
-	case K_LEFTARROW:  col = (col + ADDRESS_COLS - step) % ADDRESS_COLS; break;
-	case K_RIGHTARROW: col = (col + step) % ADDRESS_COLS; break;
-	case K_ENTER:
-		if (row != ADDRESS_ACTION_ROW)
-		{
-			if ((int)strlen(address_draft.buffer) >= address_draft.length - 1 ||
-				(address_target && !isalnum(AddressKeyboard_Character(row, col)) &&
-				 !strchr("_-", AddressKeyboard_Character(row, col))))
-			{
-				return menu_out_sound;
-			}
-			Field_Key(&address_draft, AddressKeyboard_Character(row, col));
-			break;
-		}
-
-		switch (col / step)
-		{
-		case ADDRESS_CASE:   address_caps = !address_caps; break;
-		case ADDRESS_LEFT:   Field_Key(&address_draft, K_LEFTARROW); break;
-		case ADDRESS_RIGHT:  Field_Key(&address_draft, K_RIGHTARROW); break;
-		case ADDRESS_DELETE: Field_Key(&address_draft, K_BACKSPACE); break;
-		case ADDRESS_CLEAR:
-			address_draft.buffer[0] = '\0';
-			address_draft.cursor = 0;
-			break;
-		case ADDRESS_SAVE:
-			if (address_target)
-			{
-				if (!PP_RulesName(address_draft.buffer))
-				{
-					return menu_out_sound;
-				}
-				Q_strlcpy(address_target, address_draft.buffer, address_draft.length);
-			}
-			else
-			{
-				s_addressbook_fields[address_draft.generic.localdata[0]] = address_draft;
-				AddressBook_SaveField(&address_draft);
-			}
-			M_PopMenu();
-			return NULL;
-		}
-		break;
-	case K_BACKSPACE:
-		Field_Key(&address_draft, K_BACKSPACE);
-		break;
-	default:
-		if (address_target && key >= ' ' && key <= '~' && !isalnum(key) && key != '_' && key != '-')
-		{
+		if (!Keyboard_Allowed(key))
 			return menu_out_sound;
+		if (keyboard_replace)
+		{
+			keyboard_draft.buffer[0] = '\0';
+			keyboard_draft.cursor = 0;
 		}
-		Field_Key(&address_draft, key);
+		if ((int)strlen(keyboard_draft.buffer) >= keyboard_draft.length - 1)
+			return menu_out_sound;
+	}
+	keyboard_replace = false;
+	/* Never put the contents of a password prompt on the clipboard. */
+	if (!keyboard_mask || !keydown[K_CTRL])
+		Field_Key(&keyboard_draft, key);
+	return menu_move_sound;
+}
+
+static const char *
+Keyboard_Key(int key)
+{
+	int row = keyboard.cursor / KB_COLS;
+	int col = keyboard.cursor % KB_COLS;
+	int step = Keyboard_Span(row);
+	int k = Key_GetMenuKey(key);
+
+	if (keyboard_output && k != K_ESCAPE)
+	{
+		if (k == K_ENTER)
+			keyboard_output = false;
 		return NULL;
 	}
-	address_keyboard.cursor = row * ADDRESS_COLS + col;
+	switch (k)
+	{
+	case K_ESCAPE:
+		memset(&keyboard_draft, 0, sizeof(keyboard_draft));
+		M_PopMenu();
+		if (keyboard_kind == KB_CONSOLE && cls.state == ca_disconnected && cls.key_dest == key_game)
+			M_Menu_Main_f();
+		return NULL;
+	case K_UPARROW:    row = row ? row - 1 : KB_ACTION_ROW; break;
+	case K_DOWNARROW:  row = row == KB_ACTION_ROW ? 0 : row + 1; break;
+	case K_LEFTARROW:  col = (col + KB_COLS - step) % KB_COLS; break;
+	case K_RIGHTARROW: col = (col + step) % KB_COLS; break;
+	case K_ENTER:
+		switch (Keyboard_Action(row, col))
+		{
+		case KB_CAPS: keyboard_caps = !keyboard_caps; break;
+		case KB_LEFT: return Keyboard_Edit(K_LEFTARROW);
+		case KB_RIGHT: return Keyboard_Edit(K_RIGHTARROW);
+		case KB_DELETE: return Keyboard_Edit(K_BACKSPACE);
+		case KB_CLEAR:
+			keyboard_draft.buffer[0] = '\0';
+			keyboard_draft.cursor = 0;
+			keyboard_replace = false;
+			break;
+		case KB_SAVE:
+			if (keyboard_kind == KB_IDENTIFIER && !PP_RulesName(keyboard_draft.buffer))
+				return menu_out_sound;
+			if (keyboard_kind == KB_COMMAND)
+				for (const unsigned char *c = (const unsigned char *)keyboard_draft.buffer; *c; ++c)
+					if (!Keyboard_CommandChar(*c)) return menu_out_sound;
+			if (keyboard_kind == KB_CONSOLE)
+			{
+				keyboard_accept(keyboard_draft.buffer);
+				keyboard_draft.buffer[0] = '\0';
+				keyboard_draft.cursor = 0;
+				keyboard_output = true;
+				return NULL;
+			}
+			M_PopMenu();
+			keyboard_accept(keyboard_draft.buffer);
+			memset(&keyboard_draft, 0, sizeof(keyboard_draft));
+			return NULL;
+		default:
+			return Keyboard_Edit(Keyboard_Character(row, col));
+		}
+		break;
+	case K_BACKSPACE: return Keyboard_Edit(K_BACKSPACE);
+	default: return Keyboard_Edit(key);
+	}
+	keyboard.cursor = row * KB_COLS + col;
 	return menu_move_sound;
 }
 
 static void
-AddressKeyboard_Open(void *item)
+Keyboard_Open(const char *title, const char *initial, int length, keyboard_kind_t kind,
+	bool mask, void (*accept)(const char *value))
 {
-	address_draft = *(menufield_s *)item;
-	address_target = NULL;
-	address_keyboard.title = s_addressbook_labels[address_draft.generic.localdata[0]];
-	address_caps = false;
-	address_keyboard.cursor = ADDRESS_KEYPAD;
-	address_keyboard.draw = AddressKeyboard_Draw;
-	address_keyboard.key = AddressKeyboard_Key;
-	M_PushMenu(&address_keyboard);
+	keyboard_kind = kind;
+	keyboard_accept = accept;
+	keyboard_caps = false;
+	keyboard_mask = mask;
+	keyboard_output = false;
+	keyboard_replace = kind == KB_NUMBER && *initial;
+	keyboard_draft = (menufield_s){.length = Q_min(length, (int)sizeof(keyboard_draft.buffer))};
+	keyboard_draft.generic.flags = kind == KB_NUMBER ? QMF_NUMBERSONLY : 0;
+	Q_strlcpy(keyboard_draft.buffer, initial, sizeof(keyboard_draft.buffer));
+	keyboard_draft.cursor = strlen(keyboard_draft.buffer);
+	keyboard.title = title ? title : "Text";
+	keyboard.cursor = kind == KB_NUMBER ? 0 : KB_KEYPAD;
+	keyboard.draw = Keyboard_Draw;
+	keyboard.key = Keyboard_Key;
+	M_PushMenu(&keyboard);
 }
 
-/* Reuse the same editing, case and cursor controls for profile identifiers. */
 static void
-AddressKeyboard_Name(const char *label, char *target)
+Keyboard_SaveField(const char *value)
 {
-	menufield_s field = {.length = 32, .cursor = (int)strlen(target)};
-	Q_strlcpy(field.buffer, target, field.length);
-	AddressKeyboard_Open(&field);
-	address_keyboard.title = label;
-	address_target = target;
+	Q_strlcpy(keyboard_field->buffer, value, sizeof(keyboard_field->buffer));
+	keyboard_field->cursor = keyboard_draft.cursor;
+	if (keyboard_kind == KB_ADDRESS)
+		AddressBook_SaveField(keyboard_field);
+}
+
+static void
+Keyboard_Field(void *item)
+{
+	menufield_s *field = item;
+	bool address = field->generic.parent == &s_addressbook_menu;
+	const char *label = address ? s_addressbook_labels[field->generic.localdata[0]] : field->generic.name;
+	keyboard_field = field;
+	Keyboard_Open(label, field->buffer, field->length, address ? KB_ADDRESS :
+		(field->generic.flags & QMF_NUMBERSONLY) ? KB_NUMBER : KB_TEXT, false, Keyboard_SaveField);
+}
+
+static void
+Keyboard_SaveName(const char *value)
+{
+	Q_strlcpy(keyboard_name, value, keyboard_draft.length);
+}
+
+static void
+Keyboard_Name(const char *label, char *target)
+{
+	keyboard_name = target;
+	Keyboard_Open(label, target, 32, KB_IDENTIFIER, false, Keyboard_SaveName);
+}
+
+/* Feed the existing chat and console paths so history, team routing and
+ * command parsing work exactly as with a physical keyboard. */
+static void
+Keyboard_SubmitLine(const char *value)
+{
+	keydest_t previous = cls.key_dest;
+	cls.key_dest = keyboard_kind == KB_CONSOLE ? key_console : key_message;
+	for (; *value; value++)
+		Char_Event((unsigned char)*value);
+	Char_Event(K_ENTER);
+	cls.key_dest = previous;
+}
+
+void
+M_CommandKeyboard(qboolean gamepad)
+{
+	if (!gamepad && !Keyboard_Wanted(0))
+		return;
+	if (cls.key_dest == key_message)
+	{
+		chat_buffer[0] = '\0';
+		chat_bufferlen = chat_cursorpos = 0;
+		Keyboard_Open(chat_team ? "Team chat" : "Chat", "", sizeof(keyboard_draft.buffer),
+			KB_COMMAND, false, Keyboard_SubmitLine);
+	}
+	else if (cls.key_dest == key_console)
+		Keyboard_Open("Console", "", sizeof(keyboard_draft.buffer),
+			KB_CONSOLE, false, Keyboard_SubmitLine);
 }

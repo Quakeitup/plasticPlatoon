@@ -244,6 +244,17 @@ CL_ReplayMovement(pmove_t *pm, int ack, int current, const usercmd_t *cmds,
 	const usercmd_t *pending, short origins[CMD_BACKUP][3], int *sequences, const short *stats)
 {
 	pm->zombie = PP_InfectedView(stats);
+	if (pm->zombie)
+	{
+		/* Older servers leave both strings empty. Pmove supplies defaults. */
+		pm->zombie_speed_percent = Q_clamp(atoi(cl.configstrings[CS_ZOMBIE_SPEED]), 0, 300);
+		pm->zombie_jump_percent = Q_clamp(atoi(cl.configstrings[CS_ZOMBIE_JUMP]), 0, 500);
+	}
+	pm->leap = pm->zombie && (stats[STAT_DM_PERKS] & (1 << MUT_LEAP));
+	pm->climbing_claw = pm->zombie && !(stats[STAT_DM_PERKS] & (1 << MUT_TENTACLES));
+	int active = pm->zombie && stats[STAT_DM_CHARGE] < 0 ? stats[STAT_DM_ULTIMATE] : ZULT_NONE;
+	pm->wings = active == ZULT_WINGS;
+	pm->monstrosity = active == ZULT_MONSTROSITY;
 	for (int seq = ack + 1; seq <= current; ++seq)
 	{
 		int index = seq & (CMD_BACKUP - 1);
@@ -251,6 +262,11 @@ CL_ReplayMovement(pmove_t *pm, int ack, int current, const usercmd_t *cmds,
 		if (cmd->msec)
 		{
 			pm->cmd = *cmd;
+			if (pm->zombie && (stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER))
+			{
+				pm->cmd.forwardmove = pm->cmd.sidemove = pm->cmd.upmove = 0;
+				pm->cmd.buttons = pm->cmd.impulse = 0;
+			}
 			PM_ScaleADSMove(&pm->cmd, pm->s.pm_flags, stats[STAT_ADS_MOVE_SCALE]);
 			PM_GrapplePull(pm, stats);
 			Pmove(pm);

@@ -755,21 +755,10 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 		save = damage;
 	}
 
-	/* A confirmed zombie knife hit converts through armor and overhealth.
-	 * Keep spawn protection, invulnerability and the ordinary death path. */
-	if (take > 0 && mod == MOD_KNIFE && DM_IsZombie(attacker) && client &&
-		!DM_IsZombie(targ) && client->deathmatch_round.in_round && targ->health > 0)
-	{
-		take = targ->health;
-		asave = psave = 0;
-	}
-	else
-	{
-		psave = CheckPowerArmor(targ, point, normal, take, dflags);
-		take -= psave;
-		asave = CheckArmor(targ, point, normal, take, te_sparks, dflags);
-		take -= asave;
-	}
+	psave = CheckPowerArmor(targ, point, normal, take, dflags);
+	take -= psave;
+	asave = CheckArmor(targ, point, normal, take, te_sparks, dflags);
+	take -= asave;
 
 	/* treat cheat/powerup savings the same as armor */
 	asave += save;
@@ -788,7 +777,13 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 	/* do the damage */
 	if (take)
 	{
-		if (client)
+		if ((mod & ~MOD_FRIENDLY_FIRE) == MOD_BOULDER)
+		{
+			/* Only a few gray flecks at each victim. The projectile
+			 * already sent the main stone burst at the impact point. */
+			SpawnDamage(TE_SPARKS, point, normal);
+		}
+		else if (client)
 		{
 			SpawnPlasticImpact(PlayerImpactColor(client), point, normal);
 		}

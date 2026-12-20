@@ -642,12 +642,13 @@ VR_ApplyAim(usercmd_t *cmd, bool use_tap, bool firing)
 	}
 	/* Board and grab ladders facing the headset. A grapple instead follows
 	 * the controller unless the player is interacting with nearby scenery. */
-	bool grapple = use_tap && !tank && (ps->stats[STAT_DM_PERKS] & (1 << PERK_GRAPPLING_HOOK)) &&
+	bool grapple = use_tap && !tank && CL_HasGrapple(ps) &&
 		!(ps->stats[STAT_LAYOUTS] & (LAYOUT_LADDER_GRAB | LAYOUT_HELICOPTER_BOARD |
 			LAYOUT_TANK_BOARD | LAYOUT_JEEP_BOARD));
 	if (!tank && ((use_tap && !grapple) || ps->pmove.pm_type != PM_NORMAL ||
 		(ps->pmove.pm_flags & (PMF_ON_LADDER | PMF_COOP_DOWNED | PMF_TIME_TELEPORT |
-			PMF_NO_PREDICTION | PMF_CHUTE_OPEN | PMF_WALL_RUN | PMF_GRAPPLING)) ||
+			PMF_NO_PREDICTION | PMF_CHUTE_OPEN | PMF_WALL_RUN)) ||
+		((ps->pmove.pm_flags & PMF_GRAPPLING) && ps->stats[STAT_GRAPPLE_FLIGHT] != GRAPPLE_VEHICLE) ||
 		(cl.predicted_pm_flags & PMF_ON_LADDER) ||
 		ps->stats[STAT_DM_MOUNT] || VR_HelicopterPilot(ps)))
 	{
@@ -695,7 +696,9 @@ VR_ApplyAim(usercmd_t *cmd, bool use_tap, bool firing)
 	/* Swimming uses the command pitch for vertical movement. Keep the
 	 * headset's swim direction between shots without dropping the tracked
 	 * pose, which also drives the hands, sights and stereo reticle. */
-	if ((ps->rdflags & RDF_UNDERWATER) && !tank && !firing && !grapple)
+	bool flying = PP_InfectedView(ps->stats) && ps->stats[STAT_DM_ULTIMATE] == ZULT_WINGS &&
+		ps->stats[STAT_DM_CHARGE] < 0;
+	if (((ps->rdflags & RDF_UNDERWATER) || flying) && !tank && !firing && !grapple)
 		*cmd = head;
 
 	/* Keep both hands tracked. Only the Use command and its movement

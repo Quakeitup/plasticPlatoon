@@ -18,11 +18,18 @@ console output, selected-row snapshots and `report.json`. Assertions cover menu
 opening, valid focus, scrolling, binding prompts, screenshot count/dimensions and
 clean exit. Inspect the screenshots to assess readability and visual hierarchy.
 
+The controller checks exercise text entry, spaces, cancel and save in player
+setup, hostname and numeric fields. They open the keyboard from GameBird mode
+and controller-tagged Enter events, type a local console command and open
+team chat and the masked server password prompt.
+
 The host editor checks click **Load ruleset** through SDL, use the D-pad to
 choose **Snipers**, change its starting ammunition with a keyboard arrow, save
 the profile and reload it. They also exercise the missing-ammo warning and
 save a second ruleset with a custom progression group entered through the
-on-screen keyboard. Inspect `rules*.png` and the resulting JSON files under
+on-screen keyboard. This profile also checks zombie bot access, slots,
+prices, grants, charge settings, zombie health and movement, fall damage
+and flag capture rules. The co-op setup checks bleedout, revive time and health. Inspect `rules*.png` and the resulting JSON files under
 `runtime/baseq2/rulesets/` in the output directory.
 
 Use `--renderer gles1` for the alternate renderer and `--client /path/to/quake2`

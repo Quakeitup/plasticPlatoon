@@ -1694,6 +1694,7 @@ PP_Tank_Mount(edict_t *player, edict_t *tank)
 	if (!client->deathmatch_round.tank_hint_until)
 		client->deathmatch_round.tank_hint_until = level.framenum + (int)(6 / FRAMETIME);
 	tank->activator = player;
+	PP_VehicleStartTimer(tank);
 	player->owner = tank;
 	player->movetype = MOVETYPE_NONE;
 	player->solid = SOLID_NOT;
@@ -1987,10 +1988,54 @@ PP_Tank_ClientThink(edict_t *player, usercmd_t *cmd)
 	return true;
 }
 
+static void
+PP_Tank_Destroy(edict_t *tank, edict_t *inflictor, edict_t *attacker, int damage, vec3_t point, qboolean expired)
+{
+	edict_t *player = tank->activator;
+
+	tank->solid = SOLID_NOT;
+	tank->takedamage = DAMAGE_NO;
+	gi.linkentity(tank);
+	if (player && player->client && player->client->tank == tank)
+	{
+		qboolean saved_body = Coop_HasSavedBody(player);
+		VectorCopy(tank->s.origin, player->s.origin);
+		PP_Tank_Unmount(player);
+		if (expired)
+		{
+			PP_VehicleEject(player);
+		}
+		else if (player->health > 0 && (player->inuse || saved_body))
+		{
+			/* Easy skill halves damage to players. Keep a lethal hit after scaling. */
+			T_Damage(player, tank, attacker, vec3_origin, player->s.origin, vec3_origin,
+				2 * (player->health + 1), 0, DAMAGE_NO_PROTECTION | DAMAGE_NO_ARMOR,
+				MOD_TANK_DESTROYED);
+			if (saved_body)
+			{
+				player->svflags |= SVF_NOCLIENT;
+				gi.unlinkentity(player);
+			}
+		}
+	}
+	plastic_tank_die(tank, inflictor, attacker, damage, point);
+}
+
+void
+PP_Tank_Die(edict_t *tank, edict_t *inflictor, edict_t *attacker, int damage, vec3_t point)
+{
+	PP_Tank_Destroy(tank, inflictor, attacker, damage, point, false);
+}
+
 void
 PP_Tank_Think(edict_t *tank)
 {
 	edict_t *player = tank->activator;
+	if (PP_VehicleExpired(tank))
+	{
+		PP_Tank_Destroy(tank, tank, tank, 0, tank->s.origin, true);
+		return;
+	}
 	tank->nextthink = level.time + FRAMETIME;
 	if (tank->style && level.framenum - tank->count + 1 >= PP_TANK_MG_COOL_DELAY_FRAMES)
 	{
@@ -2018,35 +2063,6 @@ PP_Tank_Think(edict_t *tank)
 	tank->activator = NULL;
 	tank->moveinfo.current_speed = 0;
 	PP_Tank_SetOwnerColor(tank, NULL);
-}
-
-void
-PP_Tank_Die(edict_t *tank, edict_t *inflictor, edict_t *attacker, int damage, vec3_t point)
-{
-	edict_t *player = tank->activator;
-
-	tank->solid = SOLID_NOT;
-	tank->takedamage = DAMAGE_NO;
-	gi.linkentity(tank);
-	if (player && player->client && player->client->tank == tank)
-	{
-		qboolean saved_body = Coop_HasSavedBody(player);
-		VectorCopy(tank->s.origin, player->s.origin);
-		PP_Tank_Unmount(player);
-		if (player->health > 0 && (player->inuse || saved_body))
-		{
-			/* Easy skill halves damage to players. Keep a lethal hit after scaling. */
-			T_Damage(player, tank, attacker, vec3_origin, player->s.origin, vec3_origin,
-				2 * (player->health + 1), 0, DAMAGE_NO_PROTECTION | DAMAGE_NO_ARMOR,
-				MOD_TANK_DESTROYED);
-			if (saved_body)
-			{
-				player->svflags |= SVF_NOCLIENT;
-				gi.unlinkentity(player);
-			}
-		}
-	}
-	plastic_tank_die(tank, inflictor, attacker, damage, point);
 }
 
 /* QUAKED pp_vehicle_tank (0.46 0.58 0.33) (-56 -56 -24) (56 56 48)

@@ -187,8 +187,6 @@ ThrowGib(edict_t *self, char *gibname, int damage, int type)
 {
 	edict_t *gib;
 	vec3_t vd;
-	vec3_t origin;
-	vec3_t size;
 	float vscale;
 
 	if (!self || !gibname)
@@ -210,11 +208,14 @@ ThrowGib(edict_t *self, char *gibname, int damage, int type)
 
 	gibsthisframe++;
 
-	VectorScale(self->size, 0.5, size);
-	VectorAdd(self->absmin, size, origin);
-	gib->s.origin[0] = origin[0] + crandom() * size[0];
-	gib->s.origin[1] = origin[1] + crandom() * size[1];
-	gib->s.origin[2] = origin[2] + crandom() * size[2];
+	/* The linked absmin includes a one-unit pad outside the actual hull.
+	 * A piece born inside an adjacent wall can never complete its fall. */
+	for (int i = 0; i < 3; ++i)
+	{
+		float center = (self->mins[i] + self->maxs[i]) * 0.5f;
+		float spread = (self->maxs[i] - self->mins[i]) * 0.5f;
+		gib->s.origin[i] = self->s.origin[i] + center + crandom() * Q_max(0, spread - 1);
+	}
 
 	gi.setmodel(gib, gibname);
 	gib->s.renderfx |= self->s.renderfx & (RF_PP_FRIENDLY_COLOR | RF_PP_ENEMY_COLOR);
@@ -225,6 +226,7 @@ ThrowGib(edict_t *self, char *gibname, int damage, int type)
 	}
 	gib->solid = SOLID_BBOX;
 	gib->svflags = SVF_DEADMONSTER;
+	gib->clipmask = MASK_SOLID;
 	gib->s.effects |= EF_GIB;
 	gib->flags |= FL_NO_KNOCKBACK;
 	gib->takedamage = DAMAGE_YES;
@@ -284,10 +286,10 @@ ThrowHead(edict_t *self, char *gibname, int damage, int type)
 	self->targetname = NULL;
 	self->die = gib_die;
 
-	// The entity still has the monsters clipmaks.
-	// Reset it to MASK_SHOT to be on the save side.
-	// (MASK_SHOT is used by xatrix)
-	self->clipmask = MASK_SHOT;
+	/* Discard the former body's support and fall through actors and debris. */
+	self->groundentity = NULL;
+	self->gravity = 1;
+	self->clipmask = MASK_SOLID;
 
 	if (type == GIB_ORGANIC)
 	{
@@ -334,11 +336,12 @@ ThrowClientHead(edict_t *self, int damage)
 	}
 	self->s.skinnum = PP_GIB_PLAYER_SKIN_OVERRIDE;
 
-	self->s.origin[2] += 32;
+	/* Start inside the current hull, even under a low ceiling or when
+	 * breaking apart a prone body. Let the launch velocity do the lift. */
+	self->s.origin[2] += self->maxs[2] - 8;
 	self->s.frame = 0;
 	gi.setmodel(self, gibname);
-	VectorSet(self->mins, -16, -16, 0);
-	VectorSet(self->maxs, 16, 16, 16);
+	PM_DeadBounds(PM_GIB, self->mins, self->maxs);
 
 	self->takedamage = DAMAGE_NO;
 	self->solid = SOLID_BBOX;
@@ -346,10 +349,9 @@ ThrowClientHead(edict_t *self, int damage)
 	self->s.sound = 0;
 	self->flags |= FL_NO_KNOCKBACK;
 
-	// The entity still has the monsters clipmaks.
-	// Reset it to MASK_SHOT to be on the save side.
-	// (MASK_SHOT is used by xatrix)
-	self->clipmask = MASK_SHOT;
+	self->groundentity = NULL;
+	self->gravity = 1;
+	self->clipmask = MASK_SOLID;
 
 	self->movetype = MOVETYPE_BOUNCE;
 	VelocityForDamage(damage, vd);

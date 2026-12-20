@@ -18,7 +18,14 @@ static struct
 {
 	int attacker, until;
 } calls[MAX_CLIENTS + 1];
-static int next_update;
+/* A sweep has a fixed destination for its duration. Only a sighting
+ * or a sound can turn it into a chase. */
+static struct
+{
+	vec3_t point;
+	int next, until;
+} patrols[MAX_CLIENTS + 1];
+static int next_update, forage_until;
 
 static qboolean
 Active(const edict_t *p)
@@ -41,6 +48,8 @@ BotOrders_Reset(void)
 	memset(tracks, 0, sizeof(tracks));
 	memset(calls, 0, sizeof(calls));
 	memset(orders, 0, sizeof(orders));
+	memset(patrols, 0, sizeof(patrols));
+	forage_until = level.framenum + 40;
 	next_update = 0;
 }
 
@@ -52,6 +61,7 @@ BotOrders_Forget(edict_t *ent)
 	memset(&tracks[n], 0, sizeof(tracks[n]));
 	memset(&orders[n], 0, sizeof(orders[n]));
 	calls[n].until = 0;
+	patrols[n].next = patrols[n].until = 0;
 	for (int i = 1; i <= game.maxclients; ++i)
 		if (calls[i].attacker == n) calls[i].until = 0;
 	next_update = 0;
@@ -194,17 +204,21 @@ Hunt(const bot_order_t *previous)
 		int enemy = 0;
 		float best = 0;
 		const float *goal = NULL;
+		qboolean senses = Z_HasMutation(bot, MUT_UNNATURAL_SENSES);
 		for (int j = 0; j < count; j++)
 		{
 			int n = humans[j];
 			human_track_t *track = &tracks[n];
-			qboolean sighted = level.framenum < track->seen_until;
-			const float *point = track->trail;
+			qboolean sighted = senses || level.framenum < track->seen_until;
+			const float *point = senses ? g_edicts[n].s.origin : track->trail;
 			/* Prefer a chase already underway to a slightly closer trail.
 			 * A human one floor up can be a much longer run away. */
 			float climb = Q_max(0, point[2] - bot->s.origin[2]);
 			float cost = Distance(bot->s.origin, point) + climb + 460 * hunters[n];
 			if (sighted) cost -= 320;
+			/* Keep following the pack's trail if every survivor is
+			 * protected, but prefer a nearby vulnerable alternative. */
+			if (DM_SpawnProtected(&g_edicts[n])) cost += 900;
 			if (previous[i].focus == n) cost -= 160;
 			if (!enemy || cost < best)
 			{
@@ -217,12 +231,14 @@ Hunt(const bot_order_t *previous)
 		float distance = Distance(bot->s.origin, goal);
 		/* First hunter closes directly. Others approach from different sides.
 		 * Once on a cold trail, search nearby corners and then check back. */
-		if (distance < 100 && tracks[enemy].seen_until <= level.framenum)
+		if (!senses && distance < 100 && tracks[enemy].seen_until <= level.framenum)
 		{
 			int sweep = level.framenum / 25;
 			Assign(i, BOT_SWEEP, Nearby(goal, (sweep + i) * 2.4f, 145), 48, enemy);
 		}
-		else if (pack && distance > 310)
+		/* A flank on a different shelf can have no connection to the
+		 * survivor. Keep the actual landing as the goal during an ascent. */
+		else if (pack && distance > 310 && goal[2] < bot->s.origin[2] + 64)
 			Assign(i, BOT_FLANK, Nearby(goal, pack * 2.4f, 175), 72, enemy);
 		else
 			Assign(i, BOT_HUNT, goal, 56, enemy);
@@ -270,7 +286,8 @@ Flags(squad_t squad, int team, const bot_match_t *state, const bot_order_t *prev
 		if (runner == &g_edicts[n])
 		{
 			squad.slots[j] = squad.slots[--squad.count];
-			const float *goal = !squad.count && (thief || state->dropped[team]) ? ours : home;
+			const float *goal = !DM_ModeValue(MR_CTF_AWAY) && !squad.count &&
+				(thief || state->dropped[team]) ? ours : home;
 			Assign(n, BOT_RETURN, goal, 32, thief);
 			break;
 		}
@@ -308,62 +325,145 @@ Flags(squad_t squad, int team, const bot_match_t *state, const bot_order_t *prev
 	}
 }
 
+static int
+HillArrivalRadius(void)
+{
+	return Q_min(78, DM_ModeValue(MR_HILL_RADIUS) - 24);
+}
+
 static void
 Hill(squad_t squad, int team, const bot_match_t *state, const bot_order_t *previous)
 {
 	if (!squad.count) return;
 	int n = Nearest(&squad, state->hill, BOT_TAKE_HILL, previous);
-	Assign(n, BOT_TAKE_HILL, state->hill, 78, 0);
+	int radius = DM_ModeValue(MR_HILL_RADIUS);
+	Assign(n, BOT_TAKE_HILL, state->hill, HillArrivalRadius(), 0);
 	for (int j = 0; j < squad.count; ++j)
 	{
 		n = squad.slots[j];
 		/* Keep a holder on the hill. Spread out in support once secure,
 		 * and converge from different sides as soon as it is contested. */
 		qboolean guard = state->controller == team;
-		const float *point = Nearby(state->hill, j * 2.4f + team * M_PI, guard ? 205 : 68);
-		if (!guard && Distance(point, state->hill) > 92) point = state->hill;
-		Assign(n, guard ? BOT_GUARD_HILL : BOT_TAKE_HILL, point, guard ? 75 : 36, 0);
+		const float *point = Nearby(state->hill, j * 2.4f + team * M_PI, guard ? radius + 61 : Q_min(68, radius / 2));
+		if (!guard && Distance(point, state->hill) > Q_min(92, radius - 32)) point = state->hill;
+		Assign(n, guard ? BOT_GUARD_HILL : BOT_TAKE_HILL, point, guard ? 75 : Q_min(36, radius / 2), 0);
+	}
+}
+
+static qboolean
+OnPatrol(const edict_t *player)
+{
+	return Active(player) && (dm_match_mode != MATCH_SURVIVAL ||
+		player->client->deathmatch_round.in_round);
+}
+
+/* Sweep different parts of the map between supply runs. Use standing
+ * positions from the level survey or the mapper's starts on a sparse map.
+ * No opponent positions are consulted, even in a last-player duel. */
+static void
+Sweep(int slot)
+{
+	const float *from = g_edicts[slot].s.origin;
+	if (level.framenum < forage_until) return;
+	if (level.framenum >= patrols[slot].next)
+	{
+		int count = 0;
+		const float *choice = NULL;
+		unsigned seed = slot * 2654435761u + (unsigned)level.framenum;
+		for (int i = 0; i < GRAPH_MAX_NODES; ++i)
+		{
+			const float *point = BotGraph_Node(i);
+			if (!point) break;
+			if (Distance(point, from) < 380 || point[2] - from[2] > 280) continue;
+			seed = seed * 1664525u + 1013904223u;
+			if ((seed >> 8) % ++count == 0) choice = point;
+		}
+		if (!choice)
+		{
+			edict_t *spot = NULL;
+			while ((spot = G_Find(spot, FOFS(classname), "info_player_deathmatch")))
+			{
+				if (Distance(spot->s.origin, from) < 200) continue;
+				seed = seed * 1664525u + 1013904223u;
+				if ((seed >> 8) % ++count == 0) choice = spot->s.origin;
+			}
+		}
+		patrols[slot].next = level.framenum + 30;
+		if (!choice) return;
+		VectorCopy(choice, patrols[slot].point);
+		patrols[slot].until = level.framenum + 90;
+		patrols[slot].next = patrols[slot].until + (dm_match_mode == MATCH_SURVIVAL ? 35 : 65);
+	}
+	if (level.framenum >= patrols[slot].until) return;
+	if (Distance(from, patrols[slot].point) <= 110)
+	{
+		/* Look around for one second, then head out for supplies. */
+		patrols[slot].until = Q_min(patrols[slot].until, level.framenum + 10);
+		patrols[slot].next = Q_min(patrols[slot].next, level.framenum + 45);
+	}
+	Assign(slot, BOT_SWEEP, patrols[slot].point, 96, 0);
+}
+
+/* Form disjoint pairs, giving people first choice of a nearby wingman.
+ * Keep existing pairs together as they cross other groups. Calls for help
+ * are resolved first and may temporarily split up a pair. */
+static void
+Patrol(const bot_order_t *previous)
+{
+	qboolean paired[MAX_CLIENTS + 1] = {0};
+	qboolean teams = DM_IsTeamMatch();
+	for (int pass = 0; pass < 2; ++pass)
+	for (int i = 1; i <= game.maxclients; ++i)
+	{
+		edict_t *leader = &g_edicts[i];
+		if (paired[i] || !OnPatrol(leader) || orders[i].role != BOT_FREE ||
+			!!(leader->svflags & SVF_BOT) != pass) continue;
+		if (pass) Sweep(i);
+		if (!teams) continue;
+		int follower = 0;
+		float best = FLT_MAX;
+		for (int j = 1; j <= game.maxclients; ++j)
+		{
+			edict_t *bot = &g_edicts[j];
+			if (j == i || paired[j] || !(bot->svflags & SVF_BOT) ||
+				!OnPatrol(bot) || orders[j].role != BOT_FREE || !OnSameTeam(leader, bot)) continue;
+			float d = Distance(leader->s.origin, bot->s.origin);
+			if (previous[j].ally == i) d -= 320;
+			if (d < best)
+			{
+				best = d;
+				follower = j;
+			}
+		}
+		if (!follower) continue;
+		paired[i] = paired[follower] = true;
+		orders[follower].ally = i;
+		float leash = previous[follower].role == BOT_REGROUP ? 150 : 260;
+		if (Distance(leader->s.origin, g_edicts[follower].s.origin) > leash)
+			Assign(follower, BOT_REGROUP, leader->s.origin, 120, 0);
+		else if (orders[i].role == BOT_SWEEP)
+			Assign(follower, BOT_SWEEP, orders[i].point, 150, 0);
 	}
 }
 
 static void
 Survival(void)
 {
-	int living[PP_TEAM_COUNT] = {0}, leaders[PP_TEAM_COUNT] = {0};
+	int living[PP_TEAM_COUNT] = {0};
 	qboolean teams = DM_IsTeamMatch();
 	for (int i = 1; i <= game.maxclients; ++i)
 	{
 		edict_t *p = &g_edicts[i];
-		if (!Active(p) || !p->client->deathmatch_round.in_round) continue;
-		int side = teams ? DM_PlayerTeam(p) : PP_TEAM_AUTO;
-		living[side]++;
-		/* Prefer a human leader, then the healthiest teammate. */
-		edict_t *leader = &g_edicts[leaders[side]];
-		if (!leaders[side] || ((leader->svflags & SVF_BOT) && !(p->svflags & SVF_BOT)) ||
-			(!((leader->svflags ^ p->svflags) & SVF_BOT) && p->health > leader->health))
-			leaders[side] = i;
+		if (OnPatrol(p)) living[teams ? DM_PlayerTeam(p) : PP_TEAM_AUTO]++;
 	}
 	for (int i = 1; i <= game.maxclients; ++i)
 	{
 		edict_t *bot = &g_edicts[i];
-		if (!Active(bot) || !(bot->svflags & SVF_BOT) || !bot->client->deathmatch_round.in_round) continue;
+		if (!(bot->svflags & SVF_BOT) || !OnPatrol(bot)) continue;
 		int side = teams ? DM_PlayerTeam(bot) : PP_TEAM_AUTO;
 		int other = side == PP_TEAM_GREEN ? PP_TEAM_RED : PP_TEAM_GREEN;
-		int leader = leaders[side];
 		qboolean behind = teams && living[side] < living[other];
 		orders[i].cautious = behind || bot->health * 2 < bot->max_health || (!teams && living[side] <= 2);
-		if (teams && leader && leader != i)
-		{
-			const float *anchor = g_edicts[leader].s.origin;
-			if (Distance(bot->s.origin, anchor) > (behind ? 185 : 320))
-			{
-				Assign(i, BOT_REGROUP, anchor, 120, 0);
-				continue;
-			}
-		}
-		/* Brief defensive holds leave time to move for supplies between them. */
-		if (behind && (level.framenum + i * 7) % 90 < 35)
-			Assign(i, BOT_COVER, bot->s.origin, 80, 0);
 	}
 }
 
@@ -432,7 +532,7 @@ BotOrders_Frame(void)
 			edict_t *p = &g_edicts[i];
 			if (!Active(p) || !(p->svflags & SVF_BOT)) continue;
 			if (dm_match_mode == MATCH_HILL && !DM_IsTeamMatch())
-				Assign(i, BOT_TAKE_HILL, state.hill, 78, 0);
+				Assign(i, BOT_TAKE_HILL, state.hill, HillArrivalRadius(), 0);
 			else
 			{
 				squad_t *team = &teams[DM_PlayerTeam(p)];
@@ -446,6 +546,7 @@ BotOrders_Frame(void)
 		}
 	}
 	if (DM_IsTeamMatch() && dm_match_mode != MATCH_ZOMBIES) Support();
+	if (dm_match_mode == MATCH_SURVIVAL || dm_match_mode == MATCH_DEATHMATCH) Patrol(previous);
 	if (gi.cvar("bot_combat_debug", "0", 0)->value)
 	{
 		static const char *roles[] = {"free", "hunt", "sweep", "flank", "steal", "return",

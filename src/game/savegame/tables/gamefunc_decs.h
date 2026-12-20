@@ -697,6 +697,8 @@ extern void ProximityMine_Think(edict_t *mine);
 extern void Mortar_Explode(edict_t *ent);
 extern void Mortar_Touch(edict_t *ent, edict_t *other, cplane_t *plane, csurface_t *surf);
 extern void FirePuddle_Think(edict_t *self);
+extern void Z_ProjectileThink(edict_t *shot);
+extern void Z_ProjectileTouch(edict_t *shot, edict_t *other, cplane_t *plane, csurface_t *surf);
 extern void Flame_Think(edict_t *self);
 extern void Flame_Touch(edict_t *self, edict_t *other, cplane_t *plane, csurface_t *surf);
 extern void fire_blaster ( edict_t * self , vec3_t start , vec3_t dir , int damage , int speed , int effect , qboolean hyper ) ;

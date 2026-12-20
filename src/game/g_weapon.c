@@ -1383,7 +1383,7 @@ Mortar_LandOnRoofs(edict_t *ignore, vec3_t point)
 }
 
 /* Ground point under where the shooter is aiming. */
-void
+qboolean
 Mortar_FindTarget(edict_t *self, vec3_t eye, vec3_t aimdir, vec3_t target)
 {
 	trace_t tr;
@@ -1398,7 +1398,7 @@ Mortar_FindTarget(edict_t *self, vec3_t eye, vec3_t aimdir, vec3_t target)
 	{
 		/* Floor or gentle slope: land right there. */
 		VectorCopy(tr.endpos, target);
-		return;
+		return !tr.startsolid;
 	}
 
 	if (tr.fraction < 1.0f)
@@ -1411,6 +1411,8 @@ Mortar_FindTarget(edict_t *self, vec3_t eye, vec3_t aimdir, vec3_t target)
 	end[2] -= MORTAR_RANGE;
 	tr = gi.trace(from, NULL, NULL, end, self, MASK_SOLID);
 	VectorCopy(tr.endpos, target);
+	return !tr.startsolid && tr.fraction < 1 && tr.plane.normal[2] >= .7f &&
+		!(tr.surface && (tr.surface->flags & SURF_SKY));
 }
 
 /*
@@ -1467,6 +1469,7 @@ Mortar_Drop(edict_t *ent)
 	VectorSet(ent->velocity, 0, 0, -MORTAR_FALL_SPEED);
 	VectorSet(ent->avelocity, 0, 0, 300);
 	ent->s.angles[PITCH] = 90; /* nose down */
+	ent->s.renderfx &= ~RF_PP_STRIKE;
 	ent->movetype = MOVETYPE_FLYMISSILE;
 	ent->clipmask = MASK_SHOT;
 	ent->solid = SOLID_BBOX;
@@ -1580,6 +1583,10 @@ Mortar_StartStrike(edict_t *strike, edict_t *self, int damage, float radius,
 		vec3_t overhead;
 		Mortar_TraceUp(strike->s.origin, self, overhead);
 		room = overhead[2] - strike->s.origin[2];
+		/* Keep the warning visible in the PVS until this same entity
+		 * switches from the ground marker to a falling projectile. */
+		strike->s.renderfx |= RF_PP_STRIKE;
+		strike->s.modelindex = gi.modelindex("models/objects/grenade/tris.md2");
 	}
 	else
 	{
@@ -1619,6 +1626,7 @@ PP_ClearOwnedMortars(edict_t *owner)
 			continue;
 		}
 		if (strcmp(ent->classname, "mortar") == 0 ||
+			strcmp(ent->classname, "dm_air_support") == 0 ||
 			strcmp(ent->classname, "mortar_launch") == 0)
 		{
 			G_FreeEdict(ent);
@@ -2245,7 +2253,7 @@ Player_TickBurn(edict_t *ent)
 			}
 
 			T_Damage(ent, world, attacker, vec3_origin, ent->s.origin,
-					vec3_origin, BURN_DAMAGE_PER_TICK, 0, DAMAGE_NO_ARMOR, MOD_BURNING);
+					vec3_origin, BURN_DAMAGE_PER_TICK, 0, DAMAGE_NO_ARMOR, DM_IsZombie(attacker) ? MOD_VOMIT : MOD_BURNING);
 
 			ent->client->burn_damage_time = level.time + BURN_TICK_INTERVAL;
 		}
@@ -2383,7 +2391,7 @@ FirePuddle_Think(edict_t *self)
 	radius = puddle_tier_radius[tier];
 
 	/* Visual flame tongues rising from puddles */
-	if (random() < 0.5f)
+	if (self->style != MOD_VOMIT && random() < 0.5f)
 	{
 		VectorCopy(self->s.origin, flame_pos);
 		flame_pos[0] += crandom() * radius * 0.3f;
@@ -2410,7 +2418,7 @@ FirePuddle_Think(edict_t *self)
 				continue;
 			}
 
-			if (ent == self->owner || !CanDamage(ent, self))
+			if (ent == self->owner || (self->style == MOD_VOMIT && DM_IsZombie(ent)) || !CanDamage(ent, self))
 			{
 				continue;
 			}
@@ -2421,7 +2429,7 @@ FirePuddle_Think(edict_t *self)
 			}
 
 			T_Damage(ent, self, attacker, vec3_origin, ent->s.origin,
-					vec3_origin, puddle_tier_damage[tier], 0, DAMAGE_NO_ARMOR, MOD_FLAME_SPLASH);
+					vec3_origin, puddle_tier_damage[tier], 0, DAMAGE_NO_ARMOR, self->style == MOD_VOMIT ? MOD_VOMIT : MOD_FLAME_SPLASH);
 		}
 	}
 
@@ -2582,6 +2590,8 @@ spawn_fire_puddle_at(edict_t *owner, vec3_t origin, int tier, int surface_type)
 	end[2] -= 64;
 
 	tr = gi.trace(origin, NULL, NULL, end, NULL, MASK_SOLID);
+	if (DM_IsZombie(owner) && (tr.startsolid || tr.fraction == 1 || tr.plane.normal[2] <= 0))
+		return; /* A hit high on a wall has no floor to hold a pool. */
 
 	/* Check if the ground position is in water */
 	contents = gi.pointcontents(tr.endpos);
@@ -2601,12 +2611,22 @@ spawn_fire_puddle_at(edict_t *owner, vec3_t origin, int tier, int surface_type)
 		gi.multicast(tr.endpos, MULTICAST_PVS);
 	}
 
-	puddle = G_Spawn();
+	puddle = G_SpawnOptional();
+	if (!puddle) return;
 	VectorCopy(tr.endpos, puddle->s.origin);
 	puddle->s.origin[2] += 1;
-	puddle->s.modelindex = gi.modelindex("sprites/flame.sp2");
-	puddle->s.effects = EF_HYPERBLASTER;
+	puddle->style = DM_IsZombie(owner) ? MOD_VOMIT : 0;
+	puddle->s.modelindex = gi.modelindex(puddle->style ? "sprites/z_pool.sp2" : "sprites/flame.sp2");
+	puddle->s.effects = EF_HYPERBLASTER | (puddle->style ? EF_TRACKER : 0);
 	puddle->s.renderfx = RF_TRANSLUCENT | RF_FULLBRIGHT;
+	if (puddle->style == MOD_VOMIT)
+	{
+		/* Lie flush with the struck floor, including ramps. Oriented
+		 * sprites use their forward vector as the vertical texture axis. */
+		puddle->s.renderfx |= RF_ORIENTED_SPRITE;
+		vectoangles(tr.plane.normal, puddle->s.angles);
+		puddle->s.angles[PITCH] += 90;
+	}
 	puddle->s.frame = tier; /* Use frame to indicate tier for client */
 	puddle->solid = SOLID_NOT;
 	puddle->movetype = MOVETYPE_NONE;
@@ -2786,9 +2806,10 @@ Flame_Touch(edict_t *self, edict_t *other, cplane_t *plane, csurface_t *surf)
 	{
 		/* Direct hit: stronger initial damage, shorter burn */
 		T_Damage(other, self, self->owner ? self->owner : world, self->velocity, self->s.origin,
-				plane ? plane->normal : vec3_origin, self->dmg, 0, 0, MOD_FLAME);
+				plane ? plane->normal : vec3_origin, self->dmg, 0, 0, self->style == MOD_VOMIT ? MOD_VOMIT : MOD_FLAME);
 
-		if (other->client && !training && other->client->base.mode == BASE_IDLE)
+		if (other->client && !training && other->client->base.mode == BASE_IDLE &&
+			!(self->style == MOD_VOMIT && DM_IsZombie(other)))
 		{
 			Player_ApplyBurn(other, self->owner, BURN_DURATION_DIRECT);
 		}
@@ -2850,7 +2871,8 @@ fire_flame(edict_t *self, vec3_t start, vec3_t dir, int damage, int speed)
 	spread_dir[2] += crandom() * spread * 0.5f;
 	VectorNormalize(spread_dir);
 
-	flame = G_Spawn();
+	flame = G_SpawnOptional();
+	if (!flame) return;
 	VectorCopy(start, flame->s.origin);
 	VectorCopy(start, flame->s.old_origin);
 	vectoangles(spread_dir, flame->s.angles);
@@ -2865,11 +2887,12 @@ fire_flame(edict_t *self, vec3_t start, vec3_t dir, int damage, int speed)
 	flame->movetype = MOVETYPE_TOSS;
 	flame->clipmask = MASK_SHOT;
 	flame->solid = SOLID_BBOX;
-	flame->s.effects = EF_HYPERBLASTER;
+	flame->style = DM_IsZombie(self) ? MOD_VOMIT : 0;
+	flame->s.effects = EF_HYPERBLASTER | (flame->style ? EF_TRACKER : 0);
 	flame->s.renderfx = RF_TRANSLUCENT | RF_FULLBRIGHT;
 	VectorClear(flame->mins);
 	VectorClear(flame->maxs);
-	flame->s.modelindex = gi.modelindex("sprites/flame.sp2");
+	flame->s.modelindex = gi.modelindex(flame->style ? "sprites/z_vomit.sp2" : "sprites/flame.sp2");
 	flame->owner = self;
 	flame->touch = Flame_Touch;
 	flame->nextthink = level.time + 0.05f;

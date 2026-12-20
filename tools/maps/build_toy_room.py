@@ -15,4 +15,5 @@ if __name__ == '__main__':
                  for path in archives for info in BSP(BASE / path).texinfo}
     build_arena('toy_room', 'pp_window_yard*.png', __doc__, map_id='pp_playroom',
                 rad_subdiv=128, extra_textures=materials,
+                large_bounds=False, rad_maxlight=192, rad_min=0.0002,
                 extra_files=(*archives, 'sound/' + BELL, *PLAYROOM_SOUNDS))

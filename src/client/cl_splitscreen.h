@@ -227,10 +227,12 @@ typedef struct
 	float maxclients;
 	float timelimit;
 	float fraglimit;
+	int roundlimit, hilltime;
 	float capturelimit;
 	int deathmatch;
 	int coop;
 	int difficulty;
+	float rescue[3]; /* bleedout seconds, revive seconds, revived health percent */
 	int bot_count;
 	int bot_difficulty;
 	qboolean team_deathmatch;

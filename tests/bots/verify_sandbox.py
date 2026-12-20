@@ -78,7 +78,8 @@ def wait_for(process, reader, is_target, deadline):
 
 
 @contextmanager
-def sandbox_server(runtime, override, timeout, output, port, dmflags, combat=False, profile=False):
+def sandbox_server(runtime, override, timeout, output, port, dmflags, combat=False, profile=False,
+                   map_name=MAP, settings=()):
     maxclients = "9" if profile else "5" if combat else "4"
     command = [
         "stdbuf", "-oL", str(runtime / "q2ded"), "-portable",
@@ -91,7 +92,9 @@ def sandbox_server(runtime, override, timeout, output, port, dmflags, combat=Fal
     else:
         command += ["+set", "timedemo", "1", "+set", "fixedtime", "100000",
                     "+set", "bot_combat_debug", str(int(combat))]
-    command += ["+map", MAP]
+    for key, value in settings:
+        command += ["+set", key, str(value)]
+    command += ["+map", map_name]
     deadline = time.monotonic() + timeout
     with output.open("w") as writer, output.open() as reader:
         process = subprocess.Popen(command, cwd=runtime, stdin=subprocess.PIPE, stdout=writer,

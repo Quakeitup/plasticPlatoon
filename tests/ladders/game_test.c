@@ -6,6 +6,7 @@
 
 extern void Pmove(pmove_t *pm);
 extern void P_FallingDamage(edict_t *ent);
+extern void trigger_push_touch(edict_t *self, edict_t *other, cplane_t *plane, csurface_t *surf);
 extern game_export_t *GetGameAPI(game_import_t *import);
 
 void Com_DPrintf(const char *format, ...) {}
@@ -45,6 +46,8 @@ static const box_t boxes[] = {
 	{{876, 120, 140}, {900, 240, 152}, CONTENTS_SOLID},
 	/* A narrow perch near the limit of a grappling hook's reach. */
 	{{-1000, 304, 0}, {-940, 496, 1280}, CONTENTS_SOLID},
+	/* A floating shelf has no vertical wall to climb from the floor. */
+	{{140, 720, 288}, {512, 880, 304}, CONTENTS_SOLID},
 };
 
 static cvar_t vars[128];
@@ -78,6 +81,7 @@ static void Link(edict_t *ent)
 }
 static void Unlink(edict_t *ent) {}
 static int Index(char *name) { return name && !strcmp(name, PP_PARACHUTE_MODEL) ? 2 : name != NULL; }
+static void SetModel(edict_t *ent, char *name) { ent->s.modelindex = Index(name); }
 static void Config(int index, char *value) {}
 static void WriteInt(int value) {}
 static void WriteString(char *value) {}
@@ -88,7 +92,17 @@ static void Sound(edict_t *ent, int channel, int index, float volume, float atte
 static int ArgCount(void) { return 2; }
 static char *Arg(int index) { return ""; }
 static void QueueCommand(char *text) {}
-static int BoxEdicts(vec3_t mins, vec3_t maxs, edict_t **list, int count, int type) { return 0; }
+static edict_t *jump_pad;
+static edict_t *tentacle_target;
+static int
+BoxEdicts(vec3_t mins, vec3_t maxs, edict_t **list, int count, int type)
+{
+	if (!jump_pad || type != AREA_TRIGGERS || !count) return 0;
+	for (int i = 0; i < 3; ++i)
+		if (mins[i] - 1 > jump_pad->absmax[i] || maxs[i] + 1 < jump_pad->absmin[i]) return 0;
+	list[0] = jump_pad;
+	return 1;
+}
 static void *TagMalloc(int size, int tag) { return calloc(1, size); }
 
 static int
@@ -145,6 +159,7 @@ Clip(const box_t *box, const vec3_t start, const vec3_t mins, const vec3_t maxs,
 				enter = f;
 				memset(&plane, 0, sizeof(plane));
 				plane.normal[axis] = sign;
+				plane.type = sign > 0 ? axis : axis + 3;
 				plane.dist = dist;
 			}
 		}
@@ -192,6 +207,15 @@ Trace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, edict_t *pass, int mas
 		if ((boxes[i].contents & mask) && !(position &&
 				(boxes[i].contents & CONTENTS_SOLID) && !(mask & CONTENTS_SOLID)))
 			Clip(&boxes[i], start, mins ? mins : zero, maxs ? maxs : zero, end, &trace);
+	if (tentacle_target && pass != tentacle_target && (mask & CONTENTS_MONSTER))
+	{
+		box_t target = {.contents = CONTENTS_MONSTER};
+		VectorAdd(tentacle_target->s.origin, tentacle_target->mins, target.mins);
+		VectorAdd(tentacle_target->s.origin, tentacle_target->maxs, target.maxs);
+		float fraction = trace.fraction;
+		Clip(&target, start, mins ? mins : zero, maxs ? maxs : zero, end, &trace);
+		if (trace.fraction < fraction) trace.ent = tentacle_target;
+	}
 	for (int i = 0; i < 3; ++i)
 		trace.endpos[i] = start[i] + trace.fraction * (end[i] - start[i]);
 	return trace;
@@ -535,6 +559,81 @@ CheckBotInterruptedClimb(void)
 	assert(!BotNav_Searching(player));
 	Bot_ClientRemoved(player);
 	deathmatch->value = 0;
+}
+
+/* The ramp intersects the floor at x=0, directly under the dropped gib. */
+static trace_t
+RampImpact(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, edict_t *pass, int mask)
+{
+	trace_t trace = Trace(start, mins, maxs, end, pass, mask);
+	if (trace.fraction < 1)
+	{
+		trace.plane.type = 3;
+		VectorSet(trace.plane.normal, 0.6f, 0, 0.8f);
+	}
+	return trace;
+}
+
+static void
+CheckCorpseFalls(void)
+{
+	/* The standing hull still reaches the top of the 96-unit platform,
+	 * but a dead player's center is already past the lip. */
+	for (int steps = 1; steps <= 4; steps *= 2)
+	{
+		Start();
+		Place(522, 384, 120.125f);
+		player->health = 0;
+		player->deadflag = DEAD_DEAD;
+		player->svflags |= SVF_BOT | SVF_DEADMONSTER;
+		player->movetype = MOVETYPE_TOSS;
+		player->client->respawn_time = level.time + 3;
+		deathmatch->value = 1;
+		g_frametime = FRAMETIME / steps;
+		for (int i = 0; i < steps; ++i) Bot_RunFrame();
+		assert(!player->groundentity && player->velocity[2] <= -79 && player->s.origin[2] < 116);
+		for (int i = 0; i < 6 * steps; ++i) Bot_RunFrame();
+		assert(player->groundentity && player->s.origin[2] >= 24 && player->s.origin[2] < 25);
+		Bot_ClientRemoved(player);
+		deathmatch->value = 0;
+	}
+	g_frametime = FRAMETIME;
+
+	/* A crouching player gibs underneath the lower hatch floor. */
+	Start();
+	Place(-300, 192, 147);
+	player->maxs[2] = 4;
+	player->health = -60;
+	player->deadflag = DEAD_DEAD;
+	ThrowClientHead(player, 60);
+	assert(player->s.origin[2] + player->maxs[2] < 176);
+	VectorSet(player->velocity, 0, 0, 210);
+	for (int i = 0; i < 60; ++i) Think(0, 0, 0, 0, 25);
+	assert(player->groundentity && player->s.origin[2] >= 4 && player->s.origin[2] < 5);
+
+	/* The player has just reached the wall and the linked bounds still
+	 * reflect the previous position. Spawn the limb inside the current
+	 * hull, then throw it into the wall and let it fall to the floor. */
+	Start();
+	Link(player);
+	VectorSubtract(player->maxs, player->mins, player->size);
+	for (int i = 0; i < 3; ++i) player->absmin[i] -= 1;
+	Place(528.125f, 384, 24.125f);
+	gibsthisframe = 0;
+	ThrowGib(player, "models/objects/gibs/sm_meat/tris.md2", 20, GIB_ORGANIC);
+	edict_t *gib = &g_edicts[globals.num_edicts - 1];
+	assert(gib->s.origin[0] > 512 && gib->s.origin[2] > 0);
+	VectorSet(gib->velocity, -250, 0, 40);
+	for (int i = 0; i < 10 && !gib->groundentity; ++i) G_RunEntity(gib);
+	assert(gib->groundentity == world && gib->s.origin[0] > 512 && gib->s.origin[2] < 0.1f);
+
+	/* A walkable incline must not push a resting gib up off the ramp. */
+	gi.trace = RampImpact;
+	gib->groundentity = NULL;
+	VectorSet(gib->s.origin, 0, 0, 3);
+	G_RunEntity(gib);
+	gi.trace = Trace;
+	assert(gib->groundentity == world && gib->s.origin[2] < 0.1f);
 }
 
 static void
@@ -955,6 +1054,117 @@ ReplayMobility(bot_route_step_t *route, int length, const bot_nav_start_t *end, 
 }
 
 static void
+CheckTentacles(void)
+{
+	Start();
+	deathmatch->value = 1;
+	dm_match_mode = MATCH_ZOMBIES;
+	gclient_t *client = player->client;
+	client->deathmatch_round.infected = true;
+	Place(0, 0, 24.125f);
+	/* The Climbing Claw can be cancelled during windup. It cannot
+	 * start in midair, even when the player has no other mutations. */
+	player->groundentity = NULL;
+	Think(0, 0, 0, BUTTON_USE, 25);
+	assert(!client->claw_windup && !client->ps.stats[STAT_GRAPPLE_FLIGHT]);
+	Think(0, 0, 0, 0, 25);
+	Think(0, 0, 0, BUTTON_USE, 25);
+	assert(client->claw_windup == 975 && !client->ps.stats[STAT_GRAPPLE_FLIGHT]);
+	client->latched_buttons |= BUTTON_ATTACK;
+	Weapon_Claws(player);
+	assert(!client->deathmatch_round.claw_frame && !(client->latched_buttons & BUTTON_ATTACK));
+	Think(0, 0, 0, 0, 25);
+	Think(0, 0, 0, BUTTON_USE, 25);
+	assert(!client->claw_windup && !client->grapple_ready);
+	Place(0, -342, 24.125f); /* A clear line, with no wall behind either target. */
+	edict_t *target = tentacle_target = G_Spawn();
+	gclient_t survivor = {0};
+	target->client = &survivor;
+	target->health = 100;
+	target->groundentity = world;
+	target->solid = SOLID_BBOX;
+	VectorSet(target->s.origin, 140, -342, 24);
+	VectorSet(target->mins, -16, -16, -24);
+	VectorSet(target->maxs, 16, 16, 32);
+	Think(0, 0, 0, 0, 25);
+	/* Same shots as the paid mutation below. The free claw passes both
+	 * targets without tugging, boarding or spending a scenery cooldown. */
+	for (int vehicle = 0; vehicle < 2; ++vehicle)
+	{
+		target->client = vehicle ? NULL : &survivor;
+		target->classname = vehicle ? "vehicle_plastic_helicopter" : "player";
+		for (int i = 0; i < 20; ++i)
+		{
+			Think(i ? 90 : 0, 0, 0, i ? 0 : BUTTON_USE, 100);
+			assert(client->ps.stats[STAT_GRAPPLE_FLIGHT] <= GRAPPLE_OUTBOUND);
+			assert(!(client->ps.pmove.pm_flags & PMF_GRAPPLING) && !client->grapple_ready);
+			if (i == 10)
+				assert(client->ps.stats[STAT_GRAPPLE_X] == 160 * 8);
+		}
+		assert(!client->ps.stats[STAT_GRAPPLE_FLIGHT] && !VectorLength(target->velocity));
+	}
+	target->client = &survivor;
+	target->classname = "player";
+	client->loadout.mutations = 1u << MUT_TENTACLES;
+	for (int i = 0; i < 6; ++i)
+		Think(0, 0, 0, i ? 0 : BUTTON_USE, 25);
+	assert(client->ps.stats[STAT_GRAPPLE_FLIGHT] == GRAPPLE_SURVIVOR);
+	assert(target->velocity[0] < -400 && !(client->ps.pmove.pm_flags & PMF_GRAPPLING));
+	/* Even a 100 ms command running straight away from the grabber
+	 * should move toward them, with the victim's own hull still active. */
+	pmove_t victim = {.trace = PMTrace, .pointcontents = Contents, .s.gravity = 800,
+		.cmd = {.forwardmove = 300, .msec = 100}};
+	for (int i = 0; i < 3; i++)
+	{
+		victim.s.origin[i] = target->s.origin[i] * 8;
+		victim.s.velocity[i] = target->velocity[i] * 8;
+	}
+	tentacle_target = NULL;
+	Pmove(&victim);
+	tentacle_target = target;
+	assert(victim.s.origin[0] < 100 * 8 && victim.s.origin[2] > 24 * 8);
+	++survivor.life_id;
+	Think(0, 0, 0, 0, 25);
+	assert(!client->ps.stats[STAT_GRAPPLE_FLIGHT]);
+	target->client = NULL;
+	target->classname = "vehicle_plastic_helicopter";
+	client->grapple_ready = 0;
+	for (int i = 0; i < 35; ++i)
+		Think(0, 0, 0, i == 0 || i == 15 ? BUTTON_USE : 0, 25);
+	assert(level.time > client->grapple_end && (client->ps.pmove.pm_flags & PMF_GRAPPLING));
+	assert(client->ps.stats[STAT_GRAPPLE_FLIGHT] == GRAPPLE_VEHICLE);
+	assert(player->s.origin[0] > 107 && player->s.origin[0] < 109);
+	for (int i = 0; i < 20; ++i)
+	{
+		target->s.origin[0] += 5;
+		target->s.origin[2] += 3;
+		Think(0, 0, 0, 0, 25);
+	}
+	assert(player->s.origin[0] > 207 && player->s.origin[2] > 80);
+	Think(0, 0, 300, 0, 25);
+	assert(!client->ps.stats[STAT_GRAPPLE_FLIGHT] && !(client->ps.pmove.pm_flags & PMF_GRAPPLING));
+	assert(player->velocity[2] > 300);
+	tentacle_target = NULL;
+	dm_match_mode = MATCH_DEATHMATCH;
+	deathmatch->value = 0;
+}
+
+static float
+JumpHeight(int msec)
+{
+	Place(0, 0, 24.125f);
+	float peak = player->s.origin[2];
+	for (int ms = 0; ms < 2000; ms += msec)
+	{
+		Think(0, 0, ms ? 0 : 300, 0, msec);
+		peak = Q_max(peak, player->s.origin[2]);
+		if (player->groundentity) break;
+	}
+	assert(player->groundentity);
+	return peak - 24.125f;
+}
+
+static void
 CheckZombieClimb(void)
 {
 	Start();
@@ -965,6 +1175,21 @@ CheckZombieClimb(void)
 	const int intervals[] = {8, 25, 50, 100};
 	for (int i = 0; i < ARRLEN(intervals); ++i)
 	{
+		client->deathmatch_round.infected = false;
+		float base = JumpHeight(intervals[i]);
+		client->deathmatch_round.infected = true;
+		client->loadout.mutations = 0;
+		assert(fabsf(JumpHeight(intervals[i]) / base - 1.5f) < .08f);
+		pp_rules.mode_values[MR_ZOMBIE_JUMP] = 225;
+		assert(fabsf(JumpHeight(intervals[i]) / base - 2.25f) < .12f);
+		pp_rules.mode_values[MR_ZOMBIE_JUMP] = 150;
+		client->loadout.mutations = 1 << MUT_LEAP;
+		assert(fabsf(JumpHeight(intervals[i]) / base - 3) < .14f);
+		Place(-923, 400, 24.125f);
+		for (int m = 0; m < 2000; m += intervals[i])
+			Think(180, 400, 400, 0, intervals[i]);
+		assert(player->groundentity && player->s.origin[2] < 25);
+		client->loadout.mutations = 1 << MUT_CLAWED_FEET;
 		Place(-923, 400, 24.125f);
 		Think(180, 0, 0, 0, intervals[i]);
 		pmove_t replay = {.s = client->ps.pmove, .zombie = true, .trace = PMTrace, .pointcontents = Contents};
@@ -981,6 +1206,48 @@ CheckZombieClimb(void)
 		}
 		assert(player->groundentity && player->s.origin[2] >= 1304);
 	}
+	Place(-400, -583.875f, 180);
+	for (int i = 0; i < 80; ++i)
+		Think(0, 400, 400, 0, 25);
+	assert((client->ps.pmove.pm_flags & PMF_WALL_RUN) && player->s.origin[2] >= 180);
+
+	client->loadout.mutations = 0;
+	client->deathmatch_round.ultimate_end = level.framenum + 500;
+	client->deathmatch_round.zombie_active = client->loadout.zombie_ultimate = ZULT_RAGE;
+	Place(0, 0, 24.125f);
+	Think(0, 400, 0, 0, 100);
+	assert(player->velocity[0] == 525);
+	pp_rules.mode_values[MR_ZOMBIE_SPEED] = 150;
+	Place(0, 0, 24.125f);
+	Think(0, 400, 0, 0, 100);
+	assert(player->velocity[0] == 600);
+	pp_rules.mode_values[MR_ZOMBIE_SPEED] = 125;
+	Place(0, 0, 24.125f);
+	int health = player->health;
+	player->client->oldvelocity[2] = -1000;
+	P_FallingDamage(player);
+	assert(player->health == health);
+	pp_rules.mode_values[MR_ZOMBIE_FALL_DAMAGE] = 50;
+	P_FallingDamage(player);
+	assert(player->health == health - 18);
+	pp_rules.mode_values[MR_ZOMBIE_FALL_DAMAGE] = 0;
+	client->deathmatch_round.zombie_active = client->loadout.zombie_ultimate = ZULT_MONSTROSITY;
+	Place(-600, 0, 24.125f);
+	Think(0, 300, 300, 0, 25);
+	assert(player->velocity[0] > 650 && player->velocity[2] > 415);
+	assert(player->maxs[0] == 24 && player->maxs[2] == 48 && player->viewheight == 30);
+	client->deathmatch_round.zombie_active = client->loadout.zombie_ultimate = ZULT_WINGS;
+	Place(0, 65, 24.125f);
+	for (int i = 0; i < 20; ++i) Think(0, 0, 300, 0, 25);
+	assert(player->maxs[0] == 16 && player->maxs[2] == 32);
+	assert(player->s.origin[2] > 250);
+	for (int i = 0; i < 70; ++i) Think(0, 300, 0, 0, 25);
+	assert(player->s.origin[0] > 880 && player->s.origin[0] <= 884);
+	assert(player->s.origin[2] > 250);
+	client->deathmatch_round.ultimate_end = 0;
+	Think(0, 0, 0, 0, 25);
+	assert(player->velocity[2] < 0);
+	client->loadout.mutations = 1 << MUT_CLAWED_FEET;
 
 	/* Release still leaps, and sustained climbing cannot bypass a ceiling. */
 	Place(-923, 400, 24.125f);
@@ -1072,6 +1339,7 @@ CheckBotMobility(void)
 	/* Infected route predictions must agree with the faster server movement. */
 	dm_match_mode = MATCH_ZOMBIES;
 	client->deathmatch_round.infected = true;
+	client->grapple_ready = 0;
 	Place(-500, 0, 24.125f);
 	budget = 144;
 	length = BotNav_Approach(player, across, &budget, route, &end);
@@ -1085,7 +1353,18 @@ CheckBotMobility(void)
 	/* Infected bots can plan both a local climb and a multi-step pursuit. */
 	vec3_t wall = {980, -60, 536.125f};
 	Place(840, -60, 24.125f);
+	budget = BOT_CLIMB_STEPS;
+	length = BotNav_Climb(player, wall, &budget, route, &end);
+	assert(length > 0 && (route[0].cmd.buttons & BUTTON_USE));
+	assert(!client->claw_windup && !client->grapple_ready);
+	ReplayMobility(route, length, &end, PMF_GRAPPLING);
+	assert(player->s.origin[2] >= 536 && client->grapple_ready == level.time + 10);
+	Place(840, -60, 24.125f);
+	Think(0, 0, 0, BUTTON_USE, 25);
+	assert(!client->claw_windup && !client->ps.stats[STAT_GRAPPLE_FLIGHT]);
+	Place(840, -60, 24.125f);
 	budget = 144;
+	client->loadout.mutations = 1 << MUT_CLAWED_FEET;
 	length = BotNav_Climb(player, wall, &budget, route, &end);
 	assert(length > 0);
 	ReplayMobility(route, length, &end, PMF_WALL_RUN);
@@ -1155,12 +1434,72 @@ CheckBotClimbDecision(void)
 	deathmatch->value = 0;
 }
 
+static void
+CheckBotVerticalRoutes(void)
+{
+	Start();
+	deathmatch->value = 1;
+	dm_match_mode = MATCH_ZOMBIES;
+	player->svflags |= SVF_BOT;
+	player->client->deathmatch_round.infected = true;
+	DM_ZombieSpawn(player);
+	player->client->loadout.mutations = 1 << MUT_TENTACLES;
+	Place(-140, 800, 24.125f);
+	vec3_t shelf = {240, 800, 328.125f};
+	bot_route_step_t route[BOT_ROUTE_LIMIT];
+	bot_nav_start_t end;
+	int budget = 144;
+	int length = BotNav_Climb(player, shelf, &budget, route, &end);
+	assert(length > 0 && (route[0].cmd.buttons & BUTTON_USE));
+	ReplayMobility(route, length, &end, PMF_GRAPPLING);
+	assert(player->s.origin[2] >= 328 && player->client->grapple_ready > level.time);
+	Place(-140, 800, 24.125f);
+	assert(!BotNav_Climb(player, shelf, &budget, route, &end));
+
+	/* The windup lets a running zombie coast closer to the shelf.
+	 * Its cast and landing still have to match the simulated commands. */
+	player->client->loadout.mutations = 0;
+	player->client->grapple_ready = 0;
+	player->velocity[0] = 300;
+	budget = BOT_CLIMB_STEPS;
+	length = BotNav_Climb(player, shelf, &budget, route, &end);
+	assert(length && (route[0].cmd.buttons & BUTTON_USE));
+	ReplayMobility(route, length, &end, PMF_GRAPPLING);
+	assert(player->s.origin[2] >= 328);
+
+	/* Replay a detour onto a pad behind the bot, using the actual touch
+	 * callback. The high shelf cannot be reached by an ordinary jump. */
+	Place(-140, 800, 24.125f);
+	player->client->deathmatch_round.infected = false;
+	dm_match_mode = MATCH_DEATHMATCH;
+	jump_pad = G_Spawn();
+	jump_pad->classname = "trigger_push";
+	jump_pad->solid = SOLID_TRIGGER;
+	jump_pad->touch = trigger_push_touch;
+	jump_pad->speed = 85;
+	jump_pad->movedir[2] = 1;
+	VectorSet(jump_pad->absmin, -240, 740, 0);
+	VectorSet(jump_pad->absmax, -180, 860, 32);
+	BotNav_AddPad(jump_pad);
+	bot_nav_goal_t goal = {.origin = {210, 800, 328.125f}, .kind = BOT_NAV_PURSUIT, .radius = 64};
+	qboolean partial;
+	BotNav_Begin(player, &goal, false, NULL);
+	length = BotNav_Search(player, 1024, BotNav_TimeUS() + 2000000, 0, 0, route, &partial, &end, NULL);
+	BotNav_Stop(player);
+	assert(length > 0 && !partial);
+	ReplayMobility(route, length, &end, PMF_ON_GROUND);
+	assert(player->s.origin[2] >= 328 && player->fly_sound_debounce_time > 0);
+	jump_pad = NULL;
+	BotNav_Reset();
+	deathmatch->value = 0;
+}
+
 int
 main(void)
 {
 	game_import_t imports = {
 		.bprintf = Broadcast, .dprintf = Print, .centerprintf = Center, .sound = Sound, .argc = ArgCount, .argv = Arg,
-		.configstring = Config, .modelindex = Index, .soundindex = Index, .imageindex = Index,
+		.configstring = Config, .modelindex = Index, .setmodel = SetModel, .soundindex = Index, .imageindex = Index,
 		.WriteByte = WriteInt, .WriteShort = WriteInt, .WriteString = WriteString,
 		.WritePosition = WriteVector, .WriteDir = WriteVector,
 		.unicast = Unicast, .multicast = Multicast, .linkentity = Link, .unlinkentity = Unlink,
@@ -1174,6 +1513,7 @@ main(void)
 	dmflags = Cvar("dmflags", "0", 0);
 	skill = Cvar("skill", "1", 0);
 	sv_gravity = Cvar("sv_gravity", "800", 0);
+	sv_maxvelocity = Cvar("sv_maxvelocity", "2000", 0);
 	g_jump_volume = Cvar("g_jump_volume", "0.15", 0);
 	g_jump_interval = Cvar("g_jump_interval", "1.5", 0);
 	game.maxentities = 64;
@@ -1189,20 +1529,25 @@ main(void)
 	CheckReleases();
 	CheckBotLadderRoute();
 	CheckBotInterruptedClimb();
+	CheckCorpseFalls();
 	CheckBootLandings();
 	CheckSoftLandings();
 	CheckWallSteps();
 	CheckWallRuns();
 	CheckMobility();
+	CheckTentacles();
 	CheckZombieClimb();
 	CheckBotMobility();
 	CheckBotClimbDecision();
+	CheckBotVerticalRoutes();
 	puts("Ladder grab, climb, turn limit, top, bottom, jump, let go, step-off and release passed");
 	puts("Bot ladder route replay and interrupted climb passed");
+	puts("Corpse ledge falls at 10/20/40 Hz, low-ceiling heads and wall and ramp gib contacts passed");
 	puts("Sticky Boots fall damage thresholds and wall steps passed");
 	puts("Wall run, parachute, Ultraspeed and grappling hook prediction passed");
 	puts("Zombie wall climbing, prediction and bot pursuit passed");
 	puts("Bot wall climb, hook, Ultraspeed route replay and parachute landings passed");
+	puts("Infected grapple to a floating shelf and jump pad detour replay passed");
 	free(game.clients);
 	free(g_edicts);
 	return 0;

@@ -148,6 +148,14 @@ static void TestProjection(void)
     assert(edge>PP_AliasDepthKey(1/2.f,s_ziscale,1));
     for (int i=4; i<100; ++i)
         assert(PP_AliasDepthKey(1.f/i,s_ziscale,0)==(1.f/i)*s_ziscale);
+    /* Distant survivor highlights keep their projected positions while
+     * drawing in front of even the closest unclipped world geometry. */
+    entity_t shell={.flags=RF_DEPTHHACK|RF_PP_SURVIVOR};
+    finalvert_t distant=Vertex(&shell,20,10,4096);
+    s_ziscale=(float)0x8000*(float)SHIFT16XYZ_MULT;
+    finalvert_t ordinary=Vertex(&world,20,10,4096);
+    assert(distant.cv.u==ordinary.cv.u && distant.cv.v==ordinary.cv.v);
+    assert(distant.cv.zi>Vertex(&world,0,0,4).cv.zi);
     puts("Software weapon clipping retains close faces with bounded, correctly ordered depth and true XY projection");
 }
 #endif

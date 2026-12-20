@@ -506,6 +506,45 @@ WeaponReadyToFire(const edict_t *ent)
 		client->pers.inventory[client->ammo_index] >= weapon->quantity;
 }
 
+/* The server knows about invisible mortar ceilings and roof geometry.
+ * Share the predicted point only with the aiming player and chase views. */
+static void
+G_StrikeSight(edict_t *ent)
+{
+	gclient_t *client = ent->client;
+	short *stats = client->ps.stats;
+	int tag = PP_STRIKE_STAT(stats);
+	stats[tag] = 0;
+	stats[tag+1] = stats[tag+2] = stats[tag+3] = 0;
+	if (ent->health <= 0 || ent->deadflag || client->resp.spectator ||
+		client->dm_mount || client->tank || client->jeep || !client->ps.gunindex ||
+		(client->ps.pmove.pm_flags & PMF_COOP_DOWNED) || DM_OpeningCountdown())
+		return;
+
+	vec3_t target;
+	if (client->pers.weapon && client->pers.weapon->weapmodel == WEAP_BFG)
+	{
+		vec3_t eye, start, forward, right, offset = {8, 8, ent->viewheight - 8};
+		VectorCopy(ent->s.origin, eye);
+		eye[2] += ent->viewheight;
+		AngleVectors(client->v_angle, forward, right, NULL);
+		P_ProjectSource(ent, offset, forward, right, start);
+		stats[tag] = Mortar_PredictBlast(ent, start, eye, forward, target) ?
+			STRIKE_MORTAR : STRIKE_BLOCKED;
+	}
+	else if (client->loadout.ultimate == ULT_AIR_SUPPORT && DM_UltimateReady(ent))
+	{
+		vec3_t points[AIR_MAX_BOMBS];
+		stats[tag] = DM_AirTargets(ent, client->v_angle, target, points) ?
+			STRIKE_AIR : STRIKE_NO_PASS;
+	}
+	else
+		return;
+	if (stats[tag] == STRIKE_MORTAR || stats[tag] == STRIKE_AIR)
+		for (int i = 0; i < 3; ++i)
+			stats[tag+1+i] = (short)lroundf(target[i]);
+}
+
 static void
 G_SetTeamScores(short *stats)
 {
@@ -545,6 +584,18 @@ G_SetStats(edict_t *ent)
 	float bloom = PP_Weapon_ActiveBloom(ent);
 	stats[STAT_WEAPON_BLOOM] = (short)lroundf(1000.0f * Q_clamp(bloom, 0.0f, 10.0f));
 	Coop_RescueStats(ent);
+	/* Zombies have no co-op rescue meter or air strike sight. */
+	if (DM_InfectedInPlay(ent) && !Z_HasMutation(ent, MUT_TENTACLES))
+	{
+		if (ent->client->claw_windup)
+			stats[STAT_CLIMBING_CLAW] = -((ent->client->claw_windup + 99) / 100);
+		else if (ent->client->grapple_ready > level.time)
+			stats[STAT_CLIMBING_CLAW] = Q_max(1, (int)lroundf(10 * (ent->client->grapple_ready - level.time)));
+	}
+	/* Campaign views borrow the clock for the sight. Clear it even while
+	 * in a vehicle, in a rescue or otherwise skipping the aiming trace. */
+	if (!deathmatch->value)
+		stats[STAT_OBJECTIVE_TIME] = 0;
 	if ((QM_Campaign() || deathmatch->value) && !ent->client->resp.spectator)
 	{
 		uint32_t balance = ent->client->quartermaster.progress.sprues;
@@ -582,8 +633,18 @@ G_SetStats(edict_t *ent)
 		ent->client->ps.stats[STAT_AMMO_MAX] = Q_min(Ammo_Cap(ent->client, item), 32767);
 	}
 
-	item = PP_SelectedThrowable(ent->client);
-	if (item && !ent->client->resp.spectator)
+	item = DM_IsZombie(ent) ? NULL : PP_SelectedThrowable(ent->client);
+	if (Z_Active(ent, ZULT_MONSTROSITY) && !ent->client->resp.spectator)
+	{
+		stats[STAT_GRENADE_ICON] = gi.imageindex("a_throwable_boulder");
+		stats[STAT_GRENADES] = level.framenum >= ent->client->deathmatch_round.throw_frame;
+	}
+	else if (Z_HasMutation(ent, MUT_VOLATILE_SPORES) && !ent->client->resp.spectator)
+	{
+		stats[STAT_GRENADE_ICON] = gi.imageindex("a_spores");
+		stats[STAT_GRENADES] = ent->client->deathmatch_round.spores;
+	}
+	else if (item && !ent->client->resp.spectator)
 	{
 		ent->client->ps.stats[STAT_GRENADE_ICON] = gi.imageindex(item->icon);
 		ent->client->ps.stats[STAT_GRENADES] =
@@ -730,6 +791,14 @@ G_SetStats(edict_t *ent)
 		}
 	}
 
+	if (QM_CanShopLive(ent))
+	{
+		stats[STAT_LAYOUTS] |= LAYOUT_LOCAL_SHOP;
+		if (!(ent->client->tips_seen & (1U << PP_TIP_ZOMBIE_SHOP)))
+			PP_ShowTip(ent, PP_TIP_ZOMBIE_SHOP, true);
+		if (ent->client->respawn_shop)
+			stats[STAT_LAYOUTS] |= LAYOUT_QUARTERMASTER;
+	}
 	if (ent->client->base.mode == BASE_MENU || ent->client->base.mode == BASE_LOCKER)
 		stats[STAT_LAYOUTS] = LAYOUT_QUARTERMASTER | LAYOUT_LOCAL_SHOP;
 	else if (ent->client->base.mode == BASE_RUN || ent->client->base.hint)
@@ -755,7 +824,7 @@ G_SetStats(edict_t *ent)
 		if (gun->value != 2)
 		{
 			ent->client->ps.stats[STAT_HELPICON] = gi.imageindex(
-					ent->client->pers.weapon->icon);
+					Z_Active(ent, ZULT_MONSTROSITY) ? "pp_zult_monstrosity" : ent->client->pers.weapon->icon);
 		}
 		else
 		{
@@ -779,6 +848,9 @@ G_SetStats(edict_t *ent)
 		stats[STAT_VEHICLE_ENTITY] = helicopter ? 0 : vehicle - g_edicts;
 		stats[STAT_AMMO_ICON] = 0;
 		stats[STAT_AMMO] = -1;
+		/* Allow the same millisecond of clock rounding as SV_RunThink. */
+		stats[STAT_VEHICLE_SECONDS] = (helicopter || ent->client->tank) ?
+			(int)ceilf(Q_max(0.0f, vehicle->vehicle_expires - level.time - .001f)) : 0;
 		stats[STAT_ARMOR_ICON] = stats[STAT_ARMOR] = 0;
 		stats[STAT_GRENADE_ICON] = stats[STAT_GRENADES] = 0;
 		stats[STAT_HELPICON] = 0;
@@ -815,6 +887,8 @@ G_SetStats(edict_t *ent)
 	{
 		if (!DM_IsZombie(ent))
 		{
+			/* The strike coordinates share the Climbing Claw timer word. */
+			G_StrikeSight(ent);
 			stats[STAT_LAYOUTS] |= PP_HelicopterBoardingTarget(ent) ? LAYOUT_HELICOPTER_BOARD :
 				PP_GroundVehicleBoardingHint(ent);
 		}

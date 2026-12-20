@@ -78,11 +78,24 @@ DM_UltimateActive(const edict_t *player, int ultimate)
 		player->client->deathmatch_round.ultimate_end > level.framenum;
 }
 
+static int
+EquippedUltimate(const edict_t *player)
+{
+	const dm_loadout_t *kit = &player->client->loadout;
+	if (DM_IsZombie(player))
+	{
+		if (!DM_ZombieGear(player, false)) return ZULT_NONE;
+		return player->client->zombie_gear_deferred ?
+			player->client->life_zombie_ultimate : kit->zombie_ultimate;
+	}
+	return kit->ultimate;
+}
+
 static void
 DM_Charge(edict_t *player, int amount)
 {
 	int *charge = &player->client->deathmatch_round.ultimate_charge;
-	if (DM_IsZombie(player) || !player->client->loadout.ultimate || *charge >= DM_CHARGE_FULL)
+	if (!EquippedUltimate(player) || *charge >= DM_CHARGE_FULL)
 	{
 		return;
 	}
@@ -105,11 +118,12 @@ DM_LoadoutStats(edict_t *player)
 	gclient_t *client = player->client;
 	const deathmatch_round_t *round = &client->deathmatch_round;
 	short *stats = client->ps.stats;
-	qboolean show = deathmatch->value && !client->resp.spectator && !level.intermissiontime && !DM_IsZombie(player);
+	qboolean show = deathmatch->value && !client->resp.spectator && !level.intermissiontime;
 	int remaining = round->ultimate_end - level.framenum;
 
-	stats[STAT_DM_PERKS] = show ? client->loadout.perks : 0;
-	stats[STAT_DM_ULTIMATE] = show ? client->loadout.ultimate : ULT_NONE;
+	stats[STAT_DM_PERKS] = !show ? 0 : DM_IsZombie(player) ?
+		(DM_ZombieGear(player, true) ? Z_LifeMutations(client) : 0) : client->loadout.perks;
+	stats[STAT_DM_ULTIMATE] = show ? EquippedUltimate(player) : ULT_NONE;
 	stats[STAT_DM_CHARGE] = !stats[STAT_DM_ULTIMATE] ? 0 : remaining > 0 ?
 		-((remaining + 9) / 10) : round->ultimate_charge * 100 / DM_CHARGE_FULL;
 }
@@ -118,9 +132,11 @@ void
 DM_LoadoutSpawn(edict_t *player)
 {
 	gclient_t *client = player->client;
-	if (client->loadout.ultimate)
+	if (EquippedUltimate(player))
 	{
-		int minimum = DM_CHARGE_FULL * pp_rules.spawn_charge / 100;
+		int percent = DM_IsZombie(player) && pp_rules.zombie_spawn_charge >= 0 ?
+			pp_rules.zombie_spawn_charge : pp_rules.spawn_charge;
+		int minimum = DM_CHARGE_FULL * percent / 100;
 		int *charge = &client->deathmatch_round.ultimate_charge;
 		*charge = Q_max(*charge, minimum);
 	}
@@ -261,11 +277,12 @@ DM_LoadoutFrame(edict_t *player)
 	gclient_t *client = player->client;
 	int remaining = client->deathmatch_round.ultimate_end - level.framenum;
 	if (!deathmatch->value || !DM_IsPlayer(player) || player->deadflag ||
-		player->health <= 0 || level.intermissiontime || DM_IsZombie(player) || client->deathmatch_round.verifying_navigation)
+		player->health <= 0 || level.intermissiontime || client->deathmatch_round.verifying_navigation)
 	{
 		return;
 	}
 
+	if (DM_IsZombie(player)) Z_Frame(player);
 	if (DM_HasPerk(player, PERK_ITEM_MAGNET) && !client->tank && !client->jeep &&
 		!PP_HelicopterForPilot(player))
 	{
@@ -275,15 +292,16 @@ DM_LoadoutFrame(edict_t *player)
 	{
 		/* Keep fractional frames on slow and non-integral recharge rates.
 		 * Frag rewards remain a fixed percentage of the meter. */
-		if (client->loadout.ultimate && client->deathmatch_round.ultimate_charge < DM_CHARGE_FULL)
+		if (EquippedUltimate(player) && client->deathmatch_round.ultimate_charge < DM_CHARGE_FULL)
 		{
-			int duration = pp_rules.recharge_seconds * 10;
+			int duration = (DM_IsZombie(player) && pp_rules.zombie_recharge_seconds ?
+				pp_rules.zombie_recharge_seconds : pp_rules.recharge_seconds) * 10;
 			int units = client->deathmatch_round.passive_remainder + DM_CHARGE_FULL;
 			client->deathmatch_round.passive_remainder = units % duration;
 			DM_Charge(player, units / duration);
 		}
 	}
-	else if (remaining % 10 == 9)
+	else if (!DM_IsZombie(player) && remaining % 10 == 9)
 	{
 		if (client->loadout.ultimate == ULT_MEDIC)
 		{
@@ -354,7 +372,7 @@ DM_UltimateReady(const edict_t *player)
 		return false;
 	}
 	const gclient_t *client = player->client;
-	return !DM_IsZombie(player) && client->loadout.ultimate && !client->deathmatch_round.verifying_navigation &&
+	return EquippedUltimate(player) && !client->deathmatch_round.verifying_navigation &&
 		client->deathmatch_round.ultimate_charge >= DM_CHARGE_FULL &&
 		client->deathmatch_round.ultimate_end <= level.framenum &&
 		!client->tank && !client->jeep && !client->dm_mount && !PP_HelicopterForPilot(player);
@@ -363,14 +381,19 @@ DM_UltimateReady(const edict_t *player)
 void
 DM_UseUltimate(edict_t *player)
 {
-	if (!DM_UltimateReady(player))
+	if (DM_OpeningCountdown() || !DM_UltimateReady(player))
 	{
 		return;
 	}
 	gclient_t *client = player->client;
 	deathmatch_round_t *round = &client->deathmatch_round;
-	int ultimate = client->loadout.ultimate;
-	switch (ultimate)
+	int ultimate = EquippedUltimate(player);
+	qboolean infected = DM_IsZombie(player);
+	if (infected)
+	{
+		if (!Z_Activate(player, ultimate)) return;
+	}
+	else switch (ultimate)
 	{
 		case ULT_RESUPPLY:
 		case ULT_MEDIC:
@@ -394,17 +417,18 @@ DM_UseUltimate(edict_t *player)
 	round->ultimate_charge = 0;
 	round->charge_remainder = 0;
 	round->passive_remainder = 0;
-	int duration = DM_UltimateDuration(ultimate);
+	int duration = infected ? Z_UltimateDuration(ultimate) : DM_UltimateDuration(ultimate);
 	round->ultimate_end = duration ? level.framenum + duration * 10 : 0;
 	client->spawn_protect_framenum = 0;
 	/* Spend first so instant frags count towards the next charge. */
-	if (ultimate == ULT_SHOCKWAVE)
+	if (!infected && ultimate == ULT_SHOCKWAVE)
 	{
 		DM_Shockwave(player);
 	}
 	if ((player->svflags & SVF_BOT) && gi.cvar("bot_combat_debug", "0", 0)->value)
 	{
-		gi.dprintf("bot_ultimate slot=%d name=\"%s\"\n", (int)(player - g_edicts - 1), QM_UltimateName(ultimate));
+		gi.dprintf("bot_ultimate slot=%d name=\"%s\"\n", (int)(player - g_edicts - 1),
+			QM_UltimateName(ultimate, infected));
 	}
 }
 
@@ -452,8 +476,10 @@ DM_ResetTeamScores(void)
 void
 DM_ChangeScore(edict_t *player, int delta)
 {
-	if (dm_match_mode == MATCH_DEATHMATCH || (dm_match_mode == MATCH_HILL && delta > 0))
-		DM_AddPoints(player, delta);
+	if (dm_match_mode == MATCH_DEATHMATCH)
+		DM_AddPoints(player, delta * DM_ModeValue(delta > 0 ? MR_DM_FRAG : MR_DM_PENALTY));
+	else if (dm_match_mode == MATCH_HILL && delta > 0)
+		DM_AddPoints(player, delta * DM_ModeValue(MR_HILL_FRAG));
 }
 
 pp_team_t
@@ -465,10 +491,10 @@ DM_PlayerTeam(const edict_t *player)
 }
 
 void
-DM_AddTeamPoint(pp_team_t team)
+DM_AddTeamPoints(pp_team_t team, int points)
 {
 	if (team == PP_TEAM_GREEN || team == PP_TEAM_RED)
-		team_scores[team]++;
+		team_scores[team] += points;
 }
 
 void
@@ -494,10 +520,11 @@ DM_RecordDeath(edict_t *player)
 	{
 		deathmatch_round_t *round = &player->client->deathmatch_round;
 
-		if (player->client->loadout.ultimate != ULT_MOUNTED)
+		if (DM_IsZombie(player) || player->client->loadout.ultimate != ULT_MOUNTED)
 		{
 			round->ultimate_end = 0;
 		}
+		if (Z_HasMutation(player, MUT_BLOAT)) Z_Bloat(player);
 		if (DM_HasPerk(player, PERK_STRAPPED))
 		{
 			DM_DropFirecracker(player);
@@ -529,6 +556,12 @@ DM_RewardFrag(edict_t *player, edict_t *victim)
 	/* A kill from a projectile still in flight earns the base payout after death. */
 	if (player->health > 0 && !player->deadflag)
 	{
+		if (victim && victim != player && player->health < player->max_health)
+		{
+			int heal = dm_match_mode == MATCH_DEATHMATCH ? DM_ModeValue(MR_DM_HEAL) :
+				Z_HasMutation(player, MUT_FEAST) ? 50 : 0;
+			player->health = Q_min(player->max_health, player->health + heal);
+		}
 		reward += Q_min(round->streak, INT_MAX - reward);
 		DM_AddStat(&round->streak, 1);
 		round->stats[DM_STREAK] = Q_max(round->stats[DM_STREAK], round->streak);

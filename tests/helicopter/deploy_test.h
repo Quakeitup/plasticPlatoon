@@ -36,15 +36,83 @@ static void test_vehicle_charge(edict_t *player)
     assert(round->ultimate_charge == 1);
 }
 
+extern void P_FallingDamage(edict_t *ent);
+
+static void test_vehicle_timeouts(void)
+{
+    dm_match_mode = MATCH_ZOMBIES;
+    edict_t *player = deployment_player(ULT_HELICOPTER);
+    DM_UseUltimate(player);
+    edict_t *heli = PP_HelicopterBoardingTarget(player);
+    assert(heli && PP_HelicopterTryBoard(player));
+    edict_t *main = heli->chain, *tail = main->chain;
+    player->client->pers.selected_item = -1;
+    G_SetStats(player);
+    assert(player->client->ps.stats[STAT_VEHICLE_SECONDS] == 60);
+    heli->s.origin[2] += 1000;
+    for (int tick = 1; tick < 600; ++tick)
+    {
+        level.time = 10 + tick * FRAMETIME;
+        G_RunEntity(heli);
+        assert(heli->inuse && heli->health == 300 && heli->activator == player);
+    }
+    int before = explosions;
+    level.time = 70;
+    G_RunEntity(heli);
+    assert(explosions == before + 1 && !heli->inuse && !main->inuse && !tail->inuse);
+    assert(!player->target_ent && player->client->ps.pmove.pm_type == PM_NORMAL);
+    assert(player->s.origin[2] > 900 && player->velocity[2] > 0 && !player->groundentity);
+    assert(player->health == 100 && player->takedamage == DAMAGE_AIM);
+    player->s.modelindex = 255;
+    player->pain = player_pain;
+    P_FallingDamage(player);
+    assert(player->flags & FL_VEHICLE_EJECTED);
+    player->client->oldvelocity[2] = -1100;
+    player->velocity[2] = 0;
+    player->groundentity = g_edicts;
+    P_FallingDamage(player);
+    assert(player->health == 100 && !(player->flags & FL_VEHICLE_EJECTED));
+    P_FallingDamage(player); /* A later impact at the same speed still hurts. */
+    assert(player->health < 100);
+
+    player = deployment_player(ULT_BATTLE_TANK);
+    DM_UseUltimate(player);
+    edict_t *tank = PP_Tank_BoardingTarget(player);
+    assert(tank && PP_Tank_ClientThink(player, &(usercmd_t){.buttons = BUTTON_USE}));
+    PP_Tank_ReleaseDriver(player);
+    level.time = 60;
+    G_RunEntity(tank);
+    assert(tank->inuse && !tank->activator);
+    level.time = 70;
+    G_RunEntity(tank);
+    assert(!tank->inuse && explosions == before + 2 && player->health == 100);
+    player = deployment_player(ULT_BATTLE_TANK);
+    DM_UseUltimate(player);
+    tank = PP_Tank_BoardingTarget(player);
+    assert(tank);
+    level.time += 45;
+    G_RunEntity(tank);
+    assert(!tank->inuse && explosions == before + 2);
+    puts("Zombie mode airborne ejection, landing and abandoned tank explosion passed");
+}
+
 static void test_deployments(void)
 {
     deathmatch = &one;
     PP_Weapon_Init();
     DM_DeployPrecache();
+    test_vehicle_timeouts();
 
     edict_t *player = deployment_player(ULT_HELICOPTER);
     gclient_t *client = player->client;
     int empty = globals.num_edicts;
+    dm_match_mode = MATCH_ZOMBIES;
+    assert(DM_UltimateReady(player));
+    client->deathmatch_round.infected = true;
+    assert(!DM_UltimateReady(player) && !DM_DeployUltimate(player, ULT_HELICOPTER));
+    client->deathmatch_round.infected = false;
+    assert(globals.num_edicts == empty);
+    dm_match_mode = MATCH_DEATHMATCH;
     no_floor = 1;
     DM_UseUltimate(player);
     assert(globals.num_edicts == empty && client->deathmatch_round.ultimate_charge == 1200);
@@ -165,11 +233,36 @@ static void test_deployments(void)
 
     player = deployment_player(ULT_AIR_SUPPORT);
     client->v_angle[PITCH] = 45;
+    client->ps.gunindex = 1;
+    client->pers.selected_item = -1;
+    aimfix = &zero;
+    client->pers.weapon = FindItem("Mortar Cannon");
+    G_SetStats(player);
+    short *sight = client->ps.stats + PP_STRIKE_STAT(client->ps.stats);
+    assert(sight[0] == STRIKE_MORTAR && sight[1] == 46 && !sight[3]);
+    client->pers.weapon = FindItem("Pistol");
+    no_floor = 1;
+    G_SetStats(player);
+    assert(sight[0] == STRIKE_NO_PASS);
+    DM_UseUltimate(player);
+    assert(DM_UltimateReady(player) && globals.num_edicts == empty);
+    no_floor = 0;
+    G_SetStats(player);
+    assert(sight[0] == STRIKE_AIR && sight[1] == 46 && !sight[2] && !sight[3]);
     DM_UseUltimate(player);
     edict_t *strike = G_Find(NULL, FOFS(classname), "dm_air_support");
     assert(strike && strike->owner == player && strike->timestamp > level.time);
     assert(fabsf(strike->s.origin[0] - 46) < .01f);
     assert(globals.num_edicts == empty + 6);
+    for (int i = 0; i < 6; i++)
+    {
+        edict_t *bomb = &g_edicts[empty + i];
+        assert(bomb->s.renderfx & RF_PP_STRIKE);
+        assert(fabsf(bomb->s.origin[1] - (300 - 120*i)) < .01f);
+        assert(!i || bomb->timestamp > bomb[-1].timestamp);
+    }
+    G_SetStats(player);
+    assert(!sight[0]);
     DM_DeployDisconnect(player);
     assert(!G_Find(NULL, FOFS(classname), "dm_air_support"));
     puts("Ultimate deployment, boarding, use and cleanup passed");

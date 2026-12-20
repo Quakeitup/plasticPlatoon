@@ -1,0 +1,79 @@
+--- a/src/faces.c
++++ b/src/faces.c
+@@ -180,6 +180,9 @@
+     int32_t remaining;
+     int32_t i;
+
++    // Keep the first vertex as the common fan pivot even after multiple
++    // splits. A cyclic copy loses it at the second split, leaving a hole.
++    const int32_t pivot = superverts[base];
+     remaining = numsuperverts;
+     while (remaining > MAXEDGES) {
+         // must split into two faces, because of vertex overload
+@@ -191,7 +194,8 @@
+         node->faces = newf;
+
+         newf->numpoints = MAXEDGES;
+-        for (i = 0; i < MAXEDGES; i++)
++        newf->vertexnums[0] = pivot;
++        for (i = 1; i < MAXEDGES; i++)
+             newf->vertexnums[i] = superverts[(i + base) % numsuperverts];
+
+         f->split[1] = NewFaceFromFace(f);
+@@ -200,12 +204,13 @@
+         node->faces = f;
+
+         remaining -= (MAXEDGES - 2);
+-        base = (base + MAXEDGES - 1) % numsuperverts;
++        base = (base + MAXEDGES - 2) % numsuperverts;
+     }
+
+     // copy the vertexes back to the face
+     f->numpoints = remaining;
+-    for (i = 0; i < remaining; i++)
++    f->vertexnums[0] = pivot;
++    for (i = 1; i < remaining; i++)
+         f->vertexnums[i] = superverts[(i + base) % numsuperverts];
+ }
+
+--- a/src/polylib.c
++++ b/src/polylib.c
+@@ -23,6 +23,7 @@
+ #include "polylib.h"
+
+ extern int32_t numthreads;
++extern int32_t max_bounds;
+
+ // counters are only bumped when running single threaded,
+ // because they are an awefull coherence problem
+@@ -219,8 +220,10 @@
+
+     CrossProduct(vup, normal, vright);
+
+-    VectorScale(vup, BOGUS_RANGE, vup);
+-    VectorScale(vright, BOGUS_RANGE, vright);
++    // The world fits in a sphere of radius sqrt(3) * max_bounds. Starting
++    // at 2^20 instead loses precision as we clip small angled props.
++    VectorScale(vup, 2 * max_bounds, vup);
++    VectorScale(vright, 2 * max_bounds, vright);
+
+     // project a really big	axis aligned box onto the plane
+     w = AllocWinding(4);
+@@ -288,7 +291,7 @@
+     vec_t dists[MAX_POINTS_ON_WINDING + 4];
+     int32_t sides[MAX_POINTS_ON_WINDING + 4];
+     int32_t counts[3];
+-    static vec_t dot; // VC 4.2 optimizer bug if not static
++    vec_t dot;
+     int32_t i, j;
+     vec_t *p1, *p2;
+     vec3_t mid;
+@@ -389,7 +392,7 @@
+     vec_t dists[MAX_POINTS_ON_WINDING + 4];
+     int32_t sides[MAX_POINTS_ON_WINDING + 4];
+     int32_t counts[3];
+-    static vec_t dot; // VC 4.2 optimizer bug if not static
++    vec_t dot;
+     int32_t i, j;
+     vec_t *p1, *p2;
+     vec3_t mid;

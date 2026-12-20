@@ -40,16 +40,23 @@ edge clear if you want to preserve the deathmatch circuit. The wood door
 on the south wall is a landmark and a potential mission entrance for a
 single-player pass.
 
-Rebuild the edited MAP with Python 3, Pillow and q2tools-220. The builder
+Rebuild the edited MAP with Python 3, Pillow and the
+[patched map compiler](../tools/maps/patches/README.md). The builder
 stages compiler materials and runs full BSP, VIS and RAD. The release bake
-uses four light bounces, 48-unit patches, ambient 16 and 80° smoothing.
+uses four light bounces, 48-unit patches, ambient 16, 80° smoothing and a
+peak light level of 192.
 The builder packages the map and its `pp_window_yard` skybox in
 `baseq2/operation-tile-tide.pk3` and installs the pack into the portable
 build if `release/baseq2` exists.
 
 ```sh
 python3 tools/maps/build_bathroom.py
+python3 tools/maps/audit_edges.py baseq2/maps/pp_tile_tide.bsp --csv build/tile-tide-edges.csv
 ```
+
+Check the pink fan shell at (244, 743, 1088) and the striped conch at
+(1048, 182, 1088) on the high shelves. Their angled faces should meet
+without gaps. Both use the normal 4096-unit map bounds.
 
 Pass `--tool /path/to/q2tool` if the compiler is installed elsewhere. The
 original textures ship as PNGs and WALs. To regenerate just the textures

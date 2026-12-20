@@ -14,11 +14,32 @@ modes and resets an incompatible selection to Deathmatch. Co-op has its own setu
 | Zombies | 3 | No | Rounds won |
 | Capture the Flag | 4 | Yes | Captures |
 
+**Custom rules → Mode settings** lets hosts change each competitive mode
+independently. For example, turn off frag points in King of the Hill, heal
+on a kill in Deathmatch, or enable a health tie-break in Survival. The
+[mode settings guide](rulesets/README.md#mode-settings) lists the defaults,
+ranges and dedicated server commands. During a match, admins can use
+**Server → Game mode and rules**. Survival and Zombies changes start with
+the next round.
+
+Co-op hosts can adjust rescue rules alongside difficulty and friendly fire,
+including in split-screen. The same controls appear under **Game mode and
+rules** during co-op. The defaults give your squad 25 seconds to reach
+a downed teammate, require 2 seconds holding Use and restore 30% of maximum
+health. The dedicated server variables are `pp_coop_bleedout_seconds`,
+`pp_coop_revive_seconds` and `pp_coop_revive_health_percent`.
+
 Dedicated hosts can set `deathmatch 1`, `sv_matchmode` and `sv_team_deathmatch`
 (0 or 1) before loading a map. The server enforces the team setting for the
 two exclusive modes. `fraglimit` counts the score in the table. Zero disables
 that limit. `timelimit` still applies to the whole match in minutes. Use an
 updated client for markers, directions, round timers and infection colors.
+
+For Survival and Zombies, **Round limit** (`sv_roundlimit`) counts completed
+rounds, including draws. Zero leaves the round count open. The first limit
+reached ends the match. For exactly five rounds, set `sv_roundlimit 5`,
+`fraglimit 0` and `timelimit 0`. Players can look around during the opening
+countdown and start playing from those positions when the timer ends.
 
 At the end of a team match, the losing side hears the defeat music during
 the awards screen. Winners, spectators and tied teams hear the usual theme.
@@ -27,9 +48,12 @@ the music dips to 15% of its usual volume for flag captures, round wins and
 draws, then fades back up. When a score or time limit ends the match, the
 awards music takes over immediately, cutting short any remaining round cue.
 
-**King of the Hill** moves every 60 seconds among placed weapon pickups.
-Maps with fewer than two weapon sites also use deathmatch starts. Taking the
-pickup leaves the hill in place. Yellow is neutral, orange is contested,
+**King of the Hill** moves every 60 seconds by default. Set **Hill time (sec)**
+(`sv_hilltime`) to the desired interval, or use zero for a fixed hill.
+The hill uses stationary weapon pickups enabled by the current rules.
+Taking the weapon leaves the site eligible while it respawns. A single
+eligible site stays fixed. Maps without any eligible sites use deathmatch
+starts. Yellow is neutral, orange is contested,
 and green indicates solo control. Team control uses the team's color. Hold
 the ring uncontested for a full second to earn a point. Multiple teammates
 share credit and score one team point per second. Each enemy kill anywhere
@@ -44,26 +68,45 @@ disconnect, spectator entry or a team change.
 standing wins. Squads start together where space permits and swap ends each
 round. Late arrivals wait for the next round.
 
-**Zombies** picks one random zombie each round. That player starts with
-250 health and respawns with 250 for the rest of the round. Humans keep
-their colors and equipment until they die, even if a hazard kills them.
-They then respawn as zombies with 150 health. Late arrivals also join
-the zombies with 150 health.
+**Zombies** picks one random zombie each round by default. Everyone else starts
+human. When a human dies, even to a hazard, they respawn as a zombie.
+Late arrivals join the infected team. The default starting stats are
+125 health, 125% run speed, 150% jump height and immunity to fall damage.
 
-Look for a solid black silhouette with two bright red eyes. The eyes
-stay visible in darkness without lighting up nearby surfaces.
-All infected players wear this skin, even with `cl_noskins` enabled.
-In first person, zombies see black hands and a black knife.
-Your chosen color returns when you play as a human again.
+Survivors can pilot helicopters. A zombie with **Tentacles** can latch
+onto a vehicle without boarding it.
 
-Zombies run 25% faster and have unlimited respawns. They carry only a knife.
-Hold Jump and move straight into a wall to climb as high as it goes.
-Keep holding Jump to step onto the ledge, or release it to leap.
-One hit infects a human through armor and extra health. Spawn protection
-and invulnerability still work. Zombies cannot pick up weapons or ammo,
-throw grenades, use perks or ultimates, operate mounted guns or board vehicles.
+Zombies have unlimited respawns. Hold Attack to strike with your claws. Zombies cannot pick up
+weapons or ammo, operate mounted guns or board vehicles.
 
-Survivors win if anyone remains human when the three-minute timer runs out.
+Every zombie has a [Climbing Claw](zombies.md#climbing-claw). Aim at
+scenery, tap **Use** and stay grounded for one second. Tap **Use** again
+to let go. Each catch starts a 10-second cooldown.
+
+As a zombie, press **Enter** or open the match menu and choose **Quartermaster**.
+Equip up to **two mutations and one zombie ultimate** for your next spawn.
+You can also shop on the death screen. After match awards, survivors can
+prepare their infected loadout too.
+
+**Clawed Feet** unlocks unlimited climbing and wall-running. **Tentacles**
+upgrades the Climbing Claw to fire instantly and grab survivors.
+**Volatile Spores** gives you two splatter grenades per life.
+See [Zombies loadouts](zombies.md)
+for the full catalog, prices and controls.
+
+To configure abilities before hosting, open **Match Settings → Custom Rules**
+and choose **Zombie mutations** or **Zombie ultimates**. Both pages include
+an **Allow bots** switch. See [Zombies server rules](rulesets/README.md#zombies)
+for pricing, starting abilities and charge settings.
+
+During a Zombies match, admins can open **Server → Game mode and rules**
+or **Server → Bots**. Set each category to **Use ruleset**, **No bots** or
+**Off**. Changes apply at the start of the next round. Dedicated hosts
+can set `sv_zombie_mutations` and `sv_zombie_ultimates` to `1` (use ruleset,
+the default), `2` (exclude bots) or `0` (disable for everyone). Saving the
+server settings includes both values in `admin.cfg`.
+
+Survivors win if anyone remains human when the round timer runs out.
 Each surviving human earns a round win. Zombies win by infecting everyone.
 Each zombie except the last player converted earns a round win. The same
 rules apply with two players. Personal infections on the zombie HUD count
@@ -73,13 +116,30 @@ When one human remains, their HUD says **MARKED**. Zombies see a gold
 chevron above that survivor through walls and a direction on their HUD.
 
 Survival and Zombies require at least two players, including bots. Both teams
-must have players for team Survival. Unresolved Survival rounds end in a draw after
-three minutes. A fanfare and a shared banner announce the winning player
-or team during the four-second break. Zombies has its own victory music.
-Draws have a separate sound.
+must have players for team Survival. By default, both modes run for up to
+three minutes per round. Unresolved Survival rounds normally end in a draw.
+A fanfare and a shared banner announce the winning player or team during
+the round break (four seconds by default). Zombies has its own victory
+music. Draws have a separate sound.
 The host menu defaults to three wins, three captures or 100
 hill points. See the [custom rules and player progression guide](rulesets/README.md)
 for loadouts and progression.
+
+During the post-match Quartermaster, **Ready** opens a ranked list of
+players, scores and ready states. Use up and down to change pages and
+Fire to resume shopping. Once everyone is ready the next match starts
+after three seconds, or sooner if the 45-second shop timer runs out.
+
+When aiming a Mortar Cannon, look for a gold ring at the predicted impact.
+With a different weapon and Air Support ready, a green marker shows the
+center and direction of the bombing run. A red cross warns of an obstructed
+mortar launch or an invalid run. The mortar can still hit the ceiling.
+Air Support keeps its charge if there are no valid drops. Pulsing red rings
+warn nearby players where the bombs will fall, in order from left to right
+as seen by the caller.
+
+Soldiers use four voice variants assigned by player slot. Changing teams
+or skins keeps the same voice.
 
 In general running a Yamagi Quake II server is the same as running a
 Vanilla Quake2 server, so the old guides should still apply.
@@ -323,7 +383,9 @@ changed while bots are playing.
 | Brutal | 0.2 s | Very fast turns and tight tracking with some aim drift |
 
 Bots have to react again after losing sight of an opponent. All four settings
-use the same navigation, pickup rules, and weapons.
+use the same movement, pickup and weapon rules. In Zombies, higher difficulties
+favor direct climbs over long detours to jump pads. Hard and Brutal hunters
+also look for alternate landing spots when another zombie is climbing the same edge.
 
 In deathmatch, bots rank destinations by their current inventory, health,
 weapon preferences, and estimated travel distance. A bot can plan up to two
@@ -362,6 +424,8 @@ of their equipment before buying more tiers.
 With `bot_combat_debug 1`, look for `bot_shop` to see purchases and remaining
 balances and `bot_ultimate` to see activations. Run `python3 tests/bots/verify_roster.py`
 with the release build and asset pack to check all six specialist plans over two rounds.
+Run `python3 tests/bots/verify_loadouts.py` to check purchases and ultimate
+activations across map changes in Deathmatch and Zombies.
 
 ### How bots play objectives
 
@@ -369,9 +433,15 @@ with the release build and asset pack to check all six specialist plans over two
   even if the human stays quiet. The pack shares sightings and investigates
   sounds. The first zombie pursues directly. Others can approach from the
   sides or search near the last known position. The pack tracks the last
-  survivor's waypoint even without a sighting. When a zombie spots a
-  survivor, it closes the gap at a run and swings its knife once the
-  survivor is within reach. Walls block the strike.
+  survivor's waypoint even without a sighting. Bots with **Unnatural
+  Senses** can track every survivor's current position. Walls still block
+  attacks. Hunters prioritize visible survivors and aim for their floor
+  when climbing. They use **Tentacles** to pull survivors off ledges,
+  grapple scenery or latch onto vehicles. With **Wings** they prioritize
+  occupied helicopters and fly alongside to attack. They can also leap
+  to ledges, throw spores and activate ambush abilities on approach.
+  See [Zombies loadouts](zombies.md#bots)
+  for how they buy and use mutations and ultimates.
 * **Survivor bots in Zombies** follow a nearby player or group around a bot
   when everyone is computer-controlled. They look for supplies and high
   ground between fights. They fire while backing away at full speed, checking
@@ -382,15 +452,19 @@ with the release build and asset pack to check all six specialist plans over two
   teammate takes damage, nearby bots give priority to the attacker if they
   can see them. In Team Deathmatch and team Survival, one available bot can
   move over to help. Flag and hill assignments keep their destinations.
+* **Team Deathmatch and team Survival** form pairs. Each human player can
+  have one bot partner. Other bots pair up and patrol together, regrouping
+  if they get separated. An unpaired bot can patrol on its own.
 * **Capture the Flag** sends attackers to steal the flag and keeps a defender
   near home when enough bots are available. Teammates escort the carrier,
   intercept a thief or retrieve a dropped flag. Carriers head home to score.
 * **King of the Hill** sends solo bots to the current hill. Teams keep one
   bot on the hill and spread out nearby while they control it. They converge
   again when opponents contest it and move when the hill rotates.
-* **Survival** squads regroup around a human teammate or a healthy bot.
-  Wounded or outnumbered bots and the last two solo players keep more
-  distance and look for cover.
+* **Survival** bots gather supplies for four seconds, then alternate between
+  searching the map and restocking. They investigate recent sounds and
+  sightings. Wounded or outnumbered bots and the last two solo players
+  keep more distance in a fight and look for cover.
 
 Side approaches, defensive positions and cover use places recorded in the
 map's route graph. On a fresh map, bots may head straight for the objective
@@ -400,6 +474,12 @@ Use `bot_combat_debug 2` to log survivor retreat directions, the number of
 nearby threats tracked and whether the bot is firing as it moves.
 
 ### Bot tactics
+
+Bots watch the ledges above and below their routes. They can detour to
+Toy Room's ball or drum for a pickup or a chase. The planner simulates
+the launch, delays steering to clear overhangs and tries landing spots
+beside a player when the player blocks the direct route.
+Set `bot_combat_debug 1` to log launches as `bot_launch`.
 
 Bots can use Sticky Boots and the Grappling Hook to reach higher ground and
 open a Parachute on long falls. They wait for a suitable moment to spend a
@@ -529,6 +609,20 @@ after a fight and return to normal navigation if a turn stays blocked.
 
 ### Testing bots
 
+Run `python3 tests/bots/verify_playroom.py` with a built Linux release to
+test the climb from the TV shelf to the rocket launcher via the drum, then
+check that a bot dropped onto the ball steers out of the basket. At 10 and
+40 Hz, four zombies must infect a stationary survivor at each of eight
+holdouts on the full map. Unupgraded hunters must use the drum for four
+shelves and the ball for the couch. Three other cases give them 200
+Sprues and a full meter to buy and use Wings. A ninth holdout puts the
+survivor deep inside the bookcase against eight zombies at 20 Hz.
+
+Run `python3 tests/bots/verify_zombies.py` to test a long pull, a pull off
+the couch, a grapple onto the cushions and an attack on a moving, occupied
+helicopter at 10, 20 and 40 Hz. Both Play Room scripts need the Toy Room
+pack and a C compiler for the test server adapter.
+
 Run `python3 tests/bots/verify_tile_tide.py` on Linux with a built release
 and the Tile Tide pack. The check starts a clean CTF match at 10 and 40 Hz.
 One unopposed bot must steal the lower flag and score at the upper base.
@@ -551,7 +645,8 @@ python3 tests/bots/profile_sandbox.py --output /tmp/pp-bot-profile
 
 The loadout check follows two bots across a round change. It verifies
 separate balances, purchases, collection of Sprue Spree drops and an
-Ultraspeed activation.
+Ultraspeed activation. It also checks that infected bots buy and use
+their kits on first infection and keep them across a map change.
 
 The combat check starts a four-bot match and verifies damage from multiple
 bots, a normal scoreboard frag, and a sniper frag from the top perch after the

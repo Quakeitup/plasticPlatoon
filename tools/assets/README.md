@@ -52,6 +52,16 @@ Archive manifests record every entry's size/hash. MD2 skin and SP2 image
 references must resolve within the pack. Legacy male/grunt media has no exception
 and is excluded from both the source tree and its conversion inputs.
 
+## Player voices and Survival victory
+
+Player slots cycle through four voices. The first uses the existing
+`baseq2/sound/player/male` recordings. The other three use pitch, EQ and
+saturation variations of those recordings in `players/soldier/voice2`
+through `voice4`. The same script synthesizes the Survival bugle and snare
+cue in `sound/misc/round_win.wav`. Run
+`python3 tools/assets/build_player_sounds.py` to regenerate them, or add
+`--verify` to compare all outputs. Rebuild the asset pack after changes.
+
 ## Music
 
 The game streams Ogg Vorbis from `baseq2/music`. The menu plays
@@ -67,6 +77,17 @@ defeat track from the original stereo WAV, run
 `ffmpeg -i round_lost.wav -map_metadata -1 -c:a libvorbis -q:a 7 baseq2/music/round-lost.ogg`.
 
 ## Reproduce models and textures
+
+### Zombies
+
+The [Sculta sources and rebuild guide](sources/zombie/README.md) cover both
+body forms, desktop and VR claws, wings, tentacles, spores and boulders.
+The original 4×4 ability atlas in `sources/zombies/abilities.png` was generated
+with OpenAI image generation for Plastic Platoon. Run
+`python3 tools/assets/build_zombie_effects.py` with FFmpeg, NumPy and Pillow
+to compile its Quartermaster and HUD tiles and generate the fumes, gray rock
+dust and chips, vomit, puddle and splatter sprites. The compiled assets are
+checked in. Repack with `python3 tools/assets/build_overlay.py`.
 
 ### Modeling with Sculta
 

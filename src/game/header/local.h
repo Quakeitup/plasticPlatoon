@@ -81,6 +81,7 @@
 #define FL_COOP_TAKEN 0x00002000 /* Another client has already taken it */
 #define FL_FIRE_ONLY 0x00004000
 #define FL_NOFALL_CONTACT 0x00008000 /* hit a soft surface during this frame */
+#define FL_VEHICLE_EJECTED 0x00010000 /* cushion the first landing after ejection */
 #define FL_RESPAWN 0x80000000 /* used for item respawning */
 
 #define FRAMETIME 0.1
@@ -349,6 +350,7 @@ typedef struct
 
 	/* intermission state */
 	float intermissiontime; /* time the intermission was started */
+	float dm_ready_until;
 	char *changemap;
 	int intermission_state;
 	vec3_t intermission_origin;
@@ -557,6 +559,15 @@ extern int gibsthisframe;
 #define MOD_AIR_SUPPORT 43
 #define MOD_SHOCKWAVE 44
 #define MOD_RUN_OVER 45
+#define MOD_SMG 46
+#define MOD_CLAWS 47
+#define MOD_LUNGE 48
+#define MOD_FUMES 49
+#define MOD_BLOAT 50
+#define MOD_SPORE 51
+#define MOD_VOMIT 52
+#define MOD_BOULDER 53
+#define MOD_PUNCH 54
 #define MOD_FRIENDLY_FIRE 0x8000000
 
 /* Easier handling of AI skill levels */
@@ -740,6 +751,7 @@ void PP_HelicopterPilotCommand(edict_t *helicopter, const usercmd_t *cmd,
 		const vec3_t viewangles);
 void PP_HelicopterEnterPlayer(edict_t *pilot, edict_t *helicopter);
 void PP_HelicopterRestorePlayer(edict_t *pilot, const vec3_t exitpoint);
+void PP_VehicleEject(edict_t *player);
 void PP_HelicopterCamera(edict_t *helicopter, vec3_t camera);
 void PP_AimAssist_ResetClient(edict_t *ent);
 void PP_AimAssist_Update(edict_t *ent, const usercmd_t *cmd);
@@ -917,7 +929,9 @@ void G_ClearHeatSpots(void);
 void PP_ClearBurnCredit(edict_t *owner);
 void fire_mortar(edict_t *self, vec3_t start, vec3_t eye, vec3_t aimdir,
 		int damage, float damage_radius);
-void Mortar_FindTarget(edict_t *self, vec3_t eye, vec3_t aimdir, vec3_t target);
+qboolean Mortar_FindTarget(edict_t *self, vec3_t eye, vec3_t aimdir, vec3_t target);
+enum { AIR_MAX_BOMBS = 8 };
+int DM_AirTargets(edict_t *player, const vec3_t angles, vec3_t center, vec3_t points[AIR_MAX_BOMBS]);
 qboolean Mortar_PredictBlast(edict_t *self, vec3_t start, vec3_t eye, vec3_t aimdir, vec3_t blast);
 #define MORTAR_DAMAGE_RADIUS 480.0f
 #define MORTAR_IMPACT_TIME 1.6f /* from the shot to the strike */
@@ -1029,14 +1043,17 @@ void QM_ClearMapWeapons(void);
 void QM_RecordMapWeapon(const gitem_t *item);
 void QM_Enter(edict_t *ent);
 qboolean QM_CanShopDead(const edict_t *ent);
+qboolean QM_CanShopLive(const edict_t *ent);
 void QM_RespawnShopFrame(edict_t *ent);
-const char *QM_UltimateName(int id);
+const char *QM_UltimateName(int id, qboolean infected);
 void QM_Shortcut(edict_t *ent, const char *action);
 void QM_Input(edict_t *ent, const usercmd_t *cmd);
 qboolean QM_Frame(void);
 qboolean QM_CollectSprue(edict_t *player, qboolean discovery);
 void QM_AwardSprues(int amount, qboolean discovery);
 void QM_ApplyDeathmatchUpgrades(edict_t *ent);
+void QM_ApplyLoadout(gclient_t *client);
+void QM_BotZombieShop(edict_t *bot, qboolean spawning);
 void QM_TestUltimate(edict_t *ent, int id);
 int QM_DeathmatchArmorBonus(const gclient_t *client);
 void QM_CreditSprues(edict_t *player, int amount, qboolean discovery);
@@ -1064,7 +1081,9 @@ void DM_MountView(edict_t *player);
 float DM_MountBloom(const edict_t *mount);
 void DM_UseGrapple(edict_t *player, gitem_t *item);
 int DM_PreviewGrapple(edict_t *player, const vec3_t angles, short *stats);
+int DM_PreviewClawRelease(edict_t *player, const pmove_t *pm, const short *stats);
 void DM_MobilityInput(edict_t *player, pmove_t *pm);
+void DM_MobilityTraits(const edict_t *player, pmove_t *pm);
 void DM_MobilityResult(edict_t *player, pmove_t *pm);
 
 /* lagcomp.c */
@@ -1111,14 +1130,31 @@ void DM_RecordDeath(edict_t *player);
 qboolean DM_IsTeamMatch(void);
 qboolean DM_ScoreLimitHit(void);
 qboolean DM_TimeLimitHit(void);
+qboolean DM_RoundLimitHit(void);
+qboolean DM_OpeningCountdown(void);
 int DM_TeamScore(pp_team_t team);
 void DM_ResetTeamScores(void);
 void DM_ChangeScore(edict_t *player, int delta);
 void DM_AddPoints(edict_t *player, int points);
-void DM_AddTeamPoint(pp_team_t team);
+void DM_AddTeamPoints(pp_team_t team, int points);
 pp_team_t DM_PlayerTeam(const edict_t *player);
 void DM_ResetMode(void);
+int DM_ModeValue(pp_mode_id_t id);
+int DM_PendingRule(pp_mode_id_t id);
+int DM_RespawnDelay(void);
+int DM_StartingHealth(void);
 qboolean DM_IsZombie(const edict_t *player);
+qboolean DM_InfectedInPlay(const edict_t *player);
+qboolean DM_ZombieGear(const edict_t *player, qboolean mutation);
+qboolean Z_HasMutation(const edict_t *player, int mutation);
+qboolean Z_Active(const edict_t *player, int ultimate);
+qboolean Z_Throw(edict_t *player);
+void Weapon_Claws(edict_t *player);
+void Z_Frame(edict_t *player);
+void Z_EndUltimate(edict_t *player);
+void Z_Bloat(edict_t *player);
+qboolean Z_Activate(edict_t *player, int ultimate);
+void Z_ClearProjectiles(edict_t *owner);
 void DM_ZombieSpawn(edict_t *player);
 void DM_ModeFrame(void);
 void DM_ModeStats(edict_t *ent);
@@ -1265,6 +1301,7 @@ typedef struct
 	unsigned int input;
 	int ready_count;
 	int squad_size;
+	int score_page;
 	qboolean ready;
 	qboolean redraw;
 	char feedback[40];
@@ -1278,6 +1315,14 @@ typedef struct
 	int ultimate;
 	unsigned int preferred_perks;
 	int preferred_ultimate;
+	/* Zombie choices survive a return to the survivor team. */
+	unsigned int owned_mutations, owned_zombie_ultimates;
+	unsigned int mutations;
+	int zombie_ultimate;
+	unsigned int preferred_mutations;
+	int preferred_zombie_ultimate;
+	unsigned int bot_zombie_plan;
+	qboolean bot_zombie_plan_complete; /* Rotate at the next intermission, never on death. */
 	qboolean initialized;
 } dm_loadout_t;
 
@@ -1308,6 +1353,13 @@ typedef struct
 	unsigned int upgrades_bought; /* one tier per track across all visits this round */
 	int ultimate_charge; /* in server frames, preserved through respawns */
 	int ultimate_end;
+	int spores;
+	int throw_frame;
+	int claw_frame;
+	int lunge_frame;
+	int lunge_hold, lunge_recovery, rage_swing;
+	int zombie_active;
+	int pre_monster_health;
 	int tank_hint_until; /* zero before first boarding, negative after dismount */
 	qboolean verifying_navigation; /* sv bot_verify measures unassisted routes */
 	qboolean infected, in_round;
@@ -1459,14 +1511,22 @@ struct gclient_s
 
 	/* Deathmatch only, never saved. */
 	int spawn_protect_framenum; /* damage from others is absorbed until then */
-	qboolean respawn_shop;
+	qboolean respawn_shop; /* Private in-match shop, also open to living zombies. */
 	dm_loadout_t loadout;
+	/* Purchases edit the persistent kit. Keep the current life intact
+	 * until PutClientInServer clears these transient fields. */
+	qboolean zombie_gear_deferred;
+	unsigned life_mutations;
+	int life_zombie_ultimate;
 	qboolean ultraspeed_half_frame;
 	float grapple_ready;
 	float grapple_end;
+	int claw_windup; /* grounded command milliseconds left before launch */
 	int grapple_frame;
 	vec3_t grapple_tip, grapple_dir;
 	float grapple_remaining;
+	int grapple_target, grapple_life; /* tentacle target slot and life, or vehicle */
+	vec3_t grapple_offset;
 
 	/* Transient combat feedback (player/pp_feedback.c); never saved. */
 	pp_feedback_t feedback;
@@ -1480,6 +1540,11 @@ struct gclient_s
 	range_progress_t range_progress;
 	int rail_landing_frame; /* transient, skip duplicate carry on touchdown */
 };
+
+static inline unsigned Z_LifeMutations(const gclient_t *client)
+{
+	return client->zombie_gear_deferred ? client->life_mutations : client->loadout.mutations;
+}
 
 struct edict_s
 {
@@ -1573,7 +1638,10 @@ struct edict_s
 	int gib_health;
 	int deadflag;
 
-	float show_hostile;
+	union {
+		float show_hostile;
+		float vehicle_expires; /* drivable tanks and helicopters have no monster AI */
+	};
 	float powerarmor_time;
 
 	char *map; /* target_changelevel */
@@ -1630,6 +1698,22 @@ struct edict_s
 	moveinfo_t moveinfo;
 	monsterinfo_t monsterinfo;
 };
+
+/* The clock belongs to the hull. Changing drivers cannot restart it. */
+static inline void PP_VehicleStartTimer(edict_t *vehicle)
+{
+	if (!vehicle->vehicle_expires)
+		vehicle->vehicle_expires = level.time + 60.0f;
+	vehicle->activator->flags &= ~FL_VEHICLE_EJECTED;
+}
+
+static inline qboolean PP_VehicleExpired(edict_t *vehicle)
+{
+	/* An occupied vehicle from an older save has no deadline yet. */
+	if (!vehicle->vehicle_expires && vehicle->activator)
+		PP_VehicleStartTimer(vehicle);
+	return vehicle->vehicle_expires && level.time >= vehicle->vehicle_expires;
+}
 
 /*
  * Uncomment for check that exported functions declarations are same as in

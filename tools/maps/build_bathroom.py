@@ -15,7 +15,8 @@ from map_inventory import map_inventory
 
 
 def build_arena(name, sky_pattern, description, *, rad_subdiv=64, extra_files=(),
-                map_id=None, extra_textures=(), include_dm_config=True, rad_min=None):
+                map_id=None, extra_textures=(), include_dm_config=True, rad_min=None,
+                large_bounds=True, rad_maxlight=None):
     """Build an edited map without regenerating its brushes."""
     slug = name.replace('_', '-')
     map_id = map_id or f'pp_{name}'
@@ -43,10 +44,12 @@ def build_arena(name, sky_pattern, description, *, rad_subdiv=64, extra_files=()
         subprocess.run([
             sys.executable, str(ROOT / 'tools/performance/compile_map.py'),
             '--source', str(source), '--tool', args.tool,
-            '--basedir', str(assets), '--profile', 'release', '--large-bounds',
+            '--basedir', str(assets), '--profile', 'release',
+            *(['--large-bounds'] if large_bounds else []),
             '--threads', str(args.threads), '--build-dir', str(build),
             '--rad-subdiv', str(rad_subdiv), '--rad-ambient', '16', '--rad-smooth', '80',
             *(['--rad-min', str(rad_min)] if rad_min is not None else []),
+            *(['--rad-maxlight', str(rad_maxlight)] if rad_maxlight is not None else []),
             '--output-dir', str(stage),
         ], check=True)
         files = {bsp.as_posix(): stage / bsp.name}
@@ -72,7 +75,8 @@ def build_arena(name, sky_pattern, description, *, rad_subdiv=64, extra_files=()
 
 
 def main():
-    build_arena('tile_tide', 'pp_window_yard*.png', __doc__, rad_subdiv=48)
+    build_arena('tile_tide', 'pp_window_yard*.png', __doc__, rad_subdiv=48,
+                large_bounds=False, rad_maxlight=192, rad_min=0.0002)
 
 
 if __name__ == '__main__':

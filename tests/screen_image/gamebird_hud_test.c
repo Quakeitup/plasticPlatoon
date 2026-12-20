@@ -58,7 +58,7 @@ void Draw_PicScaled(int x, int y, const char *name, float scale)
     if (!strcmp(name, "i_health")) index = 0;
     if (!strcmp(name, "i_jacketarmor")) index = 1;
     if (!strcmp(name, "a_bullets")) index = 2;
-    if (!strcmp(name, "a_grenades") || !strcmp(name, "a_throwable_mine")) index = 3;
+    if (!strcmp(name, "a_grenades") || !strcmp(name, "a_throwable_mine") || !strcmp(name, "a_spores")) index = 3;
     if (index >= 0) { icon_x[index] = x; icon_y[index] = y; }
 }
 
@@ -89,7 +89,8 @@ void Draw_StretchPic(int x, int y, int w, int h, const char *name)
         if (!strcmp(name, range_medals[i])) range_badges[i] = y;
     if (!strcmp(name, "a_rockets")) tank_icons |= 1;
     if (!strcmp(name, "a_bullets")) tank_icons |= 2;
-    if (!strncmp(name, "pp_perk_", 8) || !strncmp(name, "pp_ult_", 7)) badges++;
+    if (!strncmp(name, "pp_perk_", 8) || !strncmp(name, "pp_ult_", 7) ||
+        !strncmp(name, "pp_mut_", 7) || !strncmp(name, "pp_zult_", 8)) badges++;
     if (!strncmp(name, "pp_qm_", 6)) Q_strlcpy(portrait, name, sizeof(portrait));
     if (check_bounds)
         assert(x >= 0 && y >= 0 && x + w <= viddef.width && y + h <= viddef.height);
@@ -114,7 +115,8 @@ void Draw_CharScaled(int x, int y, int c, float scale)
 void DrawStringScaled(int x, int y, const char *s, float scale)
 {
     Q_strlcpy(meter_label, s, sizeof(meter_label));
-    if (cl.frame.playerstate.pmove.pm_type == PM_VEHICLE)
+    if (cl.frame.playerstate.pmove.pm_type == PM_VEHICLE ||
+        (cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_HELICOPTER_PILOT))
     {
         assert(x >= 0 && x + strlen(s) * 8 * scale <= viddef.width);
         assert(y >= 0 && y + 8 * scale <= viddef.height);
@@ -320,6 +322,42 @@ static void test_loadout(void)
         "yv 192 string \"  Ready\" qmdm qmrules 4 55555 ";
     SCR_QMDrawMenu(expensive, &cl.qm_purchase, 0, 0, 240, 240, false, true);
     assert(strstr(rendered_text, "99999*"));
+
+    setup(240, 240);
+    char mutations[] = "qmmuts xv 16 yv 32 string2 \"150 Sprues\" "
+        "yv 150 string2 \"> Tentacles          EQUIPPED  250\" "
+        "yv 180 string \"Mutations 2/2\" yv 192 string \"  Ready\" qmdm qmrules 31 55555 ";
+    SCR_QMDrawMenu(mutations, &cl.qm_purchase, 0, 0, 240, 240, false, false);
+    assert(!strcmp(portrait, "pp_qm_mut_tentacles.jpg"));
+    assert(strstr(rendered_text, "Mutations 2/2") && strstr(rendered_text, "Z-ULTS"));
+    assert(strstr(rendered_text, "1-5 TABS") && strstr(rendered_text, "PERKS"));
+    setup(1152, 648);
+    char zombie_ults[] = "qmzults xv 16 yv 32 string2 \"10 Sprues\" "
+        "yv 114 string2 \"> Quantum Tunneling           250 *\" "
+        "yv 169 string \"Fire a spore. Teleport on impact.\" "
+        "yv 180 string \"Ultimate 0/1\" yv 192 string \"  Ready\" qmdm qmrules 24 55555 ";
+    SCR_QMDrawMenu(zombie_ults, &cl.qm_purchase, 0, 0, 1152, 648, true, false);
+    assert(!strcmp(portrait, "pp_qm_zult_quantum_tunneling.jpg"));
+    assert(strstr(rendered_text, "Quantum Tunneling") && strstr(rendered_text, "Teleport on impact"));
+    assert(strstr(rendered_text, "ZOMBIE ULTIMATES") && !strstr(rendered_text, "PERKS"));
+    setup(240, 240);
+    ps->stats[STAT_LAYOUTS] = LAYOUT_DEATHMATCH;
+    ps->stats[STAT_MATCH_MODE] = MATCH_ZOMBIES;
+    ps->stats[STAT_OBJECTIVE_A + 1] = 1;
+    ps->stats[STAT_DM_PERKS] = (1 << MUT_VOLATILE_SPORES) | (1 << MUT_UNNATURAL_SENSES);
+    ps->stats[STAT_DM_ULTIMATE] = ZULT_MONSTROSITY;
+    ps->stats[STAT_DM_CHARGE] = -30;
+    badges = 0;
+    SCR_DrawLoadoutHUD(ps, 0, 4, 32, .75f);
+    assert(badges == 3 && meter_fill == 36 && strstr(meter_label, "30s"));
+    ps->stats[STAT_DM_ULTIMATE] = ZULT_VOMIT;
+    ps->stats[STAT_DM_CHARGE] = -5;
+    SCR_DrawLoadoutHUD(ps, 0, 4, 32, .75f);
+    assert(meter_fill == 72 && strstr(meter_label, "5s"));
+    Q_strlcpy(cl.configstrings[CS_IMAGES + 4], "a_spores", MAX_QPATH);
+    ps->stats[STAT_GRENADES] = 2;
+    SCR_DrawGrenadeHUD(ps, 236, 4, .75f);
+    assert(!strcmp(digits, "2") && icon_x[3] >= 0);
     puts("Handheld perk selection, charge progress, ready flash and per-view hints passed");
 }
 
@@ -330,7 +368,16 @@ static void test_respawn_shop(void)
     ps->stats[STAT_LAYOUTS] = LAYOUT_DEATHMATCH | LAYOUT_RESPAWN_SHOP;
     SCR_DrawRespawnHint(ps, true, 0, 0, 240, 240);
     assert(strstr(rendered_text, "Fire to spawn") && strstr(rendered_text, "Start for Quartermaster"));
-    ps->stats[STAT_LAYOUTS] |= LAYOUT_QUARTERMASTER;
+    ps->stats[STAT_MATCH_MODE] = MATCH_ZOMBIES;
+    ps->stats[STAT_OBJECTIVE_A+1] = 1;
+    text_rows = text_length = 0;
+    SCR_DrawRespawnHint(ps, false, 0, 0, 240, 240);
+    assert(strstr(rendered_text, "Auto respawn") && strstr(rendered_text, "Enter for Quartermaster"));
+    ps->stats[STAT_LAYOUTS] = LAYOUT_DEATHMATCH | LAYOUT_LOCAL_SHOP | 1;
+    text_rows = text_length = 0;
+    SCR_DrawRespawnHint(ps, true, 0, 0, 240, 240);
+    assert(strstr(rendered_text, "Start > Quartermaster"));
+    ps->stats[STAT_LAYOUTS] = LAYOUT_DEATHMATCH | LAYOUT_RESPAWN_SHOP | LAYOUT_QUARTERMASTER;
     usercmd_t cmd = {.buttons = BUTTON_ATTACK};
     quartermaster_intro.active = false;
     SCR_QuartermasterInput(1, ps, &cmd);
@@ -342,6 +389,41 @@ static void test_respawn_shop(void)
     assert(!strstr(rendered_text, "COMPLETE") && strstr(rendered_text, "ESC BACK"));
 }
 
+static void test_climbing_claw(void)
+{
+    setup(240, 240);
+    check_bounds = true;
+    player_state_t *ps = &cl.frame.playerstate;
+    ps->stats[STAT_LAYOUTS] = LAYOUT_DEATHMATCH;
+    ps->stats[STAT_MATCH_MODE] = MATCH_ZOMBIES;
+    ps->stats[STAT_OBJECTIVE] = ROUND_LIVE;
+    ps->stats[STAT_OBJECTIVE_A + 1] = 1;
+    ps->stats[STAT_HEALTH] = 125;
+    ps->pmove.pm_flags = PMF_ON_GROUND;
+    keybindings['f'] = "+use";
+    SCR_DrawLoadoutHUD(ps, -1, 4, 32, .75f);
+    assert(!strcmp(meter_label, "Climbing Claw  [F]"));
+    ps->stats[STAT_CLIMBING_CLAW] = -7;
+    SCR_DrawLoadoutHUD(ps, -1, 4, 32, .75f);
+    assert(strstr(meter_label, "0.7s"));
+    ps->stats[STAT_CLIMBING_CLAW] = 99;
+    ps->pmove.pm_flags = PMF_GRAPPLING;
+    SCR_DrawLoadoutHUD(ps, 1, 124, 152, .375f);
+    assert(!strcmp(meter_label, "Release Claw  [F]"));
+    ps->pmove.pm_flags = 0;
+    SCR_DrawLoadoutHUD(ps, 1, 124, 152, .375f);
+    assert(!strcmp(meter_label, "Climbing Claw  10s"));
+    meter_label[0] = 0;
+    ps->stats[STAT_DM_PERKS] = 1 << MUT_TENTACLES;
+    SCR_DrawLoadoutHUD(ps, -1, 4, 32, .75f);
+    assert(!meter_label[0]);
+    ps->stats[STAT_DM_PERKS] = ps->stats[STAT_OBJECTIVE_A + 1] = 0;
+    SCR_DrawLoadoutHUD(ps, -1, 4, 32, .75f);
+    assert(!meter_label[0]);
+    keybindings['f'] = NULL;
+    puts("Climbing Claw binding, windup, release, cooldown and Tentacles replacement passed");
+}
+
 static void test_tank_hud(void)
 {
     setup(240, 240);
@@ -349,21 +431,29 @@ static void test_tank_hud(void)
     player_state_t *ps = &cl.frame.playerstate;
     ps->pmove.pm_type = PM_VEHICLE;
     ps->stats[STAT_TANK_HUD] = TANK_HUD_HINT;
+    ps->stats[STAT_VEHICLE_SECONDS] = 60;
     keybindings[K_MOUSE1] = "+attack";
     keybindings[K_MOUSE2] = "+ads";
     SCR_DrawVehicleHint(ps, -1, 0, 0, 240, 240, 1);
     assert(tank_icons == 3 && strstr(tank_text, "CANNONMouse 1"));
+    assert(strstr(tank_text, "EJECT IN 1:00"));
     assert(strstr(tank_text, "MACHINE GUNHold Mouse 2"));
     tank_text[0] = tank_icons = 0;
     ps->stats[STAT_TANK_HUD] = 60;
     ps->stats[STAT_TANK_MG_HEAT] = -70;
+    ps->stats[STAT_VEHICLE_SECONDS] = 5;
     SCR_DrawVehicleHint(ps, 1, 120, 120, 120, 120, 1);
     assert(tank_icons == 3 && strstr(tank_text, "RELOADING") && strstr(tank_text, "COOLING"));
     assert(!strstr(tank_text, "Mouse"));
+    assert(strstr(tank_text, "EJECT IN 0:05"));
     ps->stats[STAT_LAYOUTS] = LAYOUT_JEEP_DRIVER;
-    tank_icons = 0;
+    tank_text[0] = tank_icons = 0;
     SCR_DrawVehicleHint(ps, -1, 0, 0, 240, 240, 1);
-    assert(!tank_icons);
+    assert(!tank_icons && !strstr(tank_text, "EJECT"));
+    ps->pmove.pm_type = PM_NORMAL;
+    ps->stats[STAT_LAYOUTS] = LAYOUT_HELICOPTER_PILOT;
+    SCR_DrawVehicleHint(ps, 1, 120, 120, 120, 120, 1);
+    assert(strstr(tank_text, "EJECT IN 0:05") && strstr(tank_text, "Land to exit"));
     refdef_t view = {.x = 120, .y = 120, .width = 120, .height = 120};
     fills = 0;
     SCR_DrawTankReticle(&view, 60, 60);
@@ -439,6 +529,14 @@ static void test_round_results(void)
     stats[STAT_OBJECTIVE_A+1] = 0;
     SCR_DrawObjective(&cl.frame.playerstate, 0, 0, 640, 1);
     assert(strstr(meter_label, "MARKED"));
+    stats[STAT_MATCH_MODE] = MATCH_CTF;
+    stats[STAT_OBJECTIVE] = (PP_TEAM_GREEN << 4) | CTF_CARRYING | FLAG_TAKEN;
+    stats[STAT_OBJECTIVE_A] = 400;
+    SCR_DrawObjective(&cl.frame.playerstate, 0, 0, 640, 1);
+    assert(strstr(meter_label, "RECOVER OURS") && strstr(meter_label, "AHEAD"));
+    stats[STAT_OBJECTIVE] |= CTF_HOME_TARGET;
+    SCR_DrawObjective(&cl.frame.playerstate, 0, 0, 640, 1);
+    assert(strstr(meter_label, "GO HOME") && strstr(meter_label, "BEHIND"));
     check_bounds = false;
     puts("Round result banners, draws and match award priority passed");
 }
@@ -575,6 +673,7 @@ int main(void)
     assert(strstr(rendered_text, "ENTER CONTINUE") && !strstr(rendered_text, "NEW DRILL RECORD"));
     check_bounds = check_range_bounds = false;
     test_loadout();
+    test_climbing_claw();
     test_tank_hud();
 
     /* The debug graph must read consecutive samples after multiple wraps. */

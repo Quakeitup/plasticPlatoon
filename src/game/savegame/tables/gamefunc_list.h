@@ -695,6 +695,8 @@
 {"Mortar_Explode", (byte *)Mortar_Explode},
 {"Mortar_Touch", (byte *)Mortar_Touch},
 {"FirePuddle_Think", (byte *)FirePuddle_Think},
+{"Z_ProjectileThink", (byte *)Z_ProjectileThink},
+{"Z_ProjectileTouch", (byte *)Z_ProjectileTouch},
 {"Flame_Think", (byte *)Flame_Think},
 {"Flame_Touch", (byte *)Flame_Touch},
 {"fire_blaster", (byte *)fire_blaster},

@@ -467,6 +467,10 @@ CL_PrepRefresh(void)
 	CL_LoadClientinfo(&cl.baseclientinfo, "unnamed\\soldier/green");
 	/* A role material outside the selectable player color palette. */
 	cl.zombie_skin = R_RegisterSkin("models/players/zombie.png");
+	cl.zombie_body = R_RegisterModel("models/zombie/body.md2");
+	cl.zombie_monster = R_RegisterModel("models/zombie/monster.md2");
+	cl.zombie_wings = R_RegisterModel("models/zombie/wings.md2");
+	cl.zombie_fumes = R_RegisterModel("sprites/z_fumes.sp2");
 	cl.helicopter_cockpit = R_RegisterModel("models/vr/cockpit.md2");
 	cl.helicopter_needle = R_RegisterModel("models/vr/needle.md2");
 #ifdef PP_VR
@@ -789,7 +793,7 @@ V_RenderView(float stereo_separation)
 
 	SCR_DrawSurvivorMarker(&cl.refdef, cl.frame.playerstate.stats, SCR_GetHUDScale());
 	int rescue_target = cl.frame.playerstate.stats[STAT_COOP_TEAMMATE];
-	if (rescue_target > 0 && rescue_target < cl_numentities)
+	if (cl.frame.playerstate.stats[STAT_COOP_RESCUE] > 0 && rescue_target > 0 && rescue_target < cl_numentities)
 	{
 		SCR_DrawRescueMarker(&cl.refdef, &cl_entities[rescue_target],
 			cl.frame.serverframe, cl.lerpfrac, SCR_GetHUDScale());

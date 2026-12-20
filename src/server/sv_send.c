@@ -244,7 +244,7 @@ SV_SharedPresentationMessage(const sizebuf_t *message)
 			case TE_BFG_BIGEXPLOSION: case TE_BOSSTPORT: case TE_PLAIN_EXPLOSION:
 			case TE_CHAINFIST_SMOKE: case TE_TRACKER_EXPLOSION:
 			case TE_TELEPORT_EFFECT: case TE_DBALL_GOAL: case TE_NUKEBLAST:
-			case TE_WIDOWSPLASH: case TE_FLAME:
+			case TE_WIDOWSPLASH: case TE_FLAME: case TE_Z_SPORES: case TE_Z_BLOAT:
 				length = 8; break;
 			case TE_SPLASH: case TE_LASER_SPARKS: case TE_WELDING_SPARKS:
 			case TE_TUNNEL_SPARKS:

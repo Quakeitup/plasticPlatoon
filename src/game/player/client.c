@@ -302,74 +302,13 @@ player_pain(edict_t *self /* unused */, edict_t *other /* unused */,
 	 * a pain callback */
 }
 
-static qboolean
-IsFemale(edict_t *ent)
-{
-	char *info;
-
-	if (!ent)
-	{
-		return false;
-	}
-
-	if (!ent->client)
-	{
-		return false;
-	}
-
-	info = Info_ValueForKey(ent->client->pers.userinfo, "gender");
-
-	if (strstr(info, "crakhor"))
-	{
-		return true;
-	}
-
-	if ((info[0] == 'f') || (info[0] == 'F'))
-	{
-		return true;
-	}
-
-	return false;
-}
-
-static qboolean
-IsNeutral(edict_t *ent)
-{
-	char *info;
-
-	if (!ent)
-	{
-		return false;
-	}
-
-	if (!ent->client)
-	{
-		return false;
-	}
-
-	info = Info_ValueForKey(ent->client->pers.userinfo, "gender");
-
-	if (strstr(info, "crakhor"))
-	{
-		return false;
-	}
-
-	if ((info[0] != 'f') && (info[0] != 'F') && (info[0] != 'm') &&
-		(info[0] != 'M'))
-	{
-		return true;
-	}
-
-	return false;
-}
-
 void
-ClientObituary(edict_t *self, edict_t *inflictor /* unused */,
+ClientObituary(edict_t *self, edict_t *inflictor,
 		edict_t *attacker)
 {
 	int mod;
 	char *message;
-	char *message2;
+	const char *message2;
 	qboolean ff;
 
 	if (!self || !inflictor)
@@ -446,52 +385,38 @@ ClientObituary(edict_t *self, edict_t *inflictor /* unused */,
 			switch (mod)
 			{
 				case MOD_HELD_GRENADE:
-					message = "tried to put the pin back in";
+					message = "held a Hand Grenade too long";
 					break;
 				case MOD_PROX_MINE:
-					message = "got caught in their own mine blast";
+					message = "triggered their own Proximity Mine";
 					break;
 				case MOD_MORTAR:
-					message = "called a mortar strike on their own position";
+					message = "hit their own position with the Mortar Cannon";
 					break;
 				case MOD_AIR_SUPPORT:
-					message = "ran into their own air strike";
+					message = "ran into their own Air Support strike";
 					break;
+				case MOD_HANDGRENADE:
 				case MOD_HG_SPLASH:
-				case MOD_G_SPLASH:
-
-					if (IsNeutral(self))
-					{
-						message = "tripped on its own grenade";
-					}
-					else if (IsFemale(self))
-					{
-						message = "tripped on her own grenade";
-					}
-					else
-					{
-						message = "tripped on his own grenade";
-					}
-
+					message = inflictor->classname && !strcmp(inflictor->classname, "dm_firecracker") ?
+						"stepped on their own M60 Firecracker" : "stepped on their own Hand Grenade";
 					break;
+				case MOD_GRENADE:
+				case MOD_G_SPLASH:
+					message = "got too close to their own Grenade Launcher blast";
+					break;
+				case MOD_ROCKET:
 				case MOD_R_SPLASH:
-
-					if (IsNeutral(self))
-					{
-						message = "blew itself up";
-					}
-					else if (IsFemale(self))
-					{
-						message = "blew herself up";
-					}
-					else
-					{
-						message = "blew himself up";
-					}
-
+					message = inflictor->activator ? "was hit by their own vehicle rocket" :
+						"got too close to their own Rocket Launcher blast";
+					break;
+				case MOD_FLAME:
+				case MOD_FLAME_SPLASH:
+				case MOD_BURNING:
+					message = "caught fire from their own M1 Flamethrower";
 					break;
 				case MOD_BFG_BLAST:
-					message = "should have used a smaller gun";
+					message = "hit their own position with the Mortar Cannon";
 					break;
 				case MOD_TANK_DESTROYED:
 					message = "went down with their tank";
@@ -500,20 +425,7 @@ ClientObituary(edict_t *self, edict_t *inflictor /* unused */,
 					message = "went down with their jeep";
 					break;
 				default:
-
-					if (IsNeutral(self))
-					{
-						message = "killed itself";
-					}
-					else if (IsFemale(self))
-					{
-						message = "killed herself";
-					}
-					else
-					{
-						message = "killed himself";
-					}
-
+					message = "took their own life";
 					break;
 			}
 		}
@@ -540,17 +452,31 @@ ClientObituary(edict_t *self, edict_t *inflictor /* unused */,
 			switch (mod)
 			{
 				case MOD_BLASTER:
-					message = "was blasted by";
+					message = "was shot by";
+					message2 = DM_HasPerk(attacker, PERK_DUAL_PISTOLS) ? "'s Dual Pistols" : "'s Pistol";
 					break;
+				case MOD_CLAWS: case MOD_LUNGE: case MOD_FUMES: case MOD_BLOAT:
+				case MOD_SPORE: case MOD_VOMIT: case MOD_BOULDER: case MOD_PUNCH:
+				{
+					static const char *const names[] = {
+						"'s Claws", "'s Lunge", "'s Toxic Fumes", "'s Bloat",
+						"'s Volatile Spores", "'s Vomit", "'s Boulder", "'s Monstrous Punch"
+					};
+					message = "fell to";
+					message2 = names[mod - MOD_CLAWS];
+					break;
+				}
 				case MOD_KNIFE:
 					message = "was slashed by";
+					message2 = "'s Knife";
 					break;
 				case MOD_SHOTGUN:
 					message = "was gunned down by";
+					message2 = "'s Shotgun";
 					break;
 				case MOD_SSHOTGUN:
 					message = "was blown away by";
-					message2 = "'s super shotgun";
+					message2 = "'s Double Barrel Shotgun";
 					break;
 				case MOD_THUNDERHEAD:
 					message = "was blasted by";
@@ -563,92 +489,74 @@ ClientObituary(edict_t *self, edict_t *inflictor /* unused */,
 					message = "lost their jeep to";
 					break;
 				case MOD_MACHINEGUN:
-					message = "was machinegunned by";
+					message = "was shot by";
+					message2 = attacker->client->tank ? "'s tank machine gun" :
+						PP_HelicopterForPilot(attacker) ? "'s helicopter machine gun" : "'s Rifle";
+					break;
+				case MOD_SMG:
+					message = "was shot by";
+					message2 = "'s SMG";
 					break;
 				case MOD_CHAINGUN:
-					message = "was cut in half by";
-					message2 = "'s chaingun";
+					message = "was cut down by";
+					message2 = attacker->client->dm_mount ? "'s Mounted M60" : "'s Heavy Machinegun";
 					break;
 				case MOD_GRENADE:
-					message = "was popped by";
-					message2 = "'s grenade";
-					break;
 				case MOD_G_SPLASH:
-					message = "was shredded by";
-					message2 = "'s shrapnel";
+					message = "was hit by";
+					message2 = "'s Grenade Launcher";
 					break;
 				case MOD_ROCKET:
-					message = "ate";
-					message2 = "'s rocket";
-					break;
 				case MOD_R_SPLASH:
-					message = "almost dodged";
-					message2 = "'s rocket";
-					break;
-				case MOD_HYPERBLASTER:
-					message = "was melted by";
-					message2 = "'s hyperblaster";
+					message = "was hit by";
+					message2 = "'s Rocket Launcher";
+					if (inflictor->activator && inflictor->owner && inflictor->owner->classname)
+						message2 = !strcmp(inflictor->owner->classname, "monster_plastic_helicopter") ?
+							"'s helicopter rockets" : "'s tank cannon";
 					break;
 				case MOD_RAILGUN:
-					message = "was railed by";
+					message = "was picked off by";
+					message2 = "'s Sniper Rifle";
 					break;
 				case MOD_BFG_LASER:
-					message = "saw the pretty lights from";
-					message2 = "'s BFG";
-					break;
 				case MOD_BFG_BLAST:
-					message = "was disintegrated by";
-					message2 = "'s BFG blast";
-					break;
 				case MOD_BFG_EFFECT:
-					message = "couldn't hide from";
-					message2 = "'s BFG";
+				case MOD_MORTAR:
+					message = "was shelled by";
+					message2 = "'s Mortar Cannon";
 					break;
 				case MOD_HANDGRENADE:
-					message = "caught";
-					message2 = "'s handgrenade";
-					break;
+				case MOD_HELD_GRENADE:
 				case MOD_HG_SPLASH:
 					message = "didn't see";
-					message2 = "'s handgrenade";
+					message2 = inflictor->classname && !strcmp(inflictor->classname, "dm_firecracker") ?
+						"'s M60 Firecracker" : "'s Hand Grenade";
 					break;
 				case MOD_PROX_MINE:
 					message = "triggered";
-					message2 = "'s proximity mine";
-					break;
-				case MOD_MORTAR:
-					message = "was shelled by";
-					message2 = "'s mortar";
+					message2 = "'s Proximity Mine";
 					break;
 				case MOD_AIR_SUPPORT:
 					message = "was caught in";
-					message2 = "'s air strike";
+					message2 = "'s Air Support strike";
 					break;
 				case MOD_SHOCKWAVE:
 					message = "was swept away by";
-					message2 = "'s shockwave";
+					message2 = "'s Shockwave";
 					break;
 				case MOD_RUN_OVER:
 					message = "was run over by";
-					break;
-				case MOD_HELD_GRENADE:
-					message = "feels";
-					message2 = "'s pain";
 					break;
 				case MOD_TELEFRAG:
 					message = "tried to invade";
 					message2 = "'s personal space";
 					break;
+				case MOD_HYPERBLASTER:
 				case MOD_FLAME:
-					message = "was torched by";
-					message2 = "'s flamethrower";
-					break;
 				case MOD_FLAME_SPLASH:
-					message = "was burned in";
-					message2 = "'s fire";
-					break;
 				case MOD_BURNING:
-					message = "was cooked by";
+					message = "was torched by";
+					message2 = "'s M1 Flamethrower";
 					break;
 			}
 
@@ -821,7 +729,9 @@ player_die(edict_t *self, edict_t *inflictor, edict_t *attacker,
 	DM_LeaveMount(self);
 	PP_Jeep_ReleaseDriver(self);
 	PP_HelicopterExit(self, true);
-	self->client->ps.pmove.pm_flags &= ~PMF_ON_LADDER;
+	self->client->ps.pmove.pm_flags &= ~(PMF_ON_LADDER | PMF_GRAPPLING | PMF_CHUTE_OPEN | PMF_WALL_RUN);
+	self->client->ps.stats[STAT_GRAPPLE_FLIGHT] = 0;
+	self->client->claw_windup = 0;
 	int mod = meansOfDeath & ~MOD_FRIENDLY_FIRE;
 	qboolean instant = mod == MOD_TANK_DESTROYED || mod == MOD_JEEP_DESTROYED || mod == MOD_RUN_OVER;
 	if (instant ? Coop_WaitPlayer(self) : Coop_DownPlayer(self))
@@ -843,15 +753,21 @@ player_die(edict_t *self, edict_t *inflictor, edict_t *attacker,
 	self->s.sound = 0;
 	self->client->weapon_sound = 0;
 
-	self->maxs[2] = -8;
-
 	self->svflags |= SVF_DEADMONSTER;
 
 	if (!self->deadflag)
 	{
-		self->client->respawn_time = level.time + 1.0;
+		self->client->respawn_time = level.time + DM_RespawnDelay();
 		LookAtKiller(self, inflictor, attacker);
 		self->client->ps.pmove.pm_type = PM_DEAD;
+		/* Capture the body before DM_RecordDeath ends the ultimate, even
+		 * if the form changed since the last snapshot. */
+		if (DM_IsZombie(self))
+		{
+			self->s.renderfx = RF_IR_VISIBLE | RF_PP_INFECTED;
+			if (Z_Active(self, ZULT_MONSTROSITY))
+				self->s.renderfx |= RF_PP_MONSTER;
+		}
 		DM_RecordDeath(self);
 		MissionLog_Death(self, attacker, meansOfDeath & ~MOD_FRIENDLY_FIRE);
 		MatchLog_Kill(self, attacker, meansOfDeath & ~MOD_FRIENDLY_FIRE);
@@ -863,7 +779,10 @@ player_die(edict_t *self, edict_t *inflictor, edict_t *attacker,
 
 		if (deathmatch->value)
 		{
-			Cmd_Help_f(self); /* show scores */
+			if (self->client->respawn_shop)
+				self->client->quartermaster.redraw = true;
+			else
+				Cmd_Help_f(self); /* show scores */
 		}
 
 		/* clear inventory: this is kind of ugly, but
@@ -905,6 +824,7 @@ player_die(edict_t *self, edict_t *inflictor, edict_t *attacker,
 	else
 	{
 		/* normal death */
+		PM_DeadBounds(PM_DEAD, self->mins, self->maxs);
 		if (!self->deadflag)
 		{
 			static int i;
@@ -987,8 +907,7 @@ InitClientPersistant(gclient_t *client)
 	item = FindItem("Light Bullets");
 	client->pers.inventory[ITEM_INDEX(item)] = item->quantity;
 
-	client->pers.health = 100;
-	client->pers.max_health = 100;
+	client->pers.health = client->pers.max_health = DM_StartingHealth();
 
 	client->pers.max_bullets = 999;
 	client->pers.max_shells = 999;
@@ -1511,7 +1430,6 @@ body_die(edict_t *self, edict_t *inflictor /* unused */,
 					damage, GIB_ORGANIC);
 		}
 
-		self->s.origin[2] -= 48;
 		ThrowClientHead(self, damage);
 		self->takedamage = DAMAGE_NO;
 	}
@@ -1533,22 +1451,28 @@ CopyToBodyQue(edict_t *ent)
 
 	gi.unlinkentity(ent);
 	gi.unlinkentity(body);
+	/* A recycled slot may still be resting on the world, with a valid
+	 * link count, even when this death happened high above the floor. */
+	memset(body, 0, sizeof(*body));
+	G_InitEdict(body);
+	body->classname = "bodyque";
 	body->s = ent->s;
 	body->s.number = body - g_edicts;
+	if (body->s.modelindex == 255 && ent->client->anim_priority == ANIM_DEATH)
+		body->s.frame = ent->client->anim_end;
+	VectorCopy(ent->velocity, body->velocity);
+	VectorCopy(ent->avelocity, body->avelocity);
 
 	body->svflags = ent->svflags & ~SVF_BOT;
-	VectorCopy(ent->mins, body->mins);
-	VectorCopy(ent->maxs, body->maxs);
-	VectorCopy(ent->absmin, body->absmin);
-	VectorCopy(ent->absmax, body->absmax);
-	VectorCopy(ent->size, body->size);
+	PM_DeadBounds(body->s.modelindex == 255 ? PM_DEAD : PM_GIB, body->mins, body->maxs);
 	body->solid = ent->solid;
-	body->clipmask = ent->clipmask;
+	body->clipmask = MASK_SOLID;
 	body->owner = ent->owner;
-	body->movetype = ent->movetype;
+	/* Client effects may already have been cleared on the dead player. */
+	body->movetype = ent->movetype == MOVETYPE_BOUNCE ? MOVETYPE_BOUNCE : MOVETYPE_TOSS;
 
 	body->die = body_die;
-	body->takedamage = DAMAGE_YES;
+	body->takedamage = ent->takedamage;
 
 	gi.linkentity(body);
 }
@@ -1923,7 +1847,7 @@ PutClientAtSpawn(edict_t *ent, const vec3_t origin, const vec3_t angles)
 	ent->die = player_die;
 	ent->waterlevel = 0;
 	ent->watertype = 0;
-	ent->flags &= ~FL_NO_KNOCKBACK;
+	ent->flags &= ~(FL_NO_KNOCKBACK | FL_VEHICLE_EJECTED);
 	ent->svflags &= SVF_BOT;
 
 	VectorCopy(mins, ent->mins);
@@ -1961,7 +1885,7 @@ PutClientAtSpawn(edict_t *ent, const vec3_t origin, const vec3_t angles)
 	/* clear entity state values */
 	ent->s.effects = 0;
 	ent->s.modelindex = 255; /* will use the skin specified model */
-	ent->s.modelindex2 = 255; /* custom gun model */
+	ent->s.modelindex2 = DM_IsZombie(ent) ? 0 : 255; /* custom gun model */
 	ent->s.modelindex3 = 0;
 
 	/* sknum is player num and weapon number
@@ -2018,6 +1942,25 @@ PutClientAtSpawn(edict_t *ent, const vec3_t origin, const vec3_t angles)
 		client->ps.pmove.pm_type = PM_DEAD;
 		gi.linkentity(ent);
 		return;
+	}
+
+	if (DM_OpeningCountdown())
+	{
+		/* Normal spawns begin a little above their floor. Settle before
+		 * showing the countdown so release doesn't drop the camera. */
+		vec3_t end;
+		VectorCopy(ent->s.origin, end);
+		end[2] -= 64;
+		trace_t floor = gi.trace(ent->s.origin, mins, maxs, end, ent, MASK_PLAYERSOLID);
+		if (!floor.startsolid && !floor.allsolid && floor.fraction < 1 &&
+			floor.plane.normal[2] >= .7f && floor.ent && !floor.ent->client)
+		{
+			ent->s.origin[2] = ent->s.old_origin[2] = floor.endpos[2];
+			ent->groundentity = floor.ent;
+			ent->groundentity_linkcount = floor.ent->linkcount;
+		}
+		client->ps.pmove.origin[2] = (short)ceilf(ent->s.origin[2] * 8);
+		client->ps.pmove.pm_type = PM_FREEZE;
 	}
 
 	if (!origin && !recovering && !KillBox(ent))
@@ -2408,6 +2351,7 @@ ClientUserinfoChanged(edict_t *ent, char *userinfo)
 			DM_ModeLeave(ent);
 			gi.bprintf(PRINT_HIGH, "%s switched teams and respawned\n",
 				ent->client->pers.netname);
+			Z_ClearProjectiles(ent);
 			PP_RemoveOwnedMines(ent);
 			PP_ClearOwnedMortars(ent);
 			PutClientInServer(ent);
@@ -2566,6 +2510,7 @@ ClientDisconnect(edict_t *ent)
 	PP_RemoveOwnedMines(ent);
 	PP_ClearOwnedMortars(ent);
 	PP_ClearMountedRocketCredit(ent);
+	Z_ClearProjectiles(ent);
 	PP_ClearBurnCredit(ent);
 	if (deathmatch->value)
 	{
@@ -2804,6 +2749,28 @@ PP_HelicopterRestorePlayer(edict_t *pilot, const vec3_t exitpoint)
 	}
 }
 
+/* Both hulls enclose a standing player. Launch from the vacated space so
+ * ejection also works against walls or under a low ceiling. */
+void
+PP_VehicleEject(edict_t *player)
+{
+	pmove_state_t *pm = &player->client->ps.pmove;
+	player->groundentity = NULL;
+	player->flags |= FL_VEHICLE_EJECTED;
+	VectorSet(player->velocity, 0, 0, 270);
+	pm->pm_flags &= ~PMF_ON_GROUND;
+	for (int i = 0; i < 3; i++)
+	{
+		pm->origin[i] = player->s.origin[i] * 8;
+		pm->velocity[i] = player->velocity[i] * 8;
+	}
+	if (Coop_HasSavedBody(player))
+	{
+		player->svflags |= SVF_NOCLIENT;
+		gi.unlinkentity(player);
+	}
+}
+
 static qboolean
 ClientThinkHelicopter(edict_t *ent, usercmd_t *cmd)
 {
@@ -2915,6 +2882,31 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 	if (Base_Input(ent, ucmd))
 		return;
 
+	if (DM_OpeningCountdown() && !client->resp.spectator)
+	{
+		client->ps.pmove.pm_type = PM_FREEZE;
+		for (i = 0; i < 3; ++i)
+		{
+			client->resp.cmd_angles[i] = SHORT2ANGLE(ucmd->angles[i]);
+			client->v_angle[i] = SHORT2ANGLE((short)(ucmd->angles[i] + client->ps.pmove.delta_angles[i]));
+		}
+		client->v_angle[PITCH] = Q_clamp(client->v_angle[PITCH], -89, 89);
+		VectorCopy(client->v_angle, client->ps.viewangles);
+		return;
+	}
+
+	/* The private zombie menu never freezes the world or grants protection.
+	 * Run normal gravity and collisions without steering, grapple or fire. */
+	usercmd_t neutral;
+	qboolean browsing = client->respawn_shop && !ent->deadflag;
+	if (browsing)
+	{
+		QM_Input(ent, ucmd);
+		neutral = *ucmd;
+		neutral.forwardmove = neutral.sidemove = neutral.upmove = 0;
+		neutral.buttons = neutral.impulse = 0;
+		ucmd = &neutral;
+	}
 	pm_passent = ent;
 
 	if (client->coop_rescue.awaiting_redeploy)
@@ -3149,6 +3141,7 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 
 	client->oldbuttons = client->buttons;
 	client->buttons = ucmd->buttons;
+	if (browsing) return;
 	if (client->respawn_shop)
 	{
 		/* Keep corpse physics and button releases, but never latch a purchase as fire. */
@@ -3302,6 +3295,8 @@ ClientBeginServerFrame(edict_t *ent)
 		return;
 	}
 
+	if (DM_OpeningCountdown() && !client->resp.spectator)
+		return;
 	Base_Frame(ent);
 	DM_LoadoutFrame(ent);
 	if (client->tank || client->jeep || PP_HelicopterForPilot(ent))
@@ -3322,23 +3317,17 @@ ClientBeginServerFrame(edict_t *ent)
 	/* tick burn damage over time */
 	Player_TickBurn(ent);
 
+	if (client->respawn_shop)
+		QM_RespawnShopFrame(ent);
 	if (ent->deadflag)
 	{
-		if (dm_match_mode == MATCH_SURVIVAL)
+		if (client->respawn_shop || dm_match_mode == MATCH_SURVIVAL)
 			return;
 		if (dm_match_mode == MATCH_ZOMBIES)
 		{
 			if (level.time > client->respawn_time)
 				respawn(ent);
 			return;
-		}
-		if (client->respawn_shop)
-		{
-			QM_RespawnShopFrame(ent);
-			if (client->respawn_shop)
-			{
-				return;
-			}
 		}
 		/* wait for any button just going down */
 		if (level.time > client->respawn_time)

@@ -79,7 +79,8 @@ float CalcFov(float fov, float width, float height) { return atan(height / (widt
 struct image_s *CL_EnemyModelSkin(const char *path, int skin, int flags) { (void)path; (void)skin; (void)flags; return NULL; }
 struct image_s *CL_PlayerOwnedModelSkin(const clientinfo_t *ci, const char *path) { (void)ci; (void)path; return NULL; }
 struct image_s *CL_HelicopterPilotSkin(int playernum) { (void)playernum; return NULL; }
-struct image_s *CL_PlayerWeaponSkin(const clientinfo_t *ci, const char *path) { (void)ci; (void)path; return NULL; }
+static struct image_s *test_weapon_skin;
+struct image_s *CL_PlayerWeaponSkin(const clientinfo_t *ci, const char *path) { (void)ci; (void)path; return test_weapon_skin; }
 const clientinfo_t *CL_ColorClientinfo(int playernum) { return &cl.clientinfo[playernum]; }
 const char *CL_PlayerADSPic(const clientinfo_t *ci, const char *pic) { (void)ci; return pic; }
 struct image_s *CL_PlayerLinkedWeaponSkin(const clientinfo_t *owner, const clientinfo_t *source, int weapon) { (void)owner; (void)source; (void)weapon; return NULL; }
@@ -670,11 +671,16 @@ static void TestPrimaryViewHistory(void)
     assert(gun.frame==6 && gun.oldframe==5 && gun.backlerp==0.75f);
     cl.frame.playerstate.stats[STAT_MATCH_MODE]=MATCH_ZOMBIES;
     cl.frame.playerstate.stats[STAT_OBJECTIVE_A+1]=1;
+    test_weapon_skin=(struct image_s *)(uintptr_t)7;
+    strcpy(cl.configstrings[CS_MODELS+1],"models/zombie/claws.md2");
     assert(SS_AddSlotViewWeapon(0,&camera,&cl.frame.playerstate,&gun));
-    assert(gun.flags & RF_PP_INFECTED);
+    assert(!gun.skin && !(gun.flags & RF_PP_INFECTED));
+    assert(gun.frame==6 && gun.oldframe==5 && gun.backlerp==0.75f);
     cl.frame.playerstate.stats[STAT_OBJECTIVE_A+1]=0;
+    strcpy(cl.configstrings[CS_MODELS+1],"models/weapons/v_knife/tris.md2");
     assert(SS_AddSlotViewWeapon(0,&camera,&cl.frame.playerstate,&gun));
-    assert(!(gun.flags & RF_PP_INFECTED));
+    assert(gun.skin==test_weapon_skin && !(gun.flags & RF_PP_INFECTED));
+    test_weapon_skin=NULL;
     cl.frame.playerstate.stats[STAT_MATCH_MODE]=MATCH_DEATHMATCH;
     cl.frame.playerstate.pmove.origin[0]=300*8;
     assert(SS_GetPreviousPlayerState(host)==&cl.frame.playerstate);
@@ -1246,6 +1252,134 @@ static void TestPilotCockpit(void)
     puts("PASS helicopter cockpit and exterior visibility per viewport");
 }
 
+static void TestZombieFumes(void)
+{
+    /* Same path with the display slower and faster than the server. */
+    entity_t reference[6];
+    unsigned int count=0;
+    for (int step=100; step>=25; step/=4) {
+        ResetEffects();
+        ss_state.session_active=false;
+        cl.zombie_fumes=(struct model_s *)(uintptr_t)7;
+        cl.zombie_body=(struct model_s *)(uintptr_t)8;
+        cl_entities=test_entities[0];
+        cl_numentities=16;
+        cl_entity_parse_stream=test_streams[0];
+        cl.frame.num_entities=1;
+        centity_t *z=&cl_entities[2];
+        memset(z,0,sizeof(*z));
+        z->current.number=2;
+        z->current.modelindex=255;
+        z->current.renderfx=RF_PP_INFECTED|RF_PP_FUMES;
+        cl.playernum=0;
+        cl.serverframetime=step==100 ? 25 : 100;
+        for (int ms=0; ms<=600; ms+=step) {
+            cl.time=1000+ms;
+            cl.frame.serverframe=cl.time/cl.serverframetime;
+            z->current.origin[0]=ms*.2f;
+            z->prev=z->current;
+            test_streams[0][0]=z->current;
+            CL_QueueEntityEffects(&cl.frame,0);
+        }
+        CL_AddPacketEntities(&cl.frame);
+        assert(submitted_entities>=4 && submitted_entities<=7);
+        assert(entity_submissions[submitted_entities-1].model==cl.zombie_body);
+        assert(entity_submissions[0].origin[0]<75); /* a wake behind the runner */
+        assert(entity_submissions[submitted_entities-2].origin[0]>100);
+        if (step==100) {
+            count=submitted_entities-1;
+            memcpy(reference,entity_submissions,count*sizeof(entity_t));
+        } else {
+            assert(count==submitted_entities-1);
+            for (unsigned i=0; i<count; ++i) {
+                entity_t *p=&entity_submissions[i];
+                assert(p->model==cl.zombie_fumes && p->frame>=0 && p->frame<6);
+                assert(p->alpha>0 && p->alpha<.5f && p->skinnum<0);
+                for (int axis=0; axis<3; ++axis)
+                    assert(fabsf(p->origin[axis]-reference[i].origin[axis])<.001f);
+            }
+        }
+        /* A second view can be seeing a different snapshot of this player.
+         * Turning around and ducking must leave old wisps in place. */
+        z->current.origin[0]=-300;
+        z->prev=z->current;
+        test_streams[0][0]=z->current;
+        CL_QueueEntityEffects(&cl.frame,1);
+        cl.time+=100;
+        cl.frame.serverframe=cl.time/cl.serverframetime;
+        z->current.origin[0]=100;
+        z->current.frame=135;
+        z->prev=z->current;
+        test_streams[0][0]=z->current;
+        CL_QueueEntityEffects(&cl.frame,0);
+        ResetOutput();
+        CL_AddPacketEntities(&cl.frame);
+        assert(entity_submissions[0].origin[0]<90);
+        assert(entity_submissions[0].origin[2]>10);
+        assert(entity_submissions[submitted_entities-2].origin[2]<0);
+        /* Do not bridge even a short teleport. */
+        cl.time+=100;
+        ++cl.frame.serverframe;
+        z->current.origin[0]=180;
+        z->current.event=EV_PLAYER_TELEPORT;
+        z->prev=z->current;
+        test_streams[0][0]=z->current;
+        CL_QueueEntityEffects(&cl.frame,0);
+        ResetOutput();
+        CL_AddPacketEntities(&cl.frame);
+        for (unsigned i=0; i<submitted_entities-1; ++i)
+            assert(fabsf(entity_submissions[i].origin[0]-180)<23);
+        z->current.renderfx=RF_PP_INFECTED;
+        test_streams[0][0]=z->current;
+        ResetOutput();
+        CL_AddPacketEntities(&cl.frame);
+        assert(submitted_entities==1 && entity_submissions[0].model==cl.zombie_body);
+    }
+    puts("PASS Toxic Fumes follow the rendered path at 10 and 40 fps and reset on teleport");
+}
+
+static void TestBoulderImpact(void)
+{
+    byte buffer[32];
+    vec3_t pos={0,0,12}, normal={-1,0,0};
+    ResetEffects();
+    ss_state.session_active=false;
+    cl_mod_stone_dust=(struct model_s *)(uintptr_t)8;
+    cl_mod_stone_chip=(struct model_s *)(uintptr_t)9;
+    SZ_Init(&net_message,buffer,sizeof(buffer));
+    MSG_WriteByte(&net_message,TE_SPLASH);
+    MSG_WriteByte(&net_message,56);
+    MSG_WritePos(&net_message,pos);
+    MSG_WriteDir(&net_message,normal);
+    MSG_WriteByte(&net_message,SPLASH_BOULDER);
+    MSG_BeginReading(&net_message);
+    CL_ParseTEnt();
+    assert(net_message.readcount==net_message.cursize && sound_calls==1);
+    cl.time+=100;
+    CL_PrepareTEnts(); CL_PrepareParticles();
+    CL_AddTEnts(); CL_AddParticles();
+    assert(!submitted_lights && submitted_particles==56);
+    for (unsigned i=0; i<submitted_particles; ++i)
+        assert(submissions[i].color>=216 && submissions[i].color<255 && submissions[i].origin[0]<0);
+    unsigned clouds=0, chips=0;
+    for (unsigned i=0; i<submitted_entities; ++i) {
+        entity_t *e=&entity_submissions[i];
+        assert(e->origin[0]<0 && e->alpha>0);
+        if (e->model==cl_mod_stone_dust) ++clouds;
+        else if (e->model==cl_mod_stone_chip) ++chips;
+    }
+    assert(clouds && chips && clouds+chips==submitted_entities);
+    entity_t dust=entity_submissions[0], chip=entity_submissions[clouds];
+    cl.time+=100;
+    ResetOutput(); CL_PrepareTEnts(); CL_AddTEnts();
+    assert(entity_submissions[0].alpha<dust.alpha && entity_submissions[0].skinnum<dust.skinnum);
+    assert(entity_submissions[clouds].origin[2]-pos[2]<2*(chip.origin[2]-pos[2]));
+    cl.time+=800;
+    ResetOutput(); CL_PrepareTEnts(); CL_PrepareParticles(); CL_AddTEnts(); CL_AddParticles();
+    assert(!submitted_entities && !submitted_particles && !submitted_lights);
+    puts("PASS boulders eject gray grit, tumbling stone and expanding dust without fire or lights");
+}
+
 static void TestMultiplayerAttachments(void)
 {
     for (int view=0; view<4; view++) {
@@ -1290,12 +1424,41 @@ static void TestMultiplayerAttachments(void)
         ResetOutput();
         CL_AddPacketEntities(&cl.frame);
         assert(entity_submissions[1].skin==cl.zombie_skin && entity_submissions[0].skin!=cl.zombie_skin);
-        assert((entity_submissions[1].flags & RF_FULLBRIGHT) && !(entity_submissions[1].flags & RF_PP_INFECTED));
+        assert((entity_submissions[1].flags & RF_MINLIGHT) && !(entity_submissions[1].flags & RF_PP_INFECTED));
         cent->current.effects=test_streams[view][0].effects=EF_COLOR_SHELL;
         ResetOutput();
         CL_AddPacketEntities(&cl.frame);
         assert(entity_submissions[1].skin==cl.zombie_skin);
         cent->current.effects=test_streams[view][0].effects=0;
+        cl.zombie_body=(struct model_s *)(uintptr_t)4;
+        cl.zombie_monster=(struct model_s *)(uintptr_t)5;
+        cl.zombie_wings=(struct model_s *)(uintptr_t)6;
+        cl.zombie_fumes=(struct model_s *)(uintptr_t)7;
+        cent->current.renderfx=test_streams[view][0].renderfx=RF_PP_INFECTED|RF_PP_WINGS|RF_PP_INVISIBLE;
+        ResetOutput();
+        CL_AddPacketEntities(&cl.frame);
+        assert(submitted_entities==3 && chute->model==cl.model_draw[2]);
+        entity_t *wings=&entity_submissions[1], *body=&entity_submissions[2];
+        assert(wings->model==cl.zombie_wings && body->model==cl.zombie_body);
+        assert(!body->skin && !wings->skin);
+        assert(wings->origin[2]==body->origin[2]-12 && wings->oldorigin[2]==body->oldorigin[2]-12);
+        assert((body->flags & RF_TRANSLUCENT) && (wings->flags & RF_TRANSLUCENT));
+        assert(body->alpha>0 && body->alpha<.2f && wings->alpha==body->alpha);
+        assert(wings->frame>=0 && wings->frame<8 && wings->oldframe==(wings->frame+7)%8);
+        cent->current.frame=test_streams[view][0].frame=0; /* Standing again. */
+        cent->current.renderfx=test_streams[view][0].renderfx=RF_PP_INFECTED|RF_PP_WINGS;
+        ResetOutput();
+        CL_AddPacketEntities(&cl.frame);
+        assert(submitted_entities==3 && VectorCompare(wings->origin,body->origin));
+        assert(!(body->flags & RF_TRANSLUCENT) && !(wings->flags & RF_TRANSLUCENT));
+        cent->current.renderfx=test_streams[view][0].renderfx=RF_PP_INFECTED|RF_PP_MONSTER|RF_PP_FUMES;
+        ResetOutput();
+        CL_AddPacketEntities(&cl.frame);
+        assert(submitted_entities>=5 && submitted_entities<=8);
+        body=&entity_submissions[submitted_entities-1];
+        assert(body->model==cl.zombie_monster && !(body->flags & RF_TRANSLUCENT));
+        for (unsigned i=1; i<submitted_entities-1; ++i)
+            assert(entity_submissions[i].model==cl.zombie_fumes && entity_submissions[i].alpha<1);
         cent->current.renderfx=test_streams[view][0].renderfx=0;
         ResetOutput();
         CL_AddPacketEntities(&cl.frame);
@@ -1316,6 +1479,29 @@ static void TestMultiplayerAttachments(void)
         assert(submitted_entities==2 && chute->origin[0]==2.5f);
         assert(entity_submissions[1].origin[0]==2.5f && entity_submissions[1].oldorigin[0]==2.5f);
         assert(cent->lerp_origin[0]==2.5f);
+        /* Unnatural Senses follows the interpolated body in this viewport,
+         * never its canopy or the next viewport's player state. */
+        short *stats=cl.frame.playerstate.stats;
+        stats[STAT_MATCH_MODE]=MATCH_ZOMBIES;
+        stats[STAT_OBJECTIVE]=ROUND_LIVE;
+        stats[STAT_OBJECTIVE_A+1]=1;
+        stats[STAT_HEALTH]=125;
+        stats[STAT_DM_PERKS]=1 << MUT_UNNATURAL_SENSES;
+        cent->current.renderfx=test_streams[view][0].renderfx=RF_PP_SURVIVOR;
+        ResetOutput();
+        CL_AddPacketEntities(&cl.frame);
+        assert(submitted_entities==3 && !(entity_submissions[1].flags & RF_DEPTHHACK));
+        entity_t *shell=&entity_submissions[2];
+        assert(shell->model==entity_submissions[1].model && shell->origin[0]==2.5f);
+        int flags=RF_DEPTHHACK|RF_TRANSLUCENT|RF_SHELL_RED|RF_PP_SURVIVOR;
+        assert((shell->flags & flags)==flags && !(shell->flags & RF_WEAPONMODEL));
+        assert(shell->alpha>0 && shell->alpha<1);
+        stats[STAT_DM_PERKS]=0;
+        ResetOutput();
+        CL_AddPacketEntities(&cl.frame);
+        assert(submitted_entities==2);
+        memset(stats,0,sizeof(cl.frame.playerstate.stats));
+        cent->current.renderfx=test_streams[view][0].renderfx=0;
         memset(&cl.remote_motion,0,sizeof(cl.remote_motion));
         cl.playernum=view;
         cent->current.modelindex3=test_streams[view][0].modelindex3=0;
@@ -1426,7 +1612,7 @@ static void TestPerkProps(void)
     ResetOutput();
     cl_mod_grapple_cable=(struct model_s *)(uintptr_t)2;
     vec3_t start={0,0,5}, end={800,0,5};
-    CL_AddRope(NULL,start,end);
+    CL_AddRope(NULL,start,end,false);
     assert(submitted_entities>1 && submitted_entities<32 && !submitted_lights);
     assert(entity_submissions[submitted_entities/2].origin[2]<start[2]);
     for (unsigned i=0; i<submitted_entities; ++i) {
@@ -1476,7 +1662,85 @@ static void TestPerkProps(void)
     ResetOutput();
     CL_AddViewTEnts(NULL);
     assert(!submitted_entities);
-    puts("PASS animated fuse, sagging rope, hook flight per seat, release and stereo entity budget");
+
+    cl_mod_tentacle=(struct model_s *)(uintptr_t)4;
+    cl_mod_grabber=(struct model_s *)(uintptr_t)5;
+    cl_mod_climbing_claw=(struct model_s *)(uintptr_t)6;
+    cl_mod_sinew=(struct model_s *)(uintptr_t)7;
+    cl.frame.playerstate.stats[STAT_MATCH_MODE]=MATCH_ZOMBIES;
+    cl.frame.playerstate.stats[STAT_OBJECTIVE_A+1]=1;
+    cl.frame.playerstate.stats[STAT_GRAPPLE_FLIGHT]=GRAPPLE_OUTBOUND;
+    cl.frame.playerstate.stats[STAT_GRAPPLE_Z]=5*8;
+    cl.lerpfrac=.5f;
+    for(int slot=0;slot<2;++slot) {
+        ResetOutput();
+        cl_effect_render_slot=slot;
+        cl.frame.playerstate.stats[STAT_DM_PERKS]=0;
+        CL_AddLocalGrapple(NULL,vec3_origin);
+        assert(submitted_entities>2 && entity_submissions[0].model==cl_mod_climbing_claw);
+        assert(entity_submissions[0].origin[0]==(slot?130:150));
+        assert(entity_submissions[0].origin[2]==2.5f);
+        for(unsigned i=1;i<submitted_entities;++i) {
+            entity_t *link=&entity_submissions[i];
+            assert(link->model==cl_mod_sinew && link->frame>=0 && link->frame<48);
+            vec3_t axis,delta;
+            AngleVectors(link->angles,axis,NULL,NULL);
+            VectorMA(link->origin,link->frame+1,axis,delta);
+            if(i+1==submitted_entities) VectorMA(delta,16,axis,delta);
+            VectorSubtract(delta,entity_submissions[(i+1)%submitted_entities].origin,delta);
+            assert(VectorLength(delta)<1.01f);
+        }
+        ResetOutput();
+        cl.frame.playerstate.stats[STAT_DM_PERKS]=1 << MUT_TENTACLES;
+        CL_AddLocalGrapple(NULL,vec3_origin);
+        assert(submitted_entities>2 && entity_submissions[0].model==cl_mod_grabber);
+        assert(entity_submissions[0].frame==(cl.time/60)%6);
+        vec3_t forward,tip;
+        AngleVectors(entity_submissions[0].angles,forward,NULL,NULL);
+        VectorMA(entity_submissions[0].origin,14,forward,tip);
+        assert(fabsf(tip[0]-(slot?130:150))<.001f && fabsf(tip[2]-2.5f)<.001f);
+        for(unsigned i=1;i<submitted_entities;++i) {
+            assert(entity_submissions[i].model==cl_mod_tentacle);
+            vec3_t delta;
+            VectorSubtract(entity_submissions[i].origin,
+                entity_submissions[(i+1)%submitted_entities].origin,delta);
+            assert(VectorLength(delta)<=14.001f);
+        }
+    }
+    scene.num_entities=MAX_ENTITIES-1;
+    cl.lerpfrac=1;
+    cl.frame.playerstate.stats[STAT_GRAPPLE_FLIGHT]=GRAPPLE_VEHICLE;
+    CL_AddLocalGrapple(&scene,start);
+    entity_t *head=&entity_submissions[MAX_ENTITIES-1];
+    assert(scene.num_entities==MAX_ENTITIES && head->model==cl_mod_grabber);
+    assert(head->frame==3 && head->origin[0]==186 && head->origin[2]==5);
+    scene.num_entities=MAX_ENTITIES-1;
+    cl.frame.playerstate.stats[STAT_DM_PERKS]=0;
+    cl.frame.playerstate.stats[STAT_GRAPPLE_FLIGHT]=0;
+    cl.frame.playerstate.pmove.pm_flags=PMF_GRAPPLING;
+    CL_AddLocalGrapple(&scene,start);
+    assert(scene.num_entities==MAX_ENTITIES && head->model==cl_mod_climbing_claw);
+    assert(head->origin[0]==200 && head->origin[2]==5);
+    cl.frame.playerstate.pmove.pm_flags=0;
+    cl_entities=test_entities[1]; cl_numentities=16; cl.playernum=0;
+    cl_entities[2].current.renderfx=RF_PP_INFECTED;
+    CL_Beams_Set(&cl_beams[0],2,0,cl_mod_grapple_cable,start,end,NULL,BEAM_LIFETIME_MS);
+    VectorCopy(end,cl_beams[0].previous_tip);
+    ResetOutput();
+    CL_AddBeams();
+    assert(submitted_entities>2 && entity_submissions[0].model==cl_mod_grabber);
+    assert(entity_submissions[0].frame==3);
+    cl_entities[2].current.renderfx=RF_PP_INFECTED|RF_PP_CLIMBING_CLAW;
+    ResetOutput();
+    CL_AddBeams();
+    assert(submitted_entities>2 && entity_submissions[0].model==cl_mod_climbing_claw);
+    for(unsigned i=1;i<submitted_entities;++i)
+        assert(entity_submissions[i].model==cl_mod_sinew && entity_submissions[i].origin[2]==5);
+    cl_entities[2].current.renderfx=0;
+    ResetOutput();
+    CL_AddBeams();
+    assert(submitted_entities>2 && entity_submissions[0].model==cl_mod_grapple_hook);
+    puts("PASS animated fuse, human hook, Climbing Claw and Tentacles per seat, remote and stereo entity budget");
 }
 
 static void TestProjectilePresentation(void)
@@ -1784,6 +2048,7 @@ static void TestWidePlayerState(void)
 int main(void)
 {
     Swap_Init();
+    TestZombieFumes(); TestBoulderImpact();
     TestOccurrences(); TestParticleFrame(); TestAuthoredWeaponADS(); TestPlayerMuzzleFlashes(); TestDualPistolViews();
     TestCompactMuzzleLight(); TestScopedModelMuzzleFlashes(); TestMovingSplitViewMuzzle(); TestPrimaryViewHistory(); TestFlamethrowerAndMortarPresentation(); TestSniperSplitZoom(); TestGrenadeLauncherAndHandGrenadeFlashes(); TestSplitMuzzleScopes(); TestMuzzleModelMatrix(); TestAttachedPlayerMuzzleFlashes(); TestSoldierPlayerReports(); TestHeavyMuzzleFlash(); TestHelicopterMuzzleFlash(); TestFriendlyDropshipPresentation(); TestPilotCockpit(); TestMultiplayerAttachments(); TestPerkProps(); TestProjectilePresentation(); TestTrailInputs(); TestSpritePreparation(); TestBulletImpacts(); TestBeamViews(); TestMapTransition(); TestWidePlayerState();
     puts("All shared-effect production regressions passed.");

@@ -75,6 +75,32 @@ Number(json_value_t *obj, const char *key, int max, int *value)
 }
 
 static qboolean
+ReadZombieLoadout(json_value_t *profile, dm_loadout_t *kit)
+{
+	/* Version 1 records written before the zombie shop have no such object. */
+	json_value_t *obj = JSON_GetMember(profile, "zombie");
+	if (!obj)
+		return true;
+	int mutations, ultimates, equipped, ultimate;
+	if (!Number(obj, "owned_mutations", (1 << MUT_COUNT) - 1, &mutations) ||
+		!Number(obj, "owned_ultimates", (1 << ZULT_COUNT) - 1, &ultimates) ||
+		!Number(obj, "mutations", (1 << MUT_COUNT) - 1, &equipped) ||
+		!Number(obj, "ultimate", ZULT_COUNT - 1, &ultimate) ||
+		(equipped & ~mutations) || (ultimates & 1) || (ultimate && !(ultimates & (1 << ultimate))))
+		return false;
+	int slots = 0;
+	for (int bits = equipped; bits; bits &= bits - 1)
+		++slots;
+	if (slots > QM_MUTATION_SLOTS)
+		return false;
+	kit->owned_mutations = mutations;
+	kit->owned_zombie_ultimates = ultimates;
+	kit->preferred_mutations = equipped;
+	kit->preferred_zombie_ultimate = ultimate;
+	return true;
+}
+
+static qboolean
 ReadProfile(profile_t *p, gclient_t *cl)
 {
 	char path[MAX_OSPATH + 128], text[4096];
@@ -93,6 +119,7 @@ ReadProfile(profile_t *p, gclient_t *cl)
 		return false;
 
 	quartermaster_progress_t wallet = {0};
+	dm_loadout_t kit = {0};
 	int perks, ultimates, selected, ultimate, tier;
 	int totals[DM_METRIC_COUNT];
 	double seen = JSON_GetNumber(JSON_GetMember(obj, "last_seen"), -1);
@@ -101,7 +128,8 @@ ReadProfile(profile_t *p, gclient_t *cl)
 		Number(obj, "owned_perks", (1 << PERK_COUNT) - 1, &perks) &&
 		Number(obj, "owned_ultimates", (1 << ULT_COUNT) - 1, &ultimates) &&
 		Number(obj, "preferred_perks", (1 << PERK_COUNT) - 1, &selected) &&
-		Number(obj, "preferred_ultimate", ULT_COUNT - 1, &ultimate);
+		Number(obj, "preferred_ultimate", ULT_COUNT - 1, &ultimate) &&
+		ReadZombieLoadout(obj, &kit);
 	for (int i = 0; valid && i < QM_UPGRADE_COUNT; i++)
 	{
 		valid = Number(obj, pp_upgrades[i].key, QM_DM_TIERS, &tier);
@@ -123,10 +151,11 @@ ReadProfile(profile_t *p, gclient_t *cl)
 		return true;
 
 	cl->quartermaster.progress = wallet;
-	cl->loadout = (dm_loadout_t){
-		.owned_perks = perks, .owned_ultimates = ultimates,
-		.preferred_perks = selected, .preferred_ultimate = ultimate
-	};
+	kit.owned_perks = perks;
+	kit.owned_ultimates = ultimates;
+	kit.preferred_perks = selected;
+	kit.preferred_ultimate = ultimate;
+	cl->loadout = kit;
 	memcpy(p->totals, totals, sizeof(totals));
 	return true;
 }
@@ -213,6 +242,9 @@ WriteProfile(profile_t *p, const gclient_t *cl)
 	fprintf(file, "\",\n  \"sprues\": %d,\n  \"owned_perks\": %u,\n  \"owned_ultimates\": %u,"
 		"\n  \"preferred_perks\": %u,\n  \"preferred_ultimate\": %d",
 		wallet->sprues, kit->owned_perks, kit->owned_ultimates, kit->preferred_perks, kit->preferred_ultimate);
+	fprintf(file, ",\n  \"zombie\": {\"owned_mutations\": %u, \"owned_ultimates\": %u, "
+		"\"mutations\": %u, \"ultimate\": %d}", kit->owned_mutations, kit->owned_zombie_ultimates,
+		kit->preferred_mutations, kit->preferred_zombie_ultimate);
 	for (int i = 0; i < QM_UPGRADE_COUNT; i++)
 		fprintf(file, ",\n  \"%s\": %d", pp_upgrades[i].key, wallet->tier[i]);
 	for (int i = 0; i < DM_METRIC_COUNT; i++)

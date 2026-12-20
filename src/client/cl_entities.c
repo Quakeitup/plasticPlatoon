@@ -413,8 +413,14 @@ PP_ApplyBoss2HelicopterTransform(const entity_state_t *state,
 qboolean
 CL_IsKnifeEquipped(const player_state_t *ps)
 {
-	return ps && ps->gunindex > 0 && ps->gunindex < MAX_MODELS &&
-		!Q_stricmp(cl.configstrings[CS_MODELS + ps->gunindex], "models/weapons/v_knife/tris.md2");
+	/* Both melee weapons interpolate each swipe, disable aiming and can
+	 * be swung with a tracked controller. */
+	if (!ps || ps->gunindex <= 0 || ps->gunindex >= MAX_MODELS)
+		return false;
+	const char *model = cl.configstrings[CS_MODELS + ps->gunindex];
+	return !Q_stricmp(model, "models/weapons/v_knife/tris.md2") ||
+		!Q_stricmp(model, "models/zombie/claws.md2") ||
+		!Q_stricmp(model, "models/zombie/fists.md2");
 }
 
 static pp_weapon_type_t
@@ -520,7 +526,7 @@ CL_UsesModelADS(const player_state_t *ps)
 qboolean
 CL_DualPistols(const player_state_t *ps)
 {
-	return ps && (ps->stats[STAT_DM_PERKS] & (1 << PERK_DUAL_PISTOLS)) &&
+	return ps && !PP_InfectedView(ps->stats) && (ps->stats[STAT_DM_PERKS] & (1 << PERK_DUAL_PISTOLS)) &&
 		PP_DetectWeaponType(ps) == PP_WEAPON_M9_PISTOL;
 }
 
@@ -657,7 +663,7 @@ CL_MFlashTuneWeaponFileForGun(void)
 	if (strstr(gun_model, "v_rail")) return "w_railgun.md2";
 	if (strstr(gun_model, "v_bfg")) return "w_bfg.md2";
 	if (strstr(gun_model, "v_etf")) return "w_machinegun.md2";
-	if (CL_IsKnifeEquipped(ps)) return "w_knife.md2";
+	if (!Q_stricmp(gun_model, "models/weapons/v_knife/tris.md2")) return "w_knife.md2";
 
 	return "weapon.md2";
 }
@@ -1021,7 +1027,17 @@ CL_EntityEffects(entity_t *entity, centity_t *cent, const entity_state_t *s1,
 		}
 		else if (effects & EF_HYPERBLASTER)
 		{
-			if (effects & EF_TRACKER)
+			/* Continuous fire can stack six pools right under the camera.
+			 * Give the overlapping liquids a soft glow, preserving the floor. */
+			if ((effects & EF_TRACKER) && s1->modelindex > 0 &&
+				s1->modelindex < MAX_MODELS &&
+				!strcmp(cl.configstrings[CS_MODELS + s1->modelindex], "sprites/z_pool.sp2"))
+				CL_EntityEffectLight(draw_lights, ent.origin, 92, .032f, .11f, .008f);
+			else if ((effects & EF_TRACKER) && s1->modelindex > 0 &&
+				s1->modelindex < MAX_MODELS &&
+				!strcmp(cl.configstrings[CS_MODELS + s1->modelindex], "sprites/z_vomit.sp2"))
+				CL_EntityEffectLight(draw_lights, ent.origin, 110, .10f, .36f, .025f);
+			else if (effects & EF_TRACKER)
 			{
 				CL_EntityEffectLight(draw_lights, ent.origin, 200, 0, 1, 0);
 			}
@@ -1214,6 +1230,74 @@ CL_EquivalentEntityEffect(const entity_effect_task_t *task,
 		!memcmp(task->state, state, sizeof(*state));
 }
 
+/* Sample the actual displayed path once per view in the effects pass.
+ * A puff has a fixed birth position, even when the runner reverses course. */
+enum { FUME_COUNT = 6, FUME_INTERVAL = 100 };
+
+typedef struct
+{
+	int time, frame;
+	vec3_t last, birth[FUME_COUNT];
+} fume_trail_t;
+
+static fume_trail_t fume_trails[SS_MAX_LOCAL_PLAYERS][MAX_CLIENTS];
+
+static float
+CL_FumeHeight(int frame)
+{
+	return frame >= 135 && frame <= 172 ? -9 : 0;
+}
+
+void
+CL_ClearFumeTrails(void)
+{
+	memset(fume_trails, 0, sizeof(fume_trails));
+}
+
+static void
+CL_RecordFumes(int view, const entity_state_t *state, int frame, const vec3_t position)
+{
+	if (state->number < 1 || state->number > MAX_CLIENTS)
+		return;
+	fume_trail_t *trail = &fume_trails[view][state->number - 1];
+	if (!(state->renderfx & RF_PP_FUMES))
+	{
+		trail->frame = 0;
+		return;
+	}
+
+	int now = Q_max(cl.time, 0);
+	int elapsed = now - trail->time;
+	/* A single render can span several snapshots on fast servers. */
+	int frame_ms = cl.serverframetime > 0 ? cl.serverframetime : 100;
+	vec3_t origin, delta;
+	VectorCopy(position, origin);
+	origin[2] += CL_FumeHeight(state->frame);
+	VectorSubtract(origin, trail->last, delta);
+	if (!trail->frame || elapsed < 0 || elapsed > 250 || frame < trail->frame ||
+		frame - trail->frame > 1 + elapsed / frame_ms || DotProduct(delta, delta) > 112*112 ||
+		(frame != trail->frame && (state->event == EV_PLAYER_TELEPORT ||
+			state->event == EV_OTHER_TELEPORT)))
+	{
+		for (int i = 0; i < FUME_COUNT; ++i)
+			VectorCopy(origin, trail->birth[i]);
+	}
+	else if (elapsed)
+	{
+		/* Interpolate the emission instant, independent of display rate. */
+		int offset = state->number * 37;
+		int tick = (trail->time + offset) / FUME_INTERVAL + 1;
+		for (; tick <= (now + offset) / FUME_INTERVAL; ++tick)
+		{
+			float f = (tick * FUME_INTERVAL - offset - trail->time) / (float)elapsed;
+			VectorMA(trail->last, f, delta, trail->birth[tick % FUME_COUNT]);
+		}
+	}
+	VectorCopy(origin, trail->last);
+	trail->time = now;
+	trail->frame = frame;
+}
+
 void
 CL_QueueEntityEffects(frame_t *frame, int view_slot)
 {
@@ -1253,6 +1337,8 @@ CL_QueueEntityEffects(frame_t *frame, int view_slot)
 			CL_RemotePose(&cl.remote_motion, state->number, origin, NULL);
 		else if (CL_IsRailEntity(state))
 			CL_RemoteRailPose(&cl.remote_motion, state->number, origin, NULL);
+		if (state->modelindex == 255)
+			CL_RecordFumes(view_slot, state, frame->serverframe, origin);
 		if (!(state->effects & ~EF_ROTATE))
 		{
 			VectorCopy(origin, cent->lerp_origin);
@@ -1386,6 +1472,51 @@ CL_MarkerLine(vec3_t start, vec3_t end, int color, int width)
 	V_AddEntity(&beam);
 }
 
+/* Broken rings keep the point of impact readable against bright floors.
+ * Unlike a HUD overlay, these lines are depth-tested in both eyes. */
+static void
+CL_StrikeRing(const vec3_t point, int color, float radius, qboolean incoming)
+{
+	vec3_t a, b;
+	for (int i = 0; i < 12; ++i)
+	{
+		if (i % 3 == 0) continue;
+		float u = (i - .5f) * (M_PI / 6), v = (i + .5f) * (M_PI / 6);
+		VectorSet(a, point[0] + cosf(u)*radius, point[1] + sinf(u)*radius, point[2] + 3);
+		VectorSet(b, point[0] + cosf(v)*radius, point[1] + sinf(v)*radius, point[2] + 3);
+		CL_MarkerLine(a, b, color, incoming ? 4 : 2);
+	}
+	VectorCopy(point, a);
+	VectorCopy(point, b);
+	b[2] += incoming ? 34 : 14;
+	CL_MarkerLine(a, b, color, 3);
+}
+
+static void
+CL_StrikeSight(const player_state_t *ps)
+{
+	const short *s = ps->stats + PP_STRIKE_STAT(ps->stats);
+	if ((s[0] != STRIKE_MORTAR && s[0] != STRIKE_AIR) ||
+		(ps->stats[STAT_LAYOUTS] & (LAYOUT_QUARTERMASTER | LAYOUT_DM_AWARDS | LAYOUT_RESPAWN_SHOP)))
+		return;
+	vec3_t point = {s[1], s[2], s[3]};
+	qboolean air = s[0] == STRIKE_AIR;
+	int color = air ? 31 : 204;
+	CL_StrikeRing(point, color, air ? 26 : 18, false);
+	if (air)
+	{
+		vec3_t right, a, b;
+		AngleVectors(ps->viewangles, NULL, right, NULL);
+		point[2] += 4;
+		for (int side = -1; side <= 1; side += 2)
+		{
+			VectorMA(point, side * 34, right, a);
+			VectorMA(point, side * 72, right, b);
+			CL_MarkerLine(a, b, color, 3);
+		}
+	}
+}
+
 static void
 CL_AddObjectives(const short *stats)
 {
@@ -1402,6 +1533,12 @@ CL_AddObjectives(const short *stats)
 		int color = palette[tint];
 		const short *xyz = stats + STAT_OBJECTIVE_A + 3*i;
 		vec3_t base = {xyz[0], xyz[1], xyz[2]}, tip, edge;
+		if (!hill && (state & CTF_HOME_TARGET) && i + 1 != ((state >> 4) & 3))
+		{
+			/* The flag on this player would hide the destination. Mark home. */
+			CL_StrikeRing(base, palette[2-i], Q_clamp(stats[STAT_CTF_RADIUS], 32, 144), false);
+			continue;
+		}
 		qboolean carried = !hill && ((state >> (2*i)) & 3) == FLAG_TAKEN;
 		if (carried) base[2] += 36;
 		VectorCopy(base, tip);
@@ -1418,11 +1555,13 @@ CL_AddObjectives(const short *stats)
 		}
 		if (hill)
 		{
-			vec3_t prev = {base[0] + HILL_RADIUS, base[1], base[2]};
+			int radius = stats[STAT_OBJECTIVE_B+2];
+			if (radius < 64 || radius > 384) radius = HILL_RADIUS;
+			vec3_t prev = {base[0] + radius, base[1], base[2]};
 			for (int j = 1; j <= 24; ++j)
 			{
 				float angle = j * (2 * M_PI / 24);
-				VectorSet(edge, base[0] + HILL_RADIUS*cosf(angle), base[1] + HILL_RADIUS*sinf(angle), base[2]);
+				VectorSet(edge, base[0] + radius*cosf(angle), base[1] + radius*sinf(angle), base[2]);
 				CL_MarkerLine(prev, edge, color, 3);
 				VectorCopy(edge, prev);
 			}
@@ -1430,6 +1569,102 @@ CL_AddObjectives(const short *stats)
 		float pulse = 1 + .08f * sinf(cl.time * .004f);
 		V_AddLight(tip, (hill ? 360 : 190) * pulse, colors[tint][0], colors[tint][1], colors[tint][2]);
 	}
+}
+
+static void
+CL_AddZombieFumes(const entity_t *body, int flags, int number)
+{
+	if (!cl.zombie_fumes || number < 1 || number > MAX_CLIENTS)
+		return;
+	int slot = cl_effect_render_slot < 0 ? 0 : cl_effect_render_slot;
+	const fume_trail_t *trail = &fume_trails[slot][number - 1];
+	int now = Q_max(cl.time, 0);
+	int clock = now + number * 37;
+	int tick = clock / FUME_INTERVAL;
+	qboolean heavy = (flags & RF_PP_MONSTER) != 0;
+	vec3_t torso;
+	VectorCopy(body->origin, torso);
+	torso[2] += CL_FumeHeight(body->oldframe)*body->backlerp +
+		CL_FumeHeight(body->frame)*(1-body->backlerp);
+	for (int i = FUME_COUNT - 1; i >= 0; --i)
+	{
+		int birth = tick - i;
+		float t = (clock % FUME_INTERVAL + i * FUME_INTERVAL) /
+			(float)(FUME_COUNT * FUME_INTERVAL);
+		const float *start = trail->frame && trail->time == now ?
+			trail->birth[(birth + FUME_COUNT) % FUME_COUNT] : torso;
+		/* Young wisps follow the torso briefly. The older ones rise in
+		 * world space and dissipate before they trail beyond damage range. */
+		vec3_t delta;
+		VectorSubtract(start, torso, delta);
+		float follow = (1-t)*(1-t)*(1-t);
+		float distance = VectorLength(delta) * (1-follow);
+		float fade = Q_clamp((105-distance) / 48, 0.f, 1.f);
+		float alpha = Q_min(t*9, 1.f) * (1-t)*(1-t) * fade;
+		if (alpha < .015f)
+			continue;
+
+		float angle = (birth % 21) * (8 * 2*M_PI / 21) + number + .9f*t;
+		float drift = (heavy ? 16 : 8) + 14*t;
+		entity_t smoke = {.model = cl.zombie_fumes,
+			.flags = RF_TRANSLUCENT | RF_NOSHADOW | RF_FULLBRIGHT};
+		VectorMA(torso, 1-follow, delta, smoke.origin);
+		smoke.origin[0] += drift*cosf(angle);
+		smoke.origin[1] += drift*sinf(angle);
+		smoke.origin[2] += -5 + (heavy ? 44 : 31)*t + 3*sinf(2*angle);
+		VectorCopy(smoke.origin, smoke.oldorigin);
+		smoke.frame = (int)(6*t);
+		smoke.angles[ROLL] = (birth % 8)*45 + ((birth & 1) ? 35 : -35)*t;
+		smoke.skinnum = -(int)((heavy ? 112 : 86) + 136*t);
+		smoke.alpha = alpha * ((flags & RF_PP_INVISIBLE) ? .09f : .48f);
+		V_AddEntity(&smoke);
+	}
+}
+
+/* Apply form changes to this submission only, so the original soldier
+ * and weapon skins are intact when players change sides next round. */
+static void
+CL_ZombieBody(entity_t *ent, int flags, int number)
+{
+	qboolean monster = (flags & RF_PP_MONSTER) != 0;
+	struct model_s *body = monster ? cl.zombie_monster : cl.zombie_body;
+	ent->flags = (ent->flags & ~RF_PP_INFECTED) | RF_MINLIGHT;
+	if (body)
+	{
+		ent->model = body;
+		ent->skin = NULL;
+		ent->skinnum = 0;
+		if (!monster && ent->oldframe >= 198) ent->oldframe = ent->frame;
+		if (!monster && ent->frame >= 198) ent->frame = ent->oldframe = 0;
+	}
+	else if (cl.zombie_skin)
+		ent->skin = cl.zombie_skin;
+	if (flags & RF_PP_INVISIBLE)
+	{
+		ent->flags |= RF_TRANSLUCENT | RF_NOSHADOW;
+		ent->alpha = .11f;
+	}
+	if ((flags & RF_PP_WINGS) && cl.zombie_wings)
+	{
+		entity_t wings = *ent;
+		wings.model = cl.zombie_wings;
+		if (ent->frame >= 135 && ent->frame <= 172)
+		{
+			wings.origin[2] -= 12;
+			wings.oldorigin[2] -= 12;
+		}
+		wings.skin = NULL;
+		wings.frame = (cl.time / 65) % 8;
+		wings.oldframe = (wings.frame + 7) % 8;
+		wings.backlerp = 1 - (cl.time % 65) / 65.f;
+		V_AddEntity(&wings);
+	}
+	/* Only the red eyes reflect light on the otherwise black body.
+	 * Keep them visible in shadow without brightening the wings. */
+	if (body || cl.zombie_skin)
+		ent->flags |= RF_FULLBRIGHT;
+	if (flags & RF_PP_FUMES)
+		CL_AddZombieFumes(ent, flags, number);
 }
 
 void
@@ -1454,6 +1689,7 @@ CL_AddPacketEntities(frame_t *frame)
 		CL_AddHelicopterCockpit(&cl_entities[helicopter]);
 
 	CL_AddObjectives(frame->playerstate.stats);
+	CL_StrikeSight(&frame->playerstate);
 
 	/* bonus items rotate at a fixed rate */
 	autorotate = anglemod(cl.time * 0.1f);
@@ -1477,6 +1713,12 @@ CL_AddPacketEntities(frame_t *frame)
 			continue;
 		cent = &cl_entities[s1->number];
 
+		if (s1->renderfx & RF_PP_STRIKE)
+		{
+			CL_StrikeRing(s1->origin, 180, 34 + 5 * sinf(cl.time * .012f), true);
+			continue;
+		}
+
 		if (CL_IsMount(s1))
 		{
 			CL_AddMount(cent);
@@ -1484,7 +1726,7 @@ CL_AddPacketEntities(frame_t *frame)
 		}
 
 		effects = s1->effects;
-		renderfx = s1->renderfx;
+		renderfx = s1->renderfx & ~RF_PP_SURVIVOR;
 		boss2 = PP_IsBoss2Helicopter(s1);
 		/* The dropship carries RF_FRAMELERP, but old_origin can be stale.
 		 * Use snapshot interpolation so both meshes share one moving pose. */
@@ -1862,17 +2104,23 @@ CL_AddPacketEntities(frame_t *frame)
 			CL_FirecrackerLight(&ent, s1->number);
 
 		PP_ApplySoldierBodyTrial(s1, &ent);
-		/* Use the server's infection bit, even with cl_noskins or a temporary
-		 * powerup shell. Older asset packs fall back to a black silhouette.
-		 * Only override this body submission, never the shared clientinfo. */
-		if (s1->modelindex == 255 && (renderfx & RF_PP_INFECTED) && cl.zombie_skin)
+		if (s1->modelindex == 255 && (renderfx & RF_PP_INFECTED))
 		{
-			ent.skin = cl.zombie_skin;
+			CL_ZombieBody(&ent, renderfx, s1->number);
 			renderfx &= ~RF_PP_INFECTED;
-			ent.flags = (ent.flags & ~RF_PP_INFECTED) | RF_FULLBRIGHT;
 		}
 		/* add to refresh list */
 		V_AddEntity(&ent);
+
+		/* Submit a separate shell at the interpolated pose so the ordinary
+		 * body and any linked gun retain normal depth in every viewport. */
+		if ((s1->renderfx & RF_PP_SURVIVOR) && PP_UnnaturalSenses(frame->playerstate.stats))
+		{
+			entity_t shell = ent;
+			shell.flags = RF_PP_SURVIVOR | RF_SHELL_RED | RF_TRANSLUCENT | RF_DEPTHHACK | RF_NOSHADOW;
+			shell.alpha = 0.42f;
+			V_AddEntity(&shell);
+		}
 
 		/* color shells generate a seperate entity for the main model */
 		if (effects & EF_COLOR_SHELL)
@@ -2337,7 +2585,7 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops, entity_t *view_w
 		base_origin, base_angles, gun.origin, gun.angles);
 
 	gun.flags = RF_MINLIGHT | RF_DEPTHHACK | RF_WEAPONMODEL;
-	if (PP_InfectedView(ps->stats)) gun.flags |= RF_PP_INFECTED;
+	if (PP_InfectedView(ps->stats)) gun.skin = NULL;
 	gun.backlerp = 1.0f - gun_lerp;
 	if (dual)
 	{

@@ -416,6 +416,7 @@ set(Game-Source
 	${GAME_SRC_DIR}/player/modes.c
 	${GAME_SRC_DIR}/player/deathmatch.c
 	${GAME_SRC_DIR}/player/deploy.c
+	${GAME_SRC_DIR}/player/zombie.c
 	${GAME_SRC_DIR}/player/mobility.c
 	${GAME_SRC_DIR}/player/mission_log.c
 	${GAME_SRC_DIR}/player/pp_feedback.c

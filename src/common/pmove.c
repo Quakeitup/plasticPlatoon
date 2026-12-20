@@ -499,6 +499,14 @@ PM_AddCurrents(vec3_t wishvel)
 	}
 }
 
+static float
+PM_InfectedSpeed(void)
+{
+	int percent = pm->zombie_speed_percent > 0 ? pm->zombie_speed_percent : 125;
+	if (pm->s.pm_flags & PMF_ULTRASPEED) percent += 50;
+	return percent / 100.0f;
+}
+
 static void
 PM_WaterMove(void)
 {
@@ -529,6 +537,11 @@ PM_WaterMove(void)
 	VectorCopy(wishvel, wishdir);
 	wishspeed = VectorNormalize(wishdir);
 
+	if (pm->zombie)
+	{
+		wishspeed *= PM_InfectedSpeed();
+		maxspeed *= PM_InfectedSpeed();
+	}
 	if (wishspeed > maxspeed)
 	{
 		wishspeed = maxspeed;
@@ -651,7 +664,7 @@ PM_WallRun(const vec3_t dir, float speed, vec3_t normal)
 	qboolean running = (pm->s.pm_flags & PMF_WALL_RUN) != 0;
 
 	pm->s.pm_flags &= ~PMF_WALL_RUN;
-	if ((!pm->zombie && !(pm->s.pm_flags & PMF_STICKY_BOOTS)) ||
+	if (!(pm->s.pm_flags & PMF_STICKY_BOOTS) ||
 		(pm->s.pm_flags & (PMF_CHUTE_OPEN | PMF_TIMED)))
 		return false;
 
@@ -696,14 +709,14 @@ PM_WallRun(const vec3_t dir, float speed, vec3_t normal)
 	}
 
 	float yaw = atan2f(normal[1], normal[0]) * (180.0f / M_PI);
-	if (!running && (pm->s.pm_flags & PMF_BOOTS_SPENT) &&
+	if (!running && !pm->zombie && (pm->s.pm_flags & PMF_BOOTS_SPENT) &&
 		fabsf(PM_LadderAngleDelta(yaw, PM_LadderTimeToYaw(pm->s.pm_time))) < 35)
 		return false;
 
 	float into = -DotProduct(dir, normal);
 	if (into >= WALL_CLIMB_DOT)
 	{
-		/* Zombies keep climbing while pushing into the wall. Ordinary
+		/* Clawed Feet keep climbing while pushing into the wall. Ordinary
 		 * boots lose lift after about 210 units from first contact. */
 		if (!running || pm->zombie)
 		{
@@ -725,7 +738,12 @@ PM_WallRun(const vec3_t dir, float speed, vec3_t normal)
 		vec3_t along;
 		VectorMA(dir, into, normal, along);
 		VectorNormalize(along);
-		if (!running || pml.velocity[2] > 150)
+		if (pm->zombie)
+		{
+			/* Hold altitude on an unlimited sideways wall run. */
+			pml.velocity[2] = running ? 0 : 150;
+		}
+		else if (!running || pml.velocity[2] > 150)
 		{
 			pml.velocity[2] = 150;
 		}
@@ -735,7 +753,8 @@ PM_WallRun(const vec3_t dir, float speed, vec3_t normal)
 		}
 		pml.velocity[0] = along[0] * speed;
 		pml.velocity[1] = along[1] * speed;
-		pml.velocity[2] -= 250 * pml.frametime;
+		if (!pm->zombie)
+			pml.velocity[2] -= 250 * pml.frametime;
 	}
 
 	pm->s.pm_time = PM_LadderYawToTime(yaw);
@@ -772,8 +791,8 @@ PM_AirMove(void)
 	maxspeed = (pm->s.pm_flags & PMF_DUCKED) ? pm_duckspeed : pm_maxspeed;
 	if (pm->zombie)
 	{
-		wishspeed *= 1.25f;
-		maxspeed *= 1.25f;
+		wishspeed *= PM_InfectedSpeed();
+		maxspeed *= PM_InfectedSpeed();
 	}
 	else if (pm->s.pm_flags & PMF_ULTRASPEED)
 	{
@@ -996,6 +1015,34 @@ PM_CatagorizePosition(void)
 }
 
 static void
+PM_JumpImpulse(void)
+{
+	float speed = 270;
+	if (pm->zombie)
+	{
+		/* Height varies with the square of takeoff speed. Account for
+		 * gravity being applied before movement in each command. */
+		float half_step = Q_clamp(pm->s.gravity * pml.frametime * .5f, 0, 135);
+		int percent = pm->zombie_jump_percent > 0 ? pm->zombie_jump_percent : 150;
+		if (pm->leap || pm->monstrosity) percent = Q_max(percent, 300);
+		speed = half_step + (270 - half_step) * sqrtf(percent / 100.0f);
+		if (pm->monstrosity)
+		{
+			vec3_t dir;
+			VectorScale(pml.forward, pm->cmd.forwardmove, dir);
+			VectorMA(dir, pm->cmd.sidemove, pml.right, dir);
+			dir[2] = 0;
+			if (VectorNormalize(dir) > 0)
+			{
+				pml.velocity[0] = dir[0] * 720;
+				pml.velocity[1] = dir[1] * 720;
+			}
+		}
+	}
+	pml.velocity[2] = Q_max(0, pml.velocity[2]) + speed;
+}
+
+static void
 PM_CheckJump(void)
 {
 	if (pm->s.pm_flags & PMF_TIME_LAND)
@@ -1069,12 +1116,7 @@ PM_CheckJump(void)
 
 	PM_RailMomentum(false);
 	pm->groundentity = NULL;
-	pml.velocity[2] += 270;
-
-	if (pml.velocity[2] < 270)
-	{
-		pml.velocity[2] = 270;
-	}
+	PM_JumpImpulse();
 }
 
 static void
@@ -1356,7 +1398,7 @@ PM_LadderMove(void)
 }
 
 static void
-PM_FlyMove(qboolean doclip)
+PM_FlyMove(qboolean wings)
 {
 	float speed, drop, friction, control, newspeed;
 	float currentspeed, addspeed, accelspeed;
@@ -1365,10 +1407,9 @@ PM_FlyMove(qboolean doclip)
 	float fmove, smove;
 	vec3_t wishdir;
 	float wishspeed;
-	vec3_t end;
-	trace_t trace;
 
-	pm->viewheight = 22;
+	if (!wings)
+		pm->viewheight = 22;
 
 	/* friction */
 	speed = VectorLength(pml.velocity);
@@ -1416,6 +1457,14 @@ PM_FlyMove(qboolean doclip)
 	wishspeed = VectorNormalize(wishdir);
 
 	/* clamp to server defined max speed */
+	if (wings)
+	{
+		/* Fly where you look. Jump and crouch move vertically while
+		 * facing the target. Keep the player hull and slide on impact. */
+		PM_Accelerate(wishdir, 2 * Q_min(wishspeed, pm_maxspeed), pm_accelerate);
+		PM_StepSlideMove_();
+		return;
+	}
 	if (wishspeed > pm_maxspeed)
 	{
 		VectorScale(wishvel, pm_maxspeed / wishspeed, wishvel);
@@ -1442,22 +1491,7 @@ PM_FlyMove(qboolean doclip)
 		pml.velocity[i] += accelspeed * wishdir[i];
 	}
 
-	if (doclip)
-	{
-		for (i = 0; i < 3; i++)
-		{
-			end[i] = pml.origin[i] + pml.frametime * pml.velocity[i];
-		}
-
-		trace = pm->trace(pml.origin, pm->mins, pm->maxs, end);
-
-		VectorCopy(trace.endpos, pml.origin);
-	}
-	else
-	{
-		/* move */
-		VectorMA(pml.origin, pml.frametime, pml.velocity, pml.origin);
-	}
+	VectorMA(pml.origin, pml.frametime, pml.velocity, pml.origin);
 }
 
 /*
@@ -1468,23 +1502,24 @@ PM_CheckDuck(void)
 {
 	trace_t trace;
 
+	if (pm->s.pm_type == PM_DEAD || pm->s.pm_type == PM_GIB)
+	{
+		PM_DeadBounds(pm->s.pm_type, pm->mins, pm->maxs);
+		if (pm->s.pm_type == PM_DEAD)
+			pm->s.pm_flags |= PMF_DUCKED;
+		pm->viewheight = pm->s.pm_type == PM_GIB ? 8 : -2;
+		return;
+	}
+
 	pm->mins[0] = -16;
 	pm->mins[1] = -16;
 
 	pm->maxs[0] = 16;
 	pm->maxs[1] = 16;
 
-	if (pm->s.pm_type == PM_GIB)
-	{
-		pm->mins[2] = 0;
-		pm->maxs[2] = 16;
-		pm->viewheight = 8;
-		return;
-	}
-
 	pm->mins[2] = -24;
 
-	if (pm->s.pm_type == PM_DEAD || (pm->s.pm_flags & PMF_COOP_DOWNED))
+	if (pm->s.pm_flags & PMF_COOP_DOWNED)
 	{
 		pm->s.pm_flags |= PMF_DUCKED;
 	}
@@ -1519,6 +1554,22 @@ PM_CheckDuck(void)
 	{
 		pm->maxs[2] = 32;
 		pm->viewheight = 22;
+	}
+
+	/* A transformation can happen under a shelf or right against a wall.
+	 * Expand to the monster's silhouette as soon as it fits. Keeping the
+	 * ordinary hull as a fallback lets the player get clear of the obstruction. */
+	if (pm->monstrosity && pm->s.pm_type == PM_NORMAL)
+	{
+		qboolean crouch = (pm->s.pm_flags & PMF_DUCKED) != 0;
+		vec3_t mins = {-24, -24, -24}, maxs = {24, 24, crouch ? 24 : 48};
+		trace = pm->trace(pml.origin, mins, maxs, pml.origin);
+		if (!trace.allsolid && !trace.startsolid)
+		{
+			VectorCopy(mins, pm->mins);
+			VectorCopy(maxs, pm->maxs);
+			pm->viewheight = crouch ? 12 : 30;
+		}
 	}
 }
 
@@ -1937,12 +1988,27 @@ PM_Move(pmove_t *pmove, qboolean presentation)
 		/* Pull velocity was computed by PM_GrapplePull before the move.
 		 * Keep normal hull collisions and skip friction and gravity. */
 		pm->s.pm_flags &= ~(PMF_CHUTE_OPEN | PMF_WALL_RUN);
+		if (pm->vehicle_latch && pm->cmd.upmove >= 10 && !(pm->s.pm_flags & PMF_JUMP_HELD))
+		{
+			pm->s.pm_flags &= ~PMF_GRAPPLING;
+			pm->s.pm_flags |= PMF_JUMP_HELD;
+			pm->groundentity = NULL;
+			VectorClear(pml.velocity);
+			PM_JumpImpulse();
+		}
+		else if (pm->vehicle_latch && pm->cmd.upmove < 10)
+			pm->s.pm_flags &= ~PMF_JUMP_HELD;
 		PM_StepSlideMove_();
-		if (VectorLengthSquared(pml.velocity) < 40 * 40)
+		if (!pm->vehicle_latch && VectorLengthSquared(pml.velocity) < 40 * 40)
 		{
 			/* A ceiling or another solid blocked the pull. */
 			pm->s.pm_flags &= ~PMF_GRAPPLING;
 		}
+	}
+	else if (pm->s.pm_type == PM_NORMAL && pm->wings && pm->waterlevel < 2)
+	{
+		PM_ClearWallRun();
+		PM_FlyMove(true);
 	}
 	else if (pm->s.pm_flags & PMF_TIME_WATERJUMP)
 	{

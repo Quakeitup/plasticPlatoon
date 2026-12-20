@@ -73,6 +73,8 @@ Key_ClearTyping(void)
 void
 Con_ToggleConsole_f(void)
 {
+	/* M_ForceMenuOff clears the physical toggle key. Remember its source. */
+	qboolean gamepad = Key_UsingGamepad() && !keydown[K_CONSOLE] && !keydown[K_SHIFT];
 	SCR_EndLoadingPlaque(); /* get rid of loading plaque */
 
 	if (cl.attractloop)
@@ -126,6 +128,7 @@ Con_ToggleConsole_f(void)
 			    Cbuf_AddText("ogg toggle\n");
 			}
 		}
+		M_CommandKeyboard(gamepad);
 	}
 }
 
@@ -145,6 +148,7 @@ Con_ToggleChat_f(void)
 	else
 	{
 		cls.key_dest = key_console;
+		M_CommandKeyboard(Key_UsingGamepad());
 	}
 
 	Con_ClearNotify();
@@ -259,6 +263,7 @@ Con_MessageMode_f(void)
 {
 	chat_team = false;
 	cls.key_dest = key_message;
+	M_CommandKeyboard(Key_UsingGamepad());
 }
 
 void
@@ -266,6 +271,7 @@ Con_MessageMode2_f(void)
 {
 	chat_team = true;
 	cls.key_dest = key_message;
+	M_CommandKeyboard(Key_UsingGamepad());
 }
 
 /*
@@ -709,8 +715,10 @@ Con_DrawConsole(float frac)
 	/* draw the text */
 	con.vislines = lines;
 
-	rows = (lines - 22) >> 3; /* rows of text to draw */
-	y = (lines - 30 * scale) / scale;
+	/* Leave room below the last result for the build, clock and prompt
+	 * (or controller keyboard actions). */
+	y = (int)(lines / scale) - 44;
+	rows = y / 8 + 1;
 
 	/* draw from the bottom up */
 	if (con.display != con.current)

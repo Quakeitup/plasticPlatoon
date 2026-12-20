@@ -1120,6 +1120,17 @@ IN_Update(void)
 			}
 
 			case SDL_WINDOWEVENT:
+#ifdef PP_VR
+				/* Android can restore its window without sending FOCUS_GAINED.
+				 * VR_PollInput owns auto-pause based on the OpenXR session. */
+				if (event.window.event == SDL_WINDOWEVENT_FOCUS_LOST ||
+					event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED ||
+					event.window.event == SDL_WINDOWEVENT_RESTORED)
+				{
+					Key_MarkAllUp();
+					S_Activate(event.window.event != SDL_WINDOWEVENT_FOCUS_LOST);
+				}
+#else
 				if (event.window.event == SDL_WINDOWEVENT_FOCUS_LOST ||
 					event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED)
 				{
@@ -1181,6 +1192,7 @@ IN_Update(void)
 					    Cbuf_AddText("ogg toggle\n");
 					}
 				}
+#endif
 				break;
 
 			case SDL_CONTROLLERBUTTONUP:
@@ -1419,12 +1431,13 @@ IN_Update(void)
 				break;
 #endif	// SDL_VERSION_ATLEAST(2, 24, 0)
 
-#if defined(PP_VR) && defined(__ANDROID__)
+#ifdef PP_VR
 			case SDL_RENDER_DEVICE_RESET:
-				/* SDL replaced the lost EGL context on resume. The OpenXR
-				 * session and its swapchains still refer to the old one. */
-				Com_Printf("OpenXR: graphics context lost. Please relaunch the game.\n");
-				Cbuf_InsertText("quit\n");
+				/* SDL replaced the lost EGL context on resume. Reload the
+				 * renderer, including its OpenXR session and swapchains,
+				 * before rendering another frame. Keep the game running. */
+				Com_Printf("OpenXR: graphics context lost, restarting video.\n");
+				Cbuf_InsertText("vid_restart\n");
 				return;
 #endif
 			case SDL_QUIT:

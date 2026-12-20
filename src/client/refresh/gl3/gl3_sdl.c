@@ -516,6 +516,13 @@ void GL3_ShutdownContext()
 #ifdef USE_SDL3
 			SDL_GL_DestroyContext(context);
 #else
+#ifdef PP_VR
+			/* SDL may have made a replacement context current on resume.
+			 * The renderer still owns the context created at startup. */
+			SDL_GLContext replacement = SDL_GL_GetCurrentContext();
+			if (replacement && replacement != context && SDL_GL_GetCurrentWindow() == window)
+				SDL_GL_DeleteContext(replacement);
+#endif
 			SDL_GL_DeleteContext(context);
 #endif
 			context = NULL;

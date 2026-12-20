@@ -47,7 +47,7 @@ byte *CM_ClusterPVS(int cluster)
 	return bits[cluster];
 }
 byte *CM_ClusterPHS(int cluster) { return CM_ClusterPVS(cluster); }
-qboolean CM_AreasConnected(int a, int b) { return true; }
+qboolean CM_AreasConnected(int a, int b) { return a == b; }
 qboolean CM_HeadnodeVisible(int headnode, byte *visbits) { return true; }
 trace_t SV_Trace(vec3_t a, vec3_t mins, vec3_t maxs, vec3_t b, edict_t *pass, int mask)
 {
@@ -252,6 +252,79 @@ TestPilotVisibility(void)
 	assert(history[peer.frames[2].first_entity].number == 2);
 }
 
+static void
+CheckSenses(int target, qboolean highlighted)
+{
+	SV_SendClientDatagram(&peer);
+	client_frame_t *frame = &peer.frames[sv.framenum & UPDATE_MASK];
+	assert(frame->num_entities == (target ? 2 : 1));
+	if (target)
+	{
+		const entity_state_t *state = &history[(frame->first_entity + 1) % ARRLEN(history)];
+		assert(state->number == target);
+		assert(!!(state->renderfx & RF_PP_SURVIVOR) == highlighted);
+	}
+	peer.lastframe = sv.framenum++;
+}
+
+static void
+TestUnnaturalSenses(void)
+{
+	Reset();
+	slots.value = 2;
+	gclient_t survivor = {0};
+	edicts[1].s.renderfx = RF_PP_INFECTED;
+	edicts[2].client = &survivor;
+	edicts[2].s.modelindex = 255;
+	edicts[2].s.renderfx = RF_PP_SURVIVOR;
+	edicts[3].s.modelindex = 12;
+	edicts[2].clusternums[0] = edicts[3].clusternums[0] = 1;
+	short *stats = player.ps.stats;
+	stats[STAT_MATCH_MODE] = MATCH_ZOMBIES;
+	stats[STAT_OBJECTIVE] = ROUND_LIVE;
+	stats[STAT_HEALTH] = 125;
+	stats[STAT_OBJECTIVE_A+1] = 1;
+	CheckSenses(0, false);
+	stats[STAT_DM_PERKS] = 1 << MUT_UNNATURAL_SENSES;
+	CheckSenses(2, true); /* Only the survivor, never the neighboring prop. */
+	edicts[2].areanum = 1;
+	CheckSenses(2, true); /* Closed door. */
+	stats[STAT_HEALTH] = 0;
+	CheckSenses(0, false);
+	stats[STAT_HEALTH] = 125;
+	stats[STAT_CHASE] = 1;
+	CheckSenses(0, false);
+	stats[STAT_CHASE] = 0;
+	stats[STAT_SPECTATOR] = SPECTATOR_STANDARD;
+	CheckSenses(0, false);
+	stats[STAT_SPECTATOR] = 0;
+	stats[STAT_OBJECTIVE_A+1] = 0;
+	CheckSenses(0, false);
+	stats[STAT_OBJECTIVE_A+1] = 1;
+	stats[STAT_OBJECTIVE] = ROUND_OVER;
+	CheckSenses(0, false);
+	stats[STAT_OBJECTIVE] = ROUND_LIVE;
+	edicts[2].s.renderfx = RF_PP_INFECTED;
+	CheckSenses(0, false);
+	edicts[2].s.renderfx = RF_PP_SURVIVOR;
+	edicts[2].svflags = SVF_NOCLIENT;
+	CheckSenses(0, false);
+	edicts[3].s.renderfx = RF_PP_PLAYER_COLOR;
+	edicts[3].s.skinnum = 1;
+	survivor.ps.pmove.pm_type = PM_FREEZE;
+	survivor.ps.stats[STAT_LAYOUTS] = LAYOUT_HELICOPTER_PILOT;
+	CheckSenses(3, true);
+	assert(edicts[3].s.renderfx == RF_PP_PLAYER_COLOR);
+	survivor.ps.pmove.pm_type = PM_VEHICLE;
+	CheckSenses(3, true);
+	edicts[2].svflags = 0;
+	edicts[2].areanum = edicts[2].clusternums[0] = 0;
+	stats[STAT_DM_PERKS] = 0;
+	CheckSenses(2, false); /* Ordinary visibility restored without a private tag. */
+	assert(edicts[2].s.renderfx == RF_PP_SURVIVOR);
+	slots.value = 1;
+}
+
 int main(void)
 {
 	TestDelta();
@@ -262,6 +335,7 @@ int main(void)
 	TestTruncation();
 	TestSkippedFrame();
 	TestPilotVisibility();
+	TestUnnaturalSenses();
 	puts("Server snapshots: wire deltas, rate pacing, reliable bursts and truncation passed");
 	return 0;
 }

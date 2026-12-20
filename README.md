@@ -154,6 +154,12 @@ to fly, look to turn and aim, jump to climb, and
 crouch to descend. Fire shoots the twin machine guns and Aim launches rockets.
 Land in an open spot and press **E** or **X** to get out.
 
+In every mode, tanks and helicopters have **60 seconds from first boarding**.
+The HUD shows the time until ejection separately from hull health. Getting
+out or changing drivers keeps the clock running. At zero the vehicle explodes
+and launches its occupant clear, protecting them from the first landing.
+Enemy fire can still destroy the vehicle early and kill a tank driver.
+
 Garden and its mission variant ship as separate operation packs. Garden Ghost
 also has `garden_infiltration_coop.cfg`; see [the Garden mission guide](maps/README-garden-infiltration.md)
 for editing, rebuilding and verification.
@@ -185,6 +191,8 @@ last only for this session.
 around the road rug, jump off with its momentum or take cover in the
 dollhouse. Select **Toy Room** in Deathmatch or run `exec toy_room_dm.cfg`.
 See the [playroom guide](maps/README-playroom.md) for editing and build instructions.
+Map authors can reuse the [deathmatch item placement guide](maps/deathmatch-item-placement.md)
+when planning pickups and spawns for another arena.
 
 End of the Line also has `endline_easy.cfg`, `endline_hard.cfg`, and
 `endline_coop.cfg`. Its shared objectives, double-barrel introduction, alternate
@@ -222,8 +230,9 @@ running while you shop. Select **Respawn** or press **Start** to return with
 your new loadout. **Esc** or the controller's east button returns to the
 scoreboard. Servers with forced respawns skip this choice.
 
-The Quartermaster also opens after awards. The next round starts when
-everyone is ready or the 45-second timer expires.
+The Quartermaster also opens after awards. Ready up to see everyone's scores
+and ready status. Press Fire to return to the shop. The next match starts
+three seconds after everyone is ready or when the 45-second timer expires.
 
 In either shop, use A/D, the arrow keys or the controller shoulders to switch
 tabs. Keys 1–3 jump straight to a tab. Move up or down to choose a row and
@@ -289,6 +298,16 @@ Regular bots vary their purchases by player slot. A bot with a
 two favorite perks and an ultimate, then prioritizes upgrades that suit
 its play style. All bots ready up automatically.
 
+### Zombies
+
+Infected players start with claws, 125 health, 25% more running speed,
+1.5× jump height and immunity to fall damage. Aim at a shelf, tap **Use**
+and stay grounded for one second to launch the **Climbing Claw**.
+Spend Sprues on up to **two mutations and one zombie ultimate** for
+your next spawn. Survivors can prepare their infected loadout in advance.
+See the
+[Zombies guide](doc/zombies.md) for prices, controls and durations.
+
 ### Using perks and ultimates
 
 Press Jump while falling to open the Parachute. Press Jump again to close it,
@@ -336,10 +355,13 @@ with the gun on its tripod. The mounted M60 has unlimited ammo and the same
 bloom as an aimed M60. The reticle arcs widen during sustained fire and
 close when you pause. Stepping away lets the gun recover at the same rate.
 
-Aim Air Support at the target area. Deploy vehicles
+Aim Air Support with the green marker. Bombs sweep left to right across
+the marked area. Red rings warn of incoming bombs. With the Mortar Cannon
+equipped the sight shows the mortar impact in gold. A red cross warns of
+a blocked shot. Deploy vehicles
 on clear ground and press Use to board. A blocked deployment keeps your
-charge. Each caller can have one vehicle in play, and an empty vehicle
-despawns after 45 seconds.
+charge. Each caller can have one vehicle in play. An unclaimed deployment
+despawns after 45 seconds. Boarding starts the usual 60-second countdown.
 
 Three ultimates are designed for short fights.
 

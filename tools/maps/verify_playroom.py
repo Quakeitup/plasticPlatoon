@@ -174,7 +174,7 @@ def check_layout(original, bsp, source):
         raise ValueError(f'Unexpected railcar cargo {cargo}')
 
 
-def check_routes(bsp):
+def check_routes(bsp, *, rocket=False):
     # Sweep a standing player along the straight escape lanes beside the
     # new books and blocks. Use the whole swept volume, including the ends.
     lanes = (
@@ -187,6 +187,13 @@ def check_routes(bsp):
         ((260, -449, 31), (412, -449, 31)),  # south of table
         ((331, -234, 31), (414, -234, 31)),  # behind blocks
     )
+    if rocket:
+        # The saved GameBird variant predates the shorter fins. Sweep the
+        # full width of a player through both gaps between the wooden legs.
+        lanes += (
+            ((-218, -438, 31), (-218, -232, 31)),  # east fin
+            ((-398, -438, 31), (-398, -232, 31)),  # west fin
+        )
     collision = Collision(bsp)
     for start, end in lanes:
         maximum = tuple(b - a + extent for a, b, extent in zip(start, end, PLAYER_MAXS))
@@ -211,7 +218,7 @@ def verify(map_id, package, config, archives=(), *, occluders=52):
         if pack.testzip():
             raise ValueError('Damaged Playroom package')
         if map_id in ('pp_playroom', 'pp_playroom_gb'):
-            check_routes(bsp)
+            check_routes(bsp, rocket=map_id == 'pp_playroom')
             check_landings(bsp)
             check_playroom_sounds(bsp, pack)
         for name in (member, config, 'sound/' + BELL, *archives):

@@ -25,7 +25,8 @@ Build both the engine and the game module with `make client game` after
 pulling the railcar code. Use `make server` for a dedicated server.
 The map uses standard Quake II brush models and the project's `func_railcar` spawn function.
 
-From the project root, with Pillow and q2tools-220 installed, run
+Install Pillow and [build the patched map compiler](../tools/maps/patches/README.md)
+to preserve the angled props and the lamp cap. From the project root, run
 
 ```sh
 python3 tools/maps/build_toy_room.py
@@ -40,8 +41,8 @@ portable release. It packages the pre-optimization Playroom and the
 [original Toy Room](README-toy-room.md) from their saved BSPs and keeps
 the textures needed by all three maps. The verifier compares spawn and
 pickup positions, support heights, train settings and the basket walls
-against the saved Playroom. It also checks eight routes around the new
-cover, landing surfaces, sound assignments and the packaged WAV files.
+against the saved Playroom. It also checks ten routes, landing surfaces,
+sound assignments and the packaged WAV files.
 
 ## Soft landings and sounds
 
@@ -75,7 +76,12 @@ dollhouse trim use fewer brushes.
 The wicker basket keeps its original 16 panels and rim. Its tapered sides
 must meet along shared edges from the base to the rim.
 
-| Metric | Playroom at `52fc7b6` | Current Playroom |
+The floor rocket at (−304, −336) has shorter east and west fins to let
+players walk between it and the wooden legs. Leave both lanes clear from
+Y −438 to −232. The route checks sweep a standing player along X −218
+and X −398. Keep the large health pickup northwest of the rocket clear.
+
+| Metric | Playroom at `52fc7b6` | Original GameBird layout |
 | --- | ---: | ---: |
 | BSP faces | 15,796 | 14,301 |
 | BSP nodes | 10,324 | 9,464 |
@@ -87,10 +93,14 @@ must meet along shared edges from the base to the rim.
 
 The last three rows average the median GL1 counters at each of the 18
 Deathmatch starts in the [GameBird comparison](README-playroom-gb.md).
-Both layouts ran at 480 × 480 with one player and no bots. The promoted
-map has the same geometry, VIS and lighting as the tested copy.
+Both layouts ran at 480 × 480 with one player and no bots. Those results
+predate the fin and lighting changes. The rebuilt map has 14,744 faces,
+9,826 nodes and 256 visibility clusters.
 
 ## Deathmatch layout
+
+See [Deathmatch item placement](deathmatch-item-placement.md) for the design
+decisions, entity names and checks to reuse on other maps.
 
 The map has 21 weapon pickups. Each weapon appears twice except the
 mortar cannon. Look for a double barrel in the north bookcase, a sniper

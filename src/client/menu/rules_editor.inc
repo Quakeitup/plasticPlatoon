@@ -4,11 +4,11 @@
 
 typedef enum {
 	RE_HOME, RE_LOAD, RE_SAVE, RE_CONFIRM, RE_EXIT, RE_CHANGE,
-	RE_WEAPONS, RE_AMMO, RE_PICKUPS, RE_ITEM, RE_PERKS, RE_ULTS, RE_OFFER,
-	RE_UPGRADES, RE_TRACK, RE_ECONOMY, RE_ONLY,
+	RE_WEAPONS, RE_AMMO, RE_PICKUPS, RE_ITEM, RE_OFFERS, RE_OFFER,
+	RE_UPGRADES, RE_TRACK, RE_ECONOMY, RE_ONLY, RE_MODES, RE_MODE,
 	/* Leaf actions. */
 	RE_VALUE, RE_APPLY, RE_WRITE, RE_FILE, RE_NAME, RE_GROUP, RE_FLAGS,
-	RE_BACK, RE_DISCARD, RE_EQUIP, RE_EXCLUSIVE
+	RE_BACK, RE_DISCARD, RE_EQUIP, RE_EXCLUSIVE, RE_MODE_DEFAULTS
 } rules_action_t;
 
 typedef struct {
@@ -16,6 +16,7 @@ typedef struct {
 	rules_action_t action;
 	int id;
 	int *field, min, max, step;
+	bool number;
 	char value[48];
 } rules_row_t;
 
@@ -33,7 +34,7 @@ static struct {
 	rules_row_t rows[MAXMENUITEMS];
 	int split_x[MAXMENUITEMS];
 	rules_page_t pages[6];
-	int depth;
+	int depth, typed_value;
 	qboolean typing;
 } redit;
 
@@ -66,7 +67,8 @@ RE_Number(const char *name, int *field, int low, int high, int step,
 	r->min = low;
 	r->max = high;
 	r->step = step;
-	if (!*field && zero)
+	r->number = true;
+	if (*field == low && zero)
 		Q_strlcpy(r->value, zero, sizeof(r->value));
 	else
 		Com_sprintf(r->value, sizeof(r->value), "%d%s", *field, suffix);
@@ -203,7 +205,7 @@ RE_Items(int category)
 	pp_rules_t *r = &redit.draft;
 	for (int i = 0; i < RI_COUNT; ++i)
 	{
-		if (pp_items[i].category != category)
+		if (pp_items[i].category != category || PP_RETIRED_PICKUP(i))
 			continue;
 		pp_item_rule_t *item = &r->items[i];
 		const char *value = !item->allowed ? "Off" :
@@ -234,7 +236,7 @@ RE_Item(int i)
 	else if (category == RI_AMMO)
 		RE_Number("Give at spawn", &item->start, 0, 999, 5, NULL, "", "Count on every spawn");
 	RE_Toggle("Map pickups", &item->map, "Keep placed pickups");
-	if (category == RI_WEAPON || i == RI_QUAD || i == RI_SPRUE)
+	if (category == RI_WEAPON || i == RI_SPRUE)
 		RE_Toggle(i == RI_SPRUE ? "Sprue Spree drops" : "Death drops", &item->drop, "Permit drops on death");
 	rules_row_t *row = RE_Row("Replace with", item->replace < 0 ? "None" : pp_items[item->replace].name,
 		"Replaces map pickups", RE_VALUE, i);
@@ -251,26 +253,44 @@ static const char *const re_state_help[] = {
 };
 
 static void
-RE_Offers(qboolean perks)
+RE_Offers(qm_page_t page)
 {
 	pp_rules_t *r = &redit.draft;
-	if (perks)
+	if (page == QM_PAGE_MUTATIONS)
 	{
+		s_rules_editor.title = "Zombie mutations";
+		RE_Toggle("Enable mutations", &r->mutations_enabled, "Allow mutations in Zombies");
+		RE_Toggle("Allow bots", &r->bot_mutations, "Bots buy and use mutations");
+		RE_Number("Mutation slots", &r->mutation_slots, 0, QM_MUTATION_SLOTS, 1, "Off", "", "Forced mutations use slots");
+	}
+	else if (page == QM_PAGE_ZOMBIE_ULTIMATES)
+	{
+		s_rules_editor.title = "Zombie ultimates";
+		RE_Toggle("Enable ultimates", &r->zombie_ultimates_enabled, "Allow infected ultimates");
+		RE_Toggle("Allow bots", &r->bot_zombie_ultimates, "Bots buy and use ultimates");
+		RE_Number("Spawn charge", &r->zombie_spawn_charge, -1, 100, 1, "Shared", "%", "Shared uses Ultimates");
+		RE_Number("Recharge", &r->zombie_recharge_seconds, 0, 600, 5, "Shared", "s", "Shared uses Ultimates");
+	}
+	else if (page == QM_PAGE_PERKS)
+	{
+		s_rules_editor.title = "Perks";
 		RE_Toggle("Enable perks", &r->perks_enabled, "Allow perks in this match");
 		RE_Number("Perk slots", &r->perk_slots, 0, PERK_COUNT, 1, NULL, "", "Slots per player");
 		RE_Toggle("Forced use slots", &r->forced_consumes_slot, "Count forced perks in limit");
 	}
 	else
 	{
+		s_rules_editor.title = "Ultimates";
 		RE_Toggle("Enable ultimates", &r->ultimates_enabled, "Allow ultimates in match");
 		RE_Number("Spawn charge", &r->spawn_charge, 0, 100, 5, "Normal", "%", "Charge on every spawn");
 		RE_Number("Recharge", &r->recharge_seconds, 1, 600, 5, NULL, "s", "Seconds to full charge");
 	}
-	for (int i = 0; i < (perks ? PERK_COUNT : ULT_COUNT - 1); ++i)
+	for (int i = 0; i < QM_UnlockRows(page); ++i)
 	{
-		int id = perks ? QM_PerkForRow(i) : QM_UltimateForRow(i);
-		pp_offer_t *offer = perks ? &r->perks[id] : &r->ultimates[id];
-		const char *name = perks ? pp_perks[id].name : pp_ultimates[id].name;
+		int id = page == QM_PAGE_PERKS ? QM_PerkForRow(i) : page == QM_PAGE_ULTIMATES ?
+			QM_UltimateForRow(i) : i + (page == QM_PAGE_ZOMBIE_ULTIMATES);
+		pp_offer_t *offer = &PP_OfferRules(r, page)[id];
+		const char *name = PP_OfferCatalog(page)[id].name;
 		RE_Row(name, re_states[offer->state], "Select to set state or cost", RE_OFFER, id);
 	}
 }
@@ -292,13 +312,37 @@ RE_Build(void)
 		RE_Row("Weapons", pp_items[r->starting_weapon].name, "Starting gear and drops", RE_WEAPONS, 0);
 		RE_Row("Ammo and throwables", "", "Spawn amounts and pickups", RE_AMMO, 0);
 		RE_Row("Map pickups", "", "Health, armor and supplies", RE_PICKUPS, 0);
-		RE_Row("Perks", r->perks_enabled ? "On" : "Off", "Slots, grants and prices", RE_PERKS, 0);
-		RE_Row("Ultimates", r->ultimates_enabled ? "On" : "Off", "Charge, grants and prices", RE_ULTS, 0);
+		RE_Row("Perks", r->perks_enabled ? "On" : "Off", "Slots, grants and prices", RE_OFFERS, QM_PAGE_PERKS);
+		RE_Row("Ultimates", r->ultimates_enabled ? "On" : "Off", "Charge, grants and prices", RE_OFFERS, QM_PAGE_ULTIMATES);
+		RE_Row("Zombie mutations", r->mutations_enabled && r->mutation_slots ? "On" : "Off",
+			"Slots, bots, grants and prices", RE_OFFERS, QM_PAGE_MUTATIONS);
+		RE_Row("Zombie ultimates", r->zombie_ultimates_enabled ? "On" : "Off",
+			"Charge, bots, grants and prices", RE_OFFERS, QM_PAGE_ZOMBIE_ULTIMATES);
 		RE_Row("Upgrades", r->upgrades_enabled ? "On" : "Off", "Tier limits and prices", RE_UPGRADES, 0);
 		RE_Row("Progression", r->persistence ? r->group : "Off", "Sprues and saved progress", RE_ECONOMY, 0);
+		RE_Row("Mode settings", "", "Health, movement and scoring", RE_MODES, 0);
 		RE_Row("Deathmatch flags", "", "Separate match settings", RE_FLAGS, 0);
 		if (!RE_Dirty())
 			RE_Row("Save a copy", "", "Write a new JSON file", RE_SAVE, 0);
+		break;
+	case RE_MODES:
+		m->title = "Mode settings";
+		for (int mode = 0; mode < MATCH_COUNT; ++mode)
+			RE_Row(PP_MatchName(mode), "", "Edit rules for this mode", RE_MODE, mode);
+		break;
+	case RE_MODE:
+		m->title = PP_MatchName(i);
+		for (int j = 0; j < MR_COUNT; ++j)
+		{
+			const pp_mode_rule_t *rule = &pp_mode_rules[j];
+			if ((int)rule->mode != i) continue;
+			if (rule->max == 1)
+				RE_Toggle(rule->label, &r->mode_values[j], rule->help);
+			else
+				RE_Number(rule->label, &r->mode_values[j], rule->min, rule->max,
+					rule->step, NULL, rule->suffix, rule->help);
+		}
+		RE_Row("Restore defaults", "", "Reset this mode only", RE_MODE_DEFAULTS, i);
 		break;
 	case RE_LOAD:
 		m->title = "Load ruleset";
@@ -340,13 +384,12 @@ RE_Build(void)
 		RE_Items(RI_PICKUP);
 		break;
 	case RE_ITEM: RE_Item(i); break;
-	case RE_PERKS: m->title = "Perks"; RE_Offers(true); break;
-	case RE_ULTS: m->title = "Ultimates"; RE_Offers(false); break;
+	case RE_OFFERS: RE_Offers(i); break;
 	case RE_OFFER:
 	{
-		qboolean perk = page[-1].page == RE_PERKS;
-		pp_offer_t *offer = perk ? &r->perks[i] : &r->ultimates[i];
-		m->title = perk ? pp_perks[i].name : pp_ultimates[i].name;
+		qm_page_t parent = page[-1].id;
+		pp_offer_t *offer = &PP_OfferRules(r, parent)[i];
+		m->title = PP_OfferCatalog(parent)[i].name;
 		rules_row_t *row = RE_Row("State", re_states[offer->state],
 			re_state_help[offer->state], RE_VALUE, i);
 		row->field = &offer->state;
@@ -409,7 +452,7 @@ RE_Adjust(rules_row_t *row, int change, qboolean fast)
 	pp_rules_t *r = &redit.draft;
 	int *value = row->field;
 	int id = row->id;
-	if (row->min == -1)
+	if (row->min == -1 && !row->number)
 	{
 		do
 		{
@@ -419,7 +462,7 @@ RE_Adjust(rules_row_t *row, int change, qboolean fast)
 		} while (*value >= 0 && (*value == id || !r->items[*value].allowed));
 		return;
 	}
-	if (row->max <= RULE_FORCED)
+	if (!row->number && row->max <= RULE_FORCED)
 		*value = (*value + change + row->max + 1) % (row->max + 1);
 	else
 	{
@@ -455,13 +498,16 @@ RE_Sync(int *field)
 				break;
 			}
 	}
-	for (int i = 1; i < ULT_COUNT; ++i)
+	for (int zombie = 0; zombie <= 1; ++zombie)
 	{
-		if (field == &r->ultimates[i].state && *field >= RULE_EQUIPPED)
+		pp_offer_t *offers = zombie ? r->zombie_ultimates : r->ultimates;
+		int count = zombie ? ZULT_COUNT : ULT_COUNT;
+		for (int i = 1; i < count; ++i)
 		{
-			for (int j = 1; j < ULT_COUNT; ++j)
-				if (j != i && r->ultimates[j].state >= RULE_EQUIPPED)
-					r->ultimates[j].state = RULE_UNLOCKED;
+			if (field != &offers[i].state || *field < RULE_EQUIPPED) continue;
+			for (int j = 1; j < count; ++j)
+				if (j != i && offers[j].state >= RULE_EQUIPPED)
+					offers[j].state = RULE_UNLOCKED;
 		}
 	}
 }
@@ -476,8 +522,13 @@ RE_Select(rules_row_t *row)
 	case RE_BACK: RE_Back(); break;
 	case RE_DISCARD: M_PopMenu(); break;
 	case RE_FLAGS: M_Menu_DMOptions_f(); break;
-	case RE_NAME: AddressKeyboard_Name("File name", redit.filename); break;
-	case RE_GROUP: AddressKeyboard_Name("Group", r->group); break;
+	case RE_MODE_DEFAULTS:
+		for (int j = 0; j < MR_COUNT; ++j)
+			if ((int)pp_mode_rules[j].mode == i)
+				r->mode_values[j] = pp_mode_rules[j].standard;
+		break;
+	case RE_NAME: Keyboard_Name("File name", redit.filename); break;
+	case RE_GROUP: Keyboard_Name("Group", r->group); break;
 	case RE_FILE:
 		if (RE_Dirty() && redit.pages[redit.depth].page != RE_CHANGE)
 			RE_Page(RE_CHANGE, i);
@@ -540,6 +591,15 @@ RE_Select(rules_row_t *row)
 	}
 }
 
+static void
+RE_SaveNumber(const char *value)
+{
+	rules_row_t *row = &redit.rows[s_rules_editor.cursor];
+	int number = atoi(value);
+	*row->field = Q_clamp(number, row->min, row->max);
+	RE_Sync(row->field);
+}
+
 static const char *
 RulesEditor_Key(int key)
 {
@@ -552,20 +612,33 @@ RulesEditor_Key(int key)
 	RE_Build();
 	rules_row_t *row = &redit.rows[m->cursor];
 	int k = Key_GetMenuKey(key);
+	if (row->number && k == K_ENTER && key != K_MOUSE1 && Keyboard_Wanted(key))
+	{
+		char value[16], maximum[16];
+		Com_sprintf(value, sizeof(value), "%d", Q_max(0, *row->field));
+		Com_sprintf(maximum, sizeof(maximum), "%d", row->max);
+		redit.typing = false;
+		Keyboard_Open(row->ui.name, value, strlen(maximum) + 1, KB_NUMBER, false, RE_SaveNumber);
+		return NULL;
+	}
 	if (row->field && row->step > 1 && ((k == K_ENTER && key != K_MOUSE1) || key == K_BTN_WEST))
 	{
-		/* Gamepad users can fine tune a price or count one unit at a time. */
+		/* Preserve the desktop Enter and gamepad decrement shortcuts. */
 		int next = *row->field + (key == K_BTN_WEST ? -1 : 1);
 		*row->field = Q_clamp(next, row->min, row->max);
 		redit.typing = false;
 		RE_Sync(row->field);
 		return menu_move_sound;
 	}
-	if (row->field && row->max > 10 && row->min >= 0 &&
+	if (row->number &&
 		((key >= '0' && key <= '9') || key == K_BACKSPACE))
 	{
-		int next = key == K_BACKSPACE ? *row->field / 10 :
-			(redit.typing ? *row->field * 10 : 0) + key - '0';
+		/* Keep partial input below the minimum so typing 150 into a
+		 * 25..500 field doesn't turn the first digit into 25. */
+		int digits = redit.typing ? redit.typed_value : *row->field;
+		int next = key == K_BACKSPACE ? digits / 10 :
+			(redit.typing ? digits * 10 : 0) + key - '0';
+		redit.typed_value = Q_min(next, row->max);
 		*row->field = Q_clamp(next, row->min, row->max);
 		redit.typing = true;
 		RE_Sync(row->field);
@@ -686,8 +759,8 @@ RulesEditor_Draw(void)
 	const char *help = focus->field ? "< > Change    B Back" : "A Select      B Back";
 	if (japanese_confirm)
 		help = focus->field ? "< > Change    A Back" : "B Select      A Back";
-	if (menu_gamepad && focus->step > 1)
-		help = japanese_confirm ? "X/B -1/+1    L/R x10" : "X/A -1/+1    L/R x10";
+	if (menu_gamepad && focus->number)
+		help = japanese_confirm ? "B Keypad    < > Change" : "A Keypad    < > Change";
 	else if (w >= 352 * scale && !menu_gamepad)
 		help = focus->field ? "< > Change     Esc / right click to go back" :
 			"Enter or click    Esc / right click to go back";

@@ -15,7 +15,7 @@ typedef enum
 	SS_SESSION_ACTION_RESUME = 0,
 	SS_SESSION_ACTION_OPTIONS,
 	SS_SESSION_ACTION_EXIT,
-	SS_SESSION_ACTION_SAVE,
+	SS_SESSION_ACTION_SPECIAL, /* campaign save or zombie Quartermaster */
 	SS_SESSION_ACTION_COUNT
 } ss_session_action_t;
 
@@ -365,14 +365,20 @@ SS_ExitToMultiplayerMenu(void)
 	Cbuf_AddText("disconnect\nmenu_multiplayer\n");
 }
 
+static const frame_t *SS_GetViewFrame(const ss_local_player_t *slot);
+
+static qboolean
+SS_ZombieShopAvailable(const ss_local_player_t *slot)
+{
+	const frame_t *frame = SS_GetViewFrame(slot);
+	return frame && PP_ZombieShopAvailable(frame->playerstate.stats);
+}
+
 static int
 SS_SessionActionCount(const ss_local_player_t *slot)
 {
-	if (slot->local_index > 0)
-	{
-		return SS_SESSION_ACTION_SAVE;
-	}
-	return Cvar_VariableValue("coop") ? SS_SESSION_ACTION_COUNT : SS_SESSION_ACTION_SAVE;
+	return SS_ZombieShopAvailable(slot) || (!slot->local_index && Cvar_VariableValue("coop")) ?
+		SS_SESSION_ACTION_COUNT : SS_SESSION_ACTION_SPECIAL;
 }
 
 static const char *
@@ -382,6 +388,8 @@ SS_SessionActionLabel(const ss_local_player_t *slot, int action)
 	{
 		return "Drop Out";
 	}
+	if (action == SS_SESSION_ACTION_SPECIAL && SS_ZombieShopAvailable(slot))
+		return "Quartermaster";
 	return ss_session_actions[action];
 }
 
@@ -457,9 +465,17 @@ SS_ActivateMenuSelection(ss_local_player_t *slot)
 			}
 			break;
 
-		case SS_SESSION_ACTION_SAVE:
+		case SS_SESSION_ACTION_SPECIAL:
 			SS_CloseSlotMenu(slot);
-			SCR_CenterPrint(SV_SaveGame("coopquick") ? "Campaign saved" : "Campaign save failed");
+			if (SS_ZombieShopAvailable(slot))
+			{
+				if (slot->local_index == 0)
+					Cbuf_AddText("cmd qm_nav open\n");
+				else
+					SS_SendSlotStringCmdNow(slot, "qm_nav open");
+			}
+			else if (!slot->local_index && Cvar_VariableValue("coop"))
+				SCR_CenterPrint(SV_SaveGame("coopquick") ? "Campaign saved" : "Campaign save failed");
 			break;
 	}
 }
@@ -2806,7 +2822,7 @@ SS_AddSlotViewWeapon(int slot_index, const refdef_t *refdef,
 		VectorCopy(gun.origin, gun.oldorigin);
 	}
 	gun.flags = RF_MINLIGHT | RF_DEPTHHACK | RF_WEAPONMODEL;
-	if (PP_InfectedView(ps->stats)) gun.flags |= RF_PP_INFECTED;
+	if (PP_InfectedView(ps->stats)) gun.skin = NULL;
 	if (dual)
 	{
 		CL_AddDualPistols(&gun, refdef, CL_ViewLadderAim(slot_index), ads_blend,
@@ -3668,7 +3684,7 @@ SS_RenderSlotView(int slot_index, float stereo_separation)
 	CL_PerfEndView(slot_index, &refdef);
 	SCR_DrawSurvivorMarker(&refdef, ps->stats, SS_GetViewportScale(viewport, SCR_GetHUDScale()));
 	int rescue_target = ps->stats[STAT_COOP_TEAMMATE];
-	if (rescue_target > 0)
+	if (ps->stats[STAT_COOP_RESCUE] > 0 && rescue_target > 0)
 	{
 		centity_t *entities = slot_index == 0 ? cl_entities : slot->entities;
 		int count = slot_index == 0 ? cl_numentities : slot->entity_count;

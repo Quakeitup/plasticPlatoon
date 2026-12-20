@@ -216,7 +216,8 @@ DM_ItemAllowed(const gitem_t *item)
 qboolean
 DM_DeathDropAllowed(const gitem_t *item)
 {
-	if (!DM_ItemAllowed(item))
+	/* Innate abilities such as Claws have no pickup to leave on a corpse. */
+	if (!DM_ItemAllowed(item) || !item->world_model)
 		return false;
 	const pp_item_rule_t *rule = dm_item_rules[ITEM_INDEX(item)];
 	return !rule || rule->drop;
@@ -3323,6 +3324,17 @@ static const gitem_t gameitemlist[] = {
 		NULL,
 		0,
 		""
+	},
+
+	/* Intrinsic zombie melee. Share the melee handling slot with the knife,
+	 * but keep claws out of the pickup, drop and weapon cycling lists. */
+	{
+		.classname = "zombie_claws",
+		.weaponthink = Weapon_Claws,
+		.view_model = "models/zombie/claws.md2",
+		.icon = "pp_mut_lunge",
+		.pickup_name = "Claws",
+		.weapmodel = WEAP_KNIFE,
 	},
 
 	/* end of list marker */

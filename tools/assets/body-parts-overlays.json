@@ -9,7 +9,7 @@
         "models/objects/gibs/ant/skin.png"
       ],
       "untouched_members": 30,
-      "untouched_sha256": "475869b15c1901fdba34fed90fe18cb15722b3cf6876fe689b62c34b640d15e9"
+      "untouched_sha256": "e309bf836fc04f0e955c8b7177c34139bbd4bb7a5a3bc1bc37103fe6ce520a95"
     },
     {
       "path": "baseq2/operation-spider-test.pk3",
@@ -19,7 +19,7 @@
         "models/objects/gibs/spider/skin.png"
       ],
       "untouched_members": 30,
-      "untouched_sha256": "6f396afac8abb4ac36cd4ce896b43158f6454be5c690ef0b45e4a1e808fe35d9"
+      "untouched_sha256": "74fa778e294e74af35153c329c80ca72c0847c6448c29c2d84e01b798bc382fb"
     }
   ]
 }

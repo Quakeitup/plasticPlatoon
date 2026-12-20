@@ -1,0 +1,34 @@
+# Both forms wear the platoon's field uniform. Shared profiles are in infantry
+# units. The heavy stretches the equipment to fit his shoulders and waist.
+# The soldier and all its equipment are pitch black. Only the eyes use red.
+def resin(p) = p | mat("Resin",color=(0,0,0),roughness=0.22)
+def drill(p) = p | mat("Drill",color=(0,0,0),roughness=0.32)
+def web(p) = p | mat("Webbing",color=(0,0,0),roughness=0.29)
+def pocket(p) = p | mat("Pocket",color=(0,0,0),roughness=0.3)
+def gaiter(p) = p | mat("Gaiter",color=(0,0,0),roughness=0.29)
+def ivory(p) = p | mat("Ivory",color=(0,0,0),roughness=0.24)
+def fever(p) = p | mat("Fever",color=(1,0,0),roughness=0.17)
+
+# Rounded toe and a flat, flared sole. The trouser hem blouses over the laces.
+def sole(x,y,w,d) = [(x+w,y+0.43*d),(x+0.61*w,y+d),(x-0.74*w,y+d),(x-w,y+0.55*d),(x-w,y-0.55*d),(x-0.74*w,y-d),(x+0.61*w,y-d),(x+w,y-0.43*d)]
+def boot() = web(loft([(0,sole(1.18,0,3.68,1.92)),(2.06,sole(1.14,0,3.53,1.87)),(3.45,sole(0,0,2.1,1.64))],exact=true))
+def laces() = gaiter(loft([(2.11,oct(0,0,2.32,1.87)),(4.13,oct(0,0,1.93,1.73)),(7.61,oct(0.57,0,2.16,1.96))],exact=true))
+def bag() = pocket(loft([(-2.26,hex(0,0,1.09,1.65)),(-1.72,hex(0,0,1.46,2.04)),(2.23,hex(0,0,1.37,1.98))],exact=true))
+def patch() = pocket(loft([(-1.61,quad(0,0,0.73,1.93)),(-1.07,quad(0,0,0.91,2.32)),(1.65,quad(0,0,0.88,2.36))],exact=true))
+def clasp() = resin(loft([(-0.92,quad(0,0,1,1.76)),(0.92,quad(0,0,1,1.76))],exact=true))
+def collar(s) = resin(loft([(-2.75,quad(0.15,0.35*s,0.74,0.52)),(-0.26,quad(0,1.64*s,0.94,1.81)),(0.48,quad(-0.35,1.86*s,0.87,1.16)),(2.09,quad(-1.37,2.1*s,1.17,1.48))],exact=true))
+
+# Steel pot with a short rolled lip, cut high over the eyes and low at the nape.
+def dome(x,w,d) = oval(10,x,0,w,d)
+def helmet() = resin(loft([(-0.29,dome(0,4.38,3.72)),(0.26,dome(0,4.45,3.77)),(1.16,dome(-0.08,3.98,3.48)),(3.12,dome(-0.16,3.4,3.09)),(4.31,dome(-0.2,2.39,2.14)),(4.77,dome(-0.21,1.08,1.03))],exact=true) | rot(0,-14,0))
+# Face in local coordinates, origin at the eye line between the ears.
+def skull() = resin(loft([(-3.86,oct(0.45,0,1.91,1.72)),(-0.99,oct(0,0,2.94,2.68)),(0.7,oct(-0.23,0,3,2.59)),(2.67,oct(-0.46,0,2.42,2.31))],exact=true))
+def ear(s) = drill(stud(-0.57,2.34*s,-0.62,0.8,0.56,1.08))
+def cheek(s) = resin(loft([(-2.45,quad(1.91,1.42*s,0.87,0.58)),(-1.01,quad(2.12,1.68*s,1.19,1.04)),(-0.46,quad(1.83,1.53*s,1.06,1.12))],exact=true))
+def brow(s) = resin(stud(0,0,0,0.8,1.36,0.56) | rot(22*s,0,24*s) | move(2.53,1.13*s,0.59))
+def socket(s) = resin(forward([(1.72,ring(0,0,1.45,1.04)),(2.93,ring(0,0,1.11,0.74))]) | move(-2.5,0,0) | rot(17*s,0,23*s) | move(2.29,1.18*s,0))
+def eye(s) = fever(sphere(1,segs=6,rings=3) | scale(0.53,0.75,0.56) | rot(17*s,0,23*s) | move(2.66,1.28*s,-0.06))
+def nose() = web(loft([(-1.53,quad(2.86,0,0.82,0.84)),(-1.06,quad(3.06,0,0.92,0.72)),(0.24,quad(2.64,0,0.52,0.42))],exact=true))
+def jaw() = resin(loft([(-4.67,hex(2.18,0,1.13,1.18)),(-4.28,hex(2.01,0,1.76,1.71)),(-3.68,hex(1.64,0,2.14,1.93)),(-2.42,hex(0.93,0,1.21,1.88))],exact=true))
+def mouth() = resin(loft([(-3.91,hex(2.42,0,0.97,1.37)),(-2.92,hex(2.29,0,1.18,1.64)),(-2.21,hex(2.3,0,1.22,1.85)),(-1.56,hex(2.68,0,0.86,1.11))],exact=true))
+def teeth() = ivory(loft([(-0.45,hex(2.87,0,0.93,1.51)),(0.43,hex(2.81,0,0.96,1.64))],exact=true))

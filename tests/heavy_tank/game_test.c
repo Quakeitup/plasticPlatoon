@@ -692,6 +692,38 @@ static void test_tank_terrain(void)
     puts("Tank sliding, corners, steps, headroom, cliffs, airborne momentum and landing passed");
 }
 
+static void test_tank_timeout(void)
+{
+    edict_t *player = new_tank()->enemy;
+    edict_t *tank = spawn_drivable_tank(player), *turret = turret_of(tank);
+    usercmd_t use = {.buttons = BUTTON_USE, .msec = 100};
+    level.time = 120;
+    G_RunEntity(tank);
+    assert(tank->inuse && !tank->vehicle_expires);
+    assert(PP_Tank_ClientThink(player, &use));
+    assert(tank->vehicle_expires == 180);
+    level.time = 150;
+    PP_Tank_ReleaseDriver(player);
+    player->client->buttons = 0;
+    level.time = 170;
+    assert(PP_Tank_ClientThink(player, &use));
+    level.time = 179.875f;
+    G_RunEntity(tank);
+    assert(tank->inuse && tank->health == 800 && player->client->tank == tank);
+    player->client->pers.selected_item = -1;
+    G_SetStats(player);
+    assert(player->client->ps.stats[STAT_VEHICLE_SECONDS] == 1);
+    assert(player->client->ps.stats[STAT_HEALTH] == 800);
+    level.time = 180;
+    G_RunEntity(tank);
+    assert(!tank->inuse && !turret->inuse && !player->client->tank && !player->owner);
+    assert(player->health == 100 && player->solid == SOLID_BBOX && player->takedamage == DAMAGE_AIM);
+    assert(player->client->ps.pmove.pm_type == PM_NORMAL && player->velocity[2] > 0);
+    assert(player->client->ps.pmove.velocity[2] == player->velocity[2] * 8);
+    vehicle_floor = false;
+    puts("Tank first boarding, re-entry, countdown and timed ejection passed");
+}
+
 static void test_drivable_tank(const char *filename)
 {
     edict_t *enemy = new_tank(), *player = enemy->enemy, *tank = spawn_drivable_tank(player);
@@ -986,6 +1018,7 @@ int main(int argc, char **argv)
     test_savegame(argv[1]);
     test_death_objective_after_attack(argv[1]);
     test_tank_terrain();
+    test_tank_timeout();
     test_drivable_tank(argv[1]);
     test_machine_gun_heat(argv[1]);
     test_drivable_jeep(argv[1]);

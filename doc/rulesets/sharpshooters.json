@@ -4,7 +4,7 @@
   "items": {
     "sniper_rounds": {"start": 20},
     "shotgun": {"replace": "health"},
-    "quad": {"allowed": false}
+    "adrenaline": {"allowed": false}
   },
   "progression": {"enabled": false}
 }

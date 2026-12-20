@@ -758,7 +758,7 @@ PP_HelicopterBoardingTarget(edict_t *pilot)
 	float best = 112 * 112;
 	vec3_t eye;
 
-	if (!pilot->inuse || !pilot->client || pilot->client->tank || pilot->client->jeep ||
+	if (DM_IsZombie(pilot) || !pilot->inuse || !pilot->client || pilot->client->tank || pilot->client->jeep ||
 		(pilot->client->ps.pmove.pm_flags & PMF_ON_LADDER) ||
 		pilot->movetype != MOVETYPE_WALK || pilot->health <= 0 || pilot->deadflag ||
 		pilot->client->resp.spectator || pilot->client->coop_rescue.bleedout_frame ||
@@ -808,6 +808,7 @@ PP_HelicopterTryBoard(edict_t *pilot)
 	}
 
 	helicopter->activator = pilot;
+	PP_VehicleStartTimer(helicopter);
 	pilot->target_ent = helicopter;
 	helicopter->s.renderfx |= RF_PP_PLAYER_COLOR;
 	helicopter->s.skinnum = pilot - g_edicts - 1;
@@ -1058,6 +1059,22 @@ PP_HelicopterThink(edict_t *self)
 			helicopter_clear_pilot(self);
 		}
 		pilot = NULL;
+	}
+	if (PP_VehicleExpired(self))
+	{
+		self->solid = SOLID_NOT;
+		self->takedamage = DAMAGE_NO;
+		gi.linkentity(self);
+		if (pilot)
+		{
+			helicopter_clear_pilot(self);
+			pilot->target_ent = NULL;
+			PP_HelicopterRestorePlayer(pilot, self->s.origin);
+			PP_VehicleEject(pilot);
+		}
+		helicopter_free_rotors(self);
+		BecomeExplosion1(self);
+		return;
 	}
 	/* A saved co-op pilot slot can be reserved while its player reconnects. */
 	powered = pilot && pilot->inuse && pilot->client && pilot->client->pers.connected;

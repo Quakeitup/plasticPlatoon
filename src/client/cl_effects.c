@@ -2459,7 +2459,8 @@ CL_DiminishingTrail(vec3_t start, vec3_t end, centity_t *old, int flags)
 			{
 				p->alpha = 1.0;
 				p->alphavel = -1.0f / (1 + frandk() * 0.2f);
-				p->color = 4 + (randk() & 7);
+				/* The project palette keeps its gray ramp at 216..254. */
+				p->color = 232 + (randk() & 7);
 
 				for (j = 0; j < 3; j++)
 				{
@@ -3166,6 +3167,7 @@ void
 CL_ClearEffects(void)
 {
 	memset(cl_smg_last_sound, 0, sizeof(cl_smg_last_sound));
+	CL_ClearFumeTrails();
 	CL_ClearParticles();
 	CL_ClearDlights();
 	CL_ClearLightStyles();

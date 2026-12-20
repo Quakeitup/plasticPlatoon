@@ -15,7 +15,7 @@
 #define NAV_LIMIT 65536
 #define NAV_BUCKETS (2 * NAV_LIMIT)
 #define NAV_HEADINGS 8
-#define NAV_ACTIONS (4 * (NAV_HEADINGS + 1) + 6)
+#define NAV_ACTIONS (4 * (NAV_HEADINGS + 1) + 12)
 #define NAV_TRACE_SLOTS 4096
 /* Air in Pmove steps: a player drowns after 12 s with the head under water.
  * A route keeps 2 s of it in hand when it comes up. */
@@ -31,6 +31,7 @@ typedef struct
 	byte jump_at;
 	bot_move_kind_t kind;
 	byte use_at; /* One-based step for a single press of Use. */
+	byte coast; /* Wait for the hook or the descent before driving forward. */
 } nav_action_t;
 
 typedef struct
@@ -40,7 +41,7 @@ typedef struct
 	int parent, ticks;
 	int cell;
 	float priority;
-	byte water;
+	byte water, launched;
 	short air;
 } nav_node_t;
 
@@ -74,6 +75,8 @@ typedef struct
 	int rebuild_node, route_length, advance_node;
 	bot_nav_start_t route_end;
 	float root_distance, advance_distance;
+	vec3_t pad;
+	float pad_cost;
 	qboolean rebuild_partial;
 } nav_search_t;
 
@@ -98,6 +101,94 @@ typedef struct
 static nav_trace_entry_t trace_cache[NAV_TRACE_SLOTS];
 static nav_ladder_cell_t ladder_cache[NAV_LADDER_CACHE_SIZE];
 static unsigned trace_slice;
+static edict_t *pads[MAX_EDICTS];
+static int pad_count;
+
+void
+BotNav_AddPad(edict_t *pad)
+{
+	if (pad_count < ARRLEN(pads))
+		pads[pad_count++] = pad;
+}
+
+/* Pmove stops before the server touches triggers. Model repeatable
+ * vertical pushes using the same expanded player bounds as SV_LinkEdict.
+ * Never invoke a touch callback, play sounds or change the real bot here. */
+static void
+Nav_Pmove(pmove_t *pm)
+{
+	gi.Pmove(pm);
+	pm->snapinitial = false;
+	for (int i = 0; i < pad_count; ++i)
+	{
+		const edict_t *pad = pads[i];
+		if (!pad->inuse || pad->solid != SOLID_TRIGGER || pad->movedir[2] != 1) continue;
+		int axis;
+		for (axis = 0; axis < 3; ++axis)
+		{
+			float pos = pm->s.origin[axis] * 0.125f;
+			if (pos + pm->maxs[axis] + 1 < pad->absmin[axis] ||
+				pos + pm->mins[axis] - 1 > pad->absmax[axis]) break;
+		}
+		if (axis < 3) continue;
+		pm->s.velocity[0] = pm->s.velocity[1] = 0;
+		pm->s.velocity[2] = (short)(int)(pad->speed * 80);
+		pm->snapinitial = true;
+		pm->groundentity = NULL;
+		pm->s.pm_flags &= ~PMF_ON_GROUND;
+		break;
+	}
+}
+
+/* A detour away from a high goal may be the fastest ascent. Use a
+ * ballistic estimate only to order the search. Pmove still has to prove
+ * the whole route, including air steering and a usable landing. */
+qboolean
+BotNav_PadApproach(const vec3_t from, const vec3_t goal, vec3_t point)
+{
+	if (!pad_count || goal[2] < from[2] + 96 || sv_gravity->value <= 0) return false;
+	float gravity = sv_gravity->value;
+	float best = -1;
+	for (int i = 0; i < pad_count; ++i)
+	{
+		const edict_t *pad = pads[i];
+		if (!pad->inuse || pad->solid != SOLID_TRIGGER || pad->movedir[2] != 1) continue;
+		vec3_t center;
+		VectorAdd(pad->absmin, pad->absmax, center);
+		VectorScale(center, 0.5f, center);
+		center[2] = pad->absmax[2] + 24;
+		float rise = goal[2] - center[2], speed = pad->speed * 10;
+		float remaining = speed * speed - 2 * gravity * rise;
+		if (rise <= 0 || remaining < 0) continue;
+		float run = hypotf(goal[0] - center[0], goal[1] - center[1]);
+		float flight = (speed + sqrtf(remaining)) / gravity;
+		if (run > 120 + 300 * flight)
+		{
+			/* A long platform may start within jumping distance. Look for
+			 * a landing with a short, clear walk to the far end. */
+			float reach = 300 * (flight - .5f);
+			if (reach <= 0 || run - reach > 400) continue;
+			vec3_t landing, below, end;
+			VectorCopy(goal, end);
+			VectorSubtract(goal, center, landing);
+			VectorMA(center, reach / run, landing, landing);
+			landing[2] = goal[2];
+			VectorCopy(landing, below);
+			below[2] -= 40;
+			trace_t floor = gi.trace(landing, NULL, NULL, below, NULL, MASK_SOLID);
+			if (floor.startsolid || floor.fraction == 1 || floor.plane.normal[2] < .7f ||
+				gi.trace(landing, NULL, NULL, end, NULL, MASK_SOLID).fraction < 1)
+				continue;
+		}
+		float distance = run + hypotf(center[0] - from[0], center[1] - from[1]);
+		if (best < 0 || distance < best)
+		{
+			best = distance;
+			VectorCopy(center, point);
+		}
+	}
+	return best >= 0;
+}
 
 long long
 BotNav_TimeUS(void)
@@ -197,7 +288,7 @@ Nav_Command(const pmove_state_t *state, const nav_action_t *action, int step)
 	cmd.angles[YAW] = (short)(action->yaw - state->delta_angles[YAW]);
 	cmd.angles[PITCH] = (short)(action->pitch - state->delta_angles[PITCH]);
 	cmd.angles[ROLL] = (short)-state->delta_angles[ROLL];
-	cmd.forwardmove = action->forward;
+	cmd.forwardmove = step < action->coast ? 0 : action->forward;
 	cmd.upmove = action->up;
 	if (step + 1 == action->use_at)
 		cmd.buttons |= BUTTON_USE;
@@ -216,8 +307,7 @@ Nav_Move(pmove_t *pm, const nav_action_t *action, int step)
 	pm->cmd = Nav_Command(&pm->s, action, step);
 	if ((pm->cmd.buttons & BUTTON_USE) && !PP_Ladder_NavUse(trace_passent, pm))
 		return false;
-	gi.Pmove(pm);
-	pm->snapinitial = false;
+	Nav_Pmove(pm);
 	return true;
 }
 
@@ -344,7 +434,7 @@ Nav_Pop(void)
 
 static int
 Nav_Add(const pmove_state_t *state, int water, int parent, const nav_action_t *action,
-		qboolean reached, int air)
+		qboolean reached, int air, qboolean launched)
 {
 	int cell, ticks, index;
 	float distance;
@@ -371,20 +461,47 @@ Nav_Add(const pmove_state_t *state, int water, int parent, const nav_action_t *a
 		node->action = *action;
 	node->ticks = ticks;
 	node->water = water;
+	node->launched = launched;
 	node->air = air;
 	node->parent = parent;
 	node->cell = cell;
-	node->priority = (float)ticks + distance * (search->fine_search ? 0.33f : 0.46f);
+	float estimate = distance;
+	if (search->pad_cost)
+	{
+		float z = state->origin[2] * 0.125f;
+		float speed = state->velocity[2] * 0.125f;
+		if (launched)
+			estimate = 0; /* Try the flight before exploring more approaches. */
+		else if (speed > 300)
+		{
+			/* Credit height the launch will supply without more input. */
+			short peak[3] = {state->origin[0], state->origin[1], state->origin[2]};
+			peak[2] = (short)(int)(8 * Q_min(search->goal.origin[2], z + speed * speed / (2 * state->gravity)));
+			estimate = Q_min(distance, Nav_Distance(peak));
+		}
+		else if (z < search->pad[2] + 16)
+		{
+			float run = hypotf(search->pad[0] - state->origin[0] * 0.125f,
+				search->pad[1] - state->origin[1] * 0.125f);
+			float approach = hypotf(run, Q_max(0, search->pad[2] - z)) + search->pad_cost;
+			estimate = search->goal.origin[2] - z > 96 ? approach : Q_min(distance, approach);
+		}
+	}
+	node->priority = (float)ticks + estimate * (search->fine_search ? 0.33f : 0.46f);
+	if (parent < 0)
+		search->root_distance = estimate;
 	if (!reached)
 	{
 		search->workspace->visited[cell] = index + 1;
 		Nav_Push(index);
+		/* A useful partial route can take us farther from the survivor
+		 * while getting closer to the pad. Score it like the full search. */
 		if (ticks >= 12 && ((state->pm_flags & PMF_ON_GROUND) || water >= 2) &&
 			!(state->pm_flags & PMF_ON_LADDER) &&
-			distance + 72 < search->root_distance && (!search->advance_node || distance < search->advance_distance))
+			estimate + 72 < search->root_distance && (!search->advance_node || estimate < search->advance_distance))
 		{
 			search->advance_node = index;
-			search->advance_distance = distance;
+			search->advance_distance = estimate;
 		}
 	}
 	return index;
@@ -396,9 +513,10 @@ Nav_Try(int parent, nav_action_t action)
 	const nav_node_t *node = &search->workspace->nodes[parent];
 	pmove_t pm = {0};
 	int i, air = node->air;
+	qboolean launched = false;
 
 	pm.s = node->state;
-	pm.zombie = DM_IsZombie(search->owner);
+	DM_MobilityTraits(search->owner, &pm);
 	pm.trace = Nav_Trace;
 	pm.pointcontents = gi.pointcontents;
 	pm.snapinitial = parent == 0 && search->initial_snap;
@@ -418,7 +536,21 @@ Nav_Try(int parent, nav_action_t action)
 		if (Nav_AtGoal(&pm, &search->goal))
 		{
 			action.length = i + 1;
-			return Nav_Add(&pm.s, pm.waterlevel, parent, &action, true, air);
+			return Nav_Add(&pm.s, pm.waterlevel, parent, &action, true, air, false);
+		}
+		/* Nav_Pmove requests a fresh snap after each trigger touch.
+		 * Split the edge as soon as we leave the trigger, when steering
+		 * can actually affect the launch. Keep the exact approach inputs. */
+		if (pm.snapinitial)
+		{
+			if (i + 2 > UINT8_MAX) return -1;
+			launched = true;
+			action.length = i + 2;
+		}
+		else if (launched || (action.kind == BOT_MOVE_PAD && pm.groundentity))
+		{
+			action.length = i + 1;
+			break;
 		}
 		/* Repeating the same input from an identical state cannot unblock it. */
 		if (!snapping && (action.kind != BOT_MOVE_JUMP || i > action.jump_at) &&
@@ -426,7 +558,7 @@ Nav_Try(int parent, nav_action_t action)
 			memcmp(&before, &pm.s, sizeof(before)) == 0)
 			break;
 	}
-	Nav_Add(&pm.s, pm.waterlevel, parent, &action, false, air);
+	Nav_Add(&pm.s, pm.waterlevel, parent, &action, false, air, launched);
 	return -1;
 }
 
@@ -434,6 +566,62 @@ static void
 Nav_QueueAction(nav_action_t action)
 {
 	search->expansion.actions[search->expansion.count++] = action;
+}
+
+static void
+Nav_LandAt(float dx, float dy, float flight, float speed)
+{
+	float dt = BOT_MOVE_MSEC * .001f;
+	/* Normal air acceleration reaches full speed in one second. */
+	float distance = hypotf(dx, dy) / speed;
+	float drive = distance < .5f ? sqrtf(2 * distance) : distance + .5f;
+	Nav_QueueAction((nav_action_t){.kind = BOT_MOVE_PAD,
+		.yaw = ANGLE2SHORT(atan2f(dy, dx) * 180 / M_PI), .forward = 300,
+		.length = (byte)Q_clamp(ceilf(flight / dt) + 5, 1, 255),
+		.coast = (byte)Q_clamp(roundf((flight - drive) / dt), 0, 254)});
+}
+
+/* Reaching the right XY early can leave us stuck under the next shelf.
+ * Work backwards from the descending crossing to find when to start
+ * accelerating. Try landing beside an occupied spot as well as on it.
+ * Pmove still checks each of these inputs all the way to the landing. */
+static void
+Nav_PadFlights(const pmove_state_t *state, float dx, float dy)
+{
+	float gravity = state->gravity, dt = BOT_MOVE_MSEC * .001f;
+	float rise = search->goal.origin[2] - state->origin[2] * .125f;
+	if (search->goal.kind == BOT_NAV_PICKUP) rise += 9;
+	float vz = state->velocity[2] * .125f - gravity * dt * .5f;
+	if (vz <= 0 || gravity <= 0) return;
+	float flight = (vz + sqrtf(Q_max(0, vz * vz - 2 * gravity * rise))) / gravity;
+	float speed = 300;
+	if (DM_IsZombie(search->owner))
+		speed *= (DM_ModeValue(MR_ZOMBIE_SPEED) + ((state->pm_flags & PMF_ULTRASPEED) ? 50 : 0)) * .01f;
+	else if (state->pm_flags & PMF_ULTRASPEED)
+		speed *= 1.5f;
+	if (speed <= 0) return;
+
+	Nav_LandAt(dx, dy, flight, speed);
+	/* A player deep inside a bookcase may have another floor above.
+	 * Project their position onto the near edge of their own floor.
+	 * Sample alternate entrances along the edge around people and props. */
+	vec3_t inside, start;
+	VectorCopy(search->goal.origin, inside);
+	inside[2] -= search->goal.kind == BOT_NAV_PICKUP ? 18 : 27;
+	VectorSet(start, inside[0] - dx, inside[1] - dy, inside[2]);
+	trace_t edge = gi.trace(start, NULL, NULL, inside, search->owner, MASK_SOLID);
+	if (!edge.startsolid && edge.fraction < 1 && fabsf(edge.plane.normal[2]) < .1f)
+	{
+		const float *normal = edge.plane.normal;
+		float depth = -(dx * normal[0] + dy * normal[1]) * (1 - edge.fraction);
+		static const float offsets[] = {0, 44, -44, 92, -92};
+		for (int i = 0; i < ARRLEN(offsets); ++i)
+			Nav_LandAt(dx + depth * normal[0] + offsets[i] * normal[1],
+				dy + depth * normal[1] - offsets[i] * normal[0], flight, speed);
+	}
+	float scale = 44 / Q_max(1, hypotf(dx, dy));
+	Nav_LandAt(dx + dy * scale, dy - dx * scale, flight, speed);
+	Nav_LandAt(dx - dy * scale, dy + dx * scale, flight, speed);
 }
 
 static void
@@ -453,6 +641,8 @@ Nav_Expand(int parent)
 
 	search->expansion.parent = parent;
 	search->expansion.count = search->expansion.cursor = 0;
+	if (node->launched)
+		Nav_PadFlights(&node->state, dx, dy);
 	if (node->state.pm_flags & PMF_ON_LADDER)
 	{
 		facing = PM_LadderTimeToYaw(node->state.pm_time);
@@ -463,6 +653,15 @@ Nav_Expand(int parent)
 			Nav_QueueAction((nav_action_t){direct, 0, 200, 0, 12, 0, BOT_MOVE_LADDER});
 		Nav_QueueAction((nav_action_t){direct, 0, 200, 0, 12, 0, BOT_MOVE_LADDER, use_at});
 		return;
+	}
+	if (ground && search->pad_cost)
+	{
+		float x = search->pad[0] - node->state.origin[0] * 0.125f;
+		float y = search->pad[1] - node->state.origin[1] * 0.125f;
+		short yaw = ANGLE2SHORT(atan2f(y, x) * 180 / M_PI);
+		Nav_QueueAction((nav_action_t){yaw, 0, 300, 0, 8, 0, BOT_MOVE_WALK});
+		Nav_QueueAction((nav_action_t){yaw, 0, 300, 0, 20, 3, BOT_MOVE_JUMP});
+		Nav_QueueAction((nav_action_t){yaw, 0, 300, 0, 20, 0, BOT_MOVE_JUMP});
 	}
 	if (search->goal.kind == BOT_NAV_VANTAGE && ground && Nav_Distance(node->state.origin) < 64)
 	{
@@ -500,7 +699,7 @@ Nav_Expand(int parent)
 	/* Keep holding Jump across search edges on tall zombie climbs. */
 	qboolean zombie = DM_IsZombie(search->owner);
 	qboolean climbing = zombie && (node->state.pm_flags & PMF_WALL_RUN);
-	qboolean can_start = ground && (zombie || (node->state.pm_flags & PMF_STICKY_BOOTS)) &&
+	qboolean can_start = ground && (node->state.pm_flags & PMF_STICKY_BOOTS) &&
 		search->goal.origin[2] - node->state.origin[2] * 0.125f > 32;
 	if (!swimming && (climbing || can_start))
 		Nav_QueueAction((nav_action_t){direct, 0, 300, 300, 32, 0, BOT_MOVE_CLIMB});
@@ -544,7 +743,7 @@ Nav_BuildEdge(bot_route_step_t *route)
 	int i;
 
 	pm.s = parent->state;
-	pm.zombie = DM_IsZombie(search->owner);
+	DM_MobilityTraits(search->owner, &pm);
 	pm.trace = Nav_Trace;
 	pm.pointcontents = gi.pointcontents;
 	pm.snapinitial = node->parent == 0 && search->initial_snap;
@@ -578,6 +777,7 @@ Nav_FindSearch(const edict_t *owner)
 void
 BotNav_Reset(void)
 {
+	pad_count = 0;
 	memset(searches, 0, sizeof(searches));
 	memset(ladder_cache, 0, sizeof(ladder_cache));
 	search = NULL;
@@ -686,7 +886,13 @@ BotNav_Begin(edict_t *ent, const bot_nav_goal_t *destination, qboolean fine, con
 	search->goal = *destination;
 	search->fine_search = fine;
 	search->initial_snap = pm.snapinitial;
-	search->root_distance = Nav_Distance(pm.s.origin);
+	vec3_t from;
+	for (int i = 0; i < 3; ++i)
+		from[i] = pm.s.origin[i] * .125f;
+	search->pad_cost = 0;
+	if (BotNav_PadApproach(from, destination->origin, search->pad))
+		search->pad_cost = 75 + .25f * hypotf(destination->origin[0] - search->pad[0],
+			destination->origin[1] - search->pad[1]);
 	/* Air left at the root. A queued lead can still spend some of it. */
 	int water = start ? start->water : ent->waterlevel;
 	int air = NAV_AIR_STEPS;
@@ -698,7 +904,7 @@ BotNav_Begin(edict_t *ent, const bot_nav_goal_t *destination, qboolean fine, con
 			air -= BOT_APPROACH_STEPS;
 		air = Q_clamp(air, 0, NAV_AIR_STEPS);
 	}
-	Nav_Add(&pm.s, water, -1, NULL, false, air);
+	Nav_Add(&pm.s, water, -1, NULL, false, air, false);
 }
 
 int
@@ -841,8 +1047,7 @@ Nav_WalkFacing(pmove_t *pm, const nav_action_t *action, short travel_yaw, bot_ro
 	}
 	step->kind = action->kind;
 	step->cmd = pm->cmd = cmd;
-	gi.Pmove(pm);
-	pm->snapinitial = false;
+	Nav_Pmove(pm);
 }
 
 /* Test the whole ascent, including clearing the lip and landing, against
@@ -869,13 +1074,23 @@ Nav_TryClimb(edict_t *ent, const vec3_t goal, const vec3_t lip, qboolean hook,
 		action.use_at = 1;
 		vec3_t angles = {SHORT2ANGLE(action.pitch), SHORT2ANGLE(action.yaw), 0};
 		pm.cmd = Nav_Command(&pm.s, &action, 0);
-		if ((ent->client->buttons & BUTTON_USE) || DM_NearbyMount(ent) ||
-			PP_HelicopterBoardingTarget(ent) || PP_GroundVehicleBoardingHint(ent) ||
+		if ((ent->client->buttons & BUTTON_USE) ||
+			(!pm.zombie && (DM_NearbyMount(ent) || PP_HelicopterBoardingTarget(ent) ||
+				PP_GroundVehicleBoardingHint(ent))) ||
 			PP_Ladder_NavUse(ent, &pm))
 			return 0;
 		flight = DM_PreviewGrapple(ent, angles, stats);
 		if (!flight)
 			return 0;
+		/* Don't spend the long cooldown on an intervening wall or a
+		 * small step when the intended ledge is still far overhead. */
+		if (pm.climbing_claw && (stats[STAT_GRAPPLE_Z] * 0.125f < lip[2] - 24 ||
+			lip[2] - ent->s.origin[2] < (goal[2] - ent->s.origin[2]) * 0.33f))
+			return 0;
+		/* A long cast gives a running hunter time to get under the
+		 * overhang, where the pull would catch on the underside. */
+		if (pm.zombie)
+			action.coast = (flight + BOT_MOVE_MSEC - 1) / BOT_MOVE_MSEC;
 	}
 	VectorSubtract(goal, ent->s.origin, delta);
 	float initial = VectorLength(delta);
@@ -894,10 +1109,21 @@ Nav_TryClimb(edict_t *ent, const vec3_t goal, const vec3_t lip, qboolean hook,
 		if (hook && flight <= 0)
 			PM_GrapplePull(&pm, stats);
 		--*budget;
-		gi.Pmove(&pm);
-		if (flight > 0 && (flight -= pm.cmd.msec) <= 0)
+		Nav_Pmove(&pm);
+		if (hook && pm.climbing_claw && i * BOT_MOVE_MSEC < PP_CLAW_WINDUP_MSEC)
+		{
+			if (!pm.groundentity || (pm.s.pm_flags & (PMF_ON_LADDER | PMF_TIME_TELEPORT | PMF_TIME_WATERJUMP)))
+				break;
+			if ((i + 1) * BOT_MOVE_MSEC == PP_CLAW_WINDUP_MSEC)
+			{
+				flight = DM_PreviewClawRelease(ent, &pm, stats);
+				if (!flight)
+					break;
+				action.coast = i + 1 + (flight + BOT_MOVE_MSEC - 1) / BOT_MOVE_MSEC;
+			}
+		}
+		else if (flight > 0 && (flight -= pm.cmd.msec) <= 0)
 			pm.s.pm_flags |= PMF_GRAPPLING;
-		pm.snapinitial = false;
 		memcpy(step->end, pm.s.origin, sizeof(step->end));
 		if (pm.waterlevel >= 2 || (pm.watertype & (CONTENTS_LAVA | CONTENTS_SLIME)) ||
 			pm.s.origin[2] * 0.125f < ent->s.origin[2] - 20)
@@ -906,6 +1132,8 @@ Nav_TryClimb(edict_t *ent, const vec3_t goal, const vec3_t lip, qboolean hook,
 			airborne = true;
 		else if (airborne)
 		{
+			if (hook && pm.climbing_claw && pm.s.origin[2] * 0.125f < lip[2])
+				break; /* A missed rim can still land on a low obstacle. */
 			for (int axis = 0; axis < 3; axis++)
 				delta[axis] = goal[axis] - pm.s.origin[axis] * 0.125f;
 			if (!(pm.s.pm_flags & PMF_GRAPPLING) && pm.s.origin[2] * 0.125f > ent->s.origin[2] + 32 &&
@@ -920,6 +1148,31 @@ Nav_TryClimb(edict_t *ent, const vec3_t goal, const vec3_t lip, qboolean hook,
 	return 0;
 }
 
+/* Probe just inside the supporting plane. A horizontal trace through a
+ * sloping platform would hit the top instead of its exposed edge. */
+qboolean
+BotNav_Ledge(edict_t *ent, const vec3_t from, const vec3_t goal, vec3_t lip)
+{
+	vec3_t start, inside, delta;
+	VectorCopy(goal, start);
+	VectorCopy(goal, inside);
+	inside[2] -= 72;
+	trace_t floor = gi.trace(start, NULL, NULL, inside, ent, MASK_SOLID);
+	if (floor.startsolid || floor.fraction == 1 || floor.plane.normal[2] < 0.7f)
+		return false;
+	VectorSubtract(from, goal, delta);
+	delta[2] = 0;
+	inside[2] = floor.endpos[2] - 2;
+	VectorCopy(from, start);
+	start[2] = inside[2] - DotProduct(delta, floor.plane.normal) / floor.plane.normal[2];
+	trace_t edge = gi.trace(start, NULL, NULL, inside, ent, MASK_SOLID);
+	if (edge.startsolid || edge.fraction == 1 || fabsf(edge.plane.normal[2]) >= 0.7f)
+		return false;
+	VectorCopy(edge.endpos, lip);
+	lip[2] += 2;
+	return true;
+}
+
 int
 BotNav_Climb(edict_t *ent, const vec3_t goal, int *budget, bot_route_step_t *route,
 		bot_nav_start_t *end)
@@ -928,16 +1181,30 @@ BotNav_Climb(edict_t *ent, const vec3_t goal, int *budget, bot_route_step_t *rou
 		(ent->client->ps.pmove.pm_flags & (PMF_ON_LADDER | PMF_GRAPPLING | PMF_TIME_TELEPORT)))
 		return 0;
 	qboolean zombie = DM_IsZombie(ent);
-	qboolean boots = zombie || DM_HasPerk(ent, PERK_STICKY_BOOTS);
-	qboolean hook = DM_HasPerk(ent, PERK_GRAPPLING_HOOK) && ent->client->grapple_ready <= level.time;
+	qboolean boots = Z_HasMutation(ent, MUT_CLAWED_FEET) || DM_HasPerk(ent, PERK_STICKY_BOOTS);
+	qboolean hook = (zombie || DM_HasPerk(ent, PERK_GRAPPLING_HOOK)) &&
+		ent->client->grapple_ready <= level.time;
 	if ((!boots && !hook) || *budget < 12)
 		return 0;
 
-	/* Locate the first vertical face on the path to a higher goal, then
-	 * probe down just inside it to find the actual top of this ledge. */
+	/* A shelf or suspended platform has no wall at the bot's feet.
+	 * Find the floor under the goal, then trace into its near edge.
+	 * A blocked cable or a missed landing costs no live Use press. */
 	vec3_t above, inside;
 	VectorSet(inside, goal[0], goal[1], ent->s.origin[2]);
 	trace_t wall = gi.trace(ent->s.origin, NULL, NULL, inside, ent, MASK_SOLID);
+	vec3_t lip;
+	if (hook && (wall.fraction == 1 || zombie) && goal[2] > ent->s.origin[2] + 75 &&
+		BotNav_Ledge(ent, ent->s.origin, goal, lip))
+	{
+		Nav_BeginTraces(ent);
+		int length = Nav_TryClimb(ent, goal, lip, true, budget, route, end);
+		trace_passent = NULL;
+		if (length || wall.fraction == 1) return length;
+	}
+
+	/* Locate the first vertical face on the path to a higher goal, then
+	 * probe down just inside it to find the actual top of this ledge. */
 	if (wall.startsolid || wall.fraction == 1 || wall.ent != world || fabsf(wall.plane.normal[2]) > 0.1f)
 		return 0;
 	VectorMA(wall.endpos, -2, wall.plane.normal, inside);
@@ -1108,8 +1375,7 @@ BotNav_WaitLoop(edict_t *ent, const bot_route_step_t *incoming, const bot_nav_st
 		route[i].kind = BOT_MOVE_WALK;
 		route[i].cmd = pm.cmd = cmd;
 		--*budget;
-		gi.Pmove(&pm);
-		pm.snapinitial = false;
+		Nav_Pmove(&pm);
 		if (!pm.groundentity || pm.waterlevel >= 2 || (pm.watertype & (CONTENTS_SLIME | CONTENTS_LAVA)))
 			break;
 		memcpy(route[i].end, pm.s.origin, sizeof(route[i].end));

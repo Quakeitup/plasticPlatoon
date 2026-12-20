@@ -84,9 +84,31 @@ int main(void)
 	strcpy(cl.configstrings[CS_MODELS + 1], "models/weapons/v_knife/tris.md2");
 	ps->stats[STAT_MATCH_MODE] = MATCH_ZOMBIES;
 	ps->stats[STAT_OBJECTIVE_A+1] = 1;
-	assert(draw(0) == 3);
-	for (int i = 0; i < 3; ++i) assert(entities[i].flags & RF_PP_INFECTED);
+	/* No stale knife on the first infected snapshot. Both hands use the
+	 * claws' own material and switch from the open to the striking pose. */
+	assert(draw(0) == 2);
+	for (int i = 0; i < 2; ++i)
+	{
+		assert(entities[i].model == claws[i] && !entities[i].frame);
+		assert(!entities[i].skin && !(entities[i].flags & RF_PP_INFECTED));
+	}
+	strcpy(cl.configstrings[CS_MODELS + 1], "models/zombie/claws.md2");
+	ps->gunframe = 13;
+	primary = 1;
+	assert(draw(0) == 2 && entities[0].model == claws[1] && entities[1].model == claws[0]);
+	assert(entities[0].frame == 1 && entities[1].frame == 1);
+	ps->stats[STAT_DM_ULTIMATE] = ZULT_MONSTROSITY;
+	ps->stats[STAT_DM_CHARGE] = -60;
+	assert(draw(0) == 2 && entities[0].model == fists[1] && entities[1].model == fists[0]);
+	assert(!entities[0].skin && !entities[1].skin);
+	ps->stats[STAT_DM_CHARGE] = 0;
+	struct model_s *left = claws[1];
+	claws[1] = NULL;
+	assert(draw(0) == 2 && entities[0].model == hands[1] && (entities[0].flags & RF_PP_INFECTED));
+	claws[1] = left;
+	ps->gunframe = primary = 0;
 	ps->stats[STAT_OBJECTIVE_A+1] = 0;
+	strcpy(cl.configstrings[CS_MODELS + 1], "models/weapons/v_knife/tris.md2");
 	assert(draw(0) == 3);
 	for (int i = 0; i < 3; ++i) assert(!(entities[i].flags & RF_PP_INFECTED));
 	ps->stats[STAT_MATCH_MODE] = MATCH_DEATHMATCH;

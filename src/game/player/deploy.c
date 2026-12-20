@@ -109,8 +109,8 @@ DM_FindPad(edict_t *player, int ultimate, vec3_t point)
 	return false;
 }
 
-/* Map vehicles retain their ordinary lifetime. Never retire a ride while
- * another player is using it, even when its original caller disconnects. */
+/* Clean up unclaimed deployments. After boarding the hull's own countdown
+ * takes over, even if the crew leaves. Keep prethink for owner tracking. */
 void
 DM_VehicleLifetime(edict_t *vehicle)
 {
@@ -118,11 +118,8 @@ DM_VehicleLifetime(edict_t *vehicle)
 	{
 		vehicle->prethink = NULL;
 	}
-	else if (vehicle->activator)
-	{
-		vehicle->touch_debounce_time = level.time + VEHICLE_IDLE_TIME;
-	}
-	else if (level.time >= vehicle->touch_debounce_time)
+	else if (!vehicle->activator && !vehicle->vehicle_expires &&
+		level.time >= vehicle->touch_debounce_time)
 	{
 		vehicle->think = G_FreeEdict;
 		vehicle->nextthink = level.time;
@@ -340,63 +337,76 @@ DM_MountedThink(edict_t *player, usercmd_t *cmd)
 	return true;
 }
 
+/* The sight, the bot's friendly-fire check and the actual pass use the
+ * same line of impact points. The center must have a floor. Trace out
+ * from it so a pass cannot continue on the far side of a wall. */
+int
+DM_AirTargets(edict_t *player, const vec3_t angles, vec3_t center, vec3_t points[AIR_MAX_BOMBS])
+{
+	const pp_airstrike_params_t *strike = &PP_Weapon_GetParams(WEAP_PP_AIRSTRIKE_MARKER)->airstrike;
+	vec3_t eye, forward, right, above;
+	int count = 0;
+	int bombs = Q_min(strike->bombs_count, AIR_MAX_BOMBS);
+	VectorCopy(player->s.origin, eye);
+	eye[2] += player->viewheight;
+	AngleVectors(angles, forward, right, NULL);
+	if (!Mortar_FindTarget(player, eye, forward, center))
+		return 0;
+
+	VectorCopy(center, above);
+	above[2] += 32;
+	trace_t tr = gi.trace(center, NULL, NULL, above, player, MASK_SOLID);
+	if (tr.startsolid || tr.fraction < 1)
+		return 0;
+	for (int i = 0; i < bombs; ++i)
+	{
+		vec3_t start, end;
+		float offset = (i - (bombs - 1) * .5f) * strike->bomb_spacing_units;
+		VectorMA(above, offset, right, start);
+		tr = gi.trace(above, NULL, NULL, start, player, MASK_SOLID);
+		if (tr.startsolid || tr.fraction < 1)
+			continue;
+		VectorCopy(start, end);
+		end[2] -= 256;
+		tr = gi.trace(start, NULL, NULL, end, player, MASK_SOLID);
+		if (tr.startsolid || tr.fraction == 1 || tr.plane.normal[2] < .7f ||
+			(tr.surface && (tr.surface->flags & SURF_SKY)))
+			continue;
+		VectorCopy(tr.endpos, points[count]);
+		VectorCopy(tr.endpos, end);
+		end[2] += 64;
+		tr = gi.trace(points[count], NULL, NULL, end, player, MASK_SOLID);
+		if (!tr.startsolid && tr.fraction == 1)
+			++count;
+	}
+	return count;
+}
+
 static qboolean
 DM_AirSupport(edict_t *player)
 {
 	const pp_airstrike_params_t *strike = &PP_Weapon_GetParams(WEAP_PP_AIRSTRIKE_MARKER)->airstrike;
-	vec3_t eye, forward, right, center;
-	int placed = 0;
-
-	VectorCopy(player->s.origin, eye);
-	eye[2] += player->viewheight;
-	AngleVectors(player->client->v_angle, forward, right, NULL);
-	Mortar_FindTarget(player, eye, forward, center);
-	center[2] += 32;
-	for (int i = 0; i < strike->bombs_count; ++i)
-	{
-		/* The first marker is on the crosshair. Fan out to either side,
-		 * stopping at solid cover instead of piling hits against a wall. */
-		int offset = ((i + 1) / 2) * ((i & 1) ? 1 : -1);
-		vec3_t start, end;
-		edict_t *bomb;
-		trace_t tr;
-
-		VectorMA(center, offset * strike->bomb_spacing_units, right, start);
-		tr = gi.trace(center, NULL, NULL, start, player, MASK_SOLID);
-		if (tr.startsolid || tr.fraction < 1)
-		{
-			continue;
-		}
-		VectorCopy(start, end);
-		end[2] -= 256;
-		tr = gi.trace(start, NULL, NULL, end, player, MASK_SOLID);
-		if (tr.startsolid || tr.fraction == 1 || (tr.surface && (tr.surface->flags & SURF_SKY)))
-		{
-			continue;
-		}
-		bomb = G_SpawnOptional();
-		if (!bomb)
-		{
-			break;
-		}
-		VectorCopy(tr.endpos, bomb->s.origin);
-		/* Overlapping explosions get a smaller footprint and half damage in DM. */
-		Mortar_StartStrike(bomb, player, strike->damage / 2, strike->radius * .6f,
-			strike->telegraph_delay_sec + .5f + placed * .25f, true);
-		/* Mark the incoming pass for players who cannot hear the whistle. */
-		gi.WriteByte(svc_temp_entity);
-		gi.WriteByte(TE_LASER_SPARKS);
-		gi.WriteByte(16);
-		gi.WritePosition(tr.endpos);
-		gi.WriteDir(tr.plane.normal);
-		gi.WriteByte(0xf2);
-		gi.multicast(tr.endpos, MULTICAST_PVS);
-		placed++;
-	}
-	if (!placed)
+	vec3_t center, points[AIR_MAX_BOMBS];
+	int count = DM_AirTargets(player, player->client->v_angle, center, points);
+	if (!count)
 	{
 		gi.centerprintf(player, "Aim at open ground");
 		return false;
+	}
+	if (!DM_HasEntitySpace(count))
+	{
+		gi.centerprintf(player, "Air support busy. Try again.");
+		return false;
+	}
+	for (int i = 0; i < count; ++i)
+	{
+		edict_t *bomb = G_SpawnOptional();
+		if (!bomb) return i > 0;
+		VectorCopy(points[i], bomb->s.origin);
+		/* Give players time to see the warning, then sweep at five
+		 * impacts per second. Adjacent damage radii overlap. */
+		Mortar_StartStrike(bomb, player, strike->damage / 2, strike->radius * .6f,
+			strike->telegraph_delay_sec + .8f + i * .2f, true);
 	}
 	gi.centerprintf(player, "Air support inbound");
 	return true;
@@ -412,6 +422,8 @@ DM_DeployUltimate(edict_t *player, int ultimate)
 	{
 		return DM_AirSupport(player);
 	}
+	if (DM_IsZombie(player))
+		return false;
 	if (ultimate != ULT_MOUNTED && ultimate != ULT_BATTLE_TANK && ultimate != ULT_HELICOPTER)
 	{
 		return false;

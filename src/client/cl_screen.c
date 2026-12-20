@@ -1657,14 +1657,36 @@ static const loadout_art_t ultimate_art[ULT_COUNT] = {
 	[ULT_BATTLE_TANK] = LOADOUT_ART("ult_tank"),
 	[ULT_HELICOPTER] = LOADOUT_ART("ult_heli")
 };
+static const loadout_art_t mutation_art[MUT_COUNT] = {
+	[MUT_LUNGE] = LOADOUT_ART("mut_lunge"),
+	[MUT_LEAP] = LOADOUT_ART("mut_leap"),
+	[MUT_TOXIC_FUMES] = LOADOUT_ART("mut_toxic_fumes"),
+	[MUT_FEAST] = LOADOUT_ART("mut_feast"),
+	[MUT_BLOAT] = LOADOUT_ART("mut_bloat"),
+	[MUT_CLAWED_FEET] = LOADOUT_ART("mut_clawed_feet"),
+	[MUT_VOLATILE_SPORES] = LOADOUT_ART("mut_volatile_spores"),
+	[MUT_CARAPACE] = LOADOUT_ART("mut_carapace"),
+	[MUT_TENTACLES] = LOADOUT_ART("mut_tentacles"),
+	[MUT_UNNATURAL_SENSES] = LOADOUT_ART("mut_unnatural_senses")
+};
+static const loadout_art_t zombie_ultimate_art[ZULT_COUNT] = {
+	[ZULT_VOMIT] = LOADOUT_ART("zult_vomit"),
+	[ZULT_RAGE] = LOADOUT_ART("zult_rage"),
+	[ZULT_INVISIBILITY] = LOADOUT_ART("zult_invisibility"),
+	[ZULT_WINGS] = LOADOUT_ART("zult_wings"),
+	[ZULT_QUANTUM_TUNNELING] = LOADOUT_ART("zult_quantum_tunneling"),
+	[ZULT_MONSTROSITY] = LOADOUT_ART("zult_monstrosity")
+};
 #undef LOADOUT_ART
+
+static void SCR_DrawClimbingClaw(const player_state_t *ps, int slot, int x, int y, int side);
 
 void
 SCR_DrawLoadoutHUD(const player_state_t *ps, int slot, int x, int y, float scale)
 {
 	int ultimate = ps->stats[STAT_DM_ULTIMATE];
 	int perks = ps->stats[STAT_DM_PERKS];
-	if (scale <= 0 || (!perks && !ultimate) || !(ps->stats[STAT_LAYOUTS] & LAYOUT_DEATHMATCH))
+	if (scale <= 0 || !(ps->stats[STAT_LAYOUTS] & LAYOUT_DEATHMATCH))
 	{
 		return;
 	}
@@ -1673,26 +1695,32 @@ SCR_DrawLoadoutHUD(const player_state_t *ps, int slot, int x, int y, float scale
 	int left = x;
 	int drawn = 0;
 
-	for (int i = 0; i < PERK_COUNT; i++)
+	qboolean zombie = PP_InfectedView(ps->stats);
+	for (int i = 0; i < (zombie ? MUT_COUNT : PERK_COUNT); i++)
 	{
 		if (perks & (1 << i))
 		{
-			Draw_StretchPic(x, y, side, side, perk_art[i].icon);
+			Draw_StretchPic(x, y, side, side, zombie ? mutation_art[i].icon : perk_art[i].icon);
 			x += side + gap;
 			drawn++;
 		}
 	}
 	/* Larger server loadouts need a separate row for the meter. */
-	if (drawn > DM_MAX_PERKS)
+	if (drawn > DM_MAX_PERKS && ultimate)
 	{
 		SCR_AddDirtyPoint(left, y);
 		SCR_AddDirtyPoint(x, y + side);
 		x = left;
 		y += side + gap;
 	}
-	if (ultimate > ULT_NONE && ultimate < ULT_COUNT)
+	if (zombie && !(perks & (1 << MUT_TENTACLES)) && ps->stats[STAT_OBJECTIVE] == ROUND_LIVE &&
+		!ps->stats[STAT_SPECTATOR] && !ps->stats[STAT_CHASE] && ps->stats[STAT_HEALTH] > 0 &&
+		ps->pmove.pm_type == PM_NORMAL && !(ps->stats[STAT_LAYOUTS] & (3 | LAYOUT_QUARTERMASTER)))
+		SCR_DrawClimbingClaw(ps, slot, left, y + side + gap, side);
+	if (!perks && !ultimate) return;
+	if (ultimate > ULT_NONE && ultimate < (zombie ? ZULT_COUNT : ULT_COUNT))
 	{
-		int duration = DM_UltimateDuration(ultimate);
+		int duration = zombie ? Z_UltimateDuration(ultimate) : DM_UltimateDuration(ultimate);
 		int charge = Q_clamp(ps->stats[STAT_DM_CHARGE], -duration, 100);
 		int percent = charge < 0 ? -charge * 100 / duration : charge;
 		int length = side * 4;
@@ -1703,7 +1731,7 @@ SCR_DrawLoadoutHUD(const player_state_t *ps, int slot, int x, int y, float scale
 		qboolean flash = charge == 100 && (cls.realtime / 350) % 2;
 		char label[32];
 
-		Draw_StretchPic(x, y, side, side, ultimate_art[ultimate].icon);
+		Draw_StretchPic(x, y, side, side, zombie ? zombie_ultimate_art[ultimate].icon : ultimate_art[ultimate].icon);
 		x += side + gap;
 		Draw_Fill(x, y, length + 2 * gap, side, PP_UI_SURFACE);
 		x += gap;
@@ -1750,7 +1778,8 @@ SCR_DrawGrenadeHUD(const player_state_t *ps, int right, int y, float scale)
 	const char *icon = SCR_HUDStatIcon(ps->stats[STAT_GRENADE_ICON]);
 
 	/* Other game modules may use this stat slot for a different purpose. */
-	if (strcmp(icon, "a_grenades") && strncmp(icon, "a_throwable_", sizeof("a_throwable_") - 1))
+	if (strcmp(icon, "a_grenades") && strcmp(icon, "a_spores") &&
+		strncmp(icon, "a_throwable_", sizeof("a_throwable_") - 1))
 	{
 		return;
 	}
@@ -1792,24 +1821,25 @@ SCR_DrawObjective(const player_state_t *ps, int x, int y, int width, float scale
 			"HELD" : names[state & 3];
 		int item = stats[STAT_OBJECTIVE_B];
 		const char *place = item > 0 && item < MAX_ITEMS ? cl.configstrings[CS_ITEMS + item] : "HILL";
-		if (stats[STAT_OBJECTIVE_B+1])
-			Com_sprintf(label, sizeof(label), "ON HILL  %s  %ds", status, seconds);
-		else
-		{
-			Com_sprintf(label, sizeof(label), "%.16s  %s  %ds", place, status, seconds);
+		qboolean inside = stats[STAT_OBJECTIVE_B+1];
+		Com_sprintf(label, sizeof(label), "%.16s  %s  %s", inside ? "ON HILL" : place,
+			status, seconds ? va("%ds", seconds) : "FIXED");
+		if (!inside)
 			target = STAT_OBJECTIVE_A;
-		}
 	}
 	else if (mode == MATCH_CTF)
 	{
 		static const char *names[] = {"HOME", "DOWN", "TAKEN", "-"};
 		int ours = ((state >> 4) & 3) == PP_TEAM_RED;
 		int own = (state >> (2*ours)) & 3;
-		if (state & 64)
-			Q_strlcpy(label, own == FLAG_HOME ? "CARRYING / GO HOME" : "CARRYING / RECOVER OURS", sizeof(label));
+		if (state & CTF_CARRYING)
+			Q_strlcpy(label, own == FLAG_HOME || (state & CTF_HOME_TARGET) ?
+				"CARRYING / GO HOME" : "CARRYING / RECOVER OURS", sizeof(label));
 		else
 			Com_sprintf(label, sizeof(label), "G %s  R %s", names[state & 3], names[(state >> 2) & 3]);
-		target = STAT_OBJECTIVE_A + 3 * ((state & 64) || own != FLAG_HOME ? ours : !ours);
+		int point = (state & CTF_CARRYING) || own != FLAG_HOME ? ours : !ours;
+		if (state & CTF_HOME_TARGET) point = !ours;
+		target = STAT_OBJECTIVE_A + 3 * point;
 	}
 	else if (state == ROUND_WAITING)
 		Q_strlcpy(label, stats[STAT_LAYOUTS] & LAYOUT_TEAM_DEATHMATCH ? "WAITING FOR BOTH TEAMS" : "WAITING FOR PLAYERS", sizeof(label));
@@ -1839,7 +1869,9 @@ SCR_DrawObjective(const player_state_t *ps, int x, int y, int width, float scale
 		for (int i = 0; i < 3; ++i)
 			delta[i] = stats[target+i] - ps->pmove.origin[i] * .125f;
 		float yaw = anglemod(atan2f(delta[1], delta[0]) * 180/M_PI - ps->viewangles[YAW]);
-		const char *direction = mode == MATCH_CTF && VectorLength(delta) < 48 ? "HERE" :
+		int radius = stats[STAT_CTF_RADIUS] > 0 ? stats[STAT_CTF_RADIUS] : 48;
+		const char *direction = mode == MATCH_CTF && fabsf(delta[2]) <= 64 &&
+			hypotf(delta[0], delta[1]) <= radius ? "HERE" :
 			yaw < 25 || yaw > 335 ? "AHEAD" : yaw < 145 ? "LEFT" : yaw > 215 ? "RIGHT" : "BEHIND";
 		Q_strlcat(label, va("  %s%s", direction, delta[2] > 80 ? " UP" : delta[2] < -80 ? " DOWN" : ""), sizeof(label));
 	}
@@ -2202,7 +2234,7 @@ typedef struct
 	qm_page_t page;
 	qboolean has_weapons;
 	qboolean deathmatch;
-	qboolean respawn, locker;
+	qboolean respawn, locker, live;
 	int dm_tabs;
 	int caps[QM_UPGRADE_COUNT];
 	char weapon_heading[24];
@@ -2277,7 +2309,7 @@ SCR_QMTab(const quartermaster_canvas_t *canvas, int x, int width, const char *na
 	{
 		SCR_QMFill(canvas, x, 98, width, 1, PP_UI_BRASS);
 	}
-	SCR_QMText(canvas, x + 8, 87, name, 9, 1.0f, active);
+	SCR_QMText(canvas, x + 8, 87, name, (width - 8) / 8, 1.0f, active);
 }
 
 static void
@@ -2329,10 +2361,9 @@ static qboolean
 SCR_QMReadPanel(char *layout, quartermaster_panel_t *panel, qm_page_t page)
 {
 	const char *end = layout + strlen(layout);
-	int stride = page == QM_PAGE_UPGRADES ? 13 :
-		(page == QM_PAGE_PERKS || page == QM_PAGE_ULTIMATES) ? 9 : 10;
-	int rows = page == QM_PAGE_WEAPONS ? QM_WEAPON_VISIBLE_ROWS :
-		page == QM_PAGE_PERKS ? PERK_COUNT : page == QM_PAGE_ULTIMATES ? ULT_COUNT - 1 :
+	int unlocks = QM_UnlockRows(page);
+	int stride = page == QM_PAGE_UPGRADES ? 13 : unlocks ? 9 : 10;
+	int rows = unlocks ? unlocks : page == QM_PAGE_WEAPONS ? QM_WEAPON_VISIBLE_ROWS :
 		page == QM_PAGE_RESUPPLY ? QM_RESUPPLY_ROWS : ARRLEN(qm_art_keys);
 
 	memset(panel, 0, sizeof(*panel));
@@ -2368,8 +2399,9 @@ SCR_QMReadPanel(char *layout, quartermaster_panel_t *panel, qm_page_t page)
 			panel->locker = true;
 			continue;
 		}
-		if (!strcmp(token, "qmspawn"))
+		if (!strcmp(token, "qmspawn") || !strcmp(token, "qmlive"))
 		{
+			panel->live = !strcmp(token, "qmlive");
 			panel->respawn = true;
 			continue;
 		}
@@ -2378,9 +2410,11 @@ SCR_QMReadPanel(char *layout, quartermaster_panel_t *panel, qm_page_t page)
 			/* Appended by servers with custom shops. Older layouts keep
 			 * their three tabs, fixed icon order and full-length tracks. */
 			const char *tabs = COM_Parse(&layout);
-			if (strlen(tabs) != 1 || tabs[0] < '1' || tabs[0] > '7')
+			if (!*tabs || strlen(tabs) > 2 || strspn(tabs, "0123456789") != strlen(tabs))
 				return false;
-			panel->dm_tabs = tabs[0] - '0';
+			panel->dm_tabs = atoi(tabs);
+			if (!panel->dm_tabs || panel->dm_tabs >= (1 << QM_DM_TABS))
+				return false;
 			const char *caps = COM_Parse(&layout);
 			if (strlen(caps) != QM_UPGRADE_COUNT || strspn(caps, "012345") != QM_UPGRADE_COUNT)
 				return false;
@@ -2450,7 +2484,7 @@ SCR_QMReadPanel(char *layout, quartermaster_panel_t *panel, qm_page_t page)
 				break;
 			case 169:
 			case 180:
-				if (page == QM_PAGE_PERKS || page == QM_PAGE_ULTIMATES)
+				if (unlocks)
 				{
 					Q_strlcpy(panel->preview[y == 180], line, sizeof(panel->preview[0]));
 				}
@@ -2596,6 +2630,10 @@ SCR_QMHeader(const quartermaster_canvas_t *canvas, qboolean wide, const char *po
 static const loadout_art_t *
 SCR_QMUnlockArt(qm_page_t page, int row)
 {
+	if (page == QM_PAGE_MUTATIONS)
+		return &mutation_art[row];
+	if (page == QM_PAGE_ZOMBIE_ULTIMATES)
+		return &zombie_ultimate_art[row + 1];
 	return page == QM_PAGE_PERKS ? &perk_art[QM_PerkForRow(row)] : &ultimate_art[QM_UltimateForRow(row)];
 }
 
@@ -2606,7 +2644,7 @@ SCR_QMUnlocks(const quartermaster_canvas_t *canvas, const quartermaster_panel_t 
 	qboolean gamepad)
 {
 	int rows[QM_RESUPPLY_ROWS], count = 0, focus = -1;
-	int total = panel->page == QM_PAGE_PERKS ? PERK_COUNT : ULT_COUNT - 1;
+	int total = QM_UnlockRows(panel->page);
 	for (int i = 0; i < total; ++i)
 	{
 		if (panel->dm_tabs && !panel->rows[i].text[0])
@@ -2651,7 +2689,7 @@ SCR_DrawQuartermasterPanel(const quartermaster_panel_t *panel, const cl_qm_purch
 	const char *tiers, const char *weapon)
 {
 	int upgrade = panel->page == QM_PAGE_UPGRADES ? panel->focus : -1;
-	qboolean unlocks = panel->page == QM_PAGE_PERKS || panel->page == QM_PAGE_ULTIMATES;
+	qboolean unlocks = QM_UnlockRows(panel->page) != 0;
 	int equipped = upgrade >= 0 ? tiers[upgrade] - '0' : 0;
 	int tier_count = SCR_QMTierCount(panel, upgrade);
 	int preview = Q_min(equipped + 1, tier_count);
@@ -2729,18 +2767,22 @@ SCR_DrawQuartermasterPanel(const quartermaster_panel_t *panel, const cl_qm_purch
 	{
 		SCR_QMText(&canvas, 195, 59, panel->preview[1], 13, 1.0f, true);
 	}
+	int tab_count = 0;
 	if (panel->deathmatch)
 	{
 		const int tabs = panel->dm_tabs ? panel->dm_tabs : 7;
-		int count = !!(tabs & 1) + !!(tabs & 2) + !!(tabs & 4);
-		int x = 12, stride = 300 / count;
-		static const int pages[] = {QM_PAGE_PERKS, QM_PAGE_ULTIMATES, QM_PAGE_UPGRADES};
-		static const char *const labels[] = {"PERKS", "ULTIMATES", "UPGRADES"};
-		for (int i = 0; i < ARRLEN(pages); ++i)
+		for (int i = 0; i < QM_DM_TABS; ++i)
+			if (tabs & (1 << i)) ++tab_count;
+		int x = 12, stride = 300 / tab_count;
+		static const char *const labels[] = {"PERKS", "ULTIMATES", "UPGRADES", "MUTATIONS", "ZOMBIE ULTIMATES"};
+		static const char *const compact[] = {"PERKS", "ULTS", "GEAR", "MUTATE", "Z-ULTS"};
+		for (int i = 0; i < QM_DM_TABS; ++i)
 		{
 			if (tabs & (1 << i))
 			{
-				SCR_QMTab(&canvas, x, stride - 4, labels[i], panel->page == pages[i]);
+				const char *label = tab_count > 3 || (tab_count == 3 && QM_DMPage(i) == QM_PAGE_ZOMBIE_ULTIMATES) ?
+					compact[i] : labels[i];
+				SCR_QMTab(&canvas, x, stride - 4, label, panel->page == QM_DMPage(i));
 				x += stride;
 			}
 		}
@@ -2837,7 +2879,7 @@ SCR_DrawQuartermasterPanel(const quartermaster_panel_t *panel, const cl_qm_purch
 	}
 	SCR_QMText(&canvas, 20, 222, panel->feedback, 36, 1.0f, true);
 #ifdef PP_VR
-	const char *controls = panel->locker ? "GRIPS TABS  A SELECT B BACK" :
+	const char *controls = panel->locker || panel->live ? "GRIPS TABS  A SELECT B BACK" :
 		panel->respawn ? "GRIPS TABS  A SELECT B BACK MENU SPAWN" :
 		"GRIPS TABS  A SELECT  MENU READY";
 #else
@@ -2847,8 +2889,8 @@ SCR_DrawQuartermasterPanel(const quartermaster_panel_t *panel, const cl_qm_purch
 		single ? (panel->respawn ? "UP/DN ROW  ENTER/FIRE SELECT  ESC BACK" :
 			"UP/DN ROW  ENTER/FIRE SELECT") :
 		(panel->respawn || panel->locker) ? "A/D TABS  ENTER/FIRE SELECT  ESC BACK" :
-		(tabs && tabs != 7) ? "UP/DN ROW  A/D OR 1-2 TABS  FIRE" :
-		panel->deathmatch ? "UP/DN ROW  A/D OR 1-3 TABS  FIRE" : "UP/DN ROW  A/D OR 1-3 TAB  FIRE";
+		panel->deathmatch ? va("UP/DN ROW  A/D OR 1-%d TABS  FIRE", tab_count) :
+		"UP/DN ROW  A/D OR 1-3 TAB  FIRE";
 #endif
 	SCR_QMText(&canvas, 20, 232, controls, 38, 0.875f, false);
 
@@ -2870,7 +2912,7 @@ SCR_DrawQuartermasterPanel(const quartermaster_panel_t *panel, const cl_qm_purch
 		else if (unlocks)
 		{
 			SCR_QMInspectPickup(&inspect, panel->rows[panel->focus].text + 2,
-				16, portrait, tier_label);
+				QM_ZombiePage(panel->page) ? 17 : 16, portrait, tier_label);
 		}
 		else
 		{
@@ -2893,9 +2935,12 @@ SCR_QMDrawMenu(char *layout, const cl_qm_purchase_t *purchase, int left, int top
 
 	data = layout;
 	page = COM_Parse(&data);
-	if (!strcmp(page, "qmperks") || !strcmp(page, "qmults"))
+	if (!strcmp(page, "qmperks") || !strcmp(page, "qmults") ||
+		!strcmp(page, "qmmuts") || !strcmp(page, "qmzults"))
 	{
-		qm_page_t tab = !strcmp(page, "qmperks") ? QM_PAGE_PERKS : QM_PAGE_ULTIMATES;
+		qm_page_t tab = !strcmp(page, "qmperks") ? QM_PAGE_PERKS :
+			!strcmp(page, "qmults") ? QM_PAGE_ULTIMATES :
+			!strcmp(page, "qmmuts") ? QM_PAGE_MUTATIONS : QM_PAGE_ZOMBIE_ULTIMATES;
 		if (SCR_QMReadPanel(data, &panel, tab))
 		{
 			SCR_DrawQuartermasterPanel(&panel, purchase, left, top, width, height, wide, gamepad, NULL, NULL);
@@ -3596,6 +3641,26 @@ SCR_RangeCanvas(int left, int top, int width, int height)
 	return c;
 }
 
+static void
+SCR_QMScores(char *layout, quartermaster_canvas_t c, qboolean gamepad)
+{
+	SCR_QMFill(&c, 6, 5, 308, 229, PP_UI_EDGE);
+	SCR_QMFill(&c, 7, 6, 306, 227, PP_UI_SURFACE);
+	SCR_QMFill(&c, 12, 29, 296, 1, PP_UI_BRASS);
+	while (layout && *layout)
+	{
+		if (strcmp(COM_Parse(&layout), "yv")) continue;
+		int y = atoi(COM_Parse(&layout));
+		if (y < 10 || y > 220) return;
+		qboolean accent = !strcmp(COM_Parse(&layout), "string2");
+		const char *line = COM_Parse(&layout);
+		if (y >= 49 && y < 193)
+			SCR_QMFill(&c, 12, y - 2, 296, 11, accent ? PP_UI_FOCUS : PP_UI_ROW);
+		if (y == 216 && !gamepad) line = "FIRE   UNREADY";
+		SCR_QMText(&c, 16, y, line, 37, .975f, accent);
+	}
+}
+
 static const char *const range_medals[] = {"pp_range_bronze.png", "pp_range_silver.png", "pp_range_gold.png"};
 
 static void
@@ -3785,7 +3850,11 @@ SCR_DrawQuartermaster(char *layout, const frame_t *frame, const cl_qm_purchase_t
 	}
 
 	Draw_SetUIOpacity(SCR_QMFade((float)(elapsed - menu_delay) / menu_fade));
-	SCR_QMDrawMenu(layout + sizeof(qm_layout_prefix) - 1, purchase, left, top, width, height, wide, gamepad);
+	char *page = layout + sizeof(qm_layout_prefix) - 1;
+	if (!strncmp(page, "qmscores ", 9))
+		SCR_QMScores(page, SCR_RangeCanvas(left, top, width, height), gamepad);
+	else
+		SCR_QMDrawMenu(page, purchase, left, top, width, height, wide, gamepad);
 	Draw_SetUIOpacity(1.0f);
 }
 
@@ -4286,6 +4355,39 @@ SCR_TipKeyName(int key)
 	}
 }
 
+/* Climbing Claw has no mutation slot. Show its own small status line
+ * below the loadout, including when the player has no purchases. */
+static void
+SCR_DrawClimbingClaw(const player_state_t *ps, int local_player, int x, int y, int side)
+{
+	int ticks = ps->stats[STAT_CLIMBING_CLAW];
+	int flags = ps->pmove.pm_flags;
+	qboolean active = (flags & PMF_GRAPPLING) || ps->stats[STAT_GRAPPLE_FLIGHT];
+	char label[48];
+	if (ticks < 0)
+		Com_sprintf(label, sizeof(label), "Climbing Claw  %d.%ds", -ticks / 10, -ticks % 10);
+	else if (!active && ticks > 0)
+		Com_sprintf(label, sizeof(label), "Climbing Claw  %ds", (ticks + 9) / 10);
+	else
+	{
+		if (!active && (!(flags & PMF_ON_GROUND) || (flags & PMF_ON_LADDER) ||
+			(ps->stats[STAT_LAYOUTS] & LAYOUT_LADDER_GRAB)))
+			return;
+		const ss_local_player_t *slot = local_player < 0 ? NULL : SS_GetSlot(local_player);
+		qboolean pad = slot ? slot->device_index >= 2 : Key_UsingGamepad();
+		int key = SCR_TipBindingKey(slot, pad, "+use", pad ? K_BTN_WEST : 'e');
+		const char *use = SCR_UsingGameBirdControls(pad) ? "Mod + B" : key < 0 ? "Use" : SCR_TipKeyName(key);
+		Com_sprintf(label, sizeof(label), "%s  [%s]", active ? "Release Claw" : "Climbing Claw", use);
+	}
+	int len = strlen(label);
+	int glyph = Q_min(Q_max(8, side / 3), (10 * side - 4) / len);
+	int width = len * glyph + 4;
+	Draw_Fill(x, y, width, glyph + 4, PP_UI_SURFACE);
+	DrawStringScaled(x + 2, y + 2, label, glyph / 8.0f);
+	SCR_AddDirtyPoint(x, y);
+	SCR_AddDirtyPoint(x + width - 1, y + glyph + 3);
+}
+
 static void
 SCR_DrawTankHUD(const player_state_t *ps, const ss_local_player_t *slot, const char *exit_hint,
 	int x, int y, int w, int h, float scale)
@@ -4420,7 +4522,8 @@ void
 SCR_DrawRespawnHint(const player_state_t *ps, qboolean gamepad, int x, int y, int w, int h)
 {
 	int layouts = ps->stats[STAT_LAYOUTS];
-	if (!(layouts & LAYOUT_RESPAWN_SHOP) || (layouts & LAYOUT_QUARTERMASTER))
+	qboolean live = (layouts & 1) && (layouts & LAYOUT_LOCAL_SHOP) && PP_ZombieShopAvailable(ps->stats);
+	if ((!live && !(layouts & LAYOUT_RESPAWN_SHOP)) || (layouts & LAYOUT_QUARTERMASTER))
 	{
 		return;
 	}
@@ -4439,7 +4542,18 @@ SCR_DrawRespawnHint(const player_state_t *ps, qboolean gamepad, int x, int y, in
 	};
 	SCR_QMFill(&canvas, 6, 0, 308, 14, PP_UI_SURFACE);
 	SCR_QMFill(&canvas, 6, 0, 308, 1, PP_UI_BRASS);
-	SCR_QMText(&canvas, 12, 3, "Fire to spawn", 13, 0.97f, false);
+	if (live)
+	{
+#ifdef PP_VR
+		const char *shortcut = "Menu > Quartermaster";
+#else
+		const char *shortcut = gamepad ? "Start > Quartermaster" : "Enter for Quartermaster";
+#endif
+		SCR_QMText(&canvas, 12, 3, shortcut, 30, 0.97f, true);
+		return;
+	}
+	SCR_QMText(&canvas, 12, 3, PP_InfectedView(ps->stats) ? "Auto respawn" : "Fire to spawn",
+		13, 0.97f, false);
 #ifdef PP_VR
 	const char *shop_hint = "Menu for Quartermaster";
 #else
@@ -4461,6 +4575,22 @@ SCR_DrawVehicleHint(const player_state_t *ps, int local_player,
 	if ((layouts & 3) || scale <= 0)
 	{
 		return;
+	}
+
+	if (((ps->pmove.pm_type == PM_VEHICLE && !(layouts & LAYOUT_JEEP_DRIVER)) ||
+		(layouts & LAYOUT_HELICOPTER_PILOT)) && ps->stats[STAT_VEHICLE_SECONDS] > 0)
+	{
+		int seconds = ps->stats[STAT_VEHICLE_SECONDS];
+		char timer[24];
+		Com_sprintf(timer, sizeof(timer), "EJECT IN %d:%02d", seconds / 60, seconds % 60);
+		int length = (int)strlen(timer);
+		glyph = Q_max(1, Q_min(Q_min((w - 8) / length, h / 20), (int)(8 * Q_max(1.0f, scale))));
+		text_width = length * glyph;
+		int left = x + (w - text_width) / 2, top = y + h / 4 - glyph / 2;
+		Draw_Fill(left - 3, top - 3, text_width + 6, glyph + 6, seconds <= 10 ? 180 : PP_UI_SURFACE);
+		DrawStringScaled(left, top, timer, glyph / 8.0f);
+		SCR_AddDirtyPoint(left - 3, top - 3);
+		SCR_AddDirtyPoint(left + text_width + 2, top + glyph + 2);
 	}
 
 	if (ps->pmove.pm_type == PM_VEHICLE)
@@ -4549,6 +4679,13 @@ SCR_TipText(pp_tip_t tip, const ss_local_player_t *slot)
 
 	switch (tip)
 	{
+		case PP_TIP_ZOMBIE_SHOP:
+#ifdef PP_VR
+			return "Open Menu and choose Quartermaster for mutations.";
+#else
+			return gamepad ? "Press Start and choose Quartermaster for mutations." :
+				"Press Enter to open the zombie Quartermaster.";
+#endif
 		case PP_TIP_DEPLOY:
 			return "Enter the door on the right to deploy.";
 		case PP_TIP_AIM:
@@ -5384,6 +5521,24 @@ SCR_DrawBloom(int x, int y, float scale, const player_state_t *ps,
 	if ((!ps->gunindex && !ps->stats[STAT_DM_MOUNT]) || ps->pmove.pm_type != PM_NORMAL ||
 		(ps->pmove.pm_flags & PMF_COOP_DOWNED) || scale <= 0) return;
 
+	/* A blocked muzzle or a missing floor has no visible impact point.
+	 * Mark the sight itself in each viewport, even against a nearby wall. */
+	int tag = ps->stats[PP_STRIKE_STAT(ps->stats)];
+	if (tag == STRIKE_BLOCKED || tag == STRIKE_NO_PASS)
+	{
+		int step = Q_max(1, (int)lroundf(scale));
+		for (int pass = 0; pass < 2; ++pass)
+		{
+			int pad = step + !pass;
+			for (int i = -7; i <= 7; ++i)
+			{
+				if (abs(i) < 3) continue;
+				for (int side = -1; side <= 1; side += 2)
+					Draw_Fill(x + i * step - pad, y + side * i * step - pad,
+						2 * pad, 2 * pad, pass ? 180 : 0);
+			}
+		}
+	}
 	float bloom = ps->stats[STAT_WEAPON_BLOOM];
 	if (previous && previous->gunindex == ps->gunindex &&
 		previous->stats[STAT_DM_MOUNT] == ps->stats[STAT_DM_MOUNT])
