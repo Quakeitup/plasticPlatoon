@@ -300,26 +300,27 @@ counts the original pickup value. Fractional bonuses add up throughout the round
 
 ### Quartermaster prices
 
-The same prices apply during a match and after awards. For 150 Sprues, you
-can fill both perk slots with Item Magnet and Parachute and equip Resupply.
+These are the default prices for the **Standard** ruleset, both during a
+match and after awards. [Custom rulesets](doc/rulesets/README.md) can
+override them. For 150 Sprues, you can fill both perk slots with Item
+Magnet and Parachute and equip Resupply.
 
 | Perk | Sprues | Ultimate | Sprues |
 | --- | ---: | --- | ---: |
 | Item Magnet | 50 | Resupply | 25 |
 | Parachute | 75 | Shockwave | 50 |
-| Salvage | 125 | Mounted | 100 |
-| Dual Pistols | 150 | Medic | 150 |
-| Grenadier | 175 | Hard Shell | 200 |
-| Sticky Boots | 200 | Ultraspeed | 300 |
-| Strapped | 250 | Battle Tank | 400 |
-| Sprue Spree | 300 | Power Surge | 500 |
-| Grappling Hook | 400 | Air Support | 750 |
-| Crackshot | 500 | Helicopter | 1000 |
+| Salvage | 125 | Medic | 150 |
+| Sticky Boots | 150 | Mounted | 200 |
+| Strapped | 175 | Hard Shell | 200 |
+| Sprue Spree | 200 | Ultraspeed | 300 |
+| Grappling Hook | 250 | Power Surge | 500 |
+| Crackshot | 300 | Battle Tank | 600 |
+| Grenadier | 400 | Air Support | 750 |
+| Dual Pistols | 500 | Helicopter | 1000 |
 
-Bots spend their own Sprues at spawn and after match awards. Regular bots
-vary their starting choices by player slot. [Specialists](doc/060_multiplayer.md#bot-shopping)
-save for favorite perks and an ultimate. Both upgrade their gear as they
-earn more Sprues and ready up automatically.
+Bots spend their own Sprues at spawn and after match awards. They keep their
+preferred perks and ultimate, then invest in upgrades. [Specialists](doc/060_multiplayer.md#bot-shopping)
+choose gear by personality. Regular bots have stable preferences by player slot.
 
 ### Zombies
 
@@ -359,6 +360,8 @@ when it catches on fixed scenery. Tap Use again to cancel the shot or let
 go early. Only a catch starts the five-second cooldown.
 On Game Bird, Use changes to Modifier + B while the hook is equipped so
 you can still switch weapons.
+
+**Grenadier** gives you at least two grenades on each spawn.
 
 **Strapped** leaves a lit firecracker when you die. Watch the ember move
 down the fuse during the 1.4-second countdown.

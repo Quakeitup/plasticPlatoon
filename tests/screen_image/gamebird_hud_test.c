@@ -252,7 +252,7 @@ static void test_loadout(void)
     assert(badges == PERK_COUNT + 1 && strstr(meter_label, "5s"));
 
     char layout[] = "qmperks xv 16 yv 32 string2 \"100 Sprues\" "
-        "yv 159 string2 \"> Crackshot                 500 *\" "
+        "yv 141 string2 \"> Crackshot                 300 *\" "
         "yv 169 string \"33% less spread, including vehicles.\" "
         "yv 180 string \"Perks 1/2\" yv 192 string \"  Ready\" qmdm ";
     badges = 0;
@@ -260,9 +260,11 @@ static void test_loadout(void)
     assert(badges == 5 && strstr(rendered_text, "Crackshot"));
     assert(!strcmp(portrait, "pp_qm_perk_crackshot.jpg"));
     assert(strstr(rendered_text, "Perks 1/2") && strstr(rendered_text, "33% less spread"));
+    assert(!strcmp(SCR_QMUnlockArt(QM_PAGE_PERKS, 8)->portrait, "pp_qm_perk_grenadier.jpg"));
+    assert(!strcmp(SCR_QMUnlockArt(QM_PAGE_PERKS, 9)->portrait, "pp_qm_perk_pistols.jpg"));
     setup(240, 240);
     char hook[] = "qmperks xv 16 yv 32 string2 \"400 Sprues\" "
-        "yv 150 string2 \"> Grappling Hook               400\" "
+        "yv 132 string2 \"> Grappling Hook               250\" "
         "yv 180 string \"Perks 0/2\" yv 192 string \"  Ready\" qmdm ";
     SCR_QMDrawMenu(hook, &cl.qm_purchase, 0, 0, 240, 240, false, true);
     assert(!strcmp(portrait, "pp_qm_perk_hook.jpg"));
@@ -274,6 +276,10 @@ static void test_loadout(void)
     badges = 0;
     SCR_QMDrawMenu(ultimates, &cl.qm_purchase, 0, 0, 1152, 648, true, false);
     assert(badges == 5 && !strcmp(portrait, "pp_qm_ult_shockwave.jpg"));
+    assert(!strcmp(SCR_QMUnlockArt(QM_PAGE_ULTIMATES, 2)->portrait, "pp_qm_ult_medic.jpg"));
+    assert(!strcmp(SCR_QMUnlockArt(QM_PAGE_ULTIMATES, 3)->portrait, "pp_qm_ult_mounted.jpg"));
+    assert(!strcmp(SCR_QMUnlockArt(QM_PAGE_ULTIMATES, 6)->portrait, "pp_qm_ult_surge.jpg"));
+    assert(!strcmp(SCR_QMUnlockArt(QM_PAGE_ULTIMATES, 7)->portrait, "pp_qm_ult_tank.jpg"));
     setup(1152, 648);
     char training[] = "qmup 00000 xv 16 yv 117 string2 \"> Field Training          0>I     50\" "
         "yv 155 string \"Ultimate charge   +0% -> +5%\" yv 192 string \"  Ready\" qmdm ";
@@ -304,7 +310,7 @@ static void test_loadout(void)
 
     /* Custom rules omit disabled rows but retain the server's original icon IDs. */
     setup(240, 240);
-    char filtered[] = "qmperks xv 16 yv 150 string2 \"> Grappling Hook    FORCED    0\" "
+    char filtered[] = "qmperks xv 16 yv 132 string2 \"> Grappling Hook    FORCED    0\" "
         "yv 180 string \"Perks 1/3\" yv 192 string \"  Ready\" qmdm qmrules 5 20000 ";
     badges = 0;
     SCR_QMDrawMenu(filtered, &cl.qm_purchase, 0, 0, 240, 240, false, true);

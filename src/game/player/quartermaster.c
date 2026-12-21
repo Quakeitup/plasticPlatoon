@@ -46,7 +46,7 @@ static const char *const perk_description[PERK_COUNT] = {
 	[PERK_PARACHUTE] = "Jump while falling to open or close.",
 	[PERK_SALVAGE] = "Gain 15 armor per frag while alive.",
 	[PERK_DUAL_PISTOLS] = "Two pistols. Twice the fire rate.",
-	[PERK_GRENADIER] = "Spawn with 4 grenades.",
+	[PERK_GRENADIER] = "Spawn with 2 grenades.",
 	[PERK_STICKY_BOOTS] = "Hold Jump to wall-run, let go to leap",
 	[PERK_STRAPPED] = "Drop a lit M60 firecracker on death.",
 	[PERK_SPRUE_SPREE] = "Kills drop 3 loose Sprues.",
@@ -1056,7 +1056,7 @@ QM_BotEquip(edict_t *bot, qboolean perk, int id, unsigned int keep)
 	{
 		/* Keep the other favorite and replace the cheapest remaining perk. */
 		int replace = QM_WeakestPerk(kit->perks & ~keep & ~QM_ForcedPerks());
-		if (replace < 0 || pp_perks[replace].cost >= pp_perks[id].cost)
+		if (replace < 0)
 		{
 			return false;
 		}
@@ -1070,36 +1070,22 @@ QM_BotEquip(edict_t *bot, qboolean perk, int id, unsigned int keep)
 	return true;
 }
 
-/* Regular bots have a stable preference per slot. Only the first
- * purchase in each category falls back to a cheaper alternative. */
-static qboolean
-QM_BotUnlock(edict_t *bot, qboolean perk, int budget)
+/* Keep the regular bot's original slot order. Also use it for extra
+ * slots and disabled favorites. A temporarily low balance never changes
+ * the target. Required offers have already been applied by the server. */
+static int
+QM_BotSlotChoice(int slot, qboolean perk, unsigned skip)
 {
-	dm_loadout_t *kit = &bot->client->loadout;
-	unsigned int owned = perk ? kit->owned_perks : kit->owned_ultimates;
 	int count = perk ? PERK_COUNT : ULT_COUNT - 1;
-	int slot = bot - g_edicts - 1;
 	int start = slot * (perk ? 7 : 3) % count;
-
 	for (int i = 0; i < count; ++i)
 	{
 		int id = (start + count - i) % count + (perk ? 0 : 1);
 		int state = QM_OfferState(perk, id);
-		if (!state || (owned & (1u << id)) || (perk ? (kit->perks & (1u << id)) != 0 : kit->ultimate == id))
-		{
-			continue;
-		}
-		if (state == RULE_PURCHASABLE && QM_Price(perk, id) > budget)
-		{
-			if (owned)
-			{
-				return false;
-			}
-			continue;
-		}
-		return QM_BotEquip(bot, perk, id, 0);
+		if (state && state != RULE_FORCED && !(skip & (1u << id)))
+			return id;
 	}
-	return false;
+	return -1;
 }
 
 static qboolean
@@ -1140,164 +1126,80 @@ QM_BotUpgrade(edict_t *bot, const bot_personality_t *style)
 	return false;
 }
 
-/* Buy one useful tier early. Bank the remaining balance until both
- * favorite perks and the ultimate are equipped. */
-static qboolean
-QM_BotBuildKit(edict_t *bot, const bot_personality_t *style)
+static void
+QM_BotHumanShop(edict_t *bot)
 {
+	gclient_t *client = bot->client;
+	const bot_personality_t *style = BotCombat_Personality(bot);
 	const bot_shop_t *plan = &style->shop;
-	unsigned int keep = (1u << plan->perks[0]) | (1u << plan->perks[1]);
-	qboolean primary = !QM_OfferState(true, plan->perks[0]) ||
-		QM_BotEquip(bot, true, plan->perks[0], keep);
+	int slot = bot - g_edicts - 1;
+	unsigned keep = QM_ForcedPerks();
+	int slots = QM_PerkLimit() - QM_CountBits(keep);
+	int perks[PERK_COUNT], count = 0;
 
-	if (!primary && !bot->client->loadout.perks)
+	/* Rebuild the desired kit on each visit so a roster change can
+	 * replace old gear, even if the new favorites cost less. */
+	if (plan->ultimate)
 	{
-		/* The other perk may already be affordable. */
-		QM_BotEquip(bot, true, plan->perks[1], keep);
-	}
-	qboolean ultimate = QM_OfferState(false, plan->ultimate) ?
-		QM_BotEquip(bot, false, plan->ultimate, 0) : bot->client->loadout.ultimate ||
-		!QM_PageEnabled(QM_PAGE_ULTIMATES) || QM_BotUnlock(bot, false, bot->client->quartermaster.progress.sprues);
-	if (!bot->client->quartermaster.progress.tier[plan->upgrades[0]])
-	{
-		QM_BotUpgrade(bot, style);
-	}
-	if (QM_CountBits(bot->client->loadout.perks) >= QM_PerkLimit() &&
-		!(bot->client->loadout.perks & ~(keep | QM_ForcedPerks())))
-		return ultimate;
-	if (!primary || !ultimate)
-		return false;
-	if (QM_OfferState(true, plan->perks[1]))
-		return QM_BotEquip(bot, true, plan->perks[1], keep);
-	if (!bot->client->loadout.perks && QM_PageEnabled(QM_PAGE_PERKS))
-		QM_BotUnlock(bot, true, bot->client->quartermaster.progress.sprues);
-	return true;
-}
-
-static qboolean
-QM_BotStartKit(edict_t *bot)
-{
-	quartermaster_progress_t *progress = &bot->client->quartermaster.progress;
-	dm_loadout_t *kit = &bot->client->loadout;
-
-	qboolean perks = QM_PageEnabled(QM_PAGE_PERKS);
-	qboolean ultimates = QM_PageEnabled(QM_PAGE_ULTIMATES);
-	if (perks && !(kit->perks & ~QM_ForcedPerks()))
-	{
-		int budget = progress->sprues;
-		/* Reserve enough for a starter ultimate if we can afford both.
-		 * The catalog order follows the HUD artwork, not the prices. */
-		if (!kit->ultimate && ultimates)
+		for (int i = 0; i < DM_MAX_PERKS && count < slots; ++i)
 		{
-			int cheapest_perk = INT_MAX, cheapest_ultimate = INT_MAX;
-			for (int i = 0; i < PERK_COUNT; ++i)
-			{
-				int state = QM_OfferState(true, i);
-				if (state && state != RULE_FORCED)
-					cheapest_perk = Q_min(cheapest_perk, state == RULE_PURCHASABLE ? QM_Price(true, i) : 0);
-			}
-			for (int i = 1; i < ULT_COUNT; ++i)
-			{
-				int state = QM_OfferState(false, i);
-				if (state && state != RULE_FORCED)
-					cheapest_ultimate = Q_min(cheapest_ultimate, state == RULE_PURCHASABLE ? QM_Price(false, i) : 0);
-			}
-			if (budget >= cheapest_perk + cheapest_ultimate)
-			{
-				budget -= cheapest_ultimate;
-			}
+			int id = plan->perks[i];
+			if (!QM_OfferState(true, id) || (keep & (1u << id)))
+				continue;
+			perks[count++] = id;
+			keep |= 1u << id;
 		}
-		QM_BotUnlock(bot, true, budget);
 	}
-	if (ultimates && !kit->ultimate && !QM_BotUnlock(bot, false, progress->sprues))
+	while (count < slots)
 	{
-		return false;
+		int id = QM_BotSlotChoice(slot, true, keep);
+		if (id < 0) break;
+		perks[count++] = id;
+		keep |= 1u << id;
 	}
+	int ult = QM_OfferState(false, plan->ultimate) ? plan->ultimate :
+		QM_BotSlotChoice(slot, false, 0);
 
-	if (perks && !(kit->perks & ~QM_ForcedPerks())) return false;
-	if (perks && QM_CountBits(kit->perks) < QM_PerkLimit())
-		QM_BotUnlock(bot, true, progress->sprues);
-	return true;
+	/* Get a useful perk first. The second favorite may be cheaper.
+	 * Save for the target ultimate without buying interim replacements. */
+	qboolean primary = !count || QM_BotEquip(bot, true, perks[0], keep);
+	if (!primary && count > 1)
+		QM_BotEquip(bot, true, perks[1], keep);
+	qboolean ultimate = ult < 0 || QM_BotEquip(bot, false, ult, 0);
+
+	/* Allow one early tier while saving, even if a preferred track is
+	 * disabled. Further tiers wait until the kit is complete. */
+	int track = 0;
+	while (track < QM_UPGRADE_COUNT && !QM_Tier(client, track))
+		track++;
+	if (track == QM_UPGRADE_COUNT)
+		QM_BotUpgrade(bot, style);
+	if (!primary || !ultimate) return;
+	for (int i = 1; i < count; ++i)
+		if (!QM_BotEquip(bot, true, perks[i], keep)) return;
+
+	while (QM_BotUpgrade(bot, style))
+	{
+		/* One tier per track per round, including previous lives. */
+	}
 }
 
 /* Use the standard catalog tiers to compare equipment. Discounts, grants
  * and existing ownership change affordability, not the item's rank. */
 static int
-QM_BotBetter(int page, unsigned choices, int current, unsigned owned, int budget, qboolean *saving)
+QM_BotBetter(int page, unsigned choices, int current, unsigned owned, int budget)
 {
 	const pp_offer_def_t *catalog = PP_OfferCatalog(page);
 	const pp_offer_t *offers = PP_OfferRules(&pp_rules, page);
-	int best = current, top = current;
+	int best = current;
 	for (int id = 0; choices; ++id, choices >>= 1)
 	{
 		if (!(choices & 1) || (best >= 0 && catalog[id].cost <= catalog[best].cost)) continue;
-		if (top < 0 || catalog[id].cost > catalog[top].cost) top = id;
 		if (offers[id].state == RULE_PURCHASABLE && !(owned & (1u << id)) && offers[id].cost > budget)
 			continue;
 		best = id;
 	}
-	if (saving && best != top) *saving = true;
 	return best;
-}
-
-static void
-QM_BotHumanShop(edict_t *bot)
-{
-	gclient_t *client = bot->client;
-	dm_loadout_t *kit = &client->loadout;
-	const bot_personality_t *style = BotCombat_Personality(bot);
-	unsigned forced = QM_ForcedPerks();
-	qboolean starter = (QM_PageEnabled(QM_PAGE_PERKS) && !(kit->perks & ~forced)) ||
-		(QM_PageEnabled(QM_PAGE_ULTIMATES) && !kit->ultimate);
-	/* A specialist with an open slot can still finish its initial pair.
-	 * Never reapply that plan over a full, upgraded kit. */
-	if (style->shop.ultimate && QM_CountBits(kit->perks) < QM_PerkLimit() &&
-		kit->ultimate == style->shop.ultimate)
-		for (int i = 0; i < 2; ++i)
-			if (!(kit->perks & (1u << style->shop.perks[i])) && QM_OfferState(true, style->shop.perks[i]))
-				starter = true;
-	if (starter)
-	{
-		qboolean ready = style->shop.ultimate ? QM_BotBuildKit(bot, style) : QM_BotStartKit(bot);
-		if (!ready) return;
-	}
-	else
-	{
-		qboolean saving = false;
-		int *balance = &client->quartermaster.progress.sprues;
-		unsigned choices = 0;
-		for (int i = 1; i < ULT_COUNT; ++i)
-		{
-			int state = QM_OfferState(false, i);
-			if (state && state != RULE_FORCED) choices |= 1u << i;
-		}
-		int ult = QM_BotBetter(QM_PAGE_ULTIMATES, choices, kit->ultimate, kit->owned_ultimates, *balance, &saving);
-		if (ult != kit->ultimate)
-			QM_BotEquip(bot, false, ult, 0);
-
-		/* Fill open slots first, then replace only the weakest optional perk. */
-		choices = 0;
-		for (int i = 0; i < PERK_COUNT; ++i)
-			if (QM_OfferState(true, i) && !((forced | kit->perks) & (1u << i)))
-				choices |= 1u << i;
-		while (choices)
-		{
-			int weakest = -1;
-			if (QM_CountBits(kit->perks) >= QM_PerkLimit())
-			{
-				weakest = QM_WeakestPerk(kit->perks & ~forced);
-				if (weakest < 0) break;
-			}
-			int perk = QM_BotBetter(QM_PAGE_PERKS, choices, weakest, kit->owned_perks, *balance, &saving);
-			if (perk == weakest || !QM_BotEquip(bot, true, perk, 0)) break;
-			choices &= ~(1u << perk);
-		}
-		if (saving) return;
-	}
-	while (QM_BotUpgrade(bot, style))
-	{
-		/* One tier per track per round, including previous lives. */
-	}
 }
 
 /* Pick from the actual server catalog. Skip disabled and required offers,
@@ -1326,7 +1228,7 @@ QM_BotImproveZombie(const dm_loadout_t *kit, int page, zombie_plan_t *pick, int 
 	for (int i = 0; i < (mutation ? MUT_COUNT : ZULT_COUNT); ++i)
 	{
 		if (!(active & pick->choices & (1u << i))) continue;
-		pick->target = QM_BotBetter(page, pick->choices, i, owned, budget, NULL);
+		pick->target = QM_BotBetter(page, pick->choices, i, owned, budget);
 		pick->target_price = QM_BotZombiePrice(PP_OfferRules(&pp_rules, page), owned, pick->target);
 		return;
 	}

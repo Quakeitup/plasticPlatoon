@@ -151,7 +151,7 @@ DM_LoadoutSpawn(edict_t *player)
 	if (DM_HasPerk(player, PERK_GRENADIER) && pp_rules.items[RI_GRENADES].allowed)
 	{
 		int *count = &client->pers.inventory[ITEM_INDEX(FindItem("Grenades"))];
-		*count = Q_max(*count, 4);
+		*count = Q_max(*count, 2);
 		client->weapon_state.selected_throwable = AMMO_THROWABLE_GRENADE;
 	}
 	if (DM_HasPerk(player, PERK_DUAL_PISTOLS) && pp_rules.items[RI_PISTOL].allowed)

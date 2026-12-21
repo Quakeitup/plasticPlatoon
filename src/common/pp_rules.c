@@ -57,22 +57,22 @@ const pp_item_def_t pp_items[RI_COUNT] = { ITEMS(ITEM_DEF) };
 	X(PERK_ITEM_MAGNET, item_magnet, "Item Magnet", 50) \
 	X(PERK_PARACHUTE, parachute, "Parachute", 75) \
 	X(PERK_SALVAGE, salvage, "Salvage", 125) \
-	X(PERK_DUAL_PISTOLS, dual_pistols, "Dual Pistols", 150) \
-	X(PERK_GRENADIER, grenadier, "Grenadier", 175) \
-	X(PERK_STICKY_BOOTS, sticky_boots, "Sticky Boots", 200) \
-	X(PERK_STRAPPED, strapped, "Strapped", 250) \
-	X(PERK_SPRUE_SPREE, sprue_spree, "Sprue Spree", 300) \
-	X(PERK_GRAPPLING_HOOK, grappling_hook, "Grappling Hook", 400) \
-	X(PERK_CRACKSHOT, crackshot, "Crackshot", 500)
+	X(PERK_STICKY_BOOTS, sticky_boots, "Sticky Boots", 150) \
+	X(PERK_STRAPPED, strapped, "Strapped", 175) \
+	X(PERK_SPRUE_SPREE, sprue_spree, "Sprue Spree", 200) \
+	X(PERK_GRAPPLING_HOOK, grappling_hook, "Grappling Hook", 250) \
+	X(PERK_CRACKSHOT, crackshot, "Crackshot", 300) \
+	X(PERK_GRENADIER, grenadier, "Grenadier", 400) \
+	X(PERK_DUAL_PISTOLS, dual_pistols, "Dual Pistols", 500)
 #define ULTIMATES(X) \
 	X(ULT_RESUPPLY, resupply, "Resupply", 25) \
 	X(ULT_SHOCKWAVE, shockwave, "Shockwave", 50) \
-	X(ULT_MOUNTED, mounted, "Mounted", 100) \
 	X(ULT_MEDIC, medic, "Medic", 150) \
+	X(ULT_MOUNTED, mounted, "Mounted", 200) \
 	X(ULT_HARD_SHELL, hard_shell, "Hard Shell", 200) \
 	X(ULT_ULTRASPEED, ultraspeed, "Ultraspeed", 300) \
-	X(ULT_BATTLE_TANK, battle_tank, "Battle Tank", 400) \
 	X(ULT_POWER_SURGE, power_surge, "Power Surge", 500) \
+	X(ULT_BATTLE_TANK, battle_tank, "Battle Tank", 600) \
 	X(ULT_AIR_SUPPORT, air_support, "Air Support", 750) \
 	X(ULT_HELICOPTER, helicopter, "Helicopter", 1000)
 

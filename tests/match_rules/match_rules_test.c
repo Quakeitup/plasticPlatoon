@@ -103,7 +103,7 @@ TestLocalPlaytest(edict_t *player)
 	assert(kit->perks == kit->owned_perks && kit->perks == (1u << PERK_COUNT) - 1);
 	assert(client->pers.inventory[ITEM_INDEX(FindItem("Grappling Hook"))] == 1);
 	assert(client->pers.inventory[ITEM_INDEX(FindItem("Pistol"))] == 2);
-	assert(client->pers.inventory[ITEM_INDEX(FindItem("Grenades"))] == 4);
+	assert(client->pers.inventory[ITEM_INDEX(FindItem("Grenades"))] == 2);
 	assert(kit->ultimate == ULT_RESUPPLY && DM_UltimateReady(player));
 	for (int id = 1; id < ULT_COUNT; id++)
 	{
@@ -195,7 +195,7 @@ TestQuartermasterRules(edict_t *player)
 	assert(kit->perks == (forced | (1u << PERK_SALVAGE)) && kit->owned_perks == magnet);
 	assert(shop->progress.sprues == 20);
 	QM_Shortcut(player, "down");
-	assert(shop->row == 5);
+	assert(shop->row == 3);
 	QM_Shortcut(player, "down");
 	QM_Shortcut(player, "down");
 	QM_Shortcut(player, "select");
@@ -437,28 +437,37 @@ TestBotProgression(edict_t *bot)
 		*balance = 75;
 		QM_ApplyDeathmatchUpgrades(bot);
 		assert(!*balance && kit->ultimate == ULT_RESUPPLY && kit->perks == (1u << PERK_ITEM_MAGNET));
-		QM_CreditSprues(bot, 400, false);
-		assert(*balance == 400 && kit->ultimate == ULT_RESUPPLY);
+		QM_CreditSprues(bot, 50, false);
 		QM_ApplyDeathmatchUpgrades(bot);
-		assert(!*balance && kit->ultimate == ULT_BATTLE_TANK);
-		/* A discount changes the bill, while the standard tier still wins. */
+		assert(client->deathmatch_round.upgrades_bought == (1u << QM_HEALTH));
+		assert(!*balance && kit->ultimate == ULT_RESUPPLY);
+
+		/* A new personality can replace an existing kit. The Grenadier
+		 * saves for discounted Air Support even with other offers in reach. */
+		Info_SetValueForKey(client->pers.userinfo, "personality", "grenadier");
+		pp_rules.ultimates[ULT_AIR_SUPPORT].cost = 420;
 		pp_rules.ultimates[ULT_HELICOPTER].cost = 20;
-		pp_rules.perks[PERK_CRACKSHOT].state = RULE_DISABLED;
-		QM_CreditSprues(bot, 420, false);
+		QM_CreditSprues(bot, 400, false);
 		QM_ApplyDeathmatchUpgrades(bot);
 		DM_LoadoutSpawn(bot);
-		assert(!*balance && kit->ultimate == ULT_HELICOPTER);
-		assert(kit->perks == ((1u << PERK_GRAPPLING_HOOK) | (1u << PERK_ITEM_MAGNET)));
-		assert(client->pers.inventory[ITEM_INDEX(FindItem("Grappling Hook"))] == 1);
-		QM_CreditSprues(bot, 300, false);
+		assert(!*balance && kit->ultimate == ULT_RESUPPLY);
+		assert(kit->perks == ((1u << PERK_GRENADIER) | (1u << PERK_ITEM_MAGNET)));
+		assert(client->pers.inventory[ITEM_INDEX(FindItem("Grenades"))] == 2);
+		QM_CreditSprues(bot, 419, false);
 		QM_ApplyDeathmatchUpgrades(bot);
-		assert(!*balance && kit->ultimate == ULT_HELICOPTER);
-		assert(kit->perks == ((1u << PERK_GRAPPLING_HOOK) | (1u << PERK_SPRUE_SPREE)));
+		assert(*balance == 419 && kit->ultimate == ULT_RESUPPLY);
+		QM_CreditSprues(bot, 1, false);
+		QM_ApplyDeathmatchUpgrades(bot);
+		assert(!*balance && kit->ultimate == ULT_AIR_SUPPORT);
+		QM_CreditSprues(bot, 175, false);
+		QM_ApplyDeathmatchUpgrades(bot);
+		assert(!*balance && kit->perks == ((1u << PERK_GRENADIER) | (1u << PERK_STRAPPED)));
 		assert(kit->owned_perks == (kit->perks | (1u << PERK_ITEM_MAGNET)));
+		assert(kit->owned_ultimates == ((1u << ULT_RESUPPLY) | (1u << ULT_AIR_SUPPORT)));
 	}
 	dm_match_mode = MATCH_DEATHMATCH;
 	PP_RulesDefault(&pp_rules);
-	puts("Bots upgrade at spawn across all competitive modes, honoring discounts and disabled items");
+	puts("Bots upgrade at spawn across all competitive modes, honoring discounts and personality changes");
 }
 
 static void
@@ -485,9 +494,10 @@ TestZombieBotShopping(edict_t *bot)
 	shop->progress.sprues = 25;
 	QM_Enter(bot);
 	assert(!shop->progress.sprues && kit->mutations == pair);
-	shop->progress.sprues = 125;
+	shop->progress.sprues = 450; /* Slot 1's human gear, Grappling Hook and Mounted. */
 	QM_Enter(bot);
-	assert(kit->perks && kit->ultimate && kit->mutations == pair && kit->zombie_ultimate == ZULT_RAGE);
+	assert(kit->perks == (1u << PERK_GRAPPLING_HOOK) && kit->ultimate == ULT_MOUNTED);
+	assert(!shop->progress.sprues && kit->mutations == pair && kit->zombie_ultimate == ZULT_RAGE);
 	unsigned perks = kit->perks;
 	int ultimate = kit->ultimate;
 
@@ -670,12 +680,12 @@ TestBotShopping(edict_t *bot)
 		const char *style;
 		int budget, first, second, ultimate, upgrade;
 	} choices[] = {
-		{"rusher",    550, PERK_STICKY_BOOTS, PERK_STRAPPED,       ULT_ULTRASPEED,  QM_HEALTH},
-		{"sniper",    650, PERK_CRACKSHOT,    PERK_GRAPPLING_HOOK, ULT_MOUNTED,     QM_BANDOLIER},
-		{"grenadier", 975, PERK_GRENADIER,    PERK_STRAPPED,       ULT_AIR_SUPPORT, QM_BANDOLIER},
-		{"cautious",  325, PERK_SALVAGE,      PERK_ITEM_MAGNET,    ULT_MEDIC,       QM_ARMOR},
-		{"hunter",    700, PERK_DUAL_PISTOLS, PERK_GRAPPLING_HOOK, ULT_POWER_SURGE, QM_BANDOLIER},
-		{"recruit",   300, PERK_ITEM_MAGNET,  PERK_PARACHUTE,      ULT_HARD_SHELL,  QM_HEALTH}
+		{"rusher",     500, PERK_STICKY_BOOTS, PERK_STRAPPED,       ULT_ULTRASPEED,  QM_HEALTH},
+		{"sniper",     550, PERK_CRACKSHOT,    PERK_GRAPPLING_HOOK, ULT_MOUNTED,     QM_BANDOLIER},
+		{"grenadier", 1200, PERK_GRENADIER,    PERK_STRAPPED,       ULT_AIR_SUPPORT, QM_BANDOLIER},
+		{"cautious",   325, PERK_SALVAGE,      PERK_ITEM_MAGNET,    ULT_MEDIC,       QM_ARMOR},
+		{"hunter",    1050, PERK_DUAL_PISTOLS, PERK_GRAPPLING_HOOK, ULT_POWER_SURGE, QM_BANDOLIER},
+		{"recruit",    300, PERK_ITEM_MAGNET,  PERK_PARACHUTE,      ULT_HARD_SHELL,  QM_HEALTH}
 	};
 	gclient_t *client = bot->client;
 	quartermaster_progress_t *wallet = &client->quartermaster.progress;
@@ -695,23 +705,19 @@ TestBotShopping(edict_t *bot)
 		assert(kit->ultimate == choices[i].ultimate && kit->owned_ultimates == (1u << kit->ultimate));
 		assert(wallet->tier[choices[i].upgrade] == 1);
 
-		/* Finish the starter pair, then improve it without losing ownership
-		 * of the favorites or bypassing the one-tier limit. */
+		/* Large windfalls must never displace a favorite or bypass tier caps. */
 		for (int visit = 1; visit <= 30; ++visit)
 		{
 			wallet->sprues += visit <= 25 ? 50 : 5000;
 			quartermaster_progress_t before = *wallet;
-			int previous = pp_ultimates[kit->ultimate].cost;
 			InitClientResp(client);
 			QM_Enter(bot);
 			assert(client->quartermaster.ready && wallet->sprues >= 0 && wallet->sprues <= before.sprues);
-			assert(pp_ultimates[kit->ultimate].cost >= previous);
-			assert(kit->owned_ultimates & (1u << choices[i].ultimate));
+			assert(kit->ultimate == choices[i].ultimate);
+			assert(kit->owned_ultimates == (1u << kit->ultimate));
+			assert(kit->perks == kit->owned_perks && !(kit->perks & ~pair));
 			if (visit >= 25)
-				assert((kit->owned_perks & pair) == pair);
-			if (visit > 25)
-				assert(kit->ultimate == ULT_HELICOPTER &&
-					kit->perks == ((1u << PERK_CRACKSHOT) | (1u << PERK_GRAPPLING_HOOK)));
+				assert(kit->perks == pair);
 			for (int track = 0; track < QM_UPGRADE_COUNT; ++track)
 				assert(wallet->tier[track] <= 5 && wallet->tier[track] <= before.tier[track] + 1);
 		}
@@ -720,11 +726,11 @@ TestBotShopping(edict_t *bot)
 	}
 
 	/* Starting broke, a sniper can bank small payouts for the whole kit
-	 * (500 + 400 + 100) and a Bandolier tier (50). */
+	 * (300 + 250 + 200) and a Bandolier tier (50). */
 	Player(bot, client);
 	bot->svflags |= SVF_BOT;
 	Info_SetValueForKey(client->pers.userinfo, "personality", "sniper");
-	for (int visit = 0; visit < 42; ++visit)
+	for (int visit = 0; visit < 32; ++visit)
 	{
 		wallet->sprues += 25;
 		InitClientResp(client);
@@ -736,10 +742,11 @@ TestBotShopping(edict_t *bot)
 	wallet->sprues += 150;
 	InitClientResp(client);
 	QM_Enter(bot);
-	assert(!wallet->sprues && kit->ultimate == ULT_MEDIC && wallet->tier[QM_BANDOLIER] == 1);
+	assert(!wallet->sprues && wallet->tier[QM_ARMOR] == 1 && kit->ultimate == ULT_MOUNTED);
+	assert(kit->owned_ultimates == (1u << ULT_MOUNTED));
 
-	/* A cheaper second choice can go first. When upgrading it, keep
-	 * the more valuable perk in the other slot. */
+	/* A cheaper second choice can go first. Replace the expensive
+	 * nonfavorite only when both preferred perks can be equipped. */
 	Player(bot, client);
 	bot->svflags |= SVF_BOT;
 	Info_SetValueForKey(client->pers.userinfo, "personality", "Cautious");
@@ -752,9 +759,81 @@ TestBotShopping(edict_t *bot)
 	wallet->sprues = 24;
 	QM_Enter(bot);
 	assert(kit->perks == kit->owned_perks && kit->ultimate == ULT_MEDIC && wallet->sprues == 24);
-	wallet->sprues += 101;
+	wallet->sprues += 26;
 	QM_Enter(bot);
-	assert(!wallet->sprues && kit->perks == ((1u << PERK_CRACKSHOT) | (1u << PERK_SALVAGE)));
+	assert(!wallet->sprues && wallet->tier[QM_ARMOR] == 1);
+	wallet->sprues += 125;
+	QM_Enter(bot);
+	assert(!wallet->sprues && kit->perks == ((1u << PERK_ITEM_MAGNET) | (1u << PERK_SALVAGE)));
+	assert(kit->owned_perks == (kit->perks | (1u << PERK_CRACKSHOT)));
+
+	/* Small payouts on separate lives used to fund every equipment
+	 * replacement before a regular bot bought its first upgrade. */
+	Player(bot, client);
+	bot->svflags |= SVF_BOT;
+	for (int visit = 0; visit < 5; ++visit)
+	{
+		wallet->sprues += 25;
+		QM_Enter(bot);
+	}
+	assert(kit->perks == (1u << PERK_ITEM_MAGNET) && kit->ultimate == ULT_RESUPPLY);
+	assert(!wallet->sprues && wallet->tier[QM_HEALTH] == 1);
+	wallet->sprues += 50;
+	QM_Enter(bot);
+	assert(wallet->sprues == 50 && kit->ultimate == ULT_RESUPPLY);
+	assert(client->deathmatch_round.upgrades_bought == (1u << QM_HEALTH));
+	InitClientResp(client);
+	wallet->sprues += 249;
+	QM_Enter(bot);
+	assert(wallet->sprues == 299 && !client->deathmatch_round.upgrades_bought);
+	wallet->sprues += 1;
+	QM_Enter(bot);
+	assert(!wallet->sprues && kit->perks == ((1u << PERK_ITEM_MAGNET) | (1u << PERK_CRACKSHOT)));
+	wallet->sprues += 50;
+	QM_Enter(bot);
+	assert(!wallet->sprues && wallet->tier[QM_ARMOR] == 1);
+
+	/* A single slot keeps the first allowed favorite, and disabled
+	 * targets fall back to a stable choice even when upgrades are free. */
+	Player(bot, client);
+	bot->svflags |= SVF_BOT;
+	Info_SetValueForKey(client->pers.userinfo, "personality", "sniper");
+	pp_rules.perk_slots = 1;
+	pp_rules.perks[PERK_CRACKSHOT].state = RULE_DISABLED;
+	pp_rules.ultimates[ULT_MOUNTED].state = RULE_DISABLED;
+	pp_rules.upgrades[QM_BANDOLIER].max_tier = 0;
+	pp_rules.upgrades[QM_ARMOR].costs[0] = 0;
+	wallet->sprues = 25;
+	QM_Enter(bot);
+	assert(kit->ultimate == ULT_RESUPPLY && !kit->perks && wallet->tier[QM_ARMOR] == 1);
+	for (int i = 0; i < 5; ++i)
+	{
+		InitClientResp(client);
+		wallet->sprues += 50;
+		QM_Enter(bot);
+	}
+	assert(!wallet->sprues && kit->perks == (1u << PERK_GRAPPLING_HOOK));
+	assert(kit->ultimate == ULT_RESUPPLY && !wallet->tier[QM_BANDOLIER]);
+	PP_RulesDefault(&pp_rules);
+
+	/* Server requirements consume the first slot. A free favorite in
+	 * the remaining slot must stay equipped even on a large payout. */
+	Player(bot, client);
+	bot->svflags |= SVF_BOT;
+	Info_SetValueForKey(client->pers.userinfo, "personality", "rusher");
+	pp_rules.perks[PERK_PARACHUTE].state = RULE_FORCED;
+	pp_rules.perks[PERK_STICKY_BOOTS].state = RULE_UNLOCKED;
+	pp_rules.ultimates[ULT_MEDIC].state = RULE_FORCED;
+	wallet->sprues = 5000;
+	for (int visit = 0; visit < 2; ++visit)
+	{
+		InitClientResp(client);
+		QM_Enter(bot);
+		assert(kit->perks == ((1u << PERK_PARACHUTE) | (1u << PERK_STICKY_BOOTS)));
+		assert(kit->ultimate == ULT_MEDIC && !kit->owned_perks && !kit->owned_ultimates);
+		assert(wallet->tier[QM_HEALTH] == visit + 1);
+	}
+	PP_RulesDefault(&pp_rules);
 
 	const char *defaults[] = {"", "regular", "unknown"};
 	for (size_t i = 0; i < ARRLEN(defaults); ++i)

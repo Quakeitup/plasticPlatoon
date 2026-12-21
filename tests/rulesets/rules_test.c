@@ -50,6 +50,15 @@ static void
 TestRules(void)
 {
 	pp_rules_t r, loaded;
+	assert(PP_RulesPreset(&r, "standard"));
+	assert(r.perks[PERK_DUAL_PISTOLS].cost == 500 && r.perks[PERK_GRENADIER].cost == 400);
+	assert(r.perks[PERK_CRACKSHOT].cost == 300);
+	assert(r.ultimates[ULT_MOUNTED].cost == 200 && r.ultimates[ULT_BATTLE_TANK].cost == 600);
+	assert(r.ultimates[ULT_HELICOPTER].cost == 1000);
+	Write("rulesets/discounts.json", "{\"ultimates\":{\"mounted\":{\"cost\":100},\"battle_tank\":{\"cost\":400}}}");
+	assert(PP_RulesLoad(&loaded, ".", "discounts", error));
+	assert(loaded.ultimates[ULT_MOUNTED].cost == 100 && loaded.ultimates[ULT_BATTLE_TANK].cost == 400);
+	assert(loaded.ultimates[ULT_HELICOPTER].cost == 1000);
 	assert(PP_RulesLoad(&loaded, ".", "infantry", error) && !loaded.ultimates_enabled);
 	assert(PP_RulesLoad(&loaded, ".", "skyhook", error) && loaded.spawn_charge == 100);
 	assert(loaded.zombie_spawn_charge == -1 && !loaded.zombie_recharge_seconds);

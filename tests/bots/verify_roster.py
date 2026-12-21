@@ -17,6 +17,7 @@ PLANS = {
     "hunter": ("Dual Pistols", "Power Surge", "Bandolier", "Grappling Hook"),
     "recruit": ("Item Magnet", "Hard Shell", "Reinforced Body", "Parachute"),
 }
+UPGRADES = {"Reinforced Body", "Reinforced Vest", "Bandolier", "Field Training", "Lucky Soldier"}
 
 
 def check_pair(runtime, override, styles):
@@ -43,9 +44,8 @@ def check_pair(runtime, override, styles):
         buys = re.findall(pattern, first)
         later = re.findall(pattern, second)
         assert tuple(buys[:4]) == PLANS[style], (style, buys)
-        assert later and not set(later).intersection(buys[i] for i in (0, 1, 3)), (style, later)
-        assert "Helicopter" in buys + later, (style, buys, later)
-        print(style, "started with", buys[:4], "and progressed to Helicopter", flush=True)
+        assert later and set(buys[4:] + later) <= UPGRADES, (style, buys, later)
+        print(style, "kept its kit and bought upgrades", later, flush=True)
 
 
 def main():

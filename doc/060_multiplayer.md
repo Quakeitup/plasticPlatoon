@@ -404,13 +404,13 @@ stops in `bot_objective`, and the pickups the bot actually takes.
 
 Bots earn Sprues from pickups, frags and awards. Each spends its own balance
 at spawn and after awards, then readies up automatically. Regular bots vary
-their starting purchases by player slot. Auto-filled bots use the
+their preferred perks and ultimate by player slot. Auto-filled bots use the
 personality assigned in the roster. A custom personality inherits its shopping
 plan from its base, including after saving or reloading the roster. Changing
 a bot's personality changes its priorities on its next visit.
 
 Give a bot a personality with a command like `addbot Scout blue sniper`.
-It will work toward the following starter equipment.
+It will save for the following equipment and keep it across rounds.
 
 | Personality | Preferred perks | Ultimate | Top upgrade priorities |
 |---|---|---|---|
@@ -421,17 +421,18 @@ It will work toward the following starter equipment.
 | Hunter | Dual Pistols, Grappling Hook | Power Surge | Bandolier, Reinforced Body |
 | Recruit | Item Magnet, Parachute | Hard Shell | Reinforced Body, Reinforced Vest |
 
-If the first perk is too expensive, specialists can start with the cheaper
-one. They buy a tier of their favorite upgrade early, then save for the
-rest of their starter kit.
+Bots try the first perk, then their ultimate. If the first perk is too
+expensive, they can take the second one early. They can buy one upgrade
+tier while saving for the kit. Once they finish it, they spend spare
+Sprues on upgrades. Regular bots favor their least developed tracks.
+Each track is limited to one tier per round, even across respawns.
 
-Once equipped, bots check for higher-tier ultimates and perks. They fill
-empty perk slots before replacing the lowest-tier optional perk. The
-standard Sprue prices determine the tier. The server's prices, free unlocks
-and previous purchases determine what the bot can afford. Bots keep their
-old unlocks and save toward stronger gear when they can't afford it yet.
-In Zombies, infected bots apply the same priorities to their mutations
-and zombie ultimates.
+Bots respect required gear and the server's slot limits. They use their
+slot preferences for extra slots and disabled favorites. A price change
+affects how long they save. Switching personalities can change the kit.
+Bots keep their existing unlocks and only remove a perk when they can
+equip its replacement. Infected bots still use separate shopping rules
+for mutations and zombie ultimates.
 
 With `bot_combat_debug 1`, look for `bot_shop` to see purchases and remaining
 balances and `bot_ultimate` to see activations. Run `python3 tests/bots/verify_roster.py`

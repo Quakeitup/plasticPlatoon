@@ -1282,24 +1282,24 @@ static const unlock_price_t perk_prices[] = {
     {"Item Magnet", PERK_ITEM_MAGNET, 50},
     {"Parachute", PERK_PARACHUTE, 75},
     {"Salvage", PERK_SALVAGE, 125},
-    {"Dual Pistols", PERK_DUAL_PISTOLS, 150},
-    {"Grenadier", PERK_GRENADIER, 175},
-    {"Sticky Boots", PERK_STICKY_BOOTS, 200},
-    {"Strapped", PERK_STRAPPED, 250},
-    {"Sprue Spree", PERK_SPRUE_SPREE, 300},
-    {"Grappling Hook", PERK_GRAPPLING_HOOK, 400},
-    {"Crackshot", PERK_CRACKSHOT, 500}
+    {"Sticky Boots", PERK_STICKY_BOOTS, 150},
+    {"Strapped", PERK_STRAPPED, 175},
+    {"Sprue Spree", PERK_SPRUE_SPREE, 200},
+    {"Grappling Hook", PERK_GRAPPLING_HOOK, 250},
+    {"Crackshot", PERK_CRACKSHOT, 300},
+    {"Grenadier", PERK_GRENADIER, 400},
+    {"Dual Pistols", PERK_DUAL_PISTOLS, 500}
 };
 
 static const unlock_price_t ultimate_prices[] = {
     {"Resupply", ULT_RESUPPLY, 25},
     {"Shockwave", ULT_SHOCKWAVE, 50},
-    {"Mounted", ULT_MOUNTED, 100},
     {"Medic", ULT_MEDIC, 150},
+    {"Mounted", ULT_MOUNTED, 200},
     {"Hard Shell", ULT_HARD_SHELL, 200},
     {"Ultraspeed", ULT_ULTRASPEED, 300},
-    {"Battle Tank", ULT_BATTLE_TANK, 400},
     {"Power Surge", ULT_POWER_SURGE, 500},
+    {"Battle Tank", ULT_BATTLE_TANK, 600},
     {"Air Support", ULT_AIR_SUPPORT, 750},
     {"Helicopter", ULT_HELICOPTER, 1000}
 };
@@ -1330,6 +1330,8 @@ static void test_unlock_prices(qboolean perks)
         char line[48];
         snprintf(line, sizeof(line), "> %-16s %8s %4d *", prices[row].name, "", cost);
         assert(strstr(layouts[1], line) && strstr(layouts[1], "qmdm "));
+        if (perks && prices[row].id == PERK_GRENADIER)
+            assert(strstr(layouts[1], "Spawn with 2 grenades."));
         if (!perks && prices[row].id == ULT_SHOCKWAVE)
             assert(strstr(layouts[1], "200 damage up close"));
         QM_Shortcut(player, "select");
@@ -1374,9 +1376,9 @@ static void test_deathmatch_loadout(void)
     assert(strstr(layouts[1], "Crackshot") && strstr(layouts[1], "Perks 0/2"));
     QM_Shortcut(player, "select");
     assert(!kit->perks && !kit->owned_perks);
-    shop->progress.sprues = 525; /* Magnet, Spree, Resupply and Medic. */
+    shop->progress.sprues = 425; /* Magnet, Spree, Resupply and Medic. */
     QM_Shortcut(player, "select");
-    for (int row = 0; row < 7; ++row)
+    for (int row = 0; row < 5; ++row)
         QM_Shortcut(player, "down");
     QM_Shortcut(player, "select");
     assert(shop->progress.sprues == 175 && purchase_sounds[1] == 2);
@@ -1393,7 +1395,7 @@ static void test_deathmatch_loadout(void)
     assert(strstr(layouts[1], "qmults") && strstr(layouts[1], "Helicopter") &&
         strstr(layouts[1], "1000") && strstr(layouts[1], "qmdm "));
     QM_Shortcut(player, "select");
-    for (int row = 0; row < 3; ++row)
+    for (int row = 0; row < 2; ++row)
         QM_Shortcut(player, "down");
     QM_Shortcut(player, "select");
     assert(kit->ultimate == ULT_MEDIC && !shop->progress.sprues);
@@ -1503,7 +1505,10 @@ static void test_deathmatch_loadout(void)
 
     kit->perks = (1u << PERK_DUAL_PISTOLS) | (1u << PERK_GRENADIER);
     PutClientInServer(player);
-    assert(stock[ITEM_INDEX(FindItem("Pistol"))] == 2 && stock[ITEM_INDEX(FindItem("Grenades"))] == 4);
+    assert(stock[ITEM_INDEX(FindItem("Pistol"))] == 2 && stock[ITEM_INDEX(FindItem("Grenades"))] == 2);
+    stock[ITEM_INDEX(FindItem("Grenades"))] = 5;
+    DM_LoadoutSpawn(player);
+    assert(stock[ITEM_INDEX(FindItem("Grenades"))] == 5);
     client->weaponstate = WEAPON_READY;
     client->buttons = BUTTON_ATTACK;
     int initial = stock[light];
@@ -1659,17 +1664,17 @@ static void test_deathmatch_bot_shop(void)
 
     /* Use the real awards-to-shop transition. Bots spend once, privately,
      * without sending a menu or delaying the remaining human. */
-    wallet->sprues = 75; /* Exactly enough for Item Magnet and Resupply. */
+    wallet->sprues = 450; /* Slot 1 targets Grappling Hook and Mounted first. */
     G_Spawn()->classname = "info_player_intermission";
     edict_t *exit = G_Spawn();
     exit->map = "pp_switchyard";
     BeginIntermission(exit);
-    assert(!kit->perks && !kit->ultimate && wallet->sprues == 75);
+    assert(!kit->perks && !kit->ultimate && wallet->sprues == 450);
     layouts[2][0] = 0;
     level.framenum = (int)((level.intermissiontime + DM_AWARDS_DURATION) / FRAMETIME);
     api->RunFrame();
     assert(QM_IsOpen() && client->quartermaster.ready && !QM_Frame());
-    assert(kit->perks == (1u << PERK_ITEM_MAGNET) && kit->ultimate == ULT_RESUPPLY);
+    assert(kit->perks == (1u << PERK_GRAPPLING_HOOK) && kit->ultimate == ULT_MOUNTED);
     assert(!wallet->sprues && !human->client->loadout.perks);
     assert(human->client->quartermaster.ready_count == 1);
     wallet->sprues = 125;
@@ -1697,18 +1702,16 @@ static void test_deathmatch_bot_shop(void)
     ClientBegin(bot);
     gi.trace = pickup_trace;
     assert(bot->svflags & SVF_BOT);
-    assert(kit->perks == (1u << PERK_ITEM_MAGNET) && kit->ultimate == ULT_RESUPPLY);
+    assert(kit->perks == (1u << PERK_GRAPPLING_HOOK) && kit->ultimate == ULT_MOUNTED);
     assert(wallet->sprues == 125);
 
-    /* Small match payouts must eventually cover even the 1000-Sprue
-     * Helicopter. Track equipped items, pricing and per-visit tier limits. */
+    /* Small match payouts complete this slot's pair, then fund upgrades. */
     unsigned int seen_perks = kit->perks, seen_ultimates = 1u << kit->ultimate;
     level.intermission_state = INTERMISSION_QUARTERMASTER;
     level.intermissiontime = level.time;
     for (int visit = 0; visit < 150; ++visit)
     {
         quartermaster_progress_t old = *wallet;
-        int previous = pp_ultimates[kit->ultimate].cost;
         wallet->sprues += 100;
         InitClientResp(client);
         QM_Enter(bot);
@@ -1717,16 +1720,15 @@ static void test_deathmatch_bot_shop(void)
         unsigned int second = kit->perks & (kit->perks - 1);
         assert(!(second & (second - 1)));
         assert(kit->ultimate > ULT_NONE && kit->ultimate < ULT_COUNT);
-        assert(pp_ultimates[kit->ultimate].cost >= previous);
+        assert(kit->ultimate == ULT_MOUNTED);
         assert(kit->owned_ultimates & (1u << kit->ultimate));
         seen_perks |= kit->perks;
         seen_ultimates |= 1u << kit->ultimate;
         for (int i = 0; i < QM_UPGRADE_COUNT; ++i)
             assert(wallet->tier[i] >= old.tier[i] && wallet->tier[i] <= old.tier[i] + 1);
     }
-    /* Skip weaker offers when the balance can already buy a better one. */
-    assert(kit->perks == ((1u << PERK_CRACKSHOT) | (1u << PERK_GRAPPLING_HOOK)));
-    assert(kit->ultimate == ULT_HELICOPTER);
+    assert(kit->perks == ((1u << PERK_GRAPPLING_HOOK) | (1u << PERK_GRENADIER)));
+    assert(kit->ultimate == ULT_MOUNTED && kit->owned_ultimates == (1u << ULT_MOUNTED));
     assert(kit->owned_perks == seen_perks && kit->owned_ultimates == seen_ultimates);
     for (int i = 0; i < QM_UPGRADE_COUNT; ++i)
         assert(wallet->tier[i] == 5);
@@ -1736,7 +1738,7 @@ static void test_deathmatch_bot_shop(void)
     int ultimate_cost = 0;
     for (int i = 0; i < ARRLEN(ultimate_prices); ++i)
         if (seen_ultimates & (1u << ultimate_prices[i].id)) ultimate_cost += ultimate_prices[i].cost;
-    assert(wallet->sprues == 75 + 125 + 15000 - perk_cost - ultimate_cost -
+    assert(wallet->sprues == 450 + 125 + 15000 - perk_cost - ultimate_cost -
         QM_UPGRADE_COUNT * (50 + 100 + 250 + 500 + 1000));
     ClientDisconnect(bot);
     assert(!wallet->sprues && !kit->owned_perks && !kit->owned_ultimates);

@@ -11,11 +11,12 @@ from verify_sandbox import ROOT, fixture, package_fixture, sandbox_server, send,
 def check_zombies(runtime, override):
     # Either bot can be randomly infected. Give both enough to afford their
     # preferred kit and a charged meter so the duel doesn't end mid-recharge.
-    # Leave neither enough for another upgrade before the carryover check.
+    # The first kit costs 11 + 50 + 375. Any extra 17 would let the
+    # Rage bot buy discounted Invisibility before the carryover check.
     rules = runtime / "baseq2/rulesets"
     rules.mkdir(exist_ok=True)
     (rules / "zduel.json").write_text(
-        '{"economy":{"starting_sprues":500,"earning_percent":0},'
+        '{"economy":{"starting_sprues":436,"earning_percent":0},'
         '"mutations":{"clawed_feet":{"cost":11},"toxic_fumes":{"cost":375}},'
         '"zombie_ultimates":{"spawn_charge":100,"invisibility":{"cost":17}}}')
     settings = (("maxclients", 3), ("sv_matchmode", 3), ("sv_roundlimit", 1), ("sv_ruleset", "zduel"))
@@ -98,7 +99,7 @@ def main():
             def used_loadouts(line):
                 if " item=item_sprue " in line:
                     observed.add("Sprue Spree")
-                if line == 'bot_ultimate slot=4 name="Helicopter"':
+                if line == 'bot_ultimate slot=3 name="Helicopter"':
                     observed.add("Helicopter")
                 return len(observed) == 2
 
@@ -117,15 +118,15 @@ def main():
             for previous, current in zip(purchases, purchases[1:]):
                 if not lines[previous.end():current.start()].strip():
                     assert int(previous[3]) - int(current[2]) == int(current[3])
-        assert 'slot=3 purchase="Sprue Spree" cost=300 ' in shop
-        assert 'slot=4 purchase="Dual Pistols" cost=150 ' in shop
+        assert 'slot=3 purchase="Sprue Spree" cost=200 ' in shop
+        assert 'slot=4 purchase="Dual Pistols" cost=500 ' in shop
         assert 'slot=4 purchase="Ultraspeed" cost=300 ' in shop
         assert " item=item_sprue " in play  # Loose Sprues only come from Spree in this fixture.
-        upgrade = 'slot=4 purchase="Helicopter" cost=1000 '
-        assert lines.count(upgrade) == 1
-        assert lines.index('slot=4 purchase="Ultraspeed"') < lines.index(upgrade)
-        assert lines.index(upgrade) < lines.index('bot_ultimate slot=4 name="Helicopter"')
-        print("Bots earned Sprues, collected Spree drops and upgraded Ultraspeed to a working Helicopter.")
+        helicopter = 'slot=3 purchase="Helicopter" cost=1000 '
+        assert lines.count(helicopter) == 1 and helicopter not in shop
+        assert lines.index(helicopter) < lines.index('bot_ultimate slot=3 name="Helicopter"')
+        assert 'slot=4 purchase="Helicopter"' not in lines
+        print("Bots collected Spree drops, saved for Helicopter and kept their separate ultimates.")
         check_zombies(runtime, override)
 
 
