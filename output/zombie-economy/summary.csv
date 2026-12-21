@@ -1,0 +1,6 @@
+case,rounds,zombie_wins,win_pct,active_minutes,median_seconds,earned_per_bot,buyers,purchases,first_buy_round,first_buy_minutes,ult_owners,ult_users,uses,first_ult_minutes,full_kits,tier_buyers,tiers,turns,credited,rail,rail_first,opener_first
+original,144,142,98.6,207.2,80.25,181.5,81,127,4,5.9,53,28,40,10.6,3,0,0,1580,1055,523,113,66
+prices,144,140,97.2,225.2,87.4,197.5,73,108,4,6.2,41,21,25,11.1,1,0,0,1570,1045,520,107,68
+double,144,140,97.2,214.2,84.9,219.3,80,113,4.5,5.5,46,26,37,10.2,2,0,0,1571,1018,547,105,69
+bonus,144,137,95.1,233.7,89.45,247.1,84,132,4.0,5.7,57,27,39,11.9,6,0,0,1551,1063,485,114,72
+final,144,143,99.3,218.3,88.35,233.4,86,130,4.0,6.1,58,29,38,12.6,1,0,0,1577,1067,505,111,67

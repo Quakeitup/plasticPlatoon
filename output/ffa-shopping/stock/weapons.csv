@@ -1,0 +1,476 @@
+arena,suite,prices,seed,round,bot,plan,weapon,frags
+playroom,stock,standard,1,1,B01,stock,Pistol,24
+playroom,stock,standard,1,1,B01,stock,Thunderhead,1
+playroom,stock,standard,1,1,B01,stock,Double Barrel Shotgun,5
+playroom,stock,standard,1,1,B01,stock,Rifle,2
+playroom,stock,standard,1,1,B01,stock,Heavy Machinegun,6
+playroom,stock,standard,1,1,B01,stock,M1 Flamethrower,1
+playroom,stock,standard,1,1,B01,stock,Grenade Launcher,4
+playroom,stock,standard,1,1,B01,stock,Hand Grenade,2
+playroom,stock,standard,1,1,B01,stock,Mounted M60,2
+playroom,stock,standard,1,1,B02,stock,Pistol,21
+playroom,stock,standard,1,1,B02,stock,Sniper Rifle,6
+playroom,stock,standard,1,1,B02,stock,Rocket Launcher,3
+playroom,stock,standard,1,1,B02,stock,Shockwave,1
+playroom,stock,standard,1,1,B03,stock,Pistol,25
+playroom,stock,standard,1,1,B03,stock,Grenade Launcher,5
+playroom,stock,standard,1,1,B03,stock,Double Barrel Shotgun,2
+playroom,stock,standard,1,1,B03,stock,Shotgun,3
+playroom,stock,standard,1,1,B03,stock,Shockwave,2
+playroom,stock,standard,1,1,B03,stock,Hand Grenade,2
+playroom,stock,standard,1,1,B04,stock,Rocket Launcher,9
+playroom,stock,standard,1,1,B04,stock,Pistol,20
+playroom,stock,standard,1,1,B04,stock,Grenade Launcher,1
+playroom,stock,standard,1,1,B04,stock,Double Barrel Shotgun,3
+playroom,stock,standard,1,1,B04,stock,Rifle,4
+playroom,stock,standard,1,1,B04,stock,Heavy Machinegun,1
+playroom,stock,standard,1,1,B04,stock,M1 Flamethrower,3
+playroom,stock,standard,1,1,B04,stock,Shockwave,1
+playroom,stock,standard,1,1,B04,stock,Shotgun,4
+playroom,stock,standard,1,1,B04,stock,Mounted M60,1
+playroom,stock,standard,1,1,B05,stock,Pistol,24
+playroom,stock,standard,1,1,B05,stock,Shotgun,3
+playroom,stock,standard,1,1,B05,stock,Heavy Machinegun,3
+playroom,stock,standard,1,1,B05,stock,M1 Flamethrower,1
+playroom,stock,standard,1,1,B05,stock,Thunderhead,2
+playroom,stock,standard,1,1,B05,stock,Rifle,7
+playroom,stock,standard,1,1,B05,stock,Grenade Launcher,3
+playroom,stock,standard,1,1,B05,stock,Shockwave,1
+playroom,stock,standard,1,1,B05,stock,Hand Grenade,1
+playroom,stock,standard,1,1,B06,stock,Pistol,25
+playroom,stock,standard,1,1,B06,stock,Heavy Machinegun,2
+playroom,stock,standard,1,1,B06,stock,M1 Flamethrower,2
+playroom,stock,standard,1,1,B06,stock,Shotgun,1
+playroom,stock,standard,1,1,B06,stock,Rifle,2
+playroom,stock,standard,1,1,B07,stock,Pistol,19
+playroom,stock,standard,1,1,B07,stock,Rifle,2
+playroom,stock,standard,1,1,B07,stock,Rocket Launcher,2
+playroom,stock,standard,1,1,B07,stock,Shotgun,1
+playroom,stock,standard,1,1,B07,stock,Grenade Launcher,5
+playroom,stock,standard,1,1,B07,stock,Hand Grenade,2
+playroom,stock,standard,1,1,B07,stock,M1 Flamethrower,1
+playroom,stock,standard,1,1,B08,stock,Heavy Machinegun,3
+playroom,stock,standard,1,1,B08,stock,Pistol,24
+playroom,stock,standard,1,1,B08,stock,Shotgun,1
+playroom,stock,standard,1,1,B08,stock,Grenade Launcher,3
+playroom,stock,standard,1,1,B08,stock,Shockwave,1
+playroom,stock,standard,1,1,B08,stock,Rifle,1
+playroom,stock,standard,1,1,B08,stock,M1 Flamethrower,2
+playroom,stock,standard,1,1,B08,stock,Hand Grenade,1
+playroom,stock,standard,1,1,B09,stock,Shotgun,3
+playroom,stock,standard,1,1,B09,stock,Pistol,24
+playroom,stock,standard,1,1,B09,stock,Heavy Machinegun,3
+playroom,stock,standard,1,1,B09,stock,Sniper Rifle,5
+playroom,stock,standard,1,1,B09,stock,Thunderhead,1
+playroom,stock,standard,1,1,B09,stock,Shockwave,2
+playroom,stock,standard,1,1,B09,stock,Rifle,1
+playroom,stock,standard,1,1,B09,stock,Rocket Launcher,3
+playroom,stock,standard,1,1,B09,stock,Mounted M60,2
+playroom,stock,standard,1,1,B09,stock,M1 Flamethrower,1
+playroom,stock,standard,1,1,B09,stock,Grenade Launcher,3
+playroom,stock,standard,1,1,B10,stock,Rifle,6
+playroom,stock,standard,1,1,B10,stock,Pistol,29
+playroom,stock,standard,1,1,B10,stock,Thunderhead,1
+playroom,stock,standard,1,1,B10,stock,Shotgun,1
+playroom,stock,standard,1,1,B10,stock,Grenade Launcher,5
+playroom,stock,standard,1,1,B10,stock,Rocket Launcher,2
+playroom,stock,standard,1,1,B10,stock,Double Barrel Shotgun,1
+playroom,stock,standard,1,1,B10,stock,Shockwave,1
+playroom,stock,standard,1,1,B11,stock,Pistol,28
+playroom,stock,standard,1,1,B11,stock,Grenade Launcher,1
+playroom,stock,standard,1,1,B11,stock,Shotgun,3
+playroom,stock,standard,1,1,B11,stock,Double Barrel Shotgun,1
+playroom,stock,standard,1,1,B11,stock,Hand Grenade,1
+playroom,stock,standard,1,1,B11,stock,Heavy Machinegun,1
+playroom,stock,standard,1,1,B11,stock,Rifle,1
+playroom,stock,standard,1,1,B11,stock,M1 Flamethrower,2
+playroom,stock,standard,1,1,B11,stock,Shockwave,1
+playroom,stock,standard,1,1,B12,stock,Pistol,35
+playroom,stock,standard,1,1,B12,stock,M1 Flamethrower,4
+playroom,stock,standard,1,1,B12,stock,Heavy Machinegun,5
+playroom,stock,standard,1,1,B12,stock,Double Barrel Shotgun,2
+playroom,stock,standard,1,1,B12,stock,Hand Grenade,1
+playroom,stock,standard,1,1,B12,stock,Shotgun,2
+playroom,stock,standard,1,1,B12,stock,Rifle,3
+playroom,stock,standard,1,2,B01,stock,Grenade Launcher,2
+playroom,stock,standard,1,2,B01,stock,Hand Grenade,1
+playroom,stock,standard,1,2,B01,stock,Double Barrel Shotgun,3
+playroom,stock,standard,1,2,B01,stock,Pistol,22
+playroom,stock,standard,1,2,B01,stock,Mounted M60,10
+playroom,stock,standard,1,2,B01,stock,Rifle,5
+playroom,stock,standard,1,2,B02,stock,Pistol,19
+playroom,stock,standard,1,2,B02,stock,Double Barrel Shotgun,1
+playroom,stock,standard,1,2,B02,stock,Thunderhead,1
+playroom,stock,standard,1,2,B02,stock,Shockwave,2
+playroom,stock,standard,1,2,B02,stock,Grenade Launcher,2
+playroom,stock,standard,1,2,B02,stock,Rifle,1
+playroom,stock,standard,1,2,B02,stock,Rocket Launcher,1
+playroom,stock,standard,1,2,B02,stock,M1 Flamethrower,2
+playroom,stock,standard,1,2,B02,stock,Mounted M60,7
+playroom,stock,standard,1,2,B02,stock,Hand Grenade,1
+playroom,stock,standard,1,2,B02,stock,Shotgun,2
+playroom,stock,standard,1,2,B03,stock,M1 Flamethrower,2
+playroom,stock,standard,1,2,B03,stock,Double Barrel Shotgun,2
+playroom,stock,standard,1,2,B03,stock,Hand Grenade,5
+playroom,stock,standard,1,2,B03,stock,Pistol,14
+playroom,stock,standard,1,2,B03,stock,Grenade Launcher,5
+playroom,stock,standard,1,2,B03,stock,Shockwave,1
+playroom,stock,standard,1,2,B03,stock,Shotgun,1
+playroom,stock,standard,1,2,B03,stock,Mounted M60,11
+playroom,stock,standard,1,2,B03,stock,Rocket Launcher,6
+playroom,stock,standard,1,2,B03,stock,Sniper Rifle,5
+playroom,stock,standard,1,2,B04,stock,Shotgun,2
+playroom,stock,standard,1,2,B04,stock,Pistol,26
+playroom,stock,standard,1,2,B04,stock,Mounted M60,14
+playroom,stock,standard,1,2,B04,stock,Heavy Machinegun,1
+playroom,stock,standard,1,2,B04,stock,M1 Flamethrower,4
+playroom,stock,standard,1,2,B04,stock,Grenade Launcher,1
+playroom,stock,standard,1,2,B05,stock,Pistol,26
+playroom,stock,standard,1,2,B05,stock,Hand Grenade,1
+playroom,stock,standard,1,2,B05,stock,Grenade Launcher,2
+playroom,stock,standard,1,2,B05,stock,Mounted M60,9
+playroom,stock,standard,1,2,B05,stock,Rocket Launcher,1
+playroom,stock,standard,1,2,B06,stock,Shotgun,1
+playroom,stock,standard,1,2,B06,stock,M1 Flamethrower,2
+playroom,stock,standard,1,2,B06,stock,Pistol,20
+playroom,stock,standard,1,2,B06,stock,Rifle,3
+playroom,stock,standard,1,2,B06,stock,Shockwave,1
+playroom,stock,standard,1,2,B06,stock,Mounted M60,8
+playroom,stock,standard,1,2,B06,stock,Heavy Machinegun,3
+playroom,stock,standard,1,2,B06,stock,Thunderhead,1
+playroom,stock,standard,1,2,B06,stock,Hand Grenade,1
+playroom,stock,standard,1,2,B07,stock,Rifle,1
+playroom,stock,standard,1,2,B07,stock,Pistol,16
+playroom,stock,standard,1,2,B07,stock,Thunderhead,2
+playroom,stock,standard,1,2,B07,stock,Shockwave,2
+playroom,stock,standard,1,2,B07,stock,Grenade Launcher,6
+playroom,stock,standard,1,2,B07,stock,Mounted M60,6
+playroom,stock,standard,1,2,B07,stock,M1 Flamethrower,1
+playroom,stock,standard,1,2,B08,stock,Pistol,18
+playroom,stock,standard,1,2,B08,stock,Double Barrel Shotgun,4
+playroom,stock,standard,1,2,B08,stock,Rifle,4
+playroom,stock,standard,1,2,B08,stock,Shotgun,2
+playroom,stock,standard,1,2,B08,stock,Hand Grenade,1
+playroom,stock,standard,1,2,B08,stock,M1 Flamethrower,1
+playroom,stock,standard,1,2,B08,stock,Mounted M60,3
+playroom,stock,standard,1,2,B09,stock,Pistol,20
+playroom,stock,standard,1,2,B09,stock,Rifle,5
+playroom,stock,standard,1,2,B09,stock,Mounted M60,8
+playroom,stock,standard,1,2,B09,stock,Rocket Launcher,4
+playroom,stock,standard,1,2,B09,stock,Double Barrel Shotgun,2
+playroom,stock,standard,1,2,B09,stock,Hand Grenade,1
+playroom,stock,standard,1,2,B09,stock,Grenade Launcher,2
+playroom,stock,standard,1,2,B09,stock,Shotgun,2
+playroom,stock,standard,1,2,B09,stock,Heavy Machinegun,1
+playroom,stock,standard,1,2,B10,stock,Double Barrel Shotgun,1
+playroom,stock,standard,1,2,B10,stock,Pistol,18
+playroom,stock,standard,1,2,B10,stock,Rifle,2
+playroom,stock,standard,1,2,B10,stock,Shotgun,1
+playroom,stock,standard,1,2,B10,stock,Mounted M60,15
+playroom,stock,standard,1,2,B10,stock,Rocket Launcher,2
+playroom,stock,standard,1,2,B11,stock,Rifle,7
+playroom,stock,standard,1,2,B11,stock,Heavy Machinegun,1
+playroom,stock,standard,1,2,B11,stock,Pistol,22
+playroom,stock,standard,1,2,B11,stock,Shotgun,2
+playroom,stock,standard,1,2,B11,stock,Shockwave,1
+playroom,stock,standard,1,2,B11,stock,Double Barrel Shotgun,1
+playroom,stock,standard,1,2,B11,stock,Grenade Launcher,3
+playroom,stock,standard,1,2,B11,stock,Mounted M60,17
+playroom,stock,standard,1,2,B12,stock,Pistol,22
+playroom,stock,standard,1,2,B12,stock,Mounted M60,9
+playroom,stock,standard,1,2,B12,stock,Double Barrel Shotgun,2
+playroom,stock,standard,1,2,B12,stock,Rifle,3
+playroom,stock,standard,1,2,B12,stock,Thunderhead,1
+playroom,stock,standard,1,3,B01,stock,Pistol,11
+playroom,stock,standard,1,3,B01,stock,Hand Grenade,5
+playroom,stock,standard,1,3,B01,stock,Grenade Launcher,2
+playroom,stock,standard,1,3,B01,stock,Rifle,2
+playroom,stock,standard,1,3,B01,stock,Dual Pistols,24
+playroom,stock,standard,1,3,B01,stock,Double Barrel Shotgun,3
+playroom,stock,standard,1,3,B01,stock,Sniper Rifle,1
+playroom,stock,standard,1,3,B01,stock,Heavy Machinegun,2
+playroom,stock,standard,1,3,B01,stock,Shotgun,1
+playroom,stock,standard,1,3,B02,stock,Pistol,13
+playroom,stock,standard,1,3,B02,stock,Mounted M60,1
+playroom,stock,standard,1,3,B02,stock,Shotgun,2
+playroom,stock,standard,1,3,B02,stock,Rifle,2
+playroom,stock,standard,1,3,B02,stock,Double Barrel Shotgun,1
+playroom,stock,standard,1,3,B02,stock,Heavy Machinegun,2
+playroom,stock,standard,1,3,B03,stock,Hand Grenade,20
+playroom,stock,standard,1,3,B03,stock,Pistol,15
+playroom,stock,standard,1,3,B03,stock,Double Barrel Shotgun,1
+playroom,stock,standard,1,3,B03,stock,Dual Pistols,11
+playroom,stock,standard,1,3,B04,stock,Thunderhead,1
+playroom,stock,standard,1,3,B04,stock,Pistol,3
+playroom,stock,standard,1,3,B04,stock,Shotgun,4
+playroom,stock,standard,1,3,B04,stock,Rifle,2
+playroom,stock,standard,1,3,B04,stock,Heavy Machinegun,5
+playroom,stock,standard,1,3,B04,stock,Dual Pistols,19
+playroom,stock,standard,1,3,B04,stock,Hand Grenade,3
+playroom,stock,standard,1,3,B04,stock,Sniper Rifle,4
+playroom,stock,standard,1,3,B05,stock,Pistol,12
+playroom,stock,standard,1,3,B05,stock,Rifle,3
+playroom,stock,standard,1,3,B05,stock,Mounted M60,4
+playroom,stock,standard,1,3,B05,stock,Grenade Launcher,1
+playroom,stock,standard,1,3,B05,stock,M1 Flamethrower,1
+playroom,stock,standard,1,3,B05,stock,Hand Grenade,2
+playroom,stock,standard,1,3,B05,stock,Heavy Machinegun,1
+playroom,stock,standard,1,3,B06,stock,Pistol,16
+playroom,stock,standard,1,3,B06,stock,Rocket Launcher,3
+playroom,stock,standard,1,3,B06,stock,SMG,1
+playroom,stock,standard,1,3,B06,stock,Sniper Rifle,4
+playroom,stock,standard,1,3,B06,stock,M1 Flamethrower,3
+playroom,stock,standard,1,3,B06,stock,Rifle,2
+playroom,stock,standard,1,3,B06,stock,Dual Pistols,9
+playroom,stock,standard,1,3,B07,stock,Pistol,14
+playroom,stock,standard,1,3,B07,stock,Mounted M60,1
+playroom,stock,standard,1,3,B07,stock,Double Barrel Shotgun,2
+playroom,stock,standard,1,3,B07,stock,Shotgun,3
+playroom,stock,standard,1,3,B07,stock,Heavy Machinegun,6
+playroom,stock,standard,1,3,B07,stock,Dual Pistols,10
+playroom,stock,standard,1,3,B07,stock,M1 Flamethrower,1
+playroom,stock,standard,1,3,B08,stock,Pistol,4
+playroom,stock,standard,1,3,B08,stock,Rifle,3
+playroom,stock,standard,1,3,B08,stock,Grenade Launcher,8
+playroom,stock,standard,1,3,B08,stock,Hand Grenade,2
+playroom,stock,standard,1,3,B08,stock,Double Barrel Shotgun,1
+playroom,stock,standard,1,3,B08,stock,Dual Pistols,29
+playroom,stock,standard,1,3,B08,stock,Heavy Machinegun,1
+playroom,stock,standard,1,3,B09,stock,Pistol,4
+playroom,stock,standard,1,3,B09,stock,Shotgun,2
+playroom,stock,standard,1,3,B09,stock,M1 Flamethrower,4
+playroom,stock,standard,1,3,B09,stock,Double Barrel Shotgun,2
+playroom,stock,standard,1,3,B09,stock,Rifle,2
+playroom,stock,standard,1,3,B09,stock,Grenade Launcher,1
+playroom,stock,standard,1,3,B09,stock,Dual Pistols,13
+playroom,stock,standard,1,3,B09,stock,Rocket Launcher,1
+playroom,stock,standard,1,3,B09,stock,Sniper Rifle,1
+playroom,stock,standard,1,3,B10,stock,Pistol,19
+playroom,stock,standard,1,3,B10,stock,M1 Flamethrower,3
+playroom,stock,standard,1,3,B10,stock,Double Barrel Shotgun,1
+playroom,stock,standard,1,3,B11,stock,Pistol,14
+playroom,stock,standard,1,3,B11,stock,Grenade Launcher,3
+playroom,stock,standard,1,3,B11,stock,Dual Pistols,18
+playroom,stock,standard,1,3,B11,stock,Rocket Launcher,2
+playroom,stock,standard,1,3,B11,stock,Rifle,1
+playroom,stock,standard,1,3,B11,stock,Shotgun,1
+playroom,stock,standard,1,3,B11,stock,Sniper Rifle,1
+playroom,stock,standard,1,3,B11,stock,Hand Grenade,1
+playroom,stock,standard,1,3,B12,stock,Pistol,9
+playroom,stock,standard,1,3,B12,stock,Shotgun,1
+playroom,stock,standard,1,3,B12,stock,Grenade Launcher,2
+playroom,stock,standard,1,3,B12,stock,Hand Grenade,6
+playroom,stock,standard,1,3,B12,stock,Dual Pistols,22
+playroom,stock,standard,1,3,B12,stock,Sniper Rifle,4
+playroom,stock,standard,1,3,B12,stock,Rifle,1
+playroom,stock,standard,1,4,B01,stock,Dual Pistols,24
+playroom,stock,standard,1,4,B01,stock,Hand Grenade,6
+playroom,stock,standard,1,4,B01,stock,Heavy Machinegun,1
+playroom,stock,standard,1,4,B01,stock,Grenade Launcher,2
+playroom,stock,standard,1,4,B01,stock,Rifle,2
+playroom,stock,standard,1,4,B01,stock,Shotgun,1
+playroom,stock,standard,1,4,B02,stock,Grenade Launcher,3
+playroom,stock,standard,1,4,B02,stock,Pistol,12
+playroom,stock,standard,1,4,B02,stock,Shotgun,1
+playroom,stock,standard,1,4,B02,stock,Rifle,1
+playroom,stock,standard,1,4,B02,stock,Double Barrel Shotgun,1
+playroom,stock,standard,1,4,B02,stock,Dual Pistols,4
+playroom,stock,standard,1,4,B03,stock,Hand Grenade,17
+playroom,stock,standard,1,4,B03,stock,Dual Pistols,9
+playroom,stock,standard,1,4,B03,stock,Pistol,6
+playroom,stock,standard,1,4,B03,stock,Rifle,2
+playroom,stock,standard,1,4,B03,stock,Grenade Launcher,1
+playroom,stock,standard,1,4,B04,stock,Hand Grenade,16
+playroom,stock,standard,1,4,B04,stock,Dual Pistols,20
+playroom,stock,standard,1,4,B04,stock,Double Barrel Shotgun,2
+playroom,stock,standard,1,4,B04,stock,Pistol,1
+playroom,stock,standard,1,4,B04,stock,Grenade Launcher,5
+playroom,stock,standard,1,4,B05,stock,Dual Pistols,30
+playroom,stock,standard,1,4,B05,stock,Hand Grenade,1
+playroom,stock,standard,1,4,B06,stock,Double Barrel Shotgun,1
+playroom,stock,standard,1,4,B06,stock,Dual Pistols,34
+playroom,stock,standard,1,4,B06,stock,Sniper Rifle,4
+playroom,stock,standard,1,4,B06,stock,Rifle,1
+playroom,stock,standard,1,4,B06,stock,Hand Grenade,13
+playroom,stock,standard,1,4,B06,stock,M1 Flamethrower,1
+playroom,stock,standard,1,4,B06,stock,Rocket Launcher,1
+playroom,stock,standard,1,4,B07,stock,Dual Pistols,21
+playroom,stock,standard,1,4,B07,stock,Shotgun,1
+playroom,stock,standard,1,4,B07,stock,Grenade Launcher,4
+playroom,stock,standard,1,4,B07,stock,Hand Grenade,1
+playroom,stock,standard,1,4,B08,stock,Dual Pistols,23
+playroom,stock,standard,1,4,B08,stock,Rifle,1
+playroom,stock,standard,1,4,B08,stock,Hand Grenade,11
+playroom,stock,standard,1,4,B09,stock,Dual Pistols,18
+playroom,stock,standard,1,4,B09,stock,Hand Grenade,13
+playroom,stock,standard,1,4,B09,stock,Sniper Rifle,2
+playroom,stock,standard,1,4,B09,stock,Rifle,1
+playroom,stock,standard,1,4,B09,stock,Double Barrel Shotgun,1
+playroom,stock,standard,1,4,B09,stock,Grenade Launcher,3
+playroom,stock,standard,1,4,B09,stock,Thunderhead,1
+playroom,stock,standard,1,4,B10,stock,Pistol,8
+playroom,stock,standard,1,4,B10,stock,Sniper Rifle,2
+playroom,stock,standard,1,4,B10,stock,Dual Pistols,19
+playroom,stock,standard,1,4,B10,stock,Grenade Launcher,1
+playroom,stock,standard,1,4,B10,stock,Double Barrel Shotgun,3
+playroom,stock,standard,1,4,B11,stock,Dual Pistols,26
+playroom,stock,standard,1,4,B11,stock,Hand Grenade,8
+playroom,stock,standard,1,4,B11,stock,Pistol,8
+playroom,stock,standard,1,4,B11,stock,Rifle,1
+playroom,stock,standard,1,4,B11,stock,Shotgun,1
+playroom,stock,standard,1,4,B12,stock,Hand Grenade,13
+playroom,stock,standard,1,4,B12,stock,Dual Pistols,26
+playroom,stock,standard,1,4,B12,stock,Sniper Rifle,2
+playroom,stock,standard,1,4,B12,stock,Shotgun,1
+playroom,stock,standard,1,4,B12,stock,Pistol,5
+playroom,stock,standard,1,5,B01,stock,Hand Grenade,16
+playroom,stock,standard,1,5,B01,stock,Pistol,16
+playroom,stock,standard,1,5,B01,stock,Double Barrel Shotgun,2
+playroom,stock,standard,1,5,B01,stock,M1 Flamethrower,2
+playroom,stock,standard,1,5,B01,stock,Heavy Machinegun,1
+playroom,stock,standard,1,5,B01,stock,Rifle,1
+playroom,stock,standard,1,5,B01,stock,Shotgun,1
+playroom,stock,standard,1,5,B02,stock,Dual Pistols,41
+playroom,stock,standard,1,5,B02,stock,Sniper Rifle,6
+playroom,stock,standard,1,5,B02,stock,Rifle,2
+playroom,stock,standard,1,5,B02,stock,Hand Grenade,2
+playroom,stock,standard,1,5,B03,stock,Pistol,14
+playroom,stock,standard,1,5,B03,stock,Hand Grenade,7
+playroom,stock,standard,1,5,B03,stock,Rifle,1
+playroom,stock,standard,1,5,B03,stock,Rocket Launcher,4
+playroom,stock,standard,1,5,B03,stock,Thunderhead,1
+playroom,stock,standard,1,5,B04,stock,Hand Grenade,9
+playroom,stock,standard,1,5,B04,stock,Pistol,14
+playroom,stock,standard,1,5,B04,stock,Grenade Launcher,5
+playroom,stock,standard,1,5,B04,stock,Rifle,1
+playroom,stock,standard,1,5,B04,stock,M60 Firecracker,1
+playroom,stock,standard,1,5,B04,stock,Shotgun,1
+playroom,stock,standard,1,5,B05,stock,Hand Grenade,17
+playroom,stock,standard,1,5,B05,stock,Dual Pistols,27
+playroom,stock,standard,1,5,B05,stock,Double Barrel Shotgun,2
+playroom,stock,standard,1,5,B05,stock,Rifle,1
+playroom,stock,standard,1,5,B05,stock,Grenade Launcher,1
+playroom,stock,standard,1,5,B06,stock,Pistol,14
+playroom,stock,standard,1,5,B06,stock,Double Barrel Shotgun,1
+playroom,stock,standard,1,5,B06,stock,Sniper Rifle,12
+playroom,stock,standard,1,5,B06,stock,M60 Firecracker,2
+playroom,stock,standard,1,5,B06,stock,Grenade Launcher,1
+playroom,stock,standard,1,5,B06,stock,Thunderhead,4
+playroom,stock,standard,1,5,B06,stock,Hand Grenade,5
+playroom,stock,standard,1,5,B06,stock,Rifle,1
+playroom,stock,standard,1,5,B06,stock,Heavy Machinegun,1
+playroom,stock,standard,1,5,B07,stock,Dual Pistols,33
+playroom,stock,standard,1,5,B07,stock,Double Barrel Shotgun,2
+playroom,stock,standard,1,5,B07,stock,Hand Grenade,5
+playroom,stock,standard,1,5,B08,stock,Dual Pistols,16
+playroom,stock,standard,1,5,B08,stock,Hand Grenade,15
+playroom,stock,standard,1,5,B08,stock,Rifle,2
+playroom,stock,standard,1,5,B08,stock,Pistol,9
+playroom,stock,standard,1,5,B08,stock,Shotgun,1
+playroom,stock,standard,1,5,B09,stock,Hand Grenade,14
+playroom,stock,standard,1,5,B09,stock,Pistol,11
+playroom,stock,standard,1,5,B09,stock,Shotgun,3
+playroom,stock,standard,1,5,B09,stock,Thunderhead,1
+playroom,stock,standard,1,5,B09,stock,Grenade Launcher,1
+playroom,stock,standard,1,5,B10,stock,Dual Pistols,32
+playroom,stock,standard,1,5,B10,stock,Double Barrel Shotgun,1
+playroom,stock,standard,1,5,B10,stock,Grenade Launcher,3
+playroom,stock,standard,1,5,B10,stock,Hand Grenade,6
+playroom,stock,standard,1,5,B10,stock,Thunderhead,2
+playroom,stock,standard,1,5,B10,stock,Rifle,1
+playroom,stock,standard,1,5,B11,stock,Pistol,10
+playroom,stock,standard,1,5,B11,stock,Hand Grenade,9
+playroom,stock,standard,1,5,B11,stock,Double Barrel Shotgun,2
+playroom,stock,standard,1,5,B11,stock,Grenade Launcher,1
+playroom,stock,standard,1,5,B11,stock,Shotgun,1
+playroom,stock,standard,1,5,B11,stock,SMG,1
+playroom,stock,standard,1,5,B11,stock,Heavy Machinegun,2
+playroom,stock,standard,1,5,B11,stock,Rifle,2
+playroom,stock,standard,1,5,B12,stock,Pistol,29
+playroom,stock,standard,1,5,B12,stock,Hand Grenade,13
+playroom,stock,standard,1,5,B12,stock,Thunderhead,1
+playroom,stock,standard,1,5,B12,stock,M60 Firecracker,2
+playroom,stock,standard,1,6,B01,stock,Pistol,25
+playroom,stock,standard,1,6,B01,stock,Sniper Rifle,1
+playroom,stock,standard,1,6,B01,stock,Grenade Launcher,5
+playroom,stock,standard,1,6,B01,stock,Thunderhead,2
+playroom,stock,standard,1,6,B01,stock,Double Barrel Shotgun,6
+playroom,stock,standard,1,6,B01,stock,M60 Firecracker,1
+playroom,stock,standard,1,6,B02,stock,Heavy Machinegun,4
+playroom,stock,standard,1,6,B02,stock,Dual Pistols,9
+playroom,stock,standard,1,6,B02,stock,Double Barrel Shotgun,2
+playroom,stock,standard,1,6,B02,stock,Hand Grenade,15
+playroom,stock,standard,1,6,B02,stock,Rocket Launcher,1
+playroom,stock,standard,1,6,B02,stock,Pistol,16
+playroom,stock,standard,1,6,B02,stock,M1 Flamethrower,2
+playroom,stock,standard,1,6,B02,stock,Mortar Cannon,1
+playroom,stock,standard,1,6,B02,stock,Rifle,2
+playroom,stock,standard,1,6,B03,stock,Pistol,16
+playroom,stock,standard,1,6,B03,stock,Hand Grenade,2
+playroom,stock,standard,1,6,B03,stock,Rifle,1
+playroom,stock,standard,1,6,B03,stock,Double Barrel Shotgun,1
+playroom,stock,standard,1,6,B03,stock,Thunderhead,1
+playroom,stock,standard,1,6,B03,stock,Heavy Machinegun,1
+playroom,stock,standard,1,6,B03,stock,Grenade Launcher,3
+playroom,stock,standard,1,6,B04,stock,Pistol,22
+playroom,stock,standard,1,6,B04,stock,Grenade Launcher,4
+playroom,stock,standard,1,6,B04,stock,Hand Grenade,1
+playroom,stock,standard,1,6,B04,stock,M1 Flamethrower,2
+playroom,stock,standard,1,6,B04,stock,Shotgun,2
+playroom,stock,standard,1,6,B04,stock,Rifle,4
+playroom,stock,standard,1,6,B05,stock,Dual Pistols,11
+playroom,stock,standard,1,6,B05,stock,Hand Grenade,12
+playroom,stock,standard,1,6,B05,stock,Heavy Machinegun,3
+playroom,stock,standard,1,6,B05,stock,Rifle,1
+playroom,stock,standard,1,6,B05,stock,Thunderhead,1
+playroom,stock,standard,1,6,B05,stock,SMG,1
+playroom,stock,standard,1,6,B05,stock,Pistol,6
+playroom,stock,standard,1,6,B05,stock,Grenade Launcher,5
+playroom,stock,standard,1,6,B05,stock,M1 Flamethrower,2
+playroom,stock,standard,1,6,B06,stock,M1 Flamethrower,2
+playroom,stock,standard,1,6,B06,stock,Pistol,29
+playroom,stock,standard,1,6,B06,stock,Sniper Rifle,18
+playroom,stock,standard,1,6,B06,stock,M60 Firecracker,2
+playroom,stock,standard,1,6,B06,stock,Double Barrel Shotgun,1
+playroom,stock,standard,1,6,B07,stock,Hand Grenade,13
+playroom,stock,standard,1,6,B07,stock,Dual Pistols,15
+playroom,stock,standard,1,6,B07,stock,Double Barrel Shotgun,3
+playroom,stock,standard,1,6,B07,stock,Shotgun,2
+playroom,stock,standard,1,6,B07,stock,M1 Flamethrower,1
+playroom,stock,standard,1,6,B07,stock,Grenade Launcher,4
+playroom,stock,standard,1,6,B07,stock,Pistol,9
+playroom,stock,standard,1,6,B07,stock,Sniper Rifle,3
+playroom,stock,standard,1,6,B08,stock,Hand Grenade,15
+playroom,stock,standard,1,6,B08,stock,Thunderhead,1
+playroom,stock,standard,1,6,B08,stock,Pistol,21
+playroom,stock,standard,1,6,B08,stock,Double Barrel Shotgun,1
+playroom,stock,standard,1,6,B08,stock,Heavy Machinegun,1
+playroom,stock,standard,1,6,B08,stock,M1 Flamethrower,2
+playroom,stock,standard,1,6,B08,stock,Rifle,3
+playroom,stock,standard,1,6,B08,stock,Shotgun,1
+playroom,stock,standard,1,6,B09,stock,M60 Firecracker,2
+playroom,stock,standard,1,6,B09,stock,Pistol,18
+playroom,stock,standard,1,6,B09,stock,Rifle,3
+playroom,stock,standard,1,6,B09,stock,Double Barrel Shotgun,3
+playroom,stock,standard,1,6,B09,stock,M1 Flamethrower,1
+playroom,stock,standard,1,6,B09,stock,Grenade Launcher,6
+playroom,stock,standard,1,6,B09,stock,Shotgun,3
+playroom,stock,standard,1,6,B09,stock,Rocket Launcher,4
+playroom,stock,standard,1,6,B10,stock,Dual Pistols,18
+playroom,stock,standard,1,6,B10,stock,Hand Grenade,18
+playroom,stock,standard,1,6,B10,stock,Pistol,7
+playroom,stock,standard,1,6,B10,stock,Shotgun,1
+playroom,stock,standard,1,6,B10,stock,Rifle,2
+playroom,stock,standard,1,6,B10,stock,Mortar Cannon,2
+playroom,stock,standard,1,6,B11,stock,Pistol,11
+playroom,stock,standard,1,6,B11,stock,Thunderhead,1
+playroom,stock,standard,1,6,B11,stock,Rifle,3
+playroom,stock,standard,1,6,B11,stock,M1 Flamethrower,2
+playroom,stock,standard,1,6,B11,stock,SMG,1
+playroom,stock,standard,1,6,B11,stock,Shotgun,1
+playroom,stock,standard,1,6,B11,stock,Double Barrel Shotgun,1
+playroom,stock,standard,1,6,B12,stock,Pistol,23
+playroom,stock,standard,1,6,B12,stock,M60 Firecracker,4
+playroom,stock,standard,1,6,B12,stock,SMG,3
+playroom,stock,standard,1,6,B12,stock,M1 Flamethrower,2
+playroom,stock,standard,1,6,B12,stock,Grenade Launcher,3

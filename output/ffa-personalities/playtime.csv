@@ -1,0 +1,13 @@
+version,suite,minutes,bots,mean_tiers,any_v
+after,personalities,60,24,8.458,0
+after,personalities,120,24,15.042,2
+after,personalities,180,24,18.458,23
+after,stock,60,12,10.5,0
+after,stock,120,12,17.5,1
+after,stock,180,12,21.167,8
+before,personalities,60,24,4.792,0
+before,personalities,120,24,10.75,0
+before,personalities,180,24,15.292,5
+before,stock,60,12,5.0,0
+before,stock,120,12,9.833,0
+before,stock,180,12,15.0,0

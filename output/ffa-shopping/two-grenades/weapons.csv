@@ -1,0 +1,1323 @@
+arena,suite,prices,seed,round,bot,plan,weapon,frags
+playroom,perks,standard,101,1,B01,bank,Pistol,21
+playroom,perks,standard,101,1,B01,bank,Shotgun,5
+playroom,perks,standard,101,1,B01,bank,Double Barrel Shotgun,1
+playroom,perks,standard,101,1,B01,bank,Rifle,1
+playroom,perks,standard,101,1,B02,strapped,Pistol,24
+playroom,perks,standard,101,1,B02,strapped,Heavy Machinegun,1
+playroom,perks,standard,101,1,B02,strapped,Shotgun,2
+playroom,perks,standard,101,1,B02,strapped,Grenade Launcher,1
+playroom,perks,standard,101,1,B02,strapped,Rifle,2
+playroom,perks,standard,101,1,B02,strapped,M1 Flamethrower,3
+playroom,perks,standard,101,1,B02,strapped,SMG,1
+playroom,perks,standard,101,1,B03,salvage,Pistol,19
+playroom,perks,standard,101,1,B03,salvage,Shotgun,4
+playroom,perks,standard,101,1,B03,salvage,Grenade Launcher,1
+playroom,perks,standard,101,1,B04,parachute,Pistol,23
+playroom,perks,standard,101,1,B04,parachute,Rifle,1
+playroom,perks,standard,101,1,B04,parachute,Heavy Machinegun,1
+playroom,perks,standard,101,1,B04,parachute,Shotgun,1
+playroom,perks,standard,101,1,B04,parachute,Hand Grenade,2
+playroom,perks,standard,101,1,B04,parachute,M1 Flamethrower,1
+playroom,perks,standard,101,1,B05,grenadier,Hand Grenade,13
+playroom,perks,standard,101,1,B05,grenadier,Sniper Rifle,5
+playroom,perks,standard,101,1,B05,grenadier,Pistol,11
+playroom,perks,standard,101,1,B05,grenadier,Grenade Launcher,13
+playroom,perks,standard,101,1,B05,grenadier,Shotgun,2
+playroom,perks,standard,101,1,B05,grenadier,Heavy Machinegun,1
+playroom,perks,standard,101,1,B05,grenadier,M1 Flamethrower,1
+playroom,perks,standard,101,1,B05,grenadier,Thunderhead,1
+playroom,perks,standard,101,1,B06,bank,Pistol,23
+playroom,perks,standard,101,1,B06,bank,Heavy Machinegun,2
+playroom,perks,standard,101,1,B06,bank,Thunderhead,3
+playroom,perks,standard,101,1,B06,bank,Shotgun,2
+playroom,perks,standard,101,1,B06,bank,Double Barrel Shotgun,3
+playroom,perks,standard,101,1,B06,bank,M1 Flamethrower,4
+playroom,perks,standard,101,1,B06,bank,Grenade Launcher,1
+playroom,perks,standard,101,1,B07,item_magnet,Pistol,30
+playroom,perks,standard,101,1,B07,item_magnet,Heavy Machinegun,3
+playroom,perks,standard,101,1,B07,item_magnet,Rifle,4
+playroom,perks,standard,101,1,B07,item_magnet,Hand Grenade,3
+playroom,perks,standard,101,1,B07,item_magnet,Thunderhead,1
+playroom,perks,standard,101,1,B07,item_magnet,Double Barrel Shotgun,1
+playroom,perks,standard,101,1,B07,item_magnet,Sniper Rifle,11
+playroom,perks,standard,101,1,B08,sprue_spree,Pistol,32
+playroom,perks,standard,101,1,B08,sprue_spree,M1 Flamethrower,2
+playroom,perks,standard,101,1,B08,sprue_spree,Double Barrel Shotgun,5
+playroom,perks,standard,101,1,B08,sprue_spree,Rifle,5
+playroom,perks,standard,101,1,B08,sprue_spree,Sniper Rifle,6
+playroom,perks,standard,101,1,B08,sprue_spree,Shotgun,1
+playroom,perks,standard,101,1,B09,sticky_boots,Thunderhead,1
+playroom,perks,standard,101,1,B09,sticky_boots,Pistol,26
+playroom,perks,standard,101,1,B09,sticky_boots,Heavy Machinegun,6
+playroom,perks,standard,101,1,B09,sticky_boots,Double Barrel Shotgun,1
+playroom,perks,standard,101,1,B09,sticky_boots,Rifle,1
+playroom,perks,standard,101,1,B10,grappling_hook,Pistol,11
+playroom,perks,standard,101,1,B10,grappling_hook,Grenade Launcher,10
+playroom,perks,standard,101,1,B10,grappling_hook,Rifle,3
+playroom,perks,standard,101,1,B10,grappling_hook,Rocket Launcher,1
+playroom,perks,standard,101,1,B10,grappling_hook,Shotgun,1
+playroom,perks,standard,101,1,B10,grappling_hook,Double Barrel Shotgun,1
+playroom,perks,standard,101,1,B11,dual_pistols,Shotgun,2
+playroom,perks,standard,101,1,B11,dual_pistols,Pistol,8
+playroom,perks,standard,101,1,B11,dual_pistols,Rifle,2
+playroom,perks,standard,101,1,B11,dual_pistols,Thunderhead,2
+playroom,perks,standard,101,1,B11,dual_pistols,Rocket Launcher,5
+playroom,perks,standard,101,1,B11,dual_pistols,Dual Pistols,21
+playroom,perks,standard,101,1,B11,dual_pistols,Double Barrel Shotgun,5
+playroom,perks,standard,101,1,B12,crackshot,Pistol,27
+playroom,perks,standard,101,1,B12,crackshot,Rifle,4
+playroom,perks,standard,101,1,B12,crackshot,M1 Flamethrower,1
+playroom,perks,standard,101,1,B12,crackshot,Thunderhead,2
+playroom,perks,standard,101,1,B12,crackshot,Shotgun,3
+playroom,perks,standard,101,2,B01,bank,Shotgun,4
+playroom,perks,standard,101,2,B01,bank,Pistol,19
+playroom,perks,standard,101,2,B01,bank,Double Barrel Shotgun,1
+playroom,perks,standard,101,2,B01,bank,Heavy Machinegun,2
+playroom,perks,standard,101,2,B01,bank,M1 Flamethrower,1
+playroom,perks,standard,101,2,B02,strapped,Pistol,24
+playroom,perks,standard,101,2,B02,strapped,Hand Grenade,1
+playroom,perks,standard,101,2,B02,strapped,Grenade Launcher,2
+playroom,perks,standard,101,2,B02,strapped,Double Barrel Shotgun,3
+playroom,perks,standard,101,2,B02,strapped,M60 Firecracker,2
+playroom,perks,standard,101,2,B02,strapped,Thunderhead,3
+playroom,perks,standard,101,2,B02,strapped,Heavy Machinegun,1
+playroom,perks,standard,101,2,B02,strapped,Shotgun,1
+playroom,perks,standard,101,2,B03,salvage,Pistol,30
+playroom,perks,standard,101,2,B03,salvage,Grenade Launcher,8
+playroom,perks,standard,101,2,B03,salvage,Rifle,3
+playroom,perks,standard,101,2,B03,salvage,Double Barrel Shotgun,2
+playroom,perks,standard,101,2,B03,salvage,Shotgun,1
+playroom,perks,standard,101,2,B03,salvage,Thunderhead,1
+playroom,perks,standard,101,2,B04,parachute,Pistol,18
+playroom,perks,standard,101,2,B04,parachute,Rifle,2
+playroom,perks,standard,101,2,B04,parachute,Heavy Machinegun,4
+playroom,perks,standard,101,2,B04,parachute,Thunderhead,2
+playroom,perks,standard,101,2,B04,parachute,Sniper Rifle,1
+playroom,perks,standard,101,2,B04,parachute,M1 Flamethrower,3
+playroom,perks,standard,101,2,B05,grenadier,Pistol,17
+playroom,perks,standard,101,2,B05,grenadier,Hand Grenade,17
+playroom,perks,standard,101,2,B05,grenadier,Double Barrel Shotgun,9
+playroom,perks,standard,101,2,B05,grenadier,Sniper Rifle,5
+playroom,perks,standard,101,2,B05,grenadier,Rocket Launcher,1
+playroom,perks,standard,101,2,B05,grenadier,Rifle,4
+playroom,perks,standard,101,2,B05,grenadier,Grenade Launcher,2
+playroom,perks,standard,101,2,B06,bank,Hand Grenade,1
+playroom,perks,standard,101,2,B06,bank,Pistol,19
+playroom,perks,standard,101,2,B06,bank,Shotgun,4
+playroom,perks,standard,101,2,B06,bank,Thunderhead,2
+playroom,perks,standard,101,2,B06,bank,Grenade Launcher,3
+playroom,perks,standard,101,2,B07,item_magnet,Sniper Rifle,7
+playroom,perks,standard,101,2,B07,item_magnet,Pistol,20
+playroom,perks,standard,101,2,B07,item_magnet,M1 Flamethrower,2
+playroom,perks,standard,101,2,B07,item_magnet,Rifle,9
+playroom,perks,standard,101,2,B07,item_magnet,Heavy Machinegun,4
+playroom,perks,standard,101,2,B07,item_magnet,Shotgun,2
+playroom,perks,standard,101,2,B07,item_magnet,Rocket Launcher,1
+playroom,perks,standard,101,2,B07,item_magnet,Grenade Launcher,1
+playroom,perks,standard,101,2,B07,item_magnet,Hand Grenade,4
+playroom,perks,standard,101,2,B08,sprue_spree,Pistol,23
+playroom,perks,standard,101,2,B08,sprue_spree,Heavy Machinegun,1
+playroom,perks,standard,101,2,B08,sprue_spree,M1 Flamethrower,2
+playroom,perks,standard,101,2,B08,sprue_spree,Grenade Launcher,1
+playroom,perks,standard,101,2,B08,sprue_spree,Double Barrel Shotgun,1
+playroom,perks,standard,101,2,B09,sticky_boots,Pistol,27
+playroom,perks,standard,101,2,B09,sticky_boots,Heavy Machinegun,2
+playroom,perks,standard,101,2,B09,sticky_boots,SMG,3
+playroom,perks,standard,101,2,B09,sticky_boots,Rifle,6
+playroom,perks,standard,101,2,B09,sticky_boots,Thunderhead,1
+playroom,perks,standard,101,2,B09,sticky_boots,Shotgun,1
+playroom,perks,standard,101,2,B10,grappling_hook,Pistol,23
+playroom,perks,standard,101,2,B10,grappling_hook,Shotgun,2
+playroom,perks,standard,101,2,B10,grappling_hook,Grenade Launcher,9
+playroom,perks,standard,101,2,B10,grappling_hook,Mortar Cannon,1
+playroom,perks,standard,101,2,B10,grappling_hook,Hand Grenade,1
+playroom,perks,standard,101,2,B11,dual_pistols,Dual Pistols,43
+playroom,perks,standard,101,2,B11,dual_pistols,Double Barrel Shotgun,3
+playroom,perks,standard,101,2,B11,dual_pistols,M1 Flamethrower,1
+playroom,perks,standard,101,2,B12,crackshot,Double Barrel Shotgun,2
+playroom,perks,standard,101,2,B12,crackshot,Pistol,25
+playroom,perks,standard,101,2,B12,crackshot,Sniper Rifle,3
+playroom,perks,standard,101,2,B12,crackshot,Grenade Launcher,2
+playroom,perks,standard,101,2,B12,crackshot,Heavy Machinegun,2
+playroom,perks,standard,101,2,B12,crackshot,SMG,2
+playroom,perks,standard,101,2,B12,crackshot,M1 Flamethrower,1
+playroom,perks,standard,101,3,B01,bank,Pistol,27
+playroom,perks,standard,101,3,B01,bank,Sniper Rifle,11
+playroom,perks,standard,101,3,B01,bank,M1 Flamethrower,1
+playroom,perks,standard,101,3,B01,bank,Rifle,4
+playroom,perks,standard,101,3,B01,bank,Hand Grenade,2
+playroom,perks,standard,101,3,B01,bank,Shotgun,1
+playroom,perks,standard,101,3,B01,bank,Rocket Launcher,1
+playroom,perks,standard,101,3,B02,strapped,Pistol,22
+playroom,perks,standard,101,3,B02,strapped,Double Barrel Shotgun,2
+playroom,perks,standard,101,3,B02,strapped,M60 Firecracker,2
+playroom,perks,standard,101,3,B02,strapped,Shotgun,1
+playroom,perks,standard,101,3,B02,strapped,Rifle,1
+playroom,perks,standard,101,3,B03,salvage,Pistol,27
+playroom,perks,standard,101,3,B03,salvage,M1 Flamethrower,1
+playroom,perks,standard,101,3,B03,salvage,Double Barrel Shotgun,1
+playroom,perks,standard,101,3,B03,salvage,Grenade Launcher,1
+playroom,perks,standard,101,3,B04,parachute,Pistol,13
+playroom,perks,standard,101,3,B04,parachute,Grenade Launcher,2
+playroom,perks,standard,101,3,B04,parachute,Rifle,2
+playroom,perks,standard,101,3,B04,parachute,Shotgun,1
+playroom,perks,standard,101,3,B05,grenadier,Pistol,17
+playroom,perks,standard,101,3,B05,grenadier,Hand Grenade,20
+playroom,perks,standard,101,3,B05,grenadier,M1 Flamethrower,1
+playroom,perks,standard,101,3,B05,grenadier,Grenade Launcher,1
+playroom,perks,standard,101,3,B05,grenadier,Heavy Machinegun,2
+playroom,perks,standard,101,3,B05,grenadier,Double Barrel Shotgun,2
+playroom,perks,standard,101,3,B05,grenadier,Rifle,1
+playroom,perks,standard,101,3,B05,grenadier,Shotgun,1
+playroom,perks,standard,101,3,B06,bank,Pistol,27
+playroom,perks,standard,101,3,B06,bank,Rifle,2
+playroom,perks,standard,101,3,B06,bank,Shotgun,1
+playroom,perks,standard,101,3,B07,item_magnet,Pistol,22
+playroom,perks,standard,101,3,B07,item_magnet,Heavy Machinegun,4
+playroom,perks,standard,101,3,B07,item_magnet,Shotgun,1
+playroom,perks,standard,101,3,B07,item_magnet,Thunderhead,2
+playroom,perks,standard,101,3,B07,item_magnet,Rifle,1
+playroom,perks,standard,101,3,B07,item_magnet,Double Barrel Shotgun,2
+playroom,perks,standard,101,3,B07,item_magnet,Sniper Rifle,11
+playroom,perks,standard,101,3,B08,sprue_spree,Pistol,16
+playroom,perks,standard,101,3,B08,sprue_spree,Sniper Rifle,15
+playroom,perks,standard,101,3,B08,sprue_spree,M1 Flamethrower,1
+playroom,perks,standard,101,3,B08,sprue_spree,Thunderhead,2
+playroom,perks,standard,101,3,B08,sprue_spree,Grenade Launcher,5
+playroom,perks,standard,101,3,B08,sprue_spree,Rifle,1
+playroom,perks,standard,101,3,B09,sticky_boots,Pistol,15
+playroom,perks,standard,101,3,B09,sticky_boots,Thunderhead,3
+playroom,perks,standard,101,3,B09,sticky_boots,Shotgun,1
+playroom,perks,standard,101,3,B09,sticky_boots,Rifle,2
+playroom,perks,standard,101,3,B10,grappling_hook,Sniper Rifle,18
+playroom,perks,standard,101,3,B10,grappling_hook,Mortar Cannon,1
+playroom,perks,standard,101,3,B10,grappling_hook,Pistol,18
+playroom,perks,standard,101,3,B10,grappling_hook,Rifle,1
+playroom,perks,standard,101,3,B10,grappling_hook,SMG,2
+playroom,perks,standard,101,3,B11,dual_pistols,Rifle,5
+playroom,perks,standard,101,3,B11,dual_pistols,M1 Flamethrower,2
+playroom,perks,standard,101,3,B11,dual_pistols,Dual Pistols,35
+playroom,perks,standard,101,3,B11,dual_pistols,Sniper Rifle,6
+playroom,perks,standard,101,3,B11,dual_pistols,Grenade Launcher,1
+playroom,perks,standard,101,3,B11,dual_pistols,Hand Grenade,1
+playroom,perks,standard,101,3,B11,dual_pistols,Shotgun,1
+playroom,perks,standard,101,3,B12,crackshot,Pistol,17
+playroom,perks,standard,101,3,B12,crackshot,Rifle,4
+playroom,perks,standard,101,3,B12,crackshot,Grenade Launcher,4
+playroom,perks,standard,101,3,B12,crackshot,Heavy Machinegun,2
+playroom,perks,standard,101,3,B12,crackshot,Hand Grenade,2
+playroom,perks,standard,101,3,B12,crackshot,Thunderhead,1
+playroom,perks,standard,101,3,B12,crackshot,Sniper Rifle,13
+playroom,perks,standard,101,4,B01,bank,Shotgun,5
+playroom,perks,standard,101,4,B01,bank,Pistol,17
+playroom,perks,standard,101,4,B01,bank,M1 Flamethrower,1
+playroom,perks,standard,101,4,B01,bank,Sniper Rifle,1
+playroom,perks,standard,101,4,B01,bank,Rifle,1
+playroom,perks,standard,101,4,B01,bank,Heavy Machinegun,1
+playroom,perks,standard,101,4,B01,bank,Hand Grenade,1
+playroom,perks,standard,101,4,B02,strapped,Pistol,23
+playroom,perks,standard,101,4,B02,strapped,Hand Grenade,1
+playroom,perks,standard,101,4,B02,strapped,Double Barrel Shotgun,1
+playroom,perks,standard,101,4,B02,strapped,Sniper Rifle,2
+playroom,perks,standard,101,4,B03,salvage,Pistol,25
+playroom,perks,standard,101,4,B03,salvage,Double Barrel Shotgun,2
+playroom,perks,standard,101,4,B03,salvage,Heavy Machinegun,1
+playroom,perks,standard,101,4,B03,salvage,Shotgun,1
+playroom,perks,standard,101,4,B03,salvage,SMG,1
+playroom,perks,standard,101,4,B03,salvage,Hand Grenade,2
+playroom,perks,standard,101,4,B03,salvage,Sniper Rifle,10
+playroom,perks,standard,101,4,B04,parachute,Pistol,20
+playroom,perks,standard,101,4,B04,parachute,Rocket Launcher,2
+playroom,perks,standard,101,4,B04,parachute,Rifle,3
+playroom,perks,standard,101,4,B04,parachute,Thunderhead,1
+playroom,perks,standard,101,4,B04,parachute,Double Barrel Shotgun,1
+playroom,perks,standard,101,4,B05,grenadier,Hand Grenade,15
+playroom,perks,standard,101,4,B05,grenadier,Pistol,22
+playroom,perks,standard,101,4,B05,grenadier,Shotgun,3
+playroom,perks,standard,101,4,B05,grenadier,Rifle,1
+playroom,perks,standard,101,4,B05,grenadier,Double Barrel Shotgun,2
+playroom,perks,standard,101,4,B05,grenadier,Sniper Rifle,7
+playroom,perks,standard,101,4,B05,grenadier,Grenade Launcher,5
+playroom,perks,standard,101,4,B06,bank,Pistol,21
+playroom,perks,standard,101,4,B06,bank,Double Barrel Shotgun,1
+playroom,perks,standard,101,4,B06,bank,Rifle,5
+playroom,perks,standard,101,4,B06,bank,Grenade Launcher,8
+playroom,perks,standard,101,4,B06,bank,M1 Flamethrower,1
+playroom,perks,standard,101,4,B06,bank,Sniper Rifle,4
+playroom,perks,standard,101,4,B06,bank,Hand Grenade,1
+playroom,perks,standard,101,4,B07,item_magnet,Pistol,27
+playroom,perks,standard,101,4,B07,item_magnet,Rifle,3
+playroom,perks,standard,101,4,B07,item_magnet,Double Barrel Shotgun,4
+playroom,perks,standard,101,4,B07,item_magnet,Hand Grenade,3
+playroom,perks,standard,101,4,B07,item_magnet,Shotgun,1
+playroom,perks,standard,101,4,B07,item_magnet,Grenade Launcher,4
+playroom,perks,standard,101,4,B07,item_magnet,Rocket Launcher,2
+playroom,perks,standard,101,4,B08,sprue_spree,Sniper Rifle,14
+playroom,perks,standard,101,4,B08,sprue_spree,Pistol,23
+playroom,perks,standard,101,4,B08,sprue_spree,Grenade Launcher,5
+playroom,perks,standard,101,4,B08,sprue_spree,Shotgun,3
+playroom,perks,standard,101,4,B08,sprue_spree,Thunderhead,2
+playroom,perks,standard,101,4,B09,sticky_boots,Pistol,21
+playroom,perks,standard,101,4,B09,sticky_boots,M1 Flamethrower,1
+playroom,perks,standard,101,4,B09,sticky_boots,Rifle,5
+playroom,perks,standard,101,4,B09,sticky_boots,Shotgun,3
+playroom,perks,standard,101,4,B09,sticky_boots,Grenade Launcher,1
+playroom,perks,standard,101,4,B09,sticky_boots,Rocket Launcher,3
+playroom,perks,standard,101,4,B09,sticky_boots,Hand Grenade,1
+playroom,perks,standard,101,4,B10,grappling_hook,Pistol,10
+playroom,perks,standard,101,4,B10,grappling_hook,Thunderhead,3
+playroom,perks,standard,101,4,B10,grappling_hook,Sniper Rifle,8
+playroom,perks,standard,101,4,B10,grappling_hook,Rifle,2
+playroom,perks,standard,101,4,B10,grappling_hook,Double Barrel Shotgun,2
+playroom,perks,standard,101,4,B10,grappling_hook,Rocket Launcher,1
+playroom,perks,standard,101,4,B11,dual_pistols,Dual Pistols,41
+playroom,perks,standard,101,4,B11,dual_pistols,Rifle,2
+playroom,perks,standard,101,4,B11,dual_pistols,Double Barrel Shotgun,2
+playroom,perks,standard,101,4,B11,dual_pistols,Thunderhead,1
+playroom,perks,standard,101,4,B11,dual_pistols,Grenade Launcher,4
+playroom,perks,standard,101,4,B11,dual_pistols,Heavy Machinegun,2
+playroom,perks,standard,101,4,B12,crackshot,Pistol,20
+playroom,perks,standard,101,4,B12,crackshot,Grenade Launcher,2
+playroom,perks,standard,101,4,B12,crackshot,Sniper Rifle,6
+playroom,perks,standard,101,4,B12,crackshot,M1 Flamethrower,4
+playroom,perks,standard,101,4,B12,crackshot,Double Barrel Shotgun,3
+playroom,perks,standard,101,5,B01,bank,Pistol,31
+playroom,perks,standard,101,5,B01,bank,Shotgun,1
+playroom,perks,standard,101,5,B01,bank,Rifle,3
+playroom,perks,standard,101,5,B01,bank,Hand Grenade,2
+playroom,perks,standard,101,5,B01,bank,Thunderhead,1
+playroom,perks,standard,101,5,B01,bank,Rocket Launcher,1
+playroom,perks,standard,101,5,B01,bank,Grenade Launcher,3
+playroom,perks,standard,101,5,B02,strapped,Grenade Launcher,21
+playroom,perks,standard,101,5,B02,strapped,Shotgun,4
+playroom,perks,standard,101,5,B02,strapped,Pistol,15
+playroom,perks,standard,101,5,B02,strapped,Thunderhead,4
+playroom,perks,standard,101,5,B02,strapped,Rifle,2
+playroom,perks,standard,101,5,B02,strapped,M60 Firecracker,1
+playroom,perks,standard,101,5,B02,strapped,Double Barrel Shotgun,1
+playroom,perks,standard,101,5,B03,salvage,Rifle,2
+playroom,perks,standard,101,5,B03,salvage,Pistol,17
+playroom,perks,standard,101,5,B03,salvage,M1 Flamethrower,1
+playroom,perks,standard,101,5,B03,salvage,Sniper Rifle,11
+playroom,perks,standard,101,5,B03,salvage,Hand Grenade,1
+playroom,perks,standard,101,5,B03,salvage,Double Barrel Shotgun,1
+playroom,perks,standard,101,5,B03,salvage,Thunderhead,2
+playroom,perks,standard,101,5,B03,salvage,Rocket Launcher,1
+playroom,perks,standard,101,5,B04,parachute,Pistol,19
+playroom,perks,standard,101,5,B04,parachute,Double Barrel Shotgun,2
+playroom,perks,standard,101,5,B04,parachute,Hand Grenade,1
+playroom,perks,standard,101,5,B04,parachute,Shotgun,2
+playroom,perks,standard,101,5,B04,parachute,Heavy Machinegun,1
+playroom,perks,standard,101,5,B04,parachute,Rocket Launcher,1
+playroom,perks,standard,101,5,B04,parachute,Grenade Launcher,5
+playroom,perks,standard,101,5,B04,parachute,Sniper Rifle,7
+playroom,perks,standard,101,5,B05,grenadier,Sniper Rifle,10
+playroom,perks,standard,101,5,B05,grenadier,Pistol,14
+playroom,perks,standard,101,5,B05,grenadier,Hand Grenade,18
+playroom,perks,standard,101,5,B05,grenadier,Rifle,1
+playroom,perks,standard,101,5,B05,grenadier,Thunderhead,1
+playroom,perks,standard,101,5,B05,grenadier,Grenade Launcher,2
+playroom,perks,standard,101,5,B05,grenadier,Shotgun,1
+playroom,perks,standard,101,5,B06,bank,Pistol,31
+playroom,perks,standard,101,5,B06,bank,Grenade Launcher,2
+playroom,perks,standard,101,5,B06,bank,Double Barrel Shotgun,1
+playroom,perks,standard,101,5,B06,bank,Sniper Rifle,3
+playroom,perks,standard,101,5,B06,bank,Rifle,1
+playroom,perks,standard,101,5,B07,item_magnet,Pistol,23
+playroom,perks,standard,101,5,B07,item_magnet,Sniper Rifle,18
+playroom,perks,standard,101,5,B07,item_magnet,Double Barrel Shotgun,3
+playroom,perks,standard,101,5,B07,item_magnet,Rocket Launcher,1
+playroom,perks,standard,101,5,B07,item_magnet,Rifle,4
+playroom,perks,standard,101,5,B07,item_magnet,Grenade Launcher,2
+playroom,perks,standard,101,5,B07,item_magnet,Hand Grenade,1
+playroom,perks,standard,101,5,B07,item_magnet,M1 Flamethrower,1
+playroom,perks,standard,101,5,B08,sprue_spree,Rocket Launcher,1
+playroom,perks,standard,101,5,B08,sprue_spree,Sniper Rifle,2
+playroom,perks,standard,101,5,B08,sprue_spree,Hand Grenade,1
+playroom,perks,standard,101,5,B08,sprue_spree,Pistol,19
+playroom,perks,standard,101,5,B08,sprue_spree,Rifle,5
+playroom,perks,standard,101,5,B08,sprue_spree,Grenade Launcher,1
+playroom,perks,standard,101,5,B08,sprue_spree,Thunderhead,2
+playroom,perks,standard,101,5,B08,sprue_spree,M1 Flamethrower,3
+playroom,perks,standard,101,5,B08,sprue_spree,Shotgun,1
+playroom,perks,standard,101,5,B09,sticky_boots,Pistol,34
+playroom,perks,standard,101,5,B09,sticky_boots,Shotgun,5
+playroom,perks,standard,101,5,B09,sticky_boots,Grenade Launcher,4
+playroom,perks,standard,101,5,B09,sticky_boots,Hand Grenade,1
+playroom,perks,standard,101,5,B09,sticky_boots,Sniper Rifle,9
+playroom,perks,standard,101,5,B09,sticky_boots,Thunderhead,1
+playroom,perks,standard,101,5,B10,grappling_hook,Pistol,16
+playroom,perks,standard,101,5,B10,grappling_hook,Double Barrel Shotgun,1
+playroom,perks,standard,101,5,B10,grappling_hook,Rifle,2
+playroom,perks,standard,101,5,B10,grappling_hook,Grenade Launcher,1
+playroom,perks,standard,101,5,B10,grappling_hook,Shotgun,1
+playroom,perks,standard,101,5,B10,grappling_hook,Sniper Rifle,12
+playroom,perks,standard,101,5,B10,grappling_hook,Rocket Launcher,1
+playroom,perks,standard,101,5,B11,dual_pistols,Dual Pistols,35
+playroom,perks,standard,101,5,B11,dual_pistols,Double Barrel Shotgun,3
+playroom,perks,standard,101,5,B11,dual_pistols,Thunderhead,1
+playroom,perks,standard,101,5,B11,dual_pistols,Shotgun,2
+playroom,perks,standard,101,5,B11,dual_pistols,Rocket Launcher,1
+playroom,perks,standard,101,5,B11,dual_pistols,M1 Flamethrower,1
+playroom,perks,standard,101,5,B12,crackshot,Pistol,23
+playroom,perks,standard,101,5,B12,crackshot,Grenade Launcher,2
+playroom,perks,standard,101,5,B12,crackshot,Double Barrel Shotgun,2
+playroom,perks,standard,101,5,B12,crackshot,Rifle,4
+playroom,perks,standard,101,5,B12,crackshot,Sniper Rifle,3
+playroom,perks,standard,101,5,B12,crackshot,SMG,1
+playroom,perks,standard,101,5,B12,crackshot,Thunderhead,2
+playroom,perks,standard,101,6,B01,bank,Pistol,19
+playroom,perks,standard,101,6,B01,bank,Thunderhead,1
+playroom,perks,standard,101,6,B01,bank,Sniper Rifle,9
+playroom,perks,standard,101,6,B01,bank,Grenade Launcher,5
+playroom,perks,standard,101,6,B01,bank,Rifle,2
+playroom,perks,standard,101,6,B02,strapped,Pistol,16
+playroom,perks,standard,101,6,B02,strapped,M60 Firecracker,1
+playroom,perks,standard,101,6,B02,strapped,Sniper Rifle,14
+playroom,perks,standard,101,6,B02,strapped,M1 Flamethrower,2
+playroom,perks,standard,101,6,B02,strapped,Shotgun,1
+playroom,perks,standard,101,6,B03,salvage,Pistol,20
+playroom,perks,standard,101,6,B03,salvage,Sniper Rifle,4
+playroom,perks,standard,101,6,B03,salvage,Shotgun,4
+playroom,perks,standard,101,6,B03,salvage,Rifle,1
+playroom,perks,standard,101,6,B03,salvage,M1 Flamethrower,2
+playroom,perks,standard,101,6,B03,salvage,Double Barrel Shotgun,4
+playroom,perks,standard,101,6,B04,parachute,Pistol,12
+playroom,perks,standard,101,6,B04,parachute,Shotgun,2
+playroom,perks,standard,101,6,B04,parachute,Grenade Launcher,1
+playroom,perks,standard,101,6,B04,parachute,Heavy Machinegun,1
+playroom,perks,standard,101,6,B04,parachute,Rifle,1
+playroom,perks,standard,101,6,B04,parachute,Hand Grenade,1
+playroom,perks,standard,101,6,B05,grenadier,Hand Grenade,20
+playroom,perks,standard,101,6,B05,grenadier,Pistol,7
+playroom,perks,standard,101,6,B05,grenadier,Sniper Rifle,7
+playroom,perks,standard,101,6,B05,grenadier,Thunderhead,1
+playroom,perks,standard,101,6,B05,grenadier,Grenade Launcher,5
+playroom,perks,standard,101,6,B05,grenadier,Double Barrel Shotgun,1
+playroom,perks,standard,101,6,B06,bank,Thunderhead,1
+playroom,perks,standard,101,6,B06,bank,Pistol,17
+playroom,perks,standard,101,6,B06,bank,Rifle,2
+playroom,perks,standard,101,6,B06,bank,Rocket Launcher,1
+playroom,perks,standard,101,6,B06,bank,Shotgun,1
+playroom,perks,standard,101,6,B06,bank,Sniper Rifle,4
+playroom,perks,standard,101,6,B07,item_magnet,Pistol,16
+playroom,perks,standard,101,6,B07,item_magnet,Rifle,4
+playroom,perks,standard,101,6,B07,item_magnet,Rocket Launcher,6
+playroom,perks,standard,101,6,B07,item_magnet,Thunderhead,1
+playroom,perks,standard,101,6,B07,item_magnet,Shotgun,1
+playroom,perks,standard,101,6,B07,item_magnet,Grenade Launcher,5
+playroom,perks,standard,101,6,B07,item_magnet,Double Barrel Shotgun,2
+playroom,perks,standard,101,6,B08,sprue_spree,Pistol,20
+playroom,perks,standard,101,6,B08,sprue_spree,Rifle,2
+playroom,perks,standard,101,6,B08,sprue_spree,Sniper Rifle,11
+playroom,perks,standard,101,6,B08,sprue_spree,Grenade Launcher,6
+playroom,perks,standard,101,6,B08,sprue_spree,Hand Grenade,1
+playroom,perks,standard,101,6,B09,sticky_boots,Pistol,20
+playroom,perks,standard,101,6,B09,sticky_boots,Rifle,1
+playroom,perks,standard,101,6,B09,sticky_boots,M1 Flamethrower,1
+playroom,perks,standard,101,6,B09,sticky_boots,Double Barrel Shotgun,1
+playroom,perks,standard,101,6,B09,sticky_boots,Hand Grenade,1
+playroom,perks,standard,101,6,B10,grappling_hook,Hand Grenade,1
+playroom,perks,standard,101,6,B10,grappling_hook,Pistol,8
+playroom,perks,standard,101,6,B10,grappling_hook,Thunderhead,1
+playroom,perks,standard,101,6,B10,grappling_hook,Sniper Rifle,1
+playroom,perks,standard,101,6,B10,grappling_hook,M1 Flamethrower,1
+playroom,perks,standard,101,6,B10,grappling_hook,Rifle,3
+playroom,perks,standard,101,6,B11,dual_pistols,Grenade Launcher,3
+playroom,perks,standard,101,6,B11,dual_pistols,Dual Pistols,35
+playroom,perks,standard,101,6,B11,dual_pistols,Shotgun,3
+playroom,perks,standard,101,6,B11,dual_pistols,M1 Flamethrower,1
+playroom,perks,standard,101,6,B11,dual_pistols,Rifle,2
+playroom,perks,standard,101,6,B11,dual_pistols,Rocket Launcher,1
+playroom,perks,standard,101,6,B11,dual_pistols,Sniper Rifle,5
+playroom,perks,standard,101,6,B12,crackshot,Pistol,18
+playroom,perks,standard,101,6,B12,crackshot,Sniper Rifle,1
+playroom,perks,standard,101,6,B12,crackshot,Grenade Launcher,4
+playroom,perks,standard,101,7,B01,bank,Pistol,18
+playroom,perks,standard,101,7,B01,bank,Thunderhead,1
+playroom,perks,standard,101,7,B01,bank,Rifle,3
+playroom,perks,standard,101,7,B01,bank,Grenade Launcher,3
+playroom,perks,standard,101,7,B01,bank,Sniper Rifle,3
+playroom,perks,standard,101,7,B01,bank,Shotgun,3
+playroom,perks,standard,101,7,B01,bank,M1 Flamethrower,1
+playroom,perks,standard,101,7,B01,bank,Heavy Machinegun,2
+playroom,perks,standard,101,7,B01,bank,Double Barrel Shotgun,1
+playroom,perks,standard,101,7,B02,strapped,Grenade Launcher,7
+playroom,perks,standard,101,7,B02,strapped,Sniper Rifle,4
+playroom,perks,standard,101,7,B02,strapped,Pistol,14
+playroom,perks,standard,101,7,B02,strapped,M1 Flamethrower,1
+playroom,perks,standard,101,7,B02,strapped,Rifle,1
+playroom,perks,standard,101,7,B02,strapped,M60 Firecracker,2
+playroom,perks,standard,101,7,B03,salvage,Pistol,20
+playroom,perks,standard,101,7,B03,salvage,Heavy Machinegun,3
+playroom,perks,standard,101,7,B03,salvage,Rifle,4
+playroom,perks,standard,101,7,B03,salvage,Shotgun,2
+playroom,perks,standard,101,7,B03,salvage,Grenade Launcher,2
+playroom,perks,standard,101,7,B04,parachute,Pistol,17
+playroom,perks,standard,101,7,B04,parachute,Double Barrel Shotgun,1
+playroom,perks,standard,101,7,B04,parachute,Sniper Rifle,4
+playroom,perks,standard,101,7,B04,parachute,Rifle,2
+playroom,perks,standard,101,7,B05,grenadier,Sniper Rifle,6
+playroom,perks,standard,101,7,B05,grenadier,Grenade Launcher,9
+playroom,perks,standard,101,7,B05,grenadier,Hand Grenade,19
+playroom,perks,standard,101,7,B05,grenadier,Pistol,13
+playroom,perks,standard,101,7,B05,grenadier,Rifle,2
+playroom,perks,standard,101,7,B05,grenadier,M1 Flamethrower,1
+playroom,perks,standard,101,7,B05,grenadier,Heavy Machinegun,1
+playroom,perks,standard,101,7,B06,bank,Pistol,18
+playroom,perks,standard,101,7,B06,bank,M1 Flamethrower,3
+playroom,perks,standard,101,7,B06,bank,Rifle,4
+playroom,perks,standard,101,7,B06,bank,Thunderhead,4
+playroom,perks,standard,101,7,B06,bank,Sniper Rifle,5
+playroom,perks,standard,101,7,B06,bank,Heavy Machinegun,3
+playroom,perks,standard,101,7,B06,bank,Hand Grenade,1
+playroom,perks,standard,101,7,B06,bank,Shotgun,1
+playroom,perks,standard,101,7,B06,bank,Double Barrel Shotgun,1
+playroom,perks,standard,101,7,B07,item_magnet,Pistol,21
+playroom,perks,standard,101,7,B07,item_magnet,Double Barrel Shotgun,5
+playroom,perks,standard,101,7,B07,item_magnet,Rocket Launcher,5
+playroom,perks,standard,101,7,B07,item_magnet,Shotgun,2
+playroom,perks,standard,101,7,B07,item_magnet,Thunderhead,1
+playroom,perks,standard,101,7,B07,item_magnet,Sniper Rifle,2
+playroom,perks,standard,101,7,B07,item_magnet,M1 Flamethrower,1
+playroom,perks,standard,101,7,B08,sprue_spree,Pistol,23
+playroom,perks,standard,101,7,B08,sprue_spree,Shotgun,2
+playroom,perks,standard,101,7,B08,sprue_spree,Rifle,2
+playroom,perks,standard,101,7,B08,sprue_spree,Grenade Launcher,1
+playroom,perks,standard,101,7,B09,sticky_boots,Pistol,23
+playroom,perks,standard,101,7,B09,sticky_boots,Sniper Rifle,14
+playroom,perks,standard,101,7,B09,sticky_boots,Shotgun,2
+playroom,perks,standard,101,7,B09,sticky_boots,Hand Grenade,1
+playroom,perks,standard,101,7,B09,sticky_boots,M1 Flamethrower,1
+playroom,perks,standard,101,7,B09,sticky_boots,Thunderhead,2
+playroom,perks,standard,101,7,B10,grappling_hook,M1 Flamethrower,1
+playroom,perks,standard,101,7,B10,grappling_hook,SMG,4
+playroom,perks,standard,101,7,B10,grappling_hook,Pistol,15
+playroom,perks,standard,101,7,B10,grappling_hook,Mortar Cannon,2
+playroom,perks,standard,101,7,B10,grappling_hook,Sniper Rifle,3
+playroom,perks,standard,101,7,B10,grappling_hook,Heavy Machinegun,2
+playroom,perks,standard,101,7,B10,grappling_hook,Hand Grenade,2
+playroom,perks,standard,101,7,B10,grappling_hook,Rocket Launcher,3
+playroom,perks,standard,101,7,B10,grappling_hook,Grenade Launcher,4
+playroom,perks,standard,101,7,B11,dual_pistols,Rifle,1
+playroom,perks,standard,101,7,B11,dual_pistols,Dual Pistols,43
+playroom,perks,standard,101,7,B11,dual_pistols,Double Barrel Shotgun,2
+playroom,perks,standard,101,7,B12,crackshot,Pistol,29
+playroom,perks,standard,101,7,B12,crackshot,Rifle,6
+playroom,perks,standard,101,7,B12,crackshot,Shotgun,1
+playroom,perks,standard,101,7,B12,crackshot,Thunderhead,2
+playroom,perks,standard,101,7,B12,crackshot,M1 Flamethrower,1
+playroom,perks,standard,101,7,B12,crackshot,Sniper Rifle,8
+playroom,perks,standard,101,7,B12,crackshot,Double Barrel Shotgun,1
+playroom,perks,standard,101,7,B12,crackshot,Grenade Launcher,4
+playroom,perks,standard,101,8,B01,bank,Grenade Launcher,3
+playroom,perks,standard,101,8,B01,bank,Shotgun,1
+playroom,perks,standard,101,8,B01,bank,Pistol,20
+playroom,perks,standard,101,8,B01,bank,Rifle,3
+playroom,perks,standard,101,8,B01,bank,M1 Flamethrower,3
+playroom,perks,standard,101,8,B01,bank,Rocket Launcher,1
+playroom,perks,standard,101,8,B01,bank,Heavy Machinegun,2
+playroom,perks,standard,101,8,B02,strapped,M1 Flamethrower,2
+playroom,perks,standard,101,8,B02,strapped,Pistol,18
+playroom,perks,standard,101,8,B02,strapped,Shotgun,1
+playroom,perks,standard,101,8,B02,strapped,M60 Firecracker,2
+playroom,perks,standard,101,8,B02,strapped,Rifle,4
+playroom,perks,standard,101,8,B02,strapped,Double Barrel Shotgun,2
+playroom,perks,standard,101,8,B03,salvage,Pistol,13
+playroom,perks,standard,101,8,B03,salvage,Shotgun,2
+playroom,perks,standard,101,8,B03,salvage,Rifle,6
+playroom,perks,standard,101,8,B03,salvage,Double Barrel Shotgun,2
+playroom,perks,standard,101,8,B03,salvage,Rocket Launcher,1
+playroom,perks,standard,101,8,B04,parachute,Pistol,14
+playroom,perks,standard,101,8,B04,parachute,Double Barrel Shotgun,2
+playroom,perks,standard,101,8,B04,parachute,Shotgun,5
+playroom,perks,standard,101,8,B04,parachute,Thunderhead,1
+playroom,perks,standard,101,8,B04,parachute,Rifle,1
+playroom,perks,standard,101,8,B04,parachute,Hand Grenade,2
+playroom,perks,standard,101,8,B04,parachute,Sniper Rifle,4
+playroom,perks,standard,101,8,B05,grenadier,Hand Grenade,12
+playroom,perks,standard,101,8,B05,grenadier,Pistol,7
+playroom,perks,standard,101,8,B05,grenadier,Shotgun,3
+playroom,perks,standard,101,8,B05,grenadier,Thunderhead,2
+playroom,perks,standard,101,8,B05,grenadier,Double Barrel Shotgun,4
+playroom,perks,standard,101,8,B05,grenadier,Grenade Launcher,1
+playroom,perks,standard,101,8,B06,bank,Pistol,21
+playroom,perks,standard,101,8,B06,bank,Rifle,1
+playroom,perks,standard,101,8,B06,bank,Double Barrel Shotgun,3
+playroom,perks,standard,101,8,B06,bank,Heavy Machinegun,1
+playroom,perks,standard,101,8,B07,item_magnet,Double Barrel Shotgun,1
+playroom,perks,standard,101,8,B07,item_magnet,Rocket Launcher,1
+playroom,perks,standard,101,8,B07,item_magnet,Pistol,12
+playroom,perks,standard,101,8,B07,item_magnet,Grenade Launcher,7
+playroom,perks,standard,101,8,B07,item_magnet,Rifle,1
+playroom,perks,standard,101,8,B07,item_magnet,Heavy Machinegun,2
+playroom,perks,standard,101,8,B07,item_magnet,Thunderhead,1
+playroom,perks,standard,101,8,B07,item_magnet,Shotgun,1
+playroom,perks,standard,101,8,B07,item_magnet,M1 Flamethrower,1
+playroom,perks,standard,101,8,B08,sprue_spree,Pistol,23
+playroom,perks,standard,101,8,B08,sprue_spree,Hand Grenade,2
+playroom,perks,standard,101,8,B08,sprue_spree,Rocket Launcher,2
+playroom,perks,standard,101,8,B08,sprue_spree,M1 Flamethrower,1
+playroom,perks,standard,101,8,B08,sprue_spree,Shotgun,1
+playroom,perks,standard,101,8,B08,sprue_spree,Thunderhead,1
+playroom,perks,standard,101,8,B08,sprue_spree,Sniper Rifle,6
+playroom,perks,standard,101,8,B09,sticky_boots,Pistol,20
+playroom,perks,standard,101,8,B09,sticky_boots,SMG,1
+playroom,perks,standard,101,8,B09,sticky_boots,Double Barrel Shotgun,1
+playroom,perks,standard,101,8,B09,sticky_boots,Mortar Cannon,1
+playroom,perks,standard,101,8,B09,sticky_boots,Rifle,5
+playroom,perks,standard,101,8,B09,sticky_boots,Heavy Machinegun,1
+playroom,perks,standard,101,8,B10,grappling_hook,Rocket Launcher,1
+playroom,perks,standard,101,8,B10,grappling_hook,Pistol,10
+playroom,perks,standard,101,8,B10,grappling_hook,M1 Flamethrower,1
+playroom,perks,standard,101,8,B10,grappling_hook,Grenade Launcher,3
+playroom,perks,standard,101,8,B11,dual_pistols,Double Barrel Shotgun,2
+playroom,perks,standard,101,8,B11,dual_pistols,Dual Pistols,43
+playroom,perks,standard,101,8,B11,dual_pistols,Thunderhead,2
+playroom,perks,standard,101,8,B11,dual_pistols,M1 Flamethrower,1
+playroom,perks,standard,101,8,B11,dual_pistols,Grenade Launcher,1
+playroom,perks,standard,101,8,B11,dual_pistols,Rifle,2
+playroom,perks,standard,101,8,B12,crackshot,Rifle,7
+playroom,perks,standard,101,8,B12,crackshot,Shotgun,3
+playroom,perks,standard,101,8,B12,crackshot,Pistol,10
+playroom,perks,standard,101,8,B12,crackshot,Double Barrel Shotgun,1
+playroom,perks,standard,101,8,B12,crackshot,M1 Flamethrower,2
+playroom,perks,standard,101,8,B12,crackshot,Grenade Launcher,4
+playroom,perks,standard,101,9,B01,bank,Pistol,13
+playroom,perks,standard,101,9,B01,bank,Sniper Rifle,1
+playroom,perks,standard,101,9,B01,bank,Shotgun,2
+playroom,perks,standard,101,9,B01,bank,Rocket Launcher,2
+playroom,perks,standard,101,9,B01,bank,Rifle,2
+playroom,perks,standard,101,9,B02,strapped,Hand Grenade,2
+playroom,perks,standard,101,9,B02,strapped,Pistol,14
+playroom,perks,standard,101,9,B02,strapped,Grenade Launcher,4
+playroom,perks,standard,101,9,B03,salvage,Shotgun,2
+playroom,perks,standard,101,9,B03,salvage,Rifle,3
+playroom,perks,standard,101,9,B03,salvage,Pistol,20
+playroom,perks,standard,101,9,B03,salvage,Thunderhead,3
+playroom,perks,standard,101,9,B03,salvage,Hand Grenade,2
+playroom,perks,standard,101,9,B03,salvage,Rocket Launcher,3
+playroom,perks,standard,101,9,B03,salvage,Grenade Launcher,2
+playroom,perks,standard,101,9,B04,parachute,Pistol,23
+playroom,perks,standard,101,9,B04,parachute,Grenade Launcher,1
+playroom,perks,standard,101,9,B04,parachute,Sniper Rifle,9
+playroom,perks,standard,101,9,B04,parachute,Shotgun,2
+playroom,perks,standard,101,9,B05,grenadier,Pistol,26
+playroom,perks,standard,101,9,B05,grenadier,Double Barrel Shotgun,1
+playroom,perks,standard,101,9,B05,grenadier,Hand Grenade,17
+playroom,perks,standard,101,9,B05,grenadier,Rifle,2
+playroom,perks,standard,101,9,B05,grenadier,Thunderhead,1
+playroom,perks,standard,101,9,B05,grenadier,Shotgun,3
+playroom,perks,standard,101,9,B05,grenadier,Sniper Rifle,1
+playroom,perks,standard,101,9,B06,bank,Pistol,23
+playroom,perks,standard,101,9,B06,bank,Double Barrel Shotgun,3
+playroom,perks,standard,101,9,B06,bank,Sniper Rifle,1
+playroom,perks,standard,101,9,B06,bank,M1 Flamethrower,2
+playroom,perks,standard,101,9,B06,bank,Grenade Launcher,1
+playroom,perks,standard,101,9,B06,bank,Rifle,2
+playroom,perks,standard,101,9,B06,bank,Thunderhead,3
+playroom,perks,standard,101,9,B06,bank,Shotgun,3
+playroom,perks,standard,101,9,B07,item_magnet,Rifle,6
+playroom,perks,standard,101,9,B07,item_magnet,Pistol,23
+playroom,perks,standard,101,9,B07,item_magnet,Hand Grenade,2
+playroom,perks,standard,101,9,B07,item_magnet,Shotgun,2
+playroom,perks,standard,101,9,B07,item_magnet,Rocket Launcher,5
+playroom,perks,standard,101,9,B07,item_magnet,Grenade Launcher,2
+playroom,perks,standard,101,9,B07,item_magnet,Sniper Rifle,7
+playroom,perks,standard,101,9,B07,item_magnet,Double Barrel Shotgun,2
+playroom,perks,standard,101,9,B07,item_magnet,Thunderhead,1
+playroom,perks,standard,101,9,B08,sprue_spree,Pistol,15
+playroom,perks,standard,101,9,B08,sprue_spree,Shotgun,1
+playroom,perks,standard,101,9,B08,sprue_spree,Rifle,1
+playroom,perks,standard,101,9,B08,sprue_spree,Sniper Rifle,3
+playroom,perks,standard,101,9,B08,sprue_spree,Heavy Machinegun,1
+playroom,perks,standard,101,9,B09,sticky_boots,Pistol,32
+playroom,perks,standard,101,9,B09,sticky_boots,Grenade Launcher,3
+playroom,perks,standard,101,9,B09,sticky_boots,Rifle,1
+playroom,perks,standard,101,9,B09,sticky_boots,Thunderhead,1
+playroom,perks,standard,101,9,B09,sticky_boots,Sniper Rifle,4
+playroom,perks,standard,101,9,B09,sticky_boots,Shotgun,2
+playroom,perks,standard,101,9,B10,grappling_hook,Hand Grenade,2
+playroom,perks,standard,101,9,B10,grappling_hook,Shotgun,2
+playroom,perks,standard,101,9,B10,grappling_hook,Pistol,16
+playroom,perks,standard,101,9,B10,grappling_hook,Rifle,4
+playroom,perks,standard,101,9,B10,grappling_hook,Double Barrel Shotgun,1
+playroom,perks,standard,101,9,B10,grappling_hook,M1 Flamethrower,1
+playroom,perks,standard,101,9,B10,grappling_hook,Grenade Launcher,2
+playroom,perks,standard,101,9,B10,grappling_hook,Thunderhead,1
+playroom,perks,standard,101,9,B11,dual_pistols,Dual Pistols,42
+playroom,perks,standard,101,9,B11,dual_pistols,Sniper Rifle,1
+playroom,perks,standard,101,9,B11,dual_pistols,Grenade Launcher,6
+playroom,perks,standard,101,9,B11,dual_pistols,Hand Grenade,1
+playroom,perks,standard,101,9,B11,dual_pistols,Rifle,1
+playroom,perks,standard,101,9,B12,crackshot,Pistol,24
+playroom,perks,standard,101,9,B12,crackshot,Grenade Launcher,2
+playroom,perks,standard,101,9,B12,crackshot,Double Barrel Shotgun,1
+playroom,perks,standard,101,9,B12,crackshot,Rifle,2
+playroom,perks,standard,102,1,B01,item_magnet,Pistol,15
+playroom,perks,standard,102,1,B01,item_magnet,Heavy Machinegun,6
+playroom,perks,standard,102,1,B01,item_magnet,Double Barrel Shotgun,4
+playroom,perks,standard,102,1,B01,item_magnet,Grenade Launcher,4
+playroom,perks,standard,102,1,B01,item_magnet,Thunderhead,3
+playroom,perks,standard,102,1,B01,item_magnet,Rifle,10
+playroom,perks,standard,102,1,B01,item_magnet,M1 Flamethrower,3
+playroom,perks,standard,102,1,B01,item_magnet,Shotgun,1
+playroom,perks,standard,102,1,B02,sprue_spree,Pistol,18
+playroom,perks,standard,102,1,B02,sprue_spree,Sniper Rifle,1
+playroom,perks,standard,102,1,B02,sprue_spree,Rifle,2
+playroom,perks,standard,102,1,B02,sprue_spree,Grenade Launcher,2
+playroom,perks,standard,102,1,B02,sprue_spree,Shotgun,1
+playroom,perks,standard,102,1,B02,sprue_spree,Double Barrel Shotgun,1
+playroom,perks,standard,102,1,B02,sprue_spree,Rocket Launcher,2
+playroom,perks,standard,102,1,B03,dual_pistols,Hand Grenade,2
+playroom,perks,standard,102,1,B03,dual_pistols,Pistol,11
+playroom,perks,standard,102,1,B03,dual_pistols,Sniper Rifle,8
+playroom,perks,standard,102,1,B03,dual_pistols,Dual Pistols,24
+playroom,perks,standard,102,1,B03,dual_pistols,Shotgun,1
+playroom,perks,standard,102,1,B03,dual_pistols,M1 Flamethrower,1
+playroom,perks,standard,102,1,B03,dual_pistols,Grenade Launcher,6
+playroom,perks,standard,102,1,B04,parachute,Pistol,29
+playroom,perks,standard,102,1,B04,parachute,Rifle,3
+playroom,perks,standard,102,1,B04,parachute,Thunderhead,1
+playroom,perks,standard,102,1,B04,parachute,Sniper Rifle,1
+playroom,perks,standard,102,1,B04,parachute,Double Barrel Shotgun,2
+playroom,perks,standard,102,1,B04,parachute,Hand Grenade,3
+playroom,perks,standard,102,1,B04,parachute,Grenade Launcher,2
+playroom,perks,standard,102,1,B05,strapped,Sniper Rifle,9
+playroom,perks,standard,102,1,B05,strapped,Pistol,17
+playroom,perks,standard,102,1,B05,strapped,M1 Flamethrower,1
+playroom,perks,standard,102,1,B05,strapped,Hand Grenade,1
+playroom,perks,standard,102,1,B05,strapped,Grenade Launcher,5
+playroom,perks,standard,102,1,B05,strapped,Double Barrel Shotgun,3
+playroom,perks,standard,102,1,B05,strapped,Thunderhead,1
+playroom,perks,standard,102,1,B05,strapped,M60 Firecracker,1
+playroom,perks,standard,102,1,B06,grappling_hook,Pistol,19
+playroom,perks,standard,102,1,B06,grappling_hook,Shotgun,5
+playroom,perks,standard,102,1,B06,grappling_hook,Rifle,4
+playroom,perks,standard,102,1,B06,grappling_hook,Double Barrel Shotgun,2
+playroom,perks,standard,102,1,B07,grenadier,Pistol,23
+playroom,perks,standard,102,1,B07,grenadier,Shotgun,5
+playroom,perks,standard,102,1,B07,grenadier,Rifle,2
+playroom,perks,standard,102,1,B07,grenadier,M1 Flamethrower,2
+playroom,perks,standard,102,1,B07,grenadier,Double Barrel Shotgun,1
+playroom,perks,standard,102,1,B07,grenadier,Hand Grenade,10
+playroom,perks,standard,102,1,B07,grenadier,Grenade Launcher,1
+playroom,perks,standard,102,1,B07,grenadier,Heavy Machinegun,2
+playroom,perks,standard,102,1,B08,bank,Pistol,15
+playroom,perks,standard,102,1,B08,bank,Rifle,1
+playroom,perks,standard,102,1,B08,bank,Sniper Rifle,1
+playroom,perks,standard,102,1,B08,bank,M1 Flamethrower,1
+playroom,perks,standard,102,1,B09,sticky_boots,Shotgun,1
+playroom,perks,standard,102,1,B09,sticky_boots,Pistol,16
+playroom,perks,standard,102,1,B09,sticky_boots,Grenade Launcher,9
+playroom,perks,standard,102,1,B09,sticky_boots,Double Barrel Shotgun,1
+playroom,perks,standard,102,1,B09,sticky_boots,Rifle,1
+playroom,perks,standard,102,1,B09,sticky_boots,M1 Flamethrower,1
+playroom,perks,standard,102,1,B09,sticky_boots,Heavy Machinegun,1
+playroom,perks,standard,102,1,B10,crackshot,Pistol,24
+playroom,perks,standard,102,1,B10,crackshot,Hand Grenade,1
+playroom,perks,standard,102,1,B10,crackshot,Rifle,1
+playroom,perks,standard,102,1,B10,crackshot,Sniper Rifle,4
+playroom,perks,standard,102,1,B10,crackshot,Thunderhead,2
+playroom,perks,standard,102,1,B10,crackshot,Shotgun,2
+playroom,perks,standard,102,1,B10,crackshot,Double Barrel Shotgun,2
+playroom,perks,standard,102,1,B10,crackshot,Heavy Machinegun,4
+playroom,perks,standard,102,1,B11,bank,Pistol,16
+playroom,perks,standard,102,1,B11,bank,Double Barrel Shotgun,1
+playroom,perks,standard,102,1,B11,bank,Grenade Launcher,2
+playroom,perks,standard,102,1,B11,bank,Shotgun,1
+playroom,perks,standard,102,1,B11,bank,Sniper Rifle,5
+playroom,perks,standard,102,1,B11,bank,Rifle,3
+playroom,perks,standard,102,1,B11,bank,Heavy Machinegun,5
+playroom,perks,standard,102,1,B12,salvage,Pistol,24
+playroom,perks,standard,102,1,B12,salvage,Shotgun,1
+playroom,perks,standard,102,1,B12,salvage,Grenade Launcher,1
+playroom,perks,standard,102,1,B12,salvage,M1 Flamethrower,1
+playroom,perks,standard,102,1,B12,salvage,Double Barrel Shotgun,1
+playroom,perks,standard,102,1,B12,salvage,Heavy Machinegun,1
+playroom,perks,standard,102,1,B12,salvage,Hand Grenade,1
+playroom,perks,standard,102,2,B01,item_magnet,Grenade Launcher,5
+playroom,perks,standard,102,2,B01,item_magnet,Pistol,12
+playroom,perks,standard,102,2,B01,item_magnet,Rifle,2
+playroom,perks,standard,102,2,B01,item_magnet,Heavy Machinegun,1
+playroom,perks,standard,102,2,B01,item_magnet,M1 Flamethrower,1
+playroom,perks,standard,102,2,B01,item_magnet,Shotgun,1
+playroom,perks,standard,102,2,B01,item_magnet,Double Barrel Shotgun,2
+playroom,perks,standard,102,2,B01,item_magnet,Rocket Launcher,1
+playroom,perks,standard,102,2,B02,sprue_spree,Pistol,31
+playroom,perks,standard,102,2,B02,sprue_spree,Rifle,8
+playroom,perks,standard,102,2,B02,sprue_spree,Hand Grenade,1
+playroom,perks,standard,102,2,B02,sprue_spree,Double Barrel Shotgun,2
+playroom,perks,standard,102,2,B02,sprue_spree,Sniper Rifle,8
+playroom,perks,standard,102,2,B03,dual_pistols,Dual Pistols,36
+playroom,perks,standard,102,2,B03,dual_pistols,Heavy Machinegun,2
+playroom,perks,standard,102,2,B03,dual_pistols,Double Barrel Shotgun,3
+playroom,perks,standard,102,2,B03,dual_pistols,Sniper Rifle,6
+playroom,perks,standard,102,2,B03,dual_pistols,Grenade Launcher,1
+playroom,perks,standard,102,2,B04,parachute,Pistol,25
+playroom,perks,standard,102,2,B04,parachute,Sniper Rifle,11
+playroom,perks,standard,102,2,B04,parachute,Rifle,1
+playroom,perks,standard,102,2,B04,parachute,Hand Grenade,1
+playroom,perks,standard,102,2,B04,parachute,Shotgun,1
+playroom,perks,standard,102,2,B05,strapped,Pistol,17
+playroom,perks,standard,102,2,B05,strapped,Thunderhead,4
+playroom,perks,standard,102,2,B05,strapped,Sniper Rifle,18
+playroom,perks,standard,102,2,B05,strapped,Grenade Launcher,1
+playroom,perks,standard,102,2,B05,strapped,Rocket Launcher,1
+playroom,perks,standard,102,2,B05,strapped,Double Barrel Shotgun,4
+playroom,perks,standard,102,2,B06,grappling_hook,Rifle,3
+playroom,perks,standard,102,2,B06,grappling_hook,Pistol,15
+playroom,perks,standard,102,2,B06,grappling_hook,Hand Grenade,1
+playroom,perks,standard,102,2,B06,grappling_hook,Grenade Launcher,3
+playroom,perks,standard,102,2,B06,grappling_hook,Shotgun,3
+playroom,perks,standard,102,2,B06,grappling_hook,Rocket Launcher,3
+playroom,perks,standard,102,2,B06,grappling_hook,Heavy Machinegun,1
+playroom,perks,standard,102,2,B06,grappling_hook,Sniper Rifle,2
+playroom,perks,standard,102,2,B06,grappling_hook,Double Barrel Shotgun,2
+playroom,perks,standard,102,2,B07,grenadier,Hand Grenade,11
+playroom,perks,standard,102,2,B07,grenadier,Pistol,17
+playroom,perks,standard,102,2,B07,grenadier,Double Barrel Shotgun,2
+playroom,perks,standard,102,2,B07,grenadier,Sniper Rifle,4
+playroom,perks,standard,102,2,B07,grenadier,Heavy Machinegun,2
+playroom,perks,standard,102,2,B07,grenadier,M1 Flamethrower,1
+playroom,perks,standard,102,2,B07,grenadier,Grenade Launcher,8
+playroom,perks,standard,102,2,B07,grenadier,Rifle,3
+playroom,perks,standard,102,2,B08,bank,M1 Flamethrower,2
+playroom,perks,standard,102,2,B08,bank,Pistol,15
+playroom,perks,standard,102,2,B08,bank,Shotgun,2
+playroom,perks,standard,102,2,B08,bank,Double Barrel Shotgun,4
+playroom,perks,standard,102,2,B08,bank,Rifle,1
+playroom,perks,standard,102,2,B09,sticky_boots,Pistol,33
+playroom,perks,standard,102,2,B09,sticky_boots,Thunderhead,5
+playroom,perks,standard,102,2,B09,sticky_boots,Rifle,1
+playroom,perks,standard,102,2,B09,sticky_boots,Shotgun,1
+playroom,perks,standard,102,2,B09,sticky_boots,SMG,2
+playroom,perks,standard,102,2,B09,sticky_boots,Grenade Launcher,2
+playroom,perks,standard,102,2,B10,crackshot,Pistol,26
+playroom,perks,standard,102,2,B10,crackshot,M1 Flamethrower,2
+playroom,perks,standard,102,2,B10,crackshot,Double Barrel Shotgun,2
+playroom,perks,standard,102,2,B10,crackshot,Grenade Launcher,3
+playroom,perks,standard,102,2,B10,crackshot,Rifle,1
+playroom,perks,standard,102,2,B11,bank,Shotgun,4
+playroom,perks,standard,102,2,B11,bank,Pistol,24
+playroom,perks,standard,102,2,B11,bank,Double Barrel Shotgun,2
+playroom,perks,standard,102,2,B11,bank,Thunderhead,1
+playroom,perks,standard,102,2,B11,bank,Hand Grenade,1
+playroom,perks,standard,102,2,B11,bank,Sniper Rifle,3
+playroom,perks,standard,102,2,B11,bank,Grenade Launcher,2
+playroom,perks,standard,102,2,B11,bank,M1 Flamethrower,1
+playroom,perks,standard,102,2,B12,salvage,Heavy Machinegun,10
+playroom,perks,standard,102,2,B12,salvage,Hand Grenade,1
+playroom,perks,standard,102,2,B12,salvage,Double Barrel Shotgun,2
+playroom,perks,standard,102,2,B12,salvage,Pistol,21
+playroom,perks,standard,102,2,B12,salvage,Sniper Rifle,2
+playroom,perks,standard,102,2,B12,salvage,Rifle,3
+playroom,perks,standard,102,2,B12,salvage,Thunderhead,1
+playroom,perks,standard,102,3,B01,item_magnet,Pistol,17
+playroom,perks,standard,102,3,B01,item_magnet,Grenade Launcher,1
+playroom,perks,standard,102,3,B01,item_magnet,Rifle,1
+playroom,perks,standard,102,3,B01,item_magnet,Rocket Launcher,8
+playroom,perks,standard,102,3,B01,item_magnet,Thunderhead,2
+playroom,perks,standard,102,3,B02,sprue_spree,Pistol,29
+playroom,perks,standard,102,3,B02,sprue_spree,Double Barrel Shotgun,2
+playroom,perks,standard,102,3,B02,sprue_spree,Hand Grenade,1
+playroom,perks,standard,102,3,B02,sprue_spree,Shotgun,3
+playroom,perks,standard,102,3,B02,sprue_spree,Grenade Launcher,2
+playroom,perks,standard,102,3,B02,sprue_spree,Rifle,1
+playroom,perks,standard,102,3,B03,dual_pistols,Dual Pistols,39
+playroom,perks,standard,102,3,B03,dual_pistols,Double Barrel Shotgun,1
+playroom,perks,standard,102,3,B03,dual_pistols,Hand Grenade,1
+playroom,perks,standard,102,3,B03,dual_pistols,Grenade Launcher,1
+playroom,perks,standard,102,3,B04,parachute,Pistol,19
+playroom,perks,standard,102,3,B04,parachute,Grenade Launcher,8
+playroom,perks,standard,102,3,B04,parachute,Double Barrel Shotgun,3
+playroom,perks,standard,102,3,B04,parachute,Sniper Rifle,5
+playroom,perks,standard,102,3,B04,parachute,M1 Flamethrower,1
+playroom,perks,standard,102,3,B04,parachute,Hand Grenade,1
+playroom,perks,standard,102,3,B05,strapped,Pistol,19
+playroom,perks,standard,102,3,B05,strapped,M1 Flamethrower,2
+playroom,perks,standard,102,3,B05,strapped,Rifle,7
+playroom,perks,standard,102,3,B05,strapped,M60 Firecracker,1
+playroom,perks,standard,102,3,B05,strapped,Rocket Launcher,5
+playroom,perks,standard,102,3,B05,strapped,Hand Grenade,1
+playroom,perks,standard,102,3,B05,strapped,Double Barrel Shotgun,1
+playroom,perks,standard,102,3,B06,grappling_hook,Rocket Launcher,1
+playroom,perks,standard,102,3,B06,grappling_hook,Pistol,14
+playroom,perks,standard,102,3,B06,grappling_hook,Thunderhead,2
+playroom,perks,standard,102,3,B06,grappling_hook,Shotgun,1
+playroom,perks,standard,102,3,B06,grappling_hook,Double Barrel Shotgun,1
+playroom,perks,standard,102,3,B06,grappling_hook,Sniper Rifle,7
+playroom,perks,standard,102,3,B06,grappling_hook,Rifle,1
+playroom,perks,standard,102,3,B06,grappling_hook,Hand Grenade,1
+playroom,perks,standard,102,3,B07,grenadier,Sniper Rifle,3
+playroom,perks,standard,102,3,B07,grenadier,Hand Grenade,15
+playroom,perks,standard,102,3,B07,grenadier,Pistol,24
+playroom,perks,standard,102,3,B07,grenadier,M1 Flamethrower,1
+playroom,perks,standard,102,3,B07,grenadier,Shotgun,1
+playroom,perks,standard,102,3,B07,grenadier,Double Barrel Shotgun,1
+playroom,perks,standard,102,3,B07,grenadier,Grenade Launcher,3
+playroom,perks,standard,102,3,B07,grenadier,Heavy Machinegun,6
+playroom,perks,standard,102,3,B08,bank,Thunderhead,1
+playroom,perks,standard,102,3,B08,bank,Pistol,24
+playroom,perks,standard,102,3,B08,bank,Shotgun,3
+playroom,perks,standard,102,3,B08,bank,Rocket Launcher,5
+playroom,perks,standard,102,3,B08,bank,Rifle,3
+playroom,perks,standard,102,3,B08,bank,Sniper Rifle,8
+playroom,perks,standard,102,3,B08,bank,Grenade Launcher,2
+playroom,perks,standard,102,3,B08,bank,M1 Flamethrower,1
+playroom,perks,standard,102,3,B09,sticky_boots,Pistol,32
+playroom,perks,standard,102,3,B09,sticky_boots,Sniper Rifle,4
+playroom,perks,standard,102,3,B09,sticky_boots,Double Barrel Shotgun,1
+playroom,perks,standard,102,3,B09,sticky_boots,Shotgun,1
+playroom,perks,standard,102,3,B10,crackshot,Rocket Launcher,1
+playroom,perks,standard,102,3,B10,crackshot,Pistol,15
+playroom,perks,standard,102,3,B10,crackshot,Shotgun,6
+playroom,perks,standard,102,3,B10,crackshot,Double Barrel Shotgun,1
+playroom,perks,standard,102,3,B10,crackshot,Grenade Launcher,2
+playroom,perks,standard,102,3,B10,crackshot,Sniper Rifle,2
+playroom,perks,standard,102,3,B11,bank,Pistol,19
+playroom,perks,standard,102,3,B11,bank,Grenade Launcher,3
+playroom,perks,standard,102,3,B11,bank,Shotgun,3
+playroom,perks,standard,102,3,B11,bank,Rocket Launcher,4
+playroom,perks,standard,102,3,B11,bank,Rifle,2
+playroom,perks,standard,102,3,B11,bank,Heavy Machinegun,1
+playroom,perks,standard,102,3,B11,bank,M1 Flamethrower,2
+playroom,perks,standard,102,3,B11,bank,Thunderhead,1
+playroom,perks,standard,102,3,B12,salvage,Shotgun,2
+playroom,perks,standard,102,3,B12,salvage,Pistol,25
+playroom,perks,standard,102,3,B12,salvage,M1 Flamethrower,1
+playroom,perks,standard,102,3,B12,salvage,Hand Grenade,1
+playroom,perks,standard,102,3,B12,salvage,Thunderhead,4
+playroom,perks,standard,102,4,B01,item_magnet,Pistol,20
+playroom,perks,standard,102,4,B01,item_magnet,Double Barrel Shotgun,9
+playroom,perks,standard,102,4,B01,item_magnet,M1 Flamethrower,2
+playroom,perks,standard,102,4,B01,item_magnet,Rifle,6
+playroom,perks,standard,102,4,B01,item_magnet,Hand Grenade,4
+playroom,perks,standard,102,4,B01,item_magnet,Shotgun,3
+playroom,perks,standard,102,4,B01,item_magnet,Heavy Machinegun,3
+playroom,perks,standard,102,4,B01,item_magnet,Rocket Launcher,1
+playroom,perks,standard,102,4,B02,sprue_spree,Pistol,30
+playroom,perks,standard,102,4,B02,sprue_spree,Hand Grenade,2
+playroom,perks,standard,102,4,B03,dual_pistols,Dual Pistols,44
+playroom,perks,standard,102,4,B03,dual_pistols,Sniper Rifle,3
+playroom,perks,standard,102,4,B03,dual_pistols,Hand Grenade,1
+playroom,perks,standard,102,4,B03,dual_pistols,Shotgun,2
+playroom,perks,standard,102,4,B04,parachute,Pistol,19
+playroom,perks,standard,102,4,B04,parachute,Thunderhead,1
+playroom,perks,standard,102,4,B04,parachute,Hand Grenade,1
+playroom,perks,standard,102,4,B04,parachute,M1 Flamethrower,1
+playroom,perks,standard,102,4,B04,parachute,Rifle,2
+playroom,perks,standard,102,4,B05,strapped,Rifle,1
+playroom,perks,standard,102,4,B05,strapped,Pistol,21
+playroom,perks,standard,102,4,B05,strapped,Shotgun,4
+playroom,perks,standard,102,4,B05,strapped,Heavy Machinegun,2
+playroom,perks,standard,102,4,B05,strapped,M60 Firecracker,2
+playroom,perks,standard,102,4,B06,grappling_hook,Pistol,13
+playroom,perks,standard,102,4,B06,grappling_hook,Thunderhead,7
+playroom,perks,standard,102,4,B06,grappling_hook,Hand Grenade,2
+playroom,perks,standard,102,4,B06,grappling_hook,SMG,1
+playroom,perks,standard,102,4,B06,grappling_hook,Mortar Cannon,1
+playroom,perks,standard,102,4,B06,grappling_hook,M1 Flamethrower,1
+playroom,perks,standard,102,4,B07,grenadier,Hand Grenade,22
+playroom,perks,standard,102,4,B07,grenadier,Pistol,14
+playroom,perks,standard,102,4,B07,grenadier,Grenade Launcher,7
+playroom,perks,standard,102,4,B07,grenadier,Double Barrel Shotgun,3
+playroom,perks,standard,102,4,B07,grenadier,Rifle,2
+playroom,perks,standard,102,4,B08,bank,Pistol,21
+playroom,perks,standard,102,4,B08,bank,Thunderhead,4
+playroom,perks,standard,102,4,B08,bank,Grenade Launcher,2
+playroom,perks,standard,102,4,B08,bank,Hand Grenade,1
+playroom,perks,standard,102,4,B08,bank,Rifle,5
+playroom,perks,standard,102,4,B08,bank,Double Barrel Shotgun,1
+playroom,perks,standard,102,4,B08,bank,Sniper Rifle,15
+playroom,perks,standard,102,4,B08,bank,Shotgun,2
+playroom,perks,standard,102,4,B09,sticky_boots,Heavy Machinegun,6
+playroom,perks,standard,102,4,B09,sticky_boots,Pistol,21
+playroom,perks,standard,102,4,B09,sticky_boots,Shotgun,2
+playroom,perks,standard,102,4,B09,sticky_boots,Mortar Cannon,1
+playroom,perks,standard,102,4,B09,sticky_boots,Grenade Launcher,2
+playroom,perks,standard,102,4,B09,sticky_boots,Thunderhead,2
+playroom,perks,standard,102,4,B10,crackshot,Pistol,34
+playroom,perks,standard,102,4,B10,crackshot,Double Barrel Shotgun,3
+playroom,perks,standard,102,4,B10,crackshot,Rocket Launcher,2
+playroom,perks,standard,102,4,B10,crackshot,Grenade Launcher,6
+playroom,perks,standard,102,4,B10,crackshot,Sniper Rifle,2
+playroom,perks,standard,102,4,B10,crackshot,Thunderhead,1
+playroom,perks,standard,102,4,B10,crackshot,Shotgun,2
+playroom,perks,standard,102,4,B11,bank,Sniper Rifle,1
+playroom,perks,standard,102,4,B11,bank,Shotgun,1
+playroom,perks,standard,102,4,B11,bank,Pistol,27
+playroom,perks,standard,102,4,B11,bank,Rifle,7
+playroom,perks,standard,102,4,B11,bank,Hand Grenade,1
+playroom,perks,standard,102,4,B11,bank,M1 Flamethrower,2
+playroom,perks,standard,102,4,B12,salvage,Pistol,33
+playroom,perks,standard,102,4,B12,salvage,Heavy Machinegun,1
+playroom,perks,standard,102,4,B12,salvage,Rifle,1
+playroom,perks,standard,102,4,B12,salvage,SMG,1
+playroom,perks,standard,102,4,B12,salvage,Grenade Launcher,7
+playroom,perks,standard,102,4,B12,salvage,Double Barrel Shotgun,4
+playroom,perks,standard,102,4,B12,salvage,Thunderhead,2
+playroom,perks,standard,102,4,B12,salvage,Shotgun,1
+playroom,perks,standard,102,5,B01,item_magnet,Rifle,2
+playroom,perks,standard,102,5,B01,item_magnet,Pistol,20
+playroom,perks,standard,102,5,B01,item_magnet,Hand Grenade,4
+playroom,perks,standard,102,5,B01,item_magnet,Sniper Rifle,4
+playroom,perks,standard,102,5,B01,item_magnet,Double Barrel Shotgun,1
+playroom,perks,standard,102,5,B01,item_magnet,Shotgun,2
+playroom,perks,standard,102,5,B01,item_magnet,M1 Flamethrower,1
+playroom,perks,standard,102,5,B01,item_magnet,Rocket Launcher,3
+playroom,perks,standard,102,5,B02,sprue_spree,Pistol,20
+playroom,perks,standard,102,5,B02,sprue_spree,Shotgun,2
+playroom,perks,standard,102,5,B02,sprue_spree,Rifle,2
+playroom,perks,standard,102,5,B02,sprue_spree,Thunderhead,1
+playroom,perks,standard,102,5,B02,sprue_spree,Double Barrel Shotgun,3
+playroom,perks,standard,102,5,B02,sprue_spree,M1 Flamethrower,1
+playroom,perks,standard,102,5,B03,dual_pistols,Dual Pistols,49
+playroom,perks,standard,102,5,B03,dual_pistols,Shotgun,1
+playroom,perks,standard,102,5,B03,dual_pistols,Hand Grenade,1
+playroom,perks,standard,102,5,B03,dual_pistols,Grenade Launcher,1
+playroom,perks,standard,102,5,B03,dual_pistols,Heavy Machinegun,1
+playroom,perks,standard,102,5,B03,dual_pistols,Thunderhead,1
+playroom,perks,standard,102,5,B04,parachute,Pistol,16
+playroom,perks,standard,102,5,B04,parachute,Rocket Launcher,3
+playroom,perks,standard,102,5,B04,parachute,Rifle,2
+playroom,perks,standard,102,5,B04,parachute,Thunderhead,1
+playroom,perks,standard,102,5,B04,parachute,Double Barrel Shotgun,1
+playroom,perks,standard,102,5,B05,strapped,Hand Grenade,3
+playroom,perks,standard,102,5,B05,strapped,M1 Flamethrower,4
+playroom,perks,standard,102,5,B05,strapped,Pistol,21
+playroom,perks,standard,102,5,B05,strapped,Shotgun,1
+playroom,perks,standard,102,5,B05,strapped,Sniper Rifle,2
+playroom,perks,standard,102,5,B05,strapped,M60 Firecracker,1
+playroom,perks,standard,102,5,B05,strapped,Rifle,2
+playroom,perks,standard,102,5,B06,grappling_hook,Shotgun,2
+playroom,perks,standard,102,5,B06,grappling_hook,Pistol,8
+playroom,perks,standard,102,5,B06,grappling_hook,Thunderhead,4
+playroom,perks,standard,102,5,B06,grappling_hook,Sniper Rifle,20
+playroom,perks,standard,102,5,B07,grenadier,Pistol,16
+playroom,perks,standard,102,5,B07,grenadier,Hand Grenade,15
+playroom,perks,standard,102,5,B07,grenadier,Rocket Launcher,1
+playroom,perks,standard,102,5,B07,grenadier,Double Barrel Shotgun,2
+playroom,perks,standard,102,5,B07,grenadier,Sniper Rifle,11
+playroom,perks,standard,102,5,B07,grenadier,Grenade Launcher,2
+playroom,perks,standard,102,5,B07,grenadier,Shotgun,2
+playroom,perks,standard,102,5,B07,grenadier,M1 Flamethrower,1
+playroom,perks,standard,102,5,B08,bank,Pistol,20
+playroom,perks,standard,102,5,B08,bank,M1 Flamethrower,1
+playroom,perks,standard,102,5,B08,bank,Sniper Rifle,8
+playroom,perks,standard,102,5,B09,sticky_boots,Double Barrel Shotgun,2
+playroom,perks,standard,102,5,B09,sticky_boots,Rifle,1
+playroom,perks,standard,102,5,B09,sticky_boots,Pistol,18
+playroom,perks,standard,102,5,B09,sticky_boots,Thunderhead,2
+playroom,perks,standard,102,5,B09,sticky_boots,M1 Flamethrower,1
+playroom,perks,standard,102,5,B09,sticky_boots,Grenade Launcher,5
+playroom,perks,standard,102,5,B10,crackshot,Pistol,15
+playroom,perks,standard,102,5,B10,crackshot,Sniper Rifle,4
+playroom,perks,standard,102,5,B10,crackshot,Shotgun,2
+playroom,perks,standard,102,5,B10,crackshot,Grenade Launcher,7
+playroom,perks,standard,102,5,B10,crackshot,Rifle,2
+playroom,perks,standard,102,5,B10,crackshot,Double Barrel Shotgun,2
+playroom,perks,standard,102,5,B10,crackshot,Thunderhead,1
+playroom,perks,standard,102,5,B11,bank,Pistol,18
+playroom,perks,standard,102,5,B11,bank,Double Barrel Shotgun,3
+playroom,perks,standard,102,5,B11,bank,Sniper Rifle,2
+playroom,perks,standard,102,5,B12,salvage,Double Barrel Shotgun,11
+playroom,perks,standard,102,5,B12,salvage,Pistol,23
+playroom,perks,standard,102,5,B12,salvage,Rifle,3
+playroom,perks,standard,102,5,B12,salvage,Grenade Launcher,4
+playroom,perks,standard,102,5,B12,salvage,Sniper Rifle,1
+playroom,perks,standard,102,5,B12,salvage,Hand Grenade,1
+playroom,perks,standard,102,6,B01,item_magnet,Pistol,17
+playroom,perks,standard,102,6,B01,item_magnet,Double Barrel Shotgun,2
+playroom,perks,standard,102,6,B01,item_magnet,Rifle,1
+playroom,perks,standard,102,6,B01,item_magnet,Sniper Rifle,24
+playroom,perks,standard,102,6,B01,item_magnet,Heavy Machinegun,3
+playroom,perks,standard,102,6,B01,item_magnet,M1 Flamethrower,1
+playroom,perks,standard,102,6,B01,item_magnet,Grenade Launcher,3
+playroom,perks,standard,102,6,B01,item_magnet,Hand Grenade,1
+playroom,perks,standard,102,6,B02,sprue_spree,Pistol,23
+playroom,perks,standard,102,6,B02,sprue_spree,Sniper Rifle,4
+playroom,perks,standard,102,6,B02,sprue_spree,Grenade Launcher,3
+playroom,perks,standard,102,6,B02,sprue_spree,M1 Flamethrower,1
+playroom,perks,standard,102,6,B03,dual_pistols,Dual Pistols,33
+playroom,perks,standard,102,6,B03,dual_pistols,Grenade Launcher,7
+playroom,perks,standard,102,6,B03,dual_pistols,Double Barrel Shotgun,1
+playroom,perks,standard,102,6,B04,parachute,Pistol,15
+playroom,perks,standard,102,6,B04,parachute,Heavy Machinegun,1
+playroom,perks,standard,102,6,B04,parachute,Sniper Rifle,11
+playroom,perks,standard,102,6,B04,parachute,Hand Grenade,2
+playroom,perks,standard,102,6,B05,strapped,Pistol,23
+playroom,perks,standard,102,6,B05,strapped,Hand Grenade,1
+playroom,perks,standard,102,6,B05,strapped,Thunderhead,1
+playroom,perks,standard,102,6,B05,strapped,Double Barrel Shotgun,2
+playroom,perks,standard,102,6,B05,strapped,M60 Firecracker,2
+playroom,perks,standard,102,6,B05,strapped,Rocket Launcher,3
+playroom,perks,standard,102,6,B05,strapped,Grenade Launcher,2
+playroom,perks,standard,102,6,B05,strapped,Sniper Rifle,2
+playroom,perks,standard,102,6,B05,strapped,Shotgun,1
+playroom,perks,standard,102,6,B06,grappling_hook,Pistol,8
+playroom,perks,standard,102,6,B06,grappling_hook,Grenade Launcher,6
+playroom,perks,standard,102,6,B06,grappling_hook,Proximity Mine,1
+playroom,perks,standard,102,6,B06,grappling_hook,Thunderhead,2
+playroom,perks,standard,102,6,B06,grappling_hook,Hand Grenade,1
+playroom,perks,standard,102,6,B06,grappling_hook,Shotgun,1
+playroom,perks,standard,102,6,B06,grappling_hook,M1 Flamethrower,1
+playroom,perks,standard,102,6,B07,grenadier,Pistol,26
+playroom,perks,standard,102,6,B07,grenadier,Hand Grenade,22
+playroom,perks,standard,102,6,B07,grenadier,Shotgun,1
+playroom,perks,standard,102,6,B07,grenadier,Rocket Launcher,1
+playroom,perks,standard,102,6,B07,grenadier,Thunderhead,1
+playroom,perks,standard,102,6,B08,bank,Pistol,22
+playroom,perks,standard,102,6,B08,bank,Thunderhead,1
+playroom,perks,standard,102,6,B08,bank,Grenade Launcher,2
+playroom,perks,standard,102,6,B08,bank,Rifle,2
+playroom,perks,standard,102,6,B08,bank,Shotgun,1
+playroom,perks,standard,102,6,B08,bank,Sniper Rifle,3
+playroom,perks,standard,102,6,B09,sticky_boots,Heavy Machinegun,2
+playroom,perks,standard,102,6,B09,sticky_boots,Thunderhead,8
+playroom,perks,standard,102,6,B09,sticky_boots,Mortar Cannon,1
+playroom,perks,standard,102,6,B09,sticky_boots,Pistol,21
+playroom,perks,standard,102,6,B09,sticky_boots,Shotgun,3
+playroom,perks,standard,102,6,B09,sticky_boots,Rifle,6
+playroom,perks,standard,102,6,B09,sticky_boots,Grenade Launcher,3
+playroom,perks,standard,102,6,B09,sticky_boots,Double Barrel Shotgun,1
+playroom,perks,standard,102,6,B10,crackshot,Pistol,20
+playroom,perks,standard,102,6,B10,crackshot,Rocket Launcher,5
+playroom,perks,standard,102,6,B10,crackshot,Hand Grenade,2
+playroom,perks,standard,102,6,B10,crackshot,Sniper Rifle,2
+playroom,perks,standard,102,6,B10,crackshot,Double Barrel Shotgun,1
+playroom,perks,standard,102,6,B11,bank,M1 Flamethrower,1
+playroom,perks,standard,102,6,B11,bank,Pistol,20
+playroom,perks,standard,102,6,B11,bank,Double Barrel Shotgun,1
+playroom,perks,standard,102,6,B11,bank,Grenade Launcher,2
+playroom,perks,standard,102,6,B11,bank,Shotgun,1
+playroom,perks,standard,102,6,B11,bank,Thunderhead,1
+playroom,perks,standard,102,6,B12,salvage,Pistol,19
+playroom,perks,standard,102,6,B12,salvage,Rifle,1
+playroom,perks,standard,102,6,B12,salvage,Heavy Machinegun,1
+playroom,perks,standard,102,6,B12,salvage,Grenade Launcher,5
+playroom,perks,standard,102,6,B12,salvage,Rocket Launcher,4
+playroom,perks,standard,102,6,B12,salvage,Double Barrel Shotgun,1
+playroom,perks,standard,102,6,B12,salvage,Hand Grenade,2
+playroom,perks,standard,102,7,B01,item_magnet,Grenade Launcher,3
+playroom,perks,standard,102,7,B01,item_magnet,Pistol,17
+playroom,perks,standard,102,7,B01,item_magnet,SMG,1
+playroom,perks,standard,102,7,B01,item_magnet,Shotgun,2
+playroom,perks,standard,102,7,B01,item_magnet,M1 Flamethrower,1
+playroom,perks,standard,102,7,B01,item_magnet,Double Barrel Shotgun,3
+playroom,perks,standard,102,7,B01,item_magnet,Rifle,1
+playroom,perks,standard,102,7,B02,sprue_spree,Pistol,26
+playroom,perks,standard,102,7,B02,sprue_spree,Double Barrel Shotgun,2
+playroom,perks,standard,102,7,B02,sprue_spree,Grenade Launcher,5
+playroom,perks,standard,102,7,B03,dual_pistols,Dual Pistols,48
+playroom,perks,standard,102,7,B03,dual_pistols,Double Barrel Shotgun,2
+playroom,perks,standard,102,7,B03,dual_pistols,M1 Flamethrower,1
+playroom,perks,standard,102,7,B03,dual_pistols,Shotgun,3
+playroom,perks,standard,102,7,B04,parachute,Hand Grenade,2
+playroom,perks,standard,102,7,B04,parachute,Pistol,14
+playroom,perks,standard,102,7,B04,parachute,Sniper Rifle,8
+playroom,perks,standard,102,7,B04,parachute,Shotgun,1
+playroom,perks,standard,102,7,B04,parachute,Grenade Launcher,2
+playroom,perks,standard,102,7,B04,parachute,M1 Flamethrower,1
+playroom,perks,standard,102,7,B04,parachute,Rifle,2
+playroom,perks,standard,102,7,B05,strapped,Pistol,20
+playroom,perks,standard,102,7,B05,strapped,Shotgun,2
+playroom,perks,standard,102,7,B05,strapped,Sniper Rifle,7
+playroom,perks,standard,102,7,B05,strapped,Rifle,3
+playroom,perks,standard,102,7,B05,strapped,Grenade Launcher,3
+playroom,perks,standard,102,7,B05,strapped,M60 Firecracker,1
+playroom,perks,standard,102,7,B05,strapped,Rocket Launcher,2
+playroom,perks,standard,102,7,B05,strapped,Hand Grenade,2
+playroom,perks,standard,102,7,B06,grappling_hook,Pistol,21
+playroom,perks,standard,102,7,B06,grappling_hook,Thunderhead,4
+playroom,perks,standard,102,7,B06,grappling_hook,Double Barrel Shotgun,1
+playroom,perks,standard,102,7,B06,grappling_hook,Sniper Rifle,1
+playroom,perks,standard,102,7,B06,grappling_hook,Hand Grenade,1
+playroom,perks,standard,102,7,B06,grappling_hook,SMG,1
+playroom,perks,standard,102,7,B06,grappling_hook,Heavy Machinegun,3
+playroom,perks,standard,102,7,B07,grenadier,Pistol,18
+playroom,perks,standard,102,7,B07,grenadier,Hand Grenade,17
+playroom,perks,standard,102,7,B07,grenadier,Grenade Launcher,3
+playroom,perks,standard,102,7,B07,grenadier,Double Barrel Shotgun,1
+playroom,perks,standard,102,7,B07,grenadier,SMG,1
+playroom,perks,standard,102,7,B08,bank,Pistol,19
+playroom,perks,standard,102,7,B08,bank,Hand Grenade,1
+playroom,perks,standard,102,7,B08,bank,Double Barrel Shotgun,5
+playroom,perks,standard,102,7,B08,bank,Rocket Launcher,1
+playroom,perks,standard,102,7,B08,bank,Sniper Rifle,3
+playroom,perks,standard,102,7,B09,sticky_boots,Pistol,19
+playroom,perks,standard,102,7,B09,sticky_boots,Thunderhead,3
+playroom,perks,standard,102,7,B09,sticky_boots,Rifle,3
+playroom,perks,standard,102,7,B09,sticky_boots,Hand Grenade,2
+playroom,perks,standard,102,7,B09,sticky_boots,Grenade Launcher,1
+playroom,perks,standard,102,7,B09,sticky_boots,Heavy Machinegun,3
+playroom,perks,standard,102,7,B10,crackshot,Pistol,15
+playroom,perks,standard,102,7,B10,crackshot,Hand Grenade,2
+playroom,perks,standard,102,7,B10,crackshot,Sniper Rifle,19
+playroom,perks,standard,102,7,B10,crackshot,Double Barrel Shotgun,3
+playroom,perks,standard,102,7,B10,crackshot,Rocket Launcher,2
+playroom,perks,standard,102,7,B10,crackshot,Shotgun,1
+playroom,perks,standard,102,7,B10,crackshot,Grenade Launcher,4
+playroom,perks,standard,102,7,B10,crackshot,Rifle,2
+playroom,perks,standard,102,7,B10,crackshot,Thunderhead,1
+playroom,perks,standard,102,7,B11,bank,Pistol,26
+playroom,perks,standard,102,7,B11,bank,Rifle,1
+playroom,perks,standard,102,7,B11,bank,Rocket Launcher,5
+playroom,perks,standard,102,7,B11,bank,Hand Grenade,1
+playroom,perks,standard,102,7,B11,bank,Double Barrel Shotgun,1
+playroom,perks,standard,102,7,B11,bank,Grenade Launcher,2
+playroom,perks,standard,102,7,B11,bank,Heavy Machinegun,1
+playroom,perks,standard,102,7,B12,salvage,Pistol,18
+playroom,perks,standard,102,7,B12,salvage,Shotgun,4
+playroom,perks,standard,102,7,B12,salvage,Rifle,2
+playroom,perks,standard,102,7,B12,salvage,Grenade Launcher,1
+playroom,perks,standard,102,7,B12,salvage,Sniper Rifle,13
+playroom,perks,standard,102,8,B01,item_magnet,Sniper Rifle,5
+playroom,perks,standard,102,8,B01,item_magnet,Rifle,9
+playroom,perks,standard,102,8,B01,item_magnet,Pistol,17
+playroom,perks,standard,102,8,B01,item_magnet,Shotgun,4
+playroom,perks,standard,102,8,B01,item_magnet,Heavy Machinegun,1
+playroom,perks,standard,102,8,B01,item_magnet,Rocket Launcher,1
+playroom,perks,standard,102,8,B01,item_magnet,Double Barrel Shotgun,1
+playroom,perks,standard,102,8,B01,item_magnet,Hand Grenade,1
+playroom,perks,standard,102,8,B02,sprue_spree,M1 Flamethrower,1
+playroom,perks,standard,102,8,B02,sprue_spree,Grenade Launcher,1
+playroom,perks,standard,102,8,B02,sprue_spree,Pistol,18
+playroom,perks,standard,102,8,B02,sprue_spree,Hand Grenade,1
+playroom,perks,standard,102,8,B02,sprue_spree,Thunderhead,1
+playroom,perks,standard,102,8,B02,sprue_spree,Rifle,6
+playroom,perks,standard,102,8,B02,sprue_spree,Shotgun,1
+playroom,perks,standard,102,8,B02,sprue_spree,Double Barrel Shotgun,1
+playroom,perks,standard,102,8,B03,dual_pistols,Dual Pistols,49
+playroom,perks,standard,102,8,B03,dual_pistols,Hand Grenade,2
+playroom,perks,standard,102,8,B03,dual_pistols,Double Barrel Shotgun,2
+playroom,perks,standard,102,8,B04,parachute,Pistol,30
+playroom,perks,standard,102,8,B04,parachute,Rocket Launcher,2
+playroom,perks,standard,102,8,B04,parachute,Shotgun,5
+playroom,perks,standard,102,8,B04,parachute,Double Barrel Shotgun,2
+playroom,perks,standard,102,8,B04,parachute,Heavy Machinegun,1
+playroom,perks,standard,102,8,B04,parachute,M1 Flamethrower,2
+playroom,perks,standard,102,8,B04,parachute,Rifle,2
+playroom,perks,standard,102,8,B05,strapped,M60 Firecracker,2
+playroom,perks,standard,102,8,B05,strapped,Pistol,19
+playroom,perks,standard,102,8,B05,strapped,Hand Grenade,1
+playroom,perks,standard,102,8,B05,strapped,Double Barrel Shotgun,2
+playroom,perks,standard,102,8,B05,strapped,Grenade Launcher,3
+playroom,perks,standard,102,8,B05,strapped,Shotgun,3
+playroom,perks,standard,102,8,B05,strapped,Sniper Rifle,4
+playroom,perks,standard,102,8,B05,strapped,M1 Flamethrower,1
+playroom,perks,standard,102,8,B05,strapped,Rifle,2
+playroom,perks,standard,102,8,B06,grappling_hook,Hand Grenade,4
+playroom,perks,standard,102,8,B06,grappling_hook,Pistol,15
+playroom,perks,standard,102,8,B06,grappling_hook,Heavy Machinegun,1
+playroom,perks,standard,102,8,B06,grappling_hook,Grenade Launcher,1
+playroom,perks,standard,102,8,B06,grappling_hook,Thunderhead,1
+playroom,perks,standard,102,8,B06,grappling_hook,Sniper Rifle,10
+playroom,perks,standard,102,8,B07,grenadier,Pistol,19
+playroom,perks,standard,102,8,B07,grenadier,Hand Grenade,13
+playroom,perks,standard,102,8,B07,grenadier,Thunderhead,3
+playroom,perks,standard,102,8,B07,grenadier,Sniper Rifle,3
+playroom,perks,standard,102,8,B07,grenadier,Grenade Launcher,1
+playroom,perks,standard,102,8,B08,bank,Pistol,27
+playroom,perks,standard,102,8,B08,bank,Double Barrel Shotgun,5
+playroom,perks,standard,102,8,B08,bank,Heavy Machinegun,8
+playroom,perks,standard,102,8,B08,bank,Thunderhead,1
+playroom,perks,standard,102,8,B09,sticky_boots,Pistol,26
+playroom,perks,standard,102,8,B09,sticky_boots,Heavy Machinegun,2
+playroom,perks,standard,102,8,B09,sticky_boots,Rifle,1
+playroom,perks,standard,102,8,B09,sticky_boots,Shotgun,2
+playroom,perks,standard,102,8,B09,sticky_boots,Hand Grenade,2
+playroom,perks,standard,102,8,B09,sticky_boots,SMG,1
+playroom,perks,standard,102,8,B09,sticky_boots,Thunderhead,1
+playroom,perks,standard,102,8,B10,crackshot,Sniper Rifle,4
+playroom,perks,standard,102,8,B10,crackshot,Pistol,13
+playroom,perks,standard,102,8,B10,crackshot,Hand Grenade,1
+playroom,perks,standard,102,8,B10,crackshot,Shotgun,1
+playroom,perks,standard,102,8,B10,crackshot,M1 Flamethrower,2
+playroom,perks,standard,102,8,B10,crackshot,Double Barrel Shotgun,3
+playroom,perks,standard,102,8,B10,crackshot,Grenade Launcher,5
+playroom,perks,standard,102,8,B11,bank,Shotgun,2
+playroom,perks,standard,102,8,B11,bank,M1 Flamethrower,1
+playroom,perks,standard,102,8,B11,bank,Pistol,17
+playroom,perks,standard,102,8,B11,bank,Rifle,2
+playroom,perks,standard,102,8,B11,bank,Rocket Launcher,1
+playroom,perks,standard,102,8,B11,bank,Double Barrel Shotgun,1
+playroom,perks,standard,102,8,B12,salvage,Pistol,15
+playroom,perks,standard,102,8,B12,salvage,Shotgun,2
+playroom,perks,standard,102,8,B12,salvage,Heavy Machinegun,2
+playroom,perks,standard,102,8,B12,salvage,Rifle,1
+playroom,perks,standard,102,8,B12,salvage,Grenade Launcher,3
+playroom,perks,standard,102,8,B12,salvage,Sniper Rifle,9
+playroom,perks,standard,102,8,B12,salvage,Hand Grenade,1
+playroom,perks,standard,102,9,B01,item_magnet,Double Barrel Shotgun,2
+playroom,perks,standard,102,9,B01,item_magnet,Pistol,21
+playroom,perks,standard,102,9,B01,item_magnet,Rifle,1
+playroom,perks,standard,102,9,B01,item_magnet,Shotgun,1
+playroom,perks,standard,102,9,B01,item_magnet,Grenade Launcher,2
+playroom,perks,standard,102,9,B01,item_magnet,Rocket Launcher,2
+playroom,perks,standard,102,9,B01,item_magnet,Hand Grenade,1
+playroom,perks,standard,102,9,B01,item_magnet,SMG,2
+playroom,perks,standard,102,9,B01,item_magnet,Sniper Rifle,2
+playroom,perks,standard,102,9,B02,sprue_spree,Pistol,16
+playroom,perks,standard,102,9,B02,sprue_spree,Rocket Launcher,1
+playroom,perks,standard,102,9,B02,sprue_spree,Rifle,2
+playroom,perks,standard,102,9,B02,sprue_spree,Double Barrel Shotgun,2
+playroom,perks,standard,102,9,B02,sprue_spree,Grenade Launcher,2
+playroom,perks,standard,102,9,B03,dual_pistols,Grenade Launcher,3
+playroom,perks,standard,102,9,B03,dual_pistols,Hand Grenade,2
+playroom,perks,standard,102,9,B03,dual_pistols,Dual Pistols,32
+playroom,perks,standard,102,9,B03,dual_pistols,Thunderhead,1
+playroom,perks,standard,102,9,B03,dual_pistols,Sniper Rifle,9
+playroom,perks,standard,102,9,B03,dual_pistols,Rocket Launcher,1
+playroom,perks,standard,102,9,B03,dual_pistols,Rifle,2
+playroom,perks,standard,102,9,B04,parachute,Shotgun,4
+playroom,perks,standard,102,9,B04,parachute,Pistol,20
+playroom,perks,standard,102,9,B04,parachute,Heavy Machinegun,1
+playroom,perks,standard,102,9,B05,strapped,M1 Flamethrower,1
+playroom,perks,standard,102,9,B05,strapped,Pistol,21
+playroom,perks,standard,102,9,B05,strapped,Grenade Launcher,2
+playroom,perks,standard,102,9,B05,strapped,Sniper Rifle,2
+playroom,perks,standard,102,9,B05,strapped,Double Barrel Shotgun,1
+playroom,perks,standard,102,9,B05,strapped,M60 Firecracker,1
+playroom,perks,standard,102,9,B05,strapped,Shotgun,1
+playroom,perks,standard,102,9,B05,strapped,Rifle,1
+playroom,perks,standard,102,9,B06,grappling_hook,Pistol,9
+playroom,perks,standard,102,9,B06,grappling_hook,Hand Grenade,1
+playroom,perks,standard,102,9,B06,grappling_hook,Sniper Rifle,13
+playroom,perks,standard,102,9,B06,grappling_hook,SMG,3
+playroom,perks,standard,102,9,B06,grappling_hook,Grenade Launcher,1
+playroom,perks,standard,102,9,B06,grappling_hook,Thunderhead,2
+playroom,perks,standard,102,9,B07,grenadier,Hand Grenade,15
+playroom,perks,standard,102,9,B07,grenadier,Pistol,15
+playroom,perks,standard,102,9,B07,grenadier,Double Barrel Shotgun,1
+playroom,perks,standard,102,9,B07,grenadier,Thunderhead,1
+playroom,perks,standard,102,9,B08,bank,Pistol,16
+playroom,perks,standard,102,9,B08,bank,Thunderhead,1
+playroom,perks,standard,102,9,B08,bank,Rocket Launcher,3
+playroom,perks,standard,102,9,B08,bank,Shotgun,1
+playroom,perks,standard,102,9,B08,bank,Grenade Launcher,1
+playroom,perks,standard,102,9,B08,bank,Sniper Rifle,1
+playroom,perks,standard,102,9,B08,bank,M1 Flamethrower,1
+playroom,perks,standard,102,9,B09,sticky_boots,Pistol,14
+playroom,perks,standard,102,9,B09,sticky_boots,Rifle,1
+playroom,perks,standard,102,9,B09,sticky_boots,Shotgun,2
+playroom,perks,standard,102,9,B09,sticky_boots,Double Barrel Shotgun,1
+playroom,perks,standard,102,9,B09,sticky_boots,Heavy Machinegun,2
+playroom,perks,standard,102,9,B10,crackshot,Rifle,4
+playroom,perks,standard,102,9,B10,crackshot,Pistol,22
+playroom,perks,standard,102,9,B10,crackshot,Grenade Launcher,1
+playroom,perks,standard,102,9,B10,crackshot,Heavy Machinegun,2
+playroom,perks,standard,102,9,B10,crackshot,Thunderhead,3
+playroom,perks,standard,102,9,B11,bank,Pistol,16
+playroom,perks,standard,102,9,B11,bank,Double Barrel Shotgun,3
+playroom,perks,standard,102,9,B11,bank,Rocket Launcher,5
+playroom,perks,standard,102,9,B11,bank,Grenade Launcher,1
+playroom,perks,standard,102,9,B11,bank,Shotgun,1
+playroom,perks,standard,102,9,B11,bank,Heavy Machinegun,2
+playroom,perks,standard,102,9,B11,bank,Rifle,1
+playroom,perks,standard,102,9,B12,salvage,Pistol,25
+playroom,perks,standard,102,9,B12,salvage,Shotgun,1
+playroom,perks,standard,102,9,B12,salvage,Rocket Launcher,1
+playroom,perks,standard,102,9,B12,salvage,Hand Grenade,1
+playroom,perks,standard,102,9,B12,salvage,Heavy Machinegun,1

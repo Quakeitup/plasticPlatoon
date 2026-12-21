@@ -1,0 +1,163 @@
+version,suite,seed,round,bot,plan,opening_kit,frags,deaths,kit_status
+original,builds,501,1,B03,dual_pistols+grenadier+mounted,,52,35,completed during round
+original,builds,501,2,B04,dual_pistols+grenadier+mounted,dual_pistols,56,46,completed during round
+original,builds,501,3,B04,dual_pistols+grenadier+mounted,grenadier+dual_pistols+mounted,52,36,full at spawn
+original,builds,501,4,B03,dual_pistols+grenadier+mounted,grenadier+dual_pistols+mounted,52,32,full at spawn
+original,builds,501,5,B03,dual_pistols+grenadier+mounted,grenadier+dual_pistols+mounted,52,35,full at spawn
+original,builds,501,6,B03,dual_pistols+grenadier+mounted,grenadier+dual_pistols+mounted,51,24,full at spawn
+original,builds,501,7,B04,dual_pistols+grenadier+mounted,grenadier+dual_pistols+mounted,50,23,full at spawn
+original,builds,501,8,B04,dual_pistols+grenadier+mounted,grenadier+dual_pistols+mounted,50,31,full at spawn
+original,builds,501,9,B03,dual_pistols+grenadier+mounted,grenadier+dual_pistols+mounted,50,38,full at spawn
+original,builds,501,10,B03,dual_pistols+grenadier+mounted,grenadier+dual_pistols+mounted,51,39,full at spawn
+original,check,401,1,B04,battle_tank,,58,45,completed during round
+original,check,401,2,B05,dual_pistols+grenadier+mounted,grenadier+dual_pistols,51,32,completed during round
+original,check,401,3,B05,dual_pistols+grenadier+mounted,grenadier+dual_pistols+mounted,53,35,full at spawn
+original,check,401,4,B08,dual_pistols+grenadier,grenadier+dual_pistols,55,41,full at spawn
+original,check,401,5,B05,dual_pistols+grenadier+mounted,grenadier+dual_pistols+mounted,53,38,full at spawn
+original,check,401,6,B05,dual_pistols+grenadier+mounted,grenadier+dual_pistols+mounted,56,35,full at spawn
+original,check,401,7,B05,dual_pistols+grenadier+mounted,grenadier+dual_pistols+mounted,53,36,full at spawn
+original,check,401,8,B05,dual_pistols+grenadier+mounted,grenadier+dual_pistols+mounted,52,31,full at spawn
+original,check,401,9,B05,dual_pistols+grenadier+mounted,grenadier+dual_pistols+mounted,51,20,full at spawn
+original,perks,101,1,B07,item_magnet,,51,40,completed during round
+original,perks,101,2,B05,grenadier,grenadier,55,41,full at spawn
+original,perks,101,3,B11,dual_pistols,dual_pistols,53,32,full at spawn
+original,perks,101,4,B11,dual_pistols,dual_pistols,51,39,full at spawn
+original,perks,101,5,B01,bank,,53,40,
+original,perks,101,6,B11,dual_pistols,dual_pistols,52,31,full at spawn
+original,perks,101,7,B05,grenadier,grenadier,54,40,full at spawn
+original,perks,101,8,B11,dual_pistols,dual_pistols,52,38,full at spawn
+original,perks,101,9,B05,grenadier,grenadier,51,38,full at spawn
+original,perks,102,1,B03,dual_pistols,,52,36,completed during round
+original,perks,102,2,B03,dual_pistols,dual_pistols,54,42,full at spawn
+original,perks,102,3,B07,grenadier,grenadier,51,40,full at spawn
+original,perks,102,4,B07,grenadier,grenadier,53,34,full at spawn
+original,perks,102,5,B07,grenadier,grenadier,55,35,full at spawn
+original,perks,102,6,B07,grenadier,grenadier,54,47,full at spawn
+original,perks,102,7,B03,dual_pistols,dual_pistols,51,28,full at spawn
+original,perks,102,8,B04,parachute,parachute,52,46,full at spawn
+original,perks,102,9,B07,grenadier,grenadier,52,35,full at spawn
+original,tracks,301,1,B10,reinforced_body+reinforced_vest,,54,50,
+original,tracks,301,2,B01,shockwave+field_training,shockwave,51,42,
+original,tracks,301,3,B04,reinforced_body,,52,45,
+original,tracks,301,4,B01,shockwave+field_training,shockwave,52,48,
+original,tracks,301,5,B04,reinforced_body,,58,48,
+original,tracks,301,6,B10,reinforced_body+reinforced_vest,,51,29,
+original,tracks,301,7,B06,shockwave,shockwave,51,53,full at spawn
+original,tracks,301,8,B10,reinforced_body+reinforced_vest,,54,39,
+original,tracks,301,9,B10,reinforced_body+reinforced_vest,,54,30,
+original,tracks,301,10,B10,reinforced_body+reinforced_vest,,51,36,
+original,tracks,301,11,B10,reinforced_body+reinforced_vest,,53,31,
+original,tracks,302,1,B12,bank,,54,47,
+original,tracks,302,2,B02,reinforced_body,,51,38,
+original,tracks,302,3,B10,reinforced_vest,,51,40,
+original,tracks,302,4,B11,shockwave+field_training,shockwave,54,49,
+original,tracks,302,5,B08,reinforced_body+reinforced_vest,,52,33,
+original,tracks,302,6,B02,reinforced_body,,54,44,
+original,tracks,302,7,B07,shockwave,shockwave,54,45,full at spawn
+original,tracks,302,8,B08,reinforced_body+reinforced_vest,,54,33,
+original,tracks,302,9,B02,reinforced_body,,53,39,
+original,tracks,302,10,B08,reinforced_body+reinforced_vest,,52,26,
+original,tracks,302,11,B01,reinforced_body,,54,41,
+original,ults,201,1,B08,hard_shell,,52,51,completed during round
+original,ults,201,2,B11,ultraspeed,ultraspeed,50,37,full at spawn
+original,ults,201,3,B10,battle_tank,battle_tank,53,31,full at spawn
+original,ults,201,4,B07,mounted,mounted,52,53,full at spawn
+original,ults,201,5,B04,helicopter,helicopter,55,28,full at spawn
+original,ults,201,6,B10,battle_tank,battle_tank,53,40,full at spawn
+original,ults,201,7,B04,helicopter,helicopter,52,39,full at spawn
+original,ults,201,8,B04,helicopter,helicopter,53,25,full at spawn
+original,ults,201,9,B10,battle_tank,battle_tank,50,31,full at spawn
+original,ults,201,10,B04,helicopter,helicopter,50,29,full at spawn
+original,ults,201,11,B10,battle_tank,battle_tank,53,34,full at spawn
+original,ults,202,1,B03,air_support,,54,44,incomplete at finish
+original,ults,202,2,B12,battle_tank,,54,35,completed during round
+original,ults,202,3,B12,battle_tank,battle_tank,53,29,full at spawn
+original,ults,202,4,B12,battle_tank,battle_tank,53,30,full at spawn
+original,ults,202,5,B02,mounted,mounted,52,33,full at spawn
+original,ults,202,6,B05,helicopter,helicopter,52,32,full at spawn
+original,ults,202,7,B05,helicopter,helicopter,52,30,full at spawn
+original,ults,202,8,B06,ultraspeed,ultraspeed,54,43,full at spawn
+original,ults,202,9,B05,helicopter,helicopter,54,30,full at spawn
+original,ults,202,10,B05,helicopter,helicopter,55,33,full at spawn
+original,ults,202,11,B04,resupply,resupply,52,47,full at spawn
+revised,builds,501,1,B02,item_magnet+salvage+shockwave,,52,47,completed during round
+revised,builds,501,2,B07,item_magnet+salvage+shockwave,item_magnet+salvage+shockwave,53,38,full at spawn
+revised,builds,501,3,B04,dual_pistols+grenadier+mounted,dual_pistols,52,37,completed during round
+revised,builds,501,4,B04,dual_pistols+grenadier+mounted,grenadier+dual_pistols+mounted,51,34,full at spawn
+revised,builds,501,5,B03,dual_pistols+grenadier+mounted,grenadier+dual_pistols+mounted,52,32,full at spawn
+revised,builds,501,6,B03,dual_pistols+grenadier+mounted,grenadier+dual_pistols+mounted,52,35,full at spawn
+revised,builds,501,7,B03,dual_pistols+grenadier+mounted,grenadier+dual_pistols+mounted,53,32,full at spawn
+revised,builds,501,8,B09,crackshot+grappling_hook+helicopter,grappling_hook+crackshot+helicopter,50,43,full at spawn
+revised,builds,501,9,B03,dual_pistols+grenadier+mounted,grenadier+dual_pistols+mounted,55,47,full at spawn
+revised,builds,501,10,B08,crackshot+grappling_hook+helicopter,grappling_hook+crackshot+helicopter,51,42,full at spawn
+revised,check,401,1,B12,crackshot,,51,42,completed during round
+revised,check,401,2,B05,dual_pistols+grenadier+mounted,,52,47,incomplete at finish
+revised,check,401,3,B05,dual_pistols+grenadier+mounted,dual_pistols,50,34,completed during round
+revised,check,401,4,B05,dual_pistols+grenadier+mounted,grenadier+dual_pistols+mounted,52,33,full at spawn
+revised,check,401,5,B05,dual_pistols+grenadier+mounted,grenadier+dual_pistols+mounted,53,33,full at spawn
+revised,check,401,6,B08,dual_pistols+grenadier,grenadier+dual_pistols,52,36,full at spawn
+revised,check,401,7,B05,dual_pistols+grenadier+mounted,grenadier+dual_pistols+mounted,52,35,full at spawn
+revised,check,401,8,B04,battle_tank,battle_tank,51,34,full at spawn
+revised,check,401,9,B05,dual_pistols+grenadier+mounted,grenadier+dual_pistols+mounted,52,22,full at spawn
+revised,perks,101,1,B03,salvage,,51,40,completed during round
+revised,perks,101,2,B07,item_magnet,item_magnet,53,39,full at spawn
+revised,perks,101,3,B11,dual_pistols,,53,31,completed during round
+revised,perks,101,4,B05,grenadier,grenadier,52,35,full at spawn
+revised,perks,101,5,B03,salvage,salvage,53,41,full at spawn
+revised,perks,101,6,B05,grenadier,grenadier,51,34,full at spawn
+revised,perks,101,7,B11,dual_pistols,dual_pistols,51,31,full at spawn
+revised,perks,101,8,B11,dual_pistols,dual_pistols,51,39,full at spawn
+revised,perks,101,9,B09,sticky_boots,sticky_boots,54,50,full at spawn
+revised,perks,102,1,B03,dual_pistols,,54,39,incomplete at finish
+revised,perks,102,2,B08,bank,,51,40,
+revised,perks,102,3,B03,dual_pistols,dual_pistols,54,37,full at spawn
+revised,perks,102,4,B07,grenadier,grenadier,50,35,full at spawn
+revised,perks,102,5,B01,item_magnet,item_magnet,51,23,full at spawn
+revised,perks,102,6,B03,dual_pistols,dual_pistols,53,35,full at spawn
+revised,perks,102,7,B07,grenadier,grenadier,53,36,full at spawn
+revised,perks,102,8,B03,dual_pistols,dual_pistols,56,40,full at spawn
+revised,perks,102,9,B07,grenadier,grenadier,56,43,full at spawn
+revised,tracks,301,1,B09,bank,,52,50,
+revised,tracks,301,2,B11,reinforced_vest,,54,44,
+revised,tracks,301,3,B10,reinforced_body+reinforced_vest,,50,30,
+revised,tracks,301,4,B08,reinforced_body,,52,31,
+revised,tracks,301,5,B10,reinforced_body+reinforced_vest,,51,28,
+revised,tracks,301,6,B08,reinforced_body,,53,31,
+revised,tracks,301,7,B02,reinforced_vest,,53,26,
+revised,tracks,301,8,B02,reinforced_vest,,51,26,
+revised,tracks,301,9,B09,bank,,52,40,
+revised,tracks,301,10,B10,reinforced_body+reinforced_vest,,54,34,
+revised,tracks,301,11,B12,shockwave+field_training,shockwave,58,45,
+revised,tracks,302,1,B10,reinforced_vest,,53,37,
+revised,tracks,302,2,B08,reinforced_body+reinforced_vest,,51,37,
+revised,tracks,302,3,B11,shockwave+field_training,shockwave,51,38,
+revised,tracks,302,4,B08,reinforced_body+reinforced_vest,,54,33,
+revised,tracks,302,5,B05,reinforced_vest,,51,40,
+revised,tracks,302,6,B09,shockwave+field_training,shockwave,54,56,
+revised,tracks,302,7,B02,reinforced_body,,53,45,
+revised,tracks,302,8,B08,reinforced_body+reinforced_vest,,55,24,
+revised,tracks,302,9,B05,reinforced_vest,,54,48,
+revised,tracks,302,10,B01,reinforced_body,,51,30,
+revised,tracks,302,11,B10,reinforced_vest,,52,44,
+revised,ults,201,1,B02,power_surge,,53,38,incomplete at finish
+revised,ults,201,2,B02,power_surge,power_surge,50,33,full at spawn
+revised,ults,201,3,B10,battle_tank,battle_tank,52,31,full at spawn
+revised,ults,201,4,B10,battle_tank,battle_tank,53,41,full at spawn
+revised,ults,201,5,B04,helicopter,helicopter,52,26,full at spawn
+revised,ults,201,6,B04,helicopter,helicopter,50,23,full at spawn
+revised,ults,201,7,B04,helicopter,helicopter,54,31,full at spawn
+revised,ults,201,8,B04,helicopter,helicopter,50,27,full at spawn
+revised,ults,201,9,B10,battle_tank,battle_tank,51,28,full at spawn
+revised,ults,201,10,B04,helicopter,helicopter,50,23,full at spawn
+revised,ults,201,11,B04,helicopter,helicopter,55,30,full at spawn
+revised,ults,202,1,B07,shockwave,,52,43,completed during round
+revised,ults,202,2,B05,helicopter,,51,34,incomplete at finish
+revised,ults,202,3,B06,ultraspeed,ultraspeed,50,36,full at spawn
+revised,ults,202,4,B01,hard_shell,hard_shell,53,52,full at spawn
+revised,ults,202,5,B05,helicopter,helicopter,51,33,full at spawn
+revised,ults,202,6,B05,helicopter,helicopter,54,33,full at spawn
+revised,ults,202,7,B12,battle_tank,battle_tank,52,20,full at spawn
+revised,ults,202,8,B05,helicopter,helicopter,50,23,full at spawn
+revised,ults,202,9,B05,helicopter,helicopter,50,26,full at spawn
+revised,ults,202,10,B03,air_support,air_support,53,37,full at spawn
+revised,ults,202,11,B12,battle_tank,battle_tank,54,33,full at spawn

@@ -1,0 +1,44 @@
+suite,name,effect,first,second,delta,low,high,ahead,tied
+attack,Hunter,perks alone,dual_pistols+grappling_hook,bank,9.889,4.192,15.586,11,0
+attack,Hunter,ult alone,power_surge,bank,1.722,-4.32,7.765,7,0
+attack,Hunter,full vs control,dual_pistols+grappling_hook+power_surge,bank,12.722,6.389,19.055,11,0
+attack,Hunter,add ult,dual_pistols+grappling_hook+power_surge,dual_pistols+grappling_hook,2.833,-5.699,11.366,6,0
+attack,Hunter,add both perks,dual_pistols+grappling_hook+power_surge,power_surge,11,3.337,18.663,10,1
+attack,Sniper,perks alone,crackshot+grappling_hook,bank,1.472,-3.244,6.189,5,0
+attack,Sniper,ult alone,mounted,bank,7.639,1.299,13.979,9,0
+attack,Sniper,full vs control,crackshot+grappling_hook+mounted,bank,7.139,1.863,12.415,11,0
+attack,Sniper,add ult,crackshot+grappling_hook+mounted,crackshot+grappling_hook,5.667,-1.114,12.447,9,0
+attack,Sniper,add both perks,crackshot+grappling_hook+mounted,mounted,-0.5,-6.042,5.042,7,0
+attack,Grenadier,perks alone,grenadier+strapped,bank,10.389,7.138,13.64,12,0
+attack,Grenadier,ult alone,air_support,bank,0.306,-2.589,3.2,5,0
+attack,Grenadier,full vs control,grenadier+strapped+air_support,bank,14.222,10.058,18.386,12,0
+attack,Grenadier,add ult,grenadier+strapped+air_support,grenadier+strapped,3.833,-1.398,9.065,8,0
+attack,Grenadier,add both perks,grenadier+strapped+air_support,air_support,13.917,9.885,17.948,12,0
+support,Rusher,perks alone,sticky_boots+strapped,bank,-0.778,-7.352,5.796,6,0
+support,Rusher,ult alone,ultraspeed,bank,-0.278,-6.382,5.826,6,0
+support,Rusher,full vs control,sticky_boots+strapped+ultraspeed,bank,-1.111,-6.729,4.507,4,0
+support,Rusher,add ult,sticky_boots+strapped+ultraspeed,sticky_boots+strapped,-0.333,-7.645,6.978,7,0
+support,Rusher,add both perks,sticky_boots+strapped+ultraspeed,ultraspeed,-0.833,-7.761,6.094,5,0
+support,Recruit,perks alone,item_magnet+parachute,bank,-0.278,-5.194,4.639,6,0
+support,Recruit,ult alone,hard_shell,bank,-4.111,-9.058,0.836,4,0
+support,Recruit,full vs control,item_magnet+parachute+hard_shell,bank,-5.028,-10.239,0.183,4,0
+support,Recruit,add ult,item_magnet+parachute+hard_shell,item_magnet+parachute,-4.75,-12.249,2.749,4,0
+support,Recruit,add both perks,item_magnet+parachute+hard_shell,hard_shell,-0.917,-6.399,4.565,5,0
+support,Cautious,perks alone,salvage+item_magnet,bank,-0.944,-6.256,4.367,4,1
+support,Cautious,ult alone,medic,bank,-4.444,-10.038,1.149,4,0
+support,Cautious,full vs control,salvage+item_magnet+medic,bank,5.306,-0.262,10.874,8,0
+support,Cautious,add ult,salvage+item_magnet+medic,salvage+item_magnet,6.25,-1.649,14.149,9,0
+support,Cautious,add both perks,salvage+item_magnet+medic,medic,9.75,2.241,17.259,9,0
+combo,Combined,perks alone,dual_pistols+grenadier,bank,19.042,13.319,24.764,12,0
+combo,Combined,ult alone,mounted,bank,3.625,-0.691,7.941,7,1
+combo,Combined,full vs control,dual_pistols+grenadier+mounted,bank,19.375,16.218,22.532,12,0
+combo,Combined,add ult,dual_pistols+grenadier+mounted,dual_pistols+grenadier,0.333,-6.085,6.752,6,1
+combo,Combined,add both perks,dual_pistols+grenadier+mounted,mounted,15.75,11.232,20.268,12,0
+combo,Economy,perks alone,sprue_spree+item_magnet,bank,3.042,-0.392,6.475,8,0
+combo,Economy,ult alone,helicopter,bank,15.458,10.209,20.707,12,0
+combo,Economy,full vs control,sprue_spree+item_magnet+helicopter,bank,17.958,11.8,24.116,12,0
+combo,Economy,add ult,sprue_spree+item_magnet+helicopter,sprue_spree+item_magnet,14.917,8.201,21.632,11,0
+combo,Economy,add both perks,sprue_spree+item_magnet+helicopter,helicopter,2.5,-6.492,11.492,7,1
+combo,Combined,average contribution,dual_pistols,four matched backgrounds,8.365,6.912,9.817,12,0
+combo,Combined,average contribution,grenadier,four matched backgrounds,9.031,6.375,11.687,12,0
+combo,Combined,average contribution,mounted,four matched backgrounds,3.823,-0.036,7.682,9,0

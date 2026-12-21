@@ -1,0 +1,5 @@
+case,rounds,train_deaths,train_first,conversions,credited,zombie_wins,survivors,first_sec,no_conversions,duration_sec,survivor_minutes,train_per_100_min
+before,144,505,111,1577,1067,143,7,9.8,0,88.35,1626.06,31.06
+engine,144,255,78,1310,1054,101,274,21.9,4,140.5,2830.48,9.01
+cars,144,93,39,940,843,70,644,22.7,20,180.0,3370.08,2.76
+train,144,91,38,912,817,61,672,31.9,11,180.0,3538.51,2.57

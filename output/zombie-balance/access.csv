@@ -1,0 +1,17 @@
+gear,price,stock_assigned,stock_buyers,stock_buy_round,stock_buy_seconds,stock_spawned,stock_users,stock_uses,stock_first_use_round,stock_first_use_seconds,paid_assigned,paid_buyers,paid_buy_round,paid_buy_seconds,paid_spawned,paid_users,paid_uses,paid_first_use_round,paid_first_use_seconds
+lunge,25,144,144,3.0,217.75,144,0,0,,,12,12,3.0,265.2,12,0,0,,
+leap,50,144,85,9,712.0,85,0,0,,,12,12,4.0,398.4,12,0,0,,
+toxic_fumes,75,144,6,12.0,956.1,6,0,0,,,12,12,5.0,416.45,12,0,0,,
+feast,100,144,0,,,0,0,0,,,12,12,6.0,612.7,12,0,0,,
+bloat,125,144,0,,,0,0,0,,,12,12,6.0,636.6,12,0,0,,
+clawed_feet,150,144,1,3,251.9,1,0,0,,,12,8,9.5,860.8,8,0,0,,
+volatile_spores,175,144,0,,,0,0,0,,,12,6,9.5,970.1,6,0,0,,
+carapace,200,144,0,,,0,0,0,,,12,4,8.5,750.85,3,0,0,,
+tentacles,250,144,0,,,0,0,0,,,12,3,12,1184.1,3,0,0,,
+unnatural_senses,300,144,0,,,0,0,0,,,12,0,,,0,0,0,,
+vomit,100,144,2,7.0,655.85,2,0,0,,,24,24,8.0,652.6,24,10,12,10.5,1009.35
+rage,50,144,135,7,518.1,135,76,102,9.0,687.85,24,24,4.0,324.6,24,23,34,8,752.7
+invisibility,150,144,0,,,0,0,0,,,24,20,10.0,824.05,20,5,5,11,916.8
+wings,200,144,0,,,0,0,0,,,24,9,11,967.8,9,1,1,11,1154.1
+quantum_tunneling,250,144,0,,,0,0,0,,,24,5,10,895.8,5,0,0,,
+monstrosity,500,144,0,,,0,0,0,,,24,0,,,0,0,0,,
