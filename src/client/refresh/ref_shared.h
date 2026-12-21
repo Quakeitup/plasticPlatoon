@@ -29,6 +29,21 @@
 
 #include "../vid/header/ref.h"
 
+/* Keep Afterglow plastic luminous in shadow without lighting the room or
+ * changing the light level reported to the game. First-person hands and
+ * weapon share one material. Stealth and powerup shells take precedence. */
+static inline void
+R_AfterglowLighting(const char *skin, int flags, vec3_t light)
+{
+	if (!skin || flags & (RF_TRANSLUCENT | RF_SHELL_HALF_DAM | RF_SHELL_GREEN |
+		RF_SHELL_RED | RF_SHELL_BLUE | RF_SHELL_DOUBLE)) return;
+	const char *paint = strstr(skin, "_bag11");
+	if (!paint || (paint[6] != '.' && paint[6] != '_') ||
+		(!strstr(skin, "/colors/") && !strstr(skin, "/mix/"))) return;
+	for (int i = 0; i < 3; ++i)
+		if (light[i] < .90f) light[i] = .90f;
+}
+
 #ifdef _MSC_VER
 
   #include <malloc.h>

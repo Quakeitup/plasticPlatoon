@@ -2711,8 +2711,6 @@ SS_AddSlotViewWeapon(int slot_index, const refdef_t *refdef,
 	{
 		return false;
 	}
-	gun.skin = CL_PlayerWeaponSkin(CL_ColorClientinfo(slot_index == 0 ? cl.playernum : slot->playernum),
-		cl.configstrings[CS_MODELS + ps->gunindex]);
 
 	ops = SS_GetPreviousPlayerState(slot);
 	lerp = SS_GetSlotViewLerp(slot);
@@ -2845,7 +2843,11 @@ SS_AddSlotViewWeapon(int slot_index, const refdef_t *refdef,
 		VectorCopy(gun.origin, gun.oldorigin);
 	}
 	gun.flags = RF_MINLIGHT | RF_DEPTHHACK | RF_WEAPONMODEL;
-	if (PP_InfectedView(ps->stats)) gun.skin = NULL;
+	const clientinfo_t *owner = CL_ColorClientinfo(slot_index == 0 ? cl.playernum : slot->playernum);
+	if (PP_InfectedView(ps->stats))
+		CL_ZombieHands(&gun, ps, owner);
+	else
+		gun.skin = CL_PlayerWeaponSkin(owner, cl.configstrings[CS_MODELS + ps->gunindex]);
 	if (dual)
 	{
 		CL_AddDualPistols(&gun, refdef, CL_ViewLadderAim(slot_index), ads_blend,

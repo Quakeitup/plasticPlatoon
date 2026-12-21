@@ -680,9 +680,9 @@ CheckHunters(void)
 	assert(bot->client->ps.stats[STAT_GRAPPLE_FLIGHT] == GRAPPLE_SURVIVOR);
 	assert(target->velocity[0] < -500);
 	Hunter(1 << MUT_VOLATILE_SPORES, ZULT_NONE);
-	for (int i = 0; i < 3 && bot->client->deathmatch_round.spores == 2; ++i)
+	for (int i = 0; i < 3 && bot->client->deathmatch_round.spores == 1; ++i)
 		assert(BotCombat_InfectedMove(bot, &combat));
-	assert(bot->client->deathmatch_round.spores == 1);
+	assert(bot->client->deathmatch_round.spores == 0);
 	edict_t *shot = &g_edicts[globals.num_edicts - 1];
 	assert(shot->owner == bot && shot->style == MOD_SPORE);
 	float travel = target->s.origin[0] / shot->velocity[0];
@@ -730,6 +730,38 @@ CheckHunters(void)
 		if (u == ZULT_WINGS)
 			assert(BotCombat_InfectedMove(bot, &combat) && movement.forwardmove > 0);
 	}
+	dm_match_mode = MATCH_DEATHMATCH;
+	gi.Pmove = Pmove;
+}
+
+/* Record the actual horizontal aim point at a fast, crossing grapple.
+ * The full 450 ms lead at 600 units/s would be 270 units. */
+static float
+BoulderLead(int difficulty, float bias)
+{
+	/* Even with Tentacles equipped, throw the boulder instead of grabbing. */
+	Hunter(1 << MUT_TENTACLES, ZULT_MONSTROSITY);
+	DM_UseUltimate(bot);
+	target->client->ps.pmove.pm_flags |= PMF_GRAPPLING;
+	target->velocity[1] = 600;
+	combat.difficulty = difficulty;
+	combat.aim_bias[0] = bias;
+	combat.aim_bias[1] = 0;
+	for (int i = 0; i < 5 && !bot->client->deathmatch_round.throw_frame; ++i)
+		assert(BotCombat_InfectedMove(bot, &combat));
+	edict_t *shot = &g_edicts[globals.num_edicts - 1];
+	assert(shot->owner == bot && shot->style == MOD_BOULDER && shot->velocity[0] > 0);
+	return shot->velocity[1] * 400 / shot->velocity[0];
+}
+
+static void
+CheckBoulderAim(void)
+{
+	float normal = BoulderLead(1, 0);
+	float brutal = BoulderLead(3, 0);
+	assert(normal > 0 && normal < brutal && brutal < 270);
+	assert(BoulderLead(3, -1) < brutal && BoulderLead(3, 1) > brutal);
+	printf("Boulder lead on a crossing grapple: normal %.1f, brutal %.1f, full 270\n", normal, brutal);
 	dm_match_mode = MATCH_DEATHMATCH;
 	gi.Pmove = Pmove;
 }
@@ -808,7 +840,7 @@ CheckHunterOrders(void)
 		g_edicts[i].client->spawn_protect_framenum = 0;
 		if (DM_IsZombie(&g_edicts[i])) bot = &g_edicts[i];
 	}
-	assert(DM_IsZombie(bot) && bot->client->deathmatch_round.spores == 2);
+	assert(DM_IsZombie(bot) && bot->client->deathmatch_round.spores == 1);
 	target = &g_edicts[1 + (bot - g_edicts) % 3];
 	edict_t *other = &g_edicts[1 + (target - g_edicts) % 3];
 	Place(bot, 0, 0);
@@ -846,7 +878,7 @@ CheckHunterOrders(void)
 	/* The direct line runs through the wall. Gain altitude in the open
 	 * column on this side before moving onto the survivor's floor. */
 	assert(Z_Active(bot, ZULT_WINGS) && movement.upmove > 0 && !movement.forwardmove);
-	assert(movement.buttons == 0 && bot->client->deathmatch_round.spores == 2);
+	assert(movement.buttons == 0 && bot->client->deathmatch_round.spores == 1);
 	target->s.origin[0] = 315;
 	gi.linkentity(target);
 	level.framenum += 5;
@@ -855,7 +887,7 @@ CheckHunterOrders(void)
 	BotCombat_Observe(bot, &combat);
 	assert(!combat.visible && combat.heard_kind == BOT_HEARD_NONE);
 	Bot_RunFrame();
-	assert(order->point[0] == 315 && bot->client->deathmatch_round.spores == 2);
+	assert(order->point[0] == 315 && bot->client->deathmatch_round.spores == 1);
 
 	/* Switch from a protected target to a vulnerable one. A spore should
 	 * be aimed at the second survivor as soon as the wall opens. */
@@ -863,12 +895,12 @@ CheckHunterOrders(void)
 	target->client->spawn_protect_framenum = level.framenum + 50;
 	Place(other, 360, 115);
 	wall_up = false;
-	for (int i = 0; i < 18 && bot->client->deathmatch_round.spores == 2; ++i)
+	for (int i = 0; i < 18 && bot->client->deathmatch_round.spores == 1; ++i)
 	{
 		level.time = ++level.framenum * FRAMETIME;
 		Bot_RunFrame();
 	}
-	assert(bot->client->deathmatch_round.spores == 1);
+	assert(bot->client->deathmatch_round.spores == 0);
 	edict_t *shot = &g_edicts[globals.num_edicts - 1];
 	assert(shot->owner == bot && shot->style == MOD_SPORE && shot->velocity[1] > 100);
 	Bot_ClientRemoved(bot);
@@ -1123,6 +1155,7 @@ main(void)
 	puts("Survivors cover allies, shoot while retreating and escape sideways without ammo");
 	CheckHunters();
 	puts("Infected bots aim tentacles, spores and boulders, lunge, leap and use all six ultimates");
+	CheckBoulderAim();
 	CheckAirHunt();
 	puts("A winged zombie intercepts and claws down a moving helicopter");
 	CheckHunterOrders();

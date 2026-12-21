@@ -106,6 +106,8 @@ in King of the Hill.
 | Zombies | `zombie_respawn` | 1s | 0–30s | Respawn delay |
 | Zombies | `zombie_seconds` | 180s | 15–1800s | Round length |
 | Zombies | `zombie_break` | 4s | 1–30s | Round break |
+| Zombies | `zombie_infection_sprues` | 10 | 0–500 | Base Sprues per credited infection |
+| Zombies | `zombie_first_bonus` | 10 | 0–500 | Extra Sprues if an opening zombie scores the first credited infection |
 | Zombies | `zombie_survival_points` | 5 | 0–50 | Extra points per surviving human |
 | Zombies | `zombie_survival_sprues` | 25 | 0–500 | Base Sprues per surviving human |
 | Capture the Flag | `ctf_return` | 20s | 1–180s | Flag return |
@@ -117,7 +119,7 @@ in King of the Hill.
   a survivor as 100%. Zero fall damage grants immunity. At 100% zombies
   take normal damage on hard landings. The global falling damage switch
   still applies. Leap and Monstrosity guarantee at least 300% jump height.
-  Leap deals `zombie_claws` damage once per survivor touched during a jump.
+  Leap deals `zombie_claws` plus Sharp Claws once per survivor touched during a jump.
   Lunge adds 45 damage. Rage adds 50 percentage points to running speed.
 * **Deathmatch** applies the penalty to suicides and team kills. Healing on
   a frag stops at max health. Deathmatch and Survival add purchased health
@@ -222,9 +224,14 @@ Choose at most one equipped or forced ultimate per role. Equipped perks and any 
 perks that consume slots must fit the slot limit. The game hides incompatible
 offers such as Dual Pistols with the pistol banned, Grenadier with grenades
 banned or Field Training without ultimates. Empty tabs disappear. The shop
-skips when there are no choices. Keys 1–5 select visible tabs in order.
+skips when there are no choices. Keys 1–7 select visible tabs in order.
 
 ## Zombies
+
+**Custom rules → Upgrades** includes the five [Z-Gear tracks](../zombies.md#zombie-upgrades).
+Use `thick_skin`, `sharp_claws`, `putrefaction`, `reanimation` and `scavenger`
+in the JSON `upgrades` section. Set a track's `max_tier` to zero to hide it
+and suspend its bonuses. Older rulesets inherit the default tracks.
 
 Under **Custom rules**, open **Zombie mutations** or **Zombie ultimates**.
 Both categories start enabled for players and bots. Each **Allow bots** setting
@@ -298,9 +305,15 @@ temporary rulesets and campaign saves have no collection.
 
 **Match menu → Collection** opens the private collection while alive or
 during a manual respawn. The normal Quartermaster also has a **Bags** tab.
-Each purchase, craft or equip writes the profile immediately. A bag costs
+Each purchase, craft or equip writes the profile immediately. Eight skin
+slots, 16 individual Armory choices, Style Locker settings and earned
+rewards share the same progression group. The two series share pellets
+and the once-per-match field bonus. Each series has its own draw pool.
+Server grants count toward the original wall and disabled items are
+excluded. Once earned, Prestige stays with the profile across rule changes. Existing four-slot saves load with the new slots empty and all
+weapons following the shared Weapon selection. A bag costs
 25 Sprues. Only free-for-all grants the once-per-match field bonus.
-See [Series 01](../../tools/blind_bags/README.md) for the odds and controls.
+See [Blind Bags and Collection](../../tools/blind_bags/README.md) for the odds and controls.
 
 ### Identity, storage and backups
 

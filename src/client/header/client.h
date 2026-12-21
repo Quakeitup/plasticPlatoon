@@ -129,27 +129,40 @@ typedef struct
 
 	struct model_s	*weaponmodel[MAX_CLIENTWEAPONMODELS];
 	char weaponcolor[MAX_QPATH];
-	byte paint[BAG_SLOTS];
+	byte paint[BAG_SLOTS + BAG_GUNS];
+	unsigned style;
 	unsigned int weapon_soldier_mask; /* generated skins require project weapon UVs */
 } clientinfo_t;
 
 void CL_ClearColorSkins(void);
-/* Player configstrings include four finish IDs before the ordinary color.
+/* Player configstrings include slot and weapon IDs before the ordinary color.
  * Only the base skin and icon exist under the downloadable player paths. */
 static inline const char *
 CL_BaseSkin(const char *model, const char *skin)
 {
-	if (!strcmp(model, "soldier") && !strncmp(skin, "bb", 2) &&
-		strspn(skin + 2, "012345678") == BAG_SLOTS &&
-		skin[2 + BAG_SLOTS] == '_' && skin[3 + BAG_SLOTS])
-		return skin + 3 + BAG_SLOTS;
+	if (!strcmp(model, "soldier") && !strncmp(skin, "bb", 2))
+	{
+		size_t n = strcspn(skin + 2, "_");
+		size_t kit = BAG_SLOTS + BAG_GUNS;
+		if ((n != 4 && n != kit && n != kit + 2) || skin[n + 2] != '_' || !skin[n + 3]) return skin;
+		for (size_t i = 0; i < n && i < kit; ++i)
+		{
+			int value = Bag_Decode(skin[2 + i]);
+			if (value < 0 || (value == BAG_ORIGINAL && i < BAG_SLOTS)) return skin;
+		}
+		if (n > kit && strspn(skin + 2 + kit, "0123456789ABCDEF") != 2) return skin;
+		return skin + 3 + n;
+	}
 	return skin;
 }
 
 void CL_SetClientWeaponColor(clientinfo_t *ci, const char *skin_name);
 const clientinfo_t *CL_ColorClientinfo(int playernum);
+struct image_s *CL_ProjectileSkin(const char *model_path, int skinnum);
 struct image_s *CL_PlayerOwnedModelSkin(const clientinfo_t *ci, const char *model_path);
+struct image_s *CL_ZombieGear(const clientinfo_t *ci);
 struct image_s *CL_ZombiePaint(const clientinfo_t *ci);
+void CL_ZombieHands(entity_t *hands, const player_state_t *ps, const clientinfo_t *owner);
 struct image_s *CL_PlayerWeaponSkin(const clientinfo_t *ci, const char *model_path);
 struct image_s *CL_PlayerBodySkin(const char *model_name, const clientinfo_t *ci);
 struct image_s *CL_HelicopterPilotSkin(int playernum);
@@ -309,6 +322,7 @@ typedef struct
 	clientinfo_t	baseclientinfo;
 	struct image_s	*zombie_skin;
 	struct model_s *zombie_body, *zombie_monster, *zombie_wings, *zombie_fumes;
+	struct model_s *soldier_style[3][2]; /* Helmet, shades, pack. Rifle and pistol poses. */
 
 	/* One briefing overlay per display, including local split-screen. */
 	struct
@@ -744,7 +758,9 @@ static inline qboolean
 CL_HasGrapple(const player_state_t *ps)
 {
 	/* Tentacles replaces the default Climbing Claw on the same Use key. */
-	return PP_InfectedView(ps->stats) || (ps->stats[STAT_DM_PERKS] & (1 << PERK_GRAPPLING_HOOK));
+	if (PP_InfectedView(ps->stats))
+		return !(ps->stats[STAT_DM_ULTIMATE] == ZULT_MONSTROSITY && ps->stats[STAT_DM_CHARGE] < 0);
+	return (ps->stats[STAT_DM_PERKS] & (1 << PERK_GRAPPLING_HOOK)) != 0;
 }
 
 /* Reserve the modifier for vehicle controls and weapon switching. With a

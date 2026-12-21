@@ -26,6 +26,7 @@
 
 #include "header/local.h"
 #include "header/bot_combat.h"
+#include "../common/header/blind_bags.h"
 
 /*
  * This is a support routine used when a client is firing
@@ -810,6 +811,21 @@ Grenade_Touch(edict_t *ent, edict_t *other, cplane_t *plane /* unused */, csurfa
 	Grenade_Explode(ent);
 }
 
+/* Snapshot the shooter's finish at launch. The low bit remains available
+ * to the mine's detector, even if its owner changes equipment or leaves. */
+static void
+ProjectilePaint(edict_t *shot, const edict_t *owner, int gun)
+{
+	if (owner->client)
+	{
+		int paint = Progress_ProjectilePaint(owner, gun);
+		if (paint)
+		{
+			shot->s.skinnum |= PP_PROJECTILE_PAINT | (paint << 1);
+		}
+	}
+}
+
 void
 fire_grenade(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int speed,
 		float timer, float damage_radius)
@@ -840,6 +856,7 @@ fire_grenade(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int speed,
 	VectorClear(grenade->mins);
 	VectorClear(grenade->maxs);
 	grenade->s.modelindex = gi.modelindex("models/objects/grenade/tris.md2");
+	ProjectilePaint(grenade, self, BAG_GUN_GL);
 	grenade->owner = self;
 	grenade->touch = Grenade_Touch;
 	grenade->nextthink = level.time + timer;
@@ -881,6 +898,7 @@ fire_grenade2(edict_t *self, vec3_t start, vec3_t aimdir, int damage,
 	VectorClear(grenade->mins);
 	VectorClear(grenade->maxs);
 	grenade->s.modelindex = gi.modelindex("models/objects/grenade2/tris.md2");
+	ProjectilePaint(grenade, self, BAG_GUN_GRENADE);
 	grenade->owner = self;
 	grenade->touch = Grenade_Touch;
 	grenade->nextthink = level.time + timer;
@@ -939,6 +957,7 @@ DM_DropFirecracker(edict_t *player)
 	VectorCopy(player->s.origin, toy->s.origin);
 	VectorSet(toy->velocity, 0, 0, 80);
 	toy->s.modelindex = gi.modelindex(PP_FIRECRACKER_MODEL);
+	ProjectilePaint(toy, player, BAG_GUN_GRENADE);
 	toy->s.renderfx = RF_MINLIGHT;
 	toy->prethink = DM_FirecrackerFrame;
 	toy->s.sound = gi.soundindex("weapons/hgrenc1b.wav");
@@ -1036,7 +1055,7 @@ ProximityMine_Think(edict_t *mine)
 	}
 
 	/* The second model skin lights the detector when the mine is armed. */
-	mine->s.skinnum = 1;
+	mine->s.skinnum |= 1;
 	for (int i = 0; i < 3; i++)
 	{
 		mins[i] = mine->s.origin[i] - PROX_MINE_TRIGGER_RADIUS;
@@ -1175,6 +1194,7 @@ fire_proximity_mine(edict_t *owner, vec3_t start, vec3_t aimdir,
 	mine->dmg_radius = params->radius;
 	mine->wait = params->arm_delay_sec;
 	mine->s.modelindex = gi.modelindex(PP_PROX_MINE_MODEL);
+	ProjectilePaint(mine, owner, BAG_GUN_MINE);
 	mine->solid = SOLID_BBOX;
 	mine->movetype = MOVETYPE_TOSS;
 	mine->clipmask = MASK_SOLID;
@@ -1534,6 +1554,7 @@ fire_mortar(edict_t *self, vec3_t start, vec3_t eye, vec3_t aimdir,
 	shell->s.angles[PITCH] = -90; /* nose up */
 	shell->s.effects |= EF_GRENADE;
 	shell->s.modelindex = gi.modelindex("models/objects/mortar/tris.md2");
+	ProjectilePaint(shell, self, BAG_GUN_MORTAR);
 	shell->owner = self;
 
 	sky = Mortar_TraceUp(start, self, hit);
@@ -1567,6 +1588,7 @@ fire_mortar(edict_t *self, vec3_t start, vec3_t eye, vec3_t aimdir,
 
 	/* The strike: an invisible marker where it will land, until it falls. */
 	strike = G_Spawn();
+	strike->s.skinnum = shell->s.skinnum;
 	Mortar_FindTarget(self, eye, aimdir, strike->s.origin);
 	Mortar_StartStrike(strike, self, damage, damage_radius, MORTAR_IMPACT_TIME, false);
 }
@@ -1749,6 +1771,7 @@ fire_mounted_rocket(edict_t *self, edict_t *attacker, vec3_t start, vec3_t dir,
 	VectorClear(rocket->mins);
 	VectorClear(rocket->maxs);
 	rocket->s.modelindex = gi.modelindex("models/objects/rocket/tris.md2");
+	ProjectilePaint(rocket, self, BAG_GUN_RL);
 	rocket->owner = self;
 	rocket->activator = attacker == self ? NULL : attacker;
 	rocket->touch = rocket_touch;

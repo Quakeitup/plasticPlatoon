@@ -77,35 +77,40 @@ const pp_item_def_t pp_items[RI_COUNT] = { ITEMS(ITEM_DEF) };
 	X(ULT_HELICOPTER, helicopter, "Helicopter", 1000)
 
 #define MUTATIONS(X) \
-	X(MUT_LUNGE, lunge, "Lunge", 25) \
+	X(MUT_LUNGE, lunge, "Lunge", 75) \
 	X(MUT_LEAP, leap, "Leap", 50) \
-	X(MUT_TOXIC_FUMES, toxic_fumes, "Toxic Fumes", 75) \
-	X(MUT_FEAST, feast, "Feast", 100) \
-	X(MUT_BLOAT, bloat, "Bloat", 125) \
-	X(MUT_CLAWED_FEET, clawed_feet, "Clawed Feet", 150) \
-	X(MUT_VOLATILE_SPORES, volatile_spores, "Volatile Spores", 175) \
+	X(MUT_TOXIC_FUMES, toxic_fumes, "Toxic Fumes", 100) \
+	X(MUT_FEAST, feast, "Feast", 125) \
+	X(MUT_BLOAT, bloat, "Bloat", 150) \
+	X(MUT_CLAWED_FEET, clawed_feet, "Clawed Feet", 175) \
+	X(MUT_VOLATILE_SPORES, volatile_spores, "Volatile Spores", 225) \
 	X(MUT_CARAPACE, carapace, "Carapace", 200) \
-	X(MUT_TENTACLES, tentacles, "Tentacles", 250) \
+	X(MUT_TENTACLES, tentacles, "Tentacles", 400) \
 	X(MUT_UNNATURAL_SENSES, unnatural_senses, "Unnatural Senses", 300)
 #define ZOMBIE_ULTIMATES(X) \
-	X(ZULT_RAGE, rage, "Rage", 50) \
-	X(ZULT_VOMIT, vomit, "Vomit", 100) \
-	X(ZULT_INVISIBILITY, invisibility, "Invisibility", 150) \
-	X(ZULT_WINGS, wings, "Wings", 200) \
+	X(ZULT_RAGE, rage, "Rage", 75) \
+	X(ZULT_VOMIT, vomit, "Vomit", 125) \
+	X(ZULT_INVISIBILITY, invisibility, "Invisibility", 300) \
+	X(ZULT_WINGS, wings, "Wings", 350) \
 	X(ZULT_QUANTUM_TUNNELING, quantum_tunneling, "Quantum Tunneling", 250) \
-	X(ZULT_MONSTROSITY, monstrosity, "Monstrosity", 500)
+	X(ZULT_MONSTROSITY, monstrosity, "Monstrosity", 750)
 
 #define OFFER(id, key, label, cost) [id] = {#key, label, cost},
 const pp_offer_def_t pp_perks[PERK_COUNT] = { PERKS(OFFER) };
 const pp_offer_def_t pp_ultimates[ULT_COUNT] = { ULTIMATES(OFFER) };
 const pp_offer_def_t pp_mutations[MUT_COUNT] = { MUTATIONS(OFFER) };
 const pp_offer_def_t pp_zombie_ultimates[ZULT_COUNT] = { ZOMBIE_ULTIMATES(OFFER) };
-const pp_offer_def_t pp_upgrades[QM_UPGRADE_COUNT] = {
+const pp_offer_def_t pp_upgrades[QM_TRACK_COUNT] = {
 	[QM_HEALTH] = {"reinforced_body", "Reinforced Body", 0},
 	[QM_ARMOR] = {"reinforced_vest", "Reinforced Vest", 0},
 	[QM_BANDOLIER] = {"bandolier", "Bandolier", 0},
 	[QM_FIELD_TRAINING] = {"field_training", "Field Training", 0},
-	[QM_LUCKY_SOLDIER] = {"lucky_soldier", "Lucky Soldier", 0}
+	[QM_LUCKY_SOLDIER] = {"lucky_soldier", "Lucky Soldier", 0},
+	[QM_THICK_SKIN] = {"thick_skin", "Thick Skin", 0},
+	[QM_SHARP_CLAWS] = {"sharp_claws", "Sharp Claws", 0},
+	[QM_PUTREFACTION] = {"putrefaction", "Putrefaction", 0},
+	[QM_REANIMATION] = {"reanimation", "Reanimation", 0},
+	[QM_SCAVENGER] = {"scavenger", "Scavenger", 0}
 };
 
 #define INITIAL_OFFER(id, key, label, cost) [id] = {RULE_PURCHASABLE, cost},
@@ -139,6 +144,8 @@ const pp_offer_def_t pp_upgrades[QM_UPGRADE_COUNT] = {
 	X(MR_ZOMBIE_RESPAWN, MATCH_ZOMBIES, zombie_respawn, "Respawn delay", 1, 0, 30, 1, "s", "Also after conversion") \
 	X(MR_ZOMBIE_SECONDS, MATCH_ZOMBIES, zombie_seconds, "Round length", 180, 15, 1800, 15, "s", "Survive the timer") \
 	X(MR_ZOMBIE_BREAK, MATCH_ZOMBIES, zombie_break, "Round break", 4, 1, 30, 1, "s", "Pause after each round") \
+	X(MR_ZOMBIE_INFECTION_SPRUES, MATCH_ZOMBIES, zombie_infection_sprues, "Infection Sprues", 10, 0, 500, 5, "", "Base Sprues per infected survivor") \
+	X(MR_ZOMBIE_FIRST_BONUS, MATCH_ZOMBIES, zombie_first_bonus, "First infection", 10, 0, 500, 5, "", "Extra Sprues for an opening zombie") \
 	X(MR_ZOMBIE_SURVIVAL_POINTS, MATCH_ZOMBIES, zombie_survival_points, "Survival points", 5, 0, 50, 1, "", "Points per surviving human") \
 	X(MR_ZOMBIE_SURVIVAL_SPRUES, MATCH_ZOMBIES, zombie_survival_sprues, "Survival Sprues", 25, 0, 500, 5, "", "Base Sprues per surviving human") \
 	X(MR_CTF_RETURN, MATCH_CTF, ctf_return, "Flag return", 20, 1, 180, 1, "s", "Auto-return delay") \
@@ -154,7 +161,7 @@ const pp_mode_rule_t pp_mode_rules[MR_COUNT] = { MODE_RULES(MODE_DEF) };
 	.items = { ITEMS(INITIAL_ITEM) }, \
 	.starting_weapon = RI_PISTOL, .map_vehicles = 1, .perks_enabled = 1, .ultimates_enabled = 1, .upgrades_enabled = 1, \
 	.perk_slots = 2, .forced_consumes_slot = 1, .perks = { PERKS(INITIAL_OFFER) }, \
-	.ultimates = { ULTIMATES(INITIAL_OFFER) }, .upgrades = { TRACK, TRACK, TRACK, TRACK, TRACK }, \
+	.ultimates = { ULTIMATES(INITIAL_OFFER) }, .upgrades = { TRACK, TRACK, TRACK, TRACK, TRACK, TRACK, TRACK, TRACK, TRACK, TRACK }, \
 	.mutations_enabled = 1, .zombie_ultimates_enabled = 1, .mutation_slots = QM_MUTATION_SLOTS, \
 	.bot_mutations = 1, .bot_zombie_ultimates = 1, .zombie_spawn_charge = -1, \
 	.mutations = { MUTATIONS(INITIAL_OFFER) }, .zombie_ultimates = { ZOMBIE_ULTIMATES(INITIAL_OFFER) }, \
@@ -459,7 +466,7 @@ Schema(fields_t *root, pp_rules_t *r)
 		!Offers(root, r, QM_PAGE_MUTATIONS) || !Offers(root, r, QM_PAGE_ZOMBIE_ULTIMATES) ||
 		!Section(root, &section, "upgrades") || !Toggle(&section, "enabled", &r->upgrades_enabled))
 		return false;
-	for (int i = 0; i < QM_UPGRADE_COUNT; i++)
+	for (int i = 0; i < QM_TRACK_COUNT; i++)
 	{
 		pp_upgrade_t *u = &r->upgrades[i];
 		const char *key = pp_upgrades[i].key;

@@ -931,6 +931,7 @@ GL3_DrawAliasModel(entity_t *entity, const gl3model_t *model)
 		}
 	}
 
+	if (entity->skin) R_AfterglowLighting(entity->skin->name, entity->flags, shadelight);
 	if (entity->flags & RF_MINLIGHT)
 	{
 		for (i = 0; i < 3; i++)

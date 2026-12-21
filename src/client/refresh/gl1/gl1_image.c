@@ -115,7 +115,7 @@ R_ReleaseColorPicture(void *ptr)
 {
 	image_t *image = ptr;
 	int unit;
-	if (image->type != it_pic || !PP_IsColorADSPicture(image->name)) return;
+	if (image->type != it_pic || image->scrap || !PP_IsCachedPicture(image->name)) return;
 	for (unit = 0; unit < MAX_TEXTURE_UNITS; unit++)
 		if (gl_state.currenttextures[unit] == image->texnum) gl_state.currenttextures[unit] = -1;
 	glDeleteTextures(1, (GLuint *)&image->texnum);

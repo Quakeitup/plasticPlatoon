@@ -19,6 +19,21 @@ Z_Active(const edict_t *p, int ultimate)
 	return r->zombie_active == ultimate && r->ultimate_end > level.framenum;
 }
 
+/* The Climbing Claw and Tentacles share the same restriction. */
+qboolean
+Z_CanGrapple(const edict_t *p)
+{
+	return DM_IsZombie(p) && !Z_Active(p, ZULT_MONSTROSITY);
+}
+
+static void
+ReleaseGrapple(gclient_t *cl)
+{
+	cl->claw_windup = 0;
+	cl->ps.stats[STAT_GRAPPLE_FLIGHT] = 0;
+	cl->ps.pmove.pm_flags &= ~PMF_GRAPPLING;
+}
+
 static void
 Burst(vec3_t origin, int event)
 {
@@ -95,9 +110,8 @@ Tunnel(edict_t *shot, cplane_t *plane)
 		VectorCopy(spot, p->s.old_origin);
 		VectorClear(p->velocity);
 		p->groundentity = NULL;
-		p->client->claw_windup = 0;
-		p->client->ps.stats[STAT_GRAPPLE_FLIGHT] = 0;
-		p->client->ps.pmove.pm_flags &= ~(PMF_GRAPPLING | PMF_ON_LADDER);
+		ReleaseGrapple(p->client);
+		p->client->ps.pmove.pm_flags &= ~PMF_ON_LADDER;
 		p->client->ps.pmove.pm_flags |= PMF_TIME_TELEPORT;
 		p->client->ps.pmove.pm_time = 14;
 		p->s.event = EV_PLAYER_TELEPORT;
@@ -207,6 +221,8 @@ Launch(edict_t *p, int mod)
 	if (mod == MOD_SPORE) shot->velocity[2] += 175;
 	VectorSet(shot->avelocity, 270, 210, 160);
 	shot->s.modelindex = gi.modelindex(rock ? "models/zombie/boulder.md2" : "models/zombie/spore.md2");
+	int paint = Progress_ZombiePaint(p);
+	if (paint) shot->s.skinnum = PP_PROJECTILE_PAINT | (paint << 1);
 	if (!rock) shot->s.renderfx = RF_FULLBRIGHT;
 	shot->think = Z_ProjectileThink;
 	shot->touch = Z_ProjectileTouch;
@@ -247,7 +263,7 @@ Z_Throw(edict_t *p)
 		r->claw_frame = level.framenum + 5;
 	}
 	else --r->spores;
-	r->throw_frame = level.framenum + (rock ? 12 : 8);
+	r->throw_frame = level.framenum + (rock ? 24 : 8);
 	return true;
 }
 
@@ -261,6 +277,8 @@ Z_Activate(edict_t *p, int ultimate)
 	r->zombie_active = ultimate;
 	if (ultimate == ZULT_MONSTROSITY)
 	{
+		/* Unlike the basic claw, Tentacles can be attached during activation. */
+		ReleaseGrapple(p->client);
 		r->pre_monster_health = p->health;
 		p->max_health = p->health = 600;
 		p->client->ps.gunindex = gi.modelindex("models/zombie/fists.md2");
@@ -276,7 +294,7 @@ Z_EndUltimate(edict_t *p)
 	deathmatch_round_t *r = &cl->deathmatch_round;
 	if (r->zombie_active == ZULT_MONSTROSITY)
 	{
-		p->max_health = DM_ModeValue(MR_ZOMBIE_HEALTH);
+		p->max_health = DM_ModeValue(MR_ZOMBIE_HEALTH) + QM_ZombieBonus(cl, QM_THICK_SKIN);
 		cl->ps.gunindex = gi.modelindex("models/zombie/claws.md2");
 		p->health = Q_min(p->health, r->pre_monster_health);
 		/* Frames above the standard player set are monster-only. */
@@ -328,7 +346,7 @@ Z_MovementStats(edict_t *p)
 	const deathmatch_round_t *r = &cl->deathmatch_round;
 	short *stats = cl->ps.stats;
 	int flags = cl->ps.pmove.pm_flags;
-	if (!Z_HasMutation(p, MUT_TENTACLES))
+	if (Z_CanGrapple(p) && !Z_HasMutation(p, MUT_TENTACLES))
 	{
 		if (cl->claw_windup)
 			stats[STAT_CLIMBING_CLAW] = -((cl->claw_windup + 99) / 100);
@@ -371,7 +389,8 @@ ClawHit(edict_t *p, edict_t *target, vec3_t dir, vec3_t point, vec3_t normal,
 		if (!lunge && (p->client->leap_hits[slot / 8] & bit)) return;
 		p->client->leap_hits[slot / 8] |= bit;
 	}
-	int damage = (monster ? 130 : DM_ModeValue(MR_ZOMBIE_CLAWS)) + (lunge ? 45 : 0);
+	int damage = monster ? 130 : DM_ModeValue(MR_ZOMBIE_CLAWS) + QM_ZombieBonus(p->client, QM_SHARP_CLAWS);
+	if (lunge) damage += 45;
 	p->client->spawn_protect_framenum = 0;
 	gi.sound(p, CHAN_AUTO, gi.soundindex("weapons/knife_hit.wav"), 1, ATTN_NORM, 0);
 	T_Damage(target, p, p, dir, point, normal, damage, monster ? 180 : 20, 0, mod);

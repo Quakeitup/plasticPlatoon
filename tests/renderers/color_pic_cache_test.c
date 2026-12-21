@@ -2,12 +2,12 @@
 #include <assert.h>
 #include <stdio.h>
 
-static int released[128], frees;
+static int released[1500], frees;
 
 static void release(void *ptr)
 {
 	int index = (int)((int *)ptr - released);
-	assert(index >= 0 && index < 128 && !released[index]);
+	assert(index >= 0 && index < 1500 && !released[index]);
 	released[index] = 1;
 	++frees;
 }
@@ -36,6 +36,22 @@ int main(void)
 	PP_TouchColorPicture(&cache, &released[120], "pics/unrelated.png", release);
 	PP_TouchColorPicture(&cache, NULL, "pics/colors/ads_missing.png", release);
 	assert(frees == i && !released[120]);
-	puts("Colored ADS pictures stay bounded while four player colors remain independent");
+	/* Keep a whole wall and three Armory pages hot while touching a
+	 * thousand other rewards. No gameplay texture pointers enter the LRU. */
+	assert(!PP_IsCachedPicture("models/objects/soldier_style/skin.png"));
+	for (int j = 0; j < 232; ++j)
+		PP_TouchColorPicture(&cache, &released[128 + j],
+			j < 112 ? "pics/bags/tile0_1.png" : "pics/bags/armory/t0_1.png", release);
+	for (int j = 0; j < 1000; ++j)
+		PP_TouchColorPicture(&cache, &released[400 + j],
+			j % 2 ? "pics/bags/card3_10.jpg" : "pics/bags/armory/3_10.png", release);
+	assert(frees == i + 1000 - PP_BAG_PREVIEW_LIMIT);
+	for (int j = 0; j < 232; ++j) assert(!released[128 + j]);
+	for (player = 0; player < 4; player++) assert(!released[player]);
+	for (int j = 0; j < 50; ++j)
+		PP_TouchColorPicture(&cache, &released[1400 + j], "pics/bags/armory/t3_10.png", release);
+	assert(frees == i + 1000 - PP_BAG_PREVIEW_LIMIT + 282 - PP_BAG_TILE_LIMIT);
+	assert(released[128] && !released[359] && !released[1399]);
+	puts("Colored ADS, collection tiles and large previews stay independently bounded");
 	return 0;
 }

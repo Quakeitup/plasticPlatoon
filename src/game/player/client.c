@@ -757,7 +757,8 @@ player_die(edict_t *self, edict_t *inflictor, edict_t *attacker,
 
 	if (!self->deadflag)
 	{
-		self->client->respawn_time = level.time + DM_RespawnDelay();
+		self->client->respawn_time = level.time + DM_RespawnDelay() *
+			(100 - QM_ZombieBonus(self->client, QM_REANIMATION)) / 100.0f;
 		LookAtKiller(self, inflictor, attacker);
 		self->client->ps.pmove.pm_type = PM_DEAD;
 		/* Capture the body before DM_RecordDeath ends the ultimate, even

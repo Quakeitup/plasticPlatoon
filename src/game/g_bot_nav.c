@@ -1182,7 +1182,7 @@ BotNav_Climb(edict_t *ent, const vec3_t goal, int *budget, bot_route_step_t *rou
 		return 0;
 	qboolean zombie = DM_IsZombie(ent);
 	qboolean boots = Z_HasMutation(ent, MUT_CLAWED_FEET) || DM_HasPerk(ent, PERK_STICKY_BOOTS);
-	qboolean hook = (zombie || DM_HasPerk(ent, PERK_GRAPPLING_HOOK)) &&
+	qboolean hook = (Z_CanGrapple(ent) || DM_HasPerk(ent, PERK_GRAPPLING_HOOK)) &&
 		ent->client->grapple_ready <= level.time;
 	if ((!boots && !hook) || *budget < 12)
 		return 0;

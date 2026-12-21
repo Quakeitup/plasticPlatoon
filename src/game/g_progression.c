@@ -17,9 +17,20 @@
 typedef struct
 {
 	int owned[BAG_SLOTS], equipped[BAG_SLOTS], pellets;
+	byte guns[BAG_GUNS];
+	int style, prestige;
 } collection_t;
 
-static const char *const bag_keys[BAG_SLOTS] = {"soldier", "weapon", "tank", "zombie"};
+static const char *const bag_keys[BAG_SLOTS] = {
+	"soldier", "weapon", "tank", "zombie", "helicopter", "jeep", "parachute", "mounted"
+};
+
+static void
+ArmoryString(const collection_t *c, char *out)
+{
+	for (int i = 0; i < BAG_GUNS; ++i) out[i] = Bag_Encode(c->guns[i]);
+	out[BAG_GUNS] = 0;
+}
 static qboolean bags_enabled;
 
 typedef struct
@@ -108,14 +119,22 @@ ReadZombieLoadout(json_value_t *profile, dm_loadout_t *kit)
 	kit->owned_zombie_ultimates = ultimates;
 	kit->preferred_mutations = equipped;
 	kit->preferred_zombie_ultimate = ultimate;
+	/* Older version 1 loadouts have no zombie tiers. */
+	for (int i = QM_THICK_SKIN; i < QM_TRACK_COUNT; ++i)
+	{
+		const char *key = pp_upgrades[i].key;
+		if (!JSON_GetMember(obj, key)) continue;
+		int tier;
+		if (!Number(obj, key, QM_DM_TIERS, &tier)) return false;
+		kit->zombie_tier[i - QM_THICK_SKIN] = tier;
+	}
 	return true;
 }
 
 static qboolean
 ReadPaint(json_value_t *obj, int *owned, int *equipped)
 {
-	return Number(obj, "owned", BAG_MASK, owned) && Number(obj, "equipped", BAG_COUNT, equipped) &&
-		(!*equipped || (*owned & (1 << (*equipped - 1))));
+	return Number(obj, "owned", BAG_ALL_DROPS, owned) && Number(obj, "equipped", BAG_PRESTIGE, equipped);
 }
 
 static qboolean
@@ -126,15 +145,29 @@ ReadCollection(json_value_t *bags, collection_t *c)
 	if (JSON_GetMember(bags, "owned"))
 	{
 		/* The first experiment sold pairs. Preserve both halves and their selection. */
-		if (!ReadPaint(bags, &c->owned[BAG_BODY], &c->equipped[BAG_BODY])) return false;
+		if (!ReadPaint(bags, &c->owned[BAG_BODY], &c->equipped[BAG_BODY]) ||
+			c->owned[BAG_BODY] > BAG_MASK ||
+			!Bag_CanEquip(c->owned[BAG_BODY], c->equipped[BAG_BODY])) return false;
 		c->owned[BAG_WEAPON] = c->owned[BAG_BODY];
 		c->equipped[BAG_WEAPON] = c->equipped[BAG_BODY];
 		return true;
 	}
+	/* Original split profiles have only the first four slots. */
+	json_value_t *armory = JSON_GetMember(bags, "armory");
 	for (int i = 0; i < BAG_SLOTS; ++i)
-		if (!ReadPaint(JSON_GetMember(bags, bag_keys[i]), &c->owned[i], &c->equipped[i]))
-			return false;
-	return true;
+	{
+		json_value_t *slot = JSON_GetMember(bags, bag_keys[i]);
+		if (i >= BAG_HELI && !armory && !slot) continue;
+		if (!ReadPaint(slot, &c->owned[i], &c->equipped[i])) return false;
+	}
+	if ((JSON_GetMember(bags, "prestige") && !Number(bags, "prestige", 1, &c->prestige)) ||
+		(JSON_GetMember(bags, "style") && !Number(bags, "style", BAG_STYLE_MASK, &c->style))) return false;
+	int rewards = Bag_RewardBits(c->owned, c->prestige);
+	if ((c->prestige && !rewards) || (c->style & BAG_TITLES) == BAG_TITLES ||
+		(c->style & ~Bag_StyleUnlocks(c->owned, rewards))) return false;
+	for (int i = 0; i < BAG_SLOTS; ++i)
+		if (!Bag_CanEquip(c->owned[i] | rewards, c->equipped[i])) return false;
+	return !armory || Bag_ReadArmory(JSON_GetString(armory, ""), c->owned[BAG_WEAPON] | rewards, c->guns);
 }
 
 static qboolean
@@ -260,6 +293,18 @@ Collect(profile_t *p, const gclient_t *cl)
 	}
 }
 
+/* A completed original wall grants the rank permanently for this profile.
+ * Later ruleset changes and additional series cannot take it away. */
+static qboolean
+EarnedPrestige(const collection_t *c, const gclient_t *cl)
+{
+	if (c->prestige) return true;
+	if (!bags_enabled || !Bag_RewardBits(c->owned, false)) return false;
+	char status[BAG_OTHER + 1];
+	QM_CollectionStatus(cl, status);
+	return !strchr(status, '1');
+}
+
 static qboolean
 WriteProfile(profile_t *p, const gclient_t *cl)
 {
@@ -282,23 +327,35 @@ WriteProfile(profile_t *p, const gclient_t *cl)
 		"\n  \"preferred_perks\": %u,\n  \"preferred_ultimate\": %d",
 		wallet->sprues, kit->owned_perks, kit->owned_ultimates, kit->preferred_perks, kit->preferred_ultimate);
 	fprintf(file, ",\n  \"zombie\": {\"owned_mutations\": %u, \"owned_ultimates\": %u, "
-		"\"mutations\": %u, \"ultimate\": %d}", kit->owned_mutations, kit->owned_zombie_ultimates,
+		"\"mutations\": %u, \"ultimate\": %d", kit->owned_mutations, kit->owned_zombie_ultimates,
 		kit->preferred_mutations, kit->preferred_zombie_ultimate);
+	for (int i = QM_THICK_SKIN; i < QM_TRACK_COUNT; ++i)
+		fprintf(file, ", \"%s\": %d", pp_upgrades[i].key, kit->zombie_tier[i - QM_THICK_SKIN]);
+	fputc('}', file);
 	for (int i = 0; i < QM_UPGRADE_COUNT; i++)
 		fprintf(file, ",\n  \"%s\": %d", pp_upgrades[i].key, wallet->tier[i]);
 	for (int i = 0; i < DM_METRIC_COUNT; i++)
 		fprintf(file, ",\n  \"%s\": %d", metrics[i], p->totals[i]);
-	const collection_t *c = &p->collection;
-	if (c->pellets || c->owned[0] || c->owned[1] || c->owned[2] || c->owned[3])
+	collection_t *c = &p->collection;
+	int prestige = EarnedPrestige(c, cl);
+	qboolean has_collection = c->pellets > 0;
+	for (int i = 0; i < BAG_SLOTS; ++i) if (c->owned[i]) has_collection = true;
+	for (int i = 0; i < BAG_GUNS; ++i) if (c->guns[i]) has_collection = true;
+	if (has_collection)
 	{
+		char guns[BAG_GUNS + 1];
+		ArmoryString(c, guns);
 		fprintf(file, ",\n  \"blind_bags\": {\"pellets\": %d", c->pellets);
 		for (int i = 0; i < BAG_SLOTS; ++i)
 			fprintf(file, ",\n    \"%s\": {\"owned\": %d, \"equipped\": %d}",
 				bag_keys[i], c->owned[i], c->equipped[i]);
-		fputc('}', file);
+		fprintf(file, ",\n    \"armory\": \"%s\", \"style\": %d, \"prestige\": %d}",
+			guns, c->style, prestige);
 	}
 	fputs("\n}\n", file);
-	return PP_CommitFile(file, tmp, path);
+	if (!PP_CommitFile(file, tmp, path)) return false;
+	c->prestige = prestige;
+	return true;
 }
 
 static void
@@ -540,6 +597,26 @@ Progress_BagPlayer(const edict_t *player)
 	return slot >= 0 && slot < game.maxclients && profiles[slot].lock != NULL;
 }
 
+unsigned
+Progress_BagStyle(const edict_t *player)
+{
+	return Progress_BagPlayer(player) ? profiles[player - g_edicts - 1].collection.style : 0;
+}
+
+int
+Progress_ZombiePaint(const edict_t *player)
+{
+	return Progress_BagPlayer(player) ? profiles[player - g_edicts - 1].collection.equipped[BAG_ZOMBIE] : 0;
+}
+
+int
+Progress_ProjectilePaint(const edict_t *owner, int gun)
+{
+	if ((unsigned)gun >= BAG_GUNS || !Progress_BagPlayer(owner) || DM_IsZombie(owner)) return 0;
+	const collection_t *c = &profiles[owner - g_edicts - 1].collection;
+	return Bag_GunPaint(c->equipped[BAG_WEAPON], c->guns[gun]);
+}
+
 const char *
 Progress_BagSkin(const edict_t *player, const char *skin)
 {
@@ -549,16 +626,31 @@ Progress_BagSkin(const edict_t *player, const char *skin)
 		skin = "soldier/green";
 	if (DM_IsZombie(player)) skin = "soldier/gray";
 	if (!Progress_BagPlayer(player)) return skin;
-	const int *e = profiles[player - g_edicts - 1].collection.equipped;
-	if (DM_IsZombie(player))
-		return e[BAG_ZOMBIE] ? va("soldier/bb000%d_gray", e[BAG_ZOMBIE]) : skin;
-
-	/* Team uniforms and vehicle liveries identify friend and foe. */
-	qboolean team = DM_IsTeamMatch() || dm_match_mode == MATCH_CTF;
-	int body = team ? 0 : e[BAG_BODY], tank = team ? 0 : e[BAG_TANK];
-	if (!(body || e[BAG_WEAPON] || tank)) return skin;
+	const collection_t *c = &profiles[player - g_edicts - 1].collection;
+	const int *e = c->equipped;
+	qboolean infected = DM_IsZombie(player), team = DM_IsTeamMatch() || dm_match_mode == MATCH_CTF;
 	const char *base = !Q_strncasecmp(skin, "soldier/", 8) && skin[8] ? skin + 8 : "green";
-	return va("soldier/bb%d%d%d0_%.20s", body, e[BAG_WEAPON], tank, base);
+	char ids[BAG_SLOTS + BAG_GUNS + 3];
+	for (int i = 0; i < BAG_SLOTS; ++i)
+	{
+		qboolean uniform = i == BAG_BODY || i == BAG_TANK || i == BAG_HELI || i == BAG_JEEP;
+		int paint = infected ? (i == BAG_ZOMBIE ? e[i] : 0) :
+			(i == BAG_ZOMBIE || (team && uniform) ? 0 : e[i]);
+		ids[i] = Bag_Encode(paint);
+	}
+	if (infected) memset(ids + BAG_SLOTS, '0', BAG_GUNS);
+	else ArmoryString(c, ids + BAG_SLOTS);
+	ids[BAG_SLOTS + BAG_GUNS] = 0;
+	if (c->style)
+	{
+		Com_sprintf(ids + BAG_SLOTS + BAG_GUNS, 3, "%02X", (unsigned)c->style);
+		/* Leave space for 15 nickname characters, separator and terminator. */
+		return va("soldier/bb%s_%.10s", ids, base);
+	}
+	if (strspn(ids + 4, "0") != BAG_SLOTS + BAG_GUNS - 4)
+		return va("soldier/bb%s_%.12s", ids, base);
+	ids[4] = 0;
+	return !strcmp(ids, "0000") ? skin : va("soldier/bb%s_%.20s", ids, base);
 }
 
 void
@@ -589,6 +681,15 @@ Progress_BagSpawn(edict_t *player)
 	gi.cprintf(player, PRINT_HIGH, "Blind Bag bonus: %s\n", Bag_FieldName(field));
 }
 
+static void
+UpdatePlayerPaint(edict_t *player)
+{
+	const char *skin = Progress_BagSkin(player, Info_ValueForKey(player->client->pers.userinfo, "skin"));
+	char info[MAX_QPATH];
+	Com_sprintf(info, sizeof(info), "%s\\%s", player->client->pers.netname, skin);
+	gi.configstring(CS_PLAYERSKINS + (player - g_edicts - 1), info);
+}
+
 const char *
 Progress_BagSelect(edict_t *player)
 {
@@ -596,11 +697,47 @@ Progress_BagSelect(edict_t *player)
 	profile_t *p = &profiles[player - g_edicts - 1];
 	quartermaster_t *shop = &player->client->quartermaster;
 	int row = shop->row;
+	collection_t *c = &p->collection;
+	collection_t previous = *c;
+	int rewards = Bag_RewardBits(c->owned, c->prestige);
+	int series = shop->bag_series;
+	if (row >= BAG_ARMORY && row < BAG_DONE)
+	{
+		const char *message;
+		if (row >= BAG_STYLE)
+		{
+			unsigned flag = 1u << (row - BAG_STYLE);
+			if (!(Bag_StyleUnlocks(c->owned, rewards) & flag)) return "Milestone locked";
+			unsigned next = c->style ^ flag;
+			if (flag & BAG_TITLES) next &= (~BAG_TITLES | flag);
+			c->style = next;
+			message = next & flag ? "Equipped" : "Removed";
+		}
+		else
+		{
+			int gun = (row - BAG_ARMORY) / BAG_GUN_COLS;
+			int choice = Bag_ColumnPaint(series, (row - BAG_ARMORY) % BAG_GUN_COLS);
+			if (!Bag_CanEquip(c->owned[BAG_WEAPON] | rewards, choice)) return "Unlock the weapon skin";
+			if (c->guns[gun] == choice)
+			{
+				if (!choice) return "Using weapon default";
+				choice = 0;
+			}
+			c->guns[gun] = choice;
+			message = !choice ? "Using weapon default" : choice == BAG_ORIGINAL ? "Original restored" : "Equipped";
+		}
+		Collect(p, player->client);
+		if (!WriteProfile(p, player->client))
+		{
+			*c = previous;
+			return "Save failed";
+		}
+		UpdatePlayerPaint(player);
+		return message;
+	}
 	if (row < 0 || row >= BAG_WALL) return "";
 	qboolean reveal = row > BAG_TOTAL;
 	if (reveal) row -= BAG_TOTAL;
-	collection_t *c = &p->collection;
-	collection_t previous = *c;
 	int cost = 0, *field = NULL;
 	const char *message = "Equipped";
 	if (!row)
@@ -612,19 +749,19 @@ Progress_BagSelect(edict_t *player)
 			if (i < 0) return "Counter full this match";
 			field = level.intermissiontime ? &purchases[i].next_field : &purchases[i].field;
 		}
-		qboolean complete = true;
-		for (int k = 0; k < BAG_SLOTS; ++k)
-			if (c->owned[k] != BAG_MASK) complete = false;
+		int mask = series ? BAG_ALL_DROPS ^ BAG_MASK : BAG_MASK;
+		qboolean complete = Bag_SkinCount(c->owned, mask) == BAG_SLOTS * (series ? BAG_SECOND : BAG_COUNT);
 		if (complete && (!field || *field)) return "Series complete";
-		/* A single roll chooses one of four equally likely slots, then its rarity. */
+		/* A single roll chooses a slot uniformly, then its rarity. */
 		unsigned roll = (unsigned)randk() % (100 * BAG_SLOTS);
-		row = (roll / 100) * BAG_COUNT + Bag_Finish(roll % 100);
+		row = (roll / 100) * BAG_COUNT + (series ? Bag_SecondFinish(roll % 100) : Bag_Finish(roll % 100));
 		cost = BAG_PRICE;
 	}
-	int slot = (row - 1) / BAG_COUNT, paint = (row - 1) % BAG_COUNT + 1;
+	int slot = (row - 1) / BAG_COUNT, paint = (row - 1) % BAG_COUNT + 1 + series * BAG_COUNT;
 	int bit = 1 << (paint - 1);
-	if (!(c->owned[slot] & bit))
+	if (!((c->owned[slot] | rewards) & bit))
 	{
+		if (paint > BAG_DROPS) return paint == BAG_HOLO ? "Finish Series 01" : "Finish original wall";
 		if (!cost)
 		{
 			if (c->pellets < BAG_CRAFT) return "Need 5 pellets";
@@ -670,14 +807,13 @@ Progress_BagSelect(edict_t *player)
 		if (player->client->loadout.ultimate) choices[n++] = FIELD_CHARGE;
 		*field = choices[(unsigned)randk() % n];
 	}
+	if (!rewards && Bag_RewardBits(c->owned, false))
+		message = c->prestige ? "Prestige unlocked!" : "Holographic unlocked!";
 	shop->row = row;
 	if (previous.equipped[slot] != c->equipped[slot])
 	{
-		const char *skin = Progress_BagSkin(player, Info_ValueForKey(player->client->pers.userinfo, "skin"));
-		char info[MAX_QPATH];
-		Com_sprintf(info, sizeof(info), "%s\\%s", player->client->pers.netname, skin);
-		gi.configstring(CS_PLAYERSKINS + (player - g_edicts - 1), info);
-		if (c->equipped[slot] && (slot == BAG_BODY || slot == BAG_TANK) &&
+		UpdatePlayerPaint(player);
+		if (c->equipped[slot] && (slot == BAG_BODY || slot == BAG_TANK || slot == BAG_HELI || slot == BAG_JEEP) &&
 			(DM_IsTeamMatch() || dm_match_mode == MATCH_CTF))
 			return "Saved - team colors on";
 	}
@@ -694,14 +830,18 @@ Progress_BagLayout(edict_t *player, int seconds)
 	if (!BagFieldBonus()) field = FIELD_COSMETIC;
 	quartermaster_t *shop = &player->client->quartermaster;
 	const collection_t *c = &p->collection;
-	char layout[384], status[BAG_OTHER + 1] = "";
-	if (shop->row >= BAG_WALL && shop->row < BAG_DONE) QM_CollectionStatus(player->client, status);
+	char layout[384], status[BAG_OTHER + 1] = "", guns[BAG_GUNS + 1], slots[10 * BAG_SLOTS + 1] = "";
+	if (!c->prestige && EarnedPrestige(c, player->client)) Save(player - g_edicts - 1);
+	if ((shop->row >= BAG_WALL && shop->row < BAG_ARMORY) ||
+		(shop->row >= BAG_STYLE && shop->row < BAG_DONE)) QM_CollectionStatus(player->client, status);
+	ArmoryString(c, guns);
+	for (int j = 0; j < BAG_SLOTS; ++j) Q_strlcat(slots, va(" %d", c->owned[j]), sizeof(slots));
+	for (int j = 0; j < BAG_SLOTS; ++j) Q_strlcat(slots, va(" %d", c->equipped[j]), sizeof(slots));
 	Com_sprintf(layout, sizeof(layout),
-		"quartermaster qmbags %d %d %d %d %d %d %d %d %d %d %d %d %d \"%s\" \"%s\" qmdm ",
+		"quartermaster qmbags %d %d %d %d %d%s \"%s\" \"%s\" \"%s\" %d %d %d qmdm ",
 		shop->row, shop->progress.sprues, c->pellets, field,
 		level.intermissiontime ? Q_max(0, seconds) : player->deadflag ? -1 : -2,
-		c->owned[0], c->owned[1], c->owned[2], c->owned[3],
-		c->equipped[0], c->equipped[1], c->equipped[2], c->equipped[3], shop->feedback, status);
+		slots, shop->feedback, status, guns, shop->bag_series, c->style, c->prestige);
 	gi.WriteByte(svc_layout);
 	gi.WriteString(layout);
 	gi.unicast(player, true);

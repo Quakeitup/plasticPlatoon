@@ -18,7 +18,7 @@ void Pmove(pmove_t *pm)
 	if (expect_zombie)
 		assert(pm->zombie_speed_percent == 140 && pm->zombie_jump_percent == 210);
 	assert(pm->leap == !!(mutation & (1 << MUT_LEAP)));
-	assert(pm->climbing_claw == (expect_zombie && !(mutation & (1 << MUT_TENTACLES))));
+	assert(pm->climbing_claw == (expect_zombie && ultimate != ZULT_MONSTROSITY && !(mutation & (1 << MUT_TENTACLES))));
 	assert(pm->wings == (ultimate == ZULT_WINGS));
 	assert(pm->monstrosity == (ultimate == ZULT_MONSTROSITY));
 	pm->s.origin[0] += pm->cmd.msec;

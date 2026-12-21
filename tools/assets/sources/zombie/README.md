@@ -91,7 +91,7 @@ After changing server-side animation selection, run
 | --- | ---: | --- |
 | body | 2,052 | Player origin with feet at −24. Standard 0–197, swipe 46–53, overhand throw 198–205. |
 | monster | 2,792 | Same origin, standing top near +48. Punch 46–53, throw 198–205 with extension at 202. |
-| claws | 968 | First person. Ready at 0, three cuts crossing the reticle at 3, 9 and 15, recovery at 6, 12 and 18. |
+| claws | 968 | First person. Ready at 0, paired cut framing the reticle at 3, single cuts at 9 and 15, recovery at 6, 12 and 18. |
 | left, right | 484 each | Each hand from the claws assembly shortened at its cuff. Controller grip at origin, 32 units per metre. Ready at 0, strike at 1. |
 | fists | 1,152 | First person. Guard at 0, cross at 3, jab at 9, uppercut at 15. Recovery at 6, 12 and 18. |
 | fist_l, fist_r | 576 each | Monstrosity controller grips. Guard at 0, strike at 1. |

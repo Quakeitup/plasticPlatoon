@@ -29,6 +29,7 @@
 #include "../common/header/pp_json.h"
 #include "header/performance.h"
 #include "header/helicopter_rotor.h"
+#include "header/style_effects.h"
 #include "cl_splitscreen.h"
 #include "header/player_muzzle_points.h"
 #include "header/weapon_model_ads.h"
@@ -262,6 +263,8 @@ CL_AddHelicopterCockpit(const centity_t *body)
 	vec3_t origin, angles;
 	CL_HelicopterPose(body, cl.lerpfrac, origin, angles);
 	entity_t cabin = {.model = cl.helicopter_cockpit, .flags = RF_FULLBRIGHT | RF_NOSHADOW};
+	if (body->current.renderfx & RF_PP_PLAYER_COLOR)
+		cabin.skin = CL_PlayerOwnedModelSkin(CL_ColorClientinfo(body->current.skinnum), "models/vr/cockpit.md2");
 	cabin.angles[YAW] = angles[YAW];
 	VectorCopy(cl.refdef.vieworg, cabin.origin);
 	VectorCopy(cabin.origin, cabin.oldorigin);
@@ -281,6 +284,7 @@ CL_AddHelicopterCockpit(const centity_t *body)
 	for (int i = 0; i < 2; i++)
 	{
 		entity_t needle = cabin;
+		needle.skin = NULL;
 		needle.model = cl.helicopter_needle;
 		needle.angles[ROLL] = PP_AliasRollSign() * sweep[i];
 		VectorMA(cabin.origin, 21.0f, forward, needle.origin);
@@ -791,6 +795,8 @@ CL_AddMount(const centity_t *cent)
 	entity_t part = {0};
 	vec3_t pivot, up;
 
+	const clientinfo_t *owner = state->renderfx & RF_PP_PLAYER_COLOR ? CL_ColorClientinfo(state->skinnum) : NULL;
+	part.skin = CL_PlayerOwnedModelSkin(owner, PP_MOUNT_MODEL);
 	part.flags = RF_GLOW;
 	part.model = cl.model_draw[state->modelindex];
 	VectorCopy(state->origin, part.origin);
@@ -805,6 +811,7 @@ CL_AddMount(const centity_t *cent)
 	part.angles[PITCH] *= -1;
 	part.angles[YAW] += 180;
 	part.model = cl.model_draw[state->modelindex2];
+	part.skin = CL_PlayerOwnedModelSkin(owner, cl.configstrings[CS_MODELS + state->modelindex2]);
 	V_AddEntity(&part);
 }
 
@@ -1571,6 +1578,62 @@ CL_AddObjectives(const short *stats)
 	}
 }
 
+/* Exhaust is attached to the rendered hull, so a second eye or viewport
+ * cannot advance the animation or leave particles behind a hidden vehicle. */
+static void
+CL_VehicleExhaust(const entity_state_t *state, const centity_t *cent, const entity_t *hull)
+{
+	const clientinfo_t *ci = CL_StyleOwner(state->skinnum, BAG_EXHAUST);
+	if (!ci || (state->renderfx & RF_PP_INVISIBLE))
+		return;
+	const char *path = cl.configstrings[CS_MODELS + state->modelindex];
+	int slot;
+	vec3_t port;
+	if (PP_IsPlasticHelicopterBody(path))
+	{
+		slot = BAG_HELI;
+		VectorSet(port, -40.6f, 12, 25.4f);
+	}
+	else if (!strcmp(path, "models/monsters/plastic_tank/hull.md2"))
+	{
+		slot = BAG_TANK;
+		VectorSet(port, -52.5f, 14.4f, 2);
+	}
+	else if (!strcmp(path, "models/vehicles/plastic_jeep/tris.md2"))
+	{
+		slot = BAG_JEEP;
+		VectorSet(port, -38, 12, -7);
+	}
+	else return;
+
+	vec3_t delta, angles, forward, right, up;
+	VectorSubtract(hull->origin, cl.refdef.vieworg, delta);
+	if (DotProduct(delta, delta) > 1024*1024) return;
+	VectorCopy(hull->angles, angles);
+	angles[ROLL] *= PP_AliasRollSign();
+	AngleVectors(angles, forward, right, up);
+	VectorSubtract(cent->current.origin, cent->prev.origin, delta);
+	float length = 8 + Q_min(14, VectorLength(delta));
+	int tint = CL_FinishAccent(ci->paint[slot]);
+	for (int side = -1; side <= 1; side += 2)
+	{
+		vec3_t nozzle;
+		VectorMA(hull->origin, port[0], forward, nozzle);
+		VectorMA(nozzle, side * port[1], right, nozzle);
+		VectorMA(nozzle, port[2], up, nozzle);
+		for (int i = 0; i < 6; i++)
+		{
+			float t = ((cl.time % 40) / 40.f + i) / 6;
+			float sway = sinf((cl.time % 960) * (2*M_PI / 960) - 6*t);
+			vec3_t pos;
+			VectorMA(nozzle, -1 - length*t, forward, pos);
+			VectorMA(pos, side * sway * 3*t, right, pos);
+			pos[2] += 8*t*t;
+			V_AddParticle(pos, i ? tint : 254, .86f * (1 - t));
+		}
+	}
+}
+
 static void
 CL_AddZombieFumes(const entity_t *body, int flags, int number)
 {
@@ -1621,6 +1684,21 @@ CL_AddZombieFumes(const entity_t *body, int flags, int number)
 	}
 }
 
+static void
+CL_ZombieInvisibility(entity_t *ent)
+{
+	ent->flags |= RF_TRANSLUCENT | RF_NOSHADOW;
+	ent->alpha = .11f;
+}
+
+void
+CL_ZombieHands(entity_t *hands, const player_state_t *ps, const clientinfo_t *owner)
+{
+	hands->skin = CL_ZombieGear(owner);
+	if (ps->stats[STAT_DM_ULTIMATE] == ZULT_INVISIBILITY && ps->stats[STAT_DM_CHARGE] < 0)
+		CL_ZombieInvisibility(hands);
+}
+
 /* Apply form changes to this submission only, so the original soldier
  * and weapon skins are intact when players change sides next round. */
 static void
@@ -1640,10 +1718,7 @@ CL_ZombieBody(entity_t *ent, int flags, int number, const clientinfo_t *owner)
 	else if (cl.zombie_skin)
 		ent->skin = cl.zombie_skin;
 	if (flags & RF_PP_INVISIBLE)
-	{
-		ent->flags |= RF_TRANSLUCENT | RF_NOSHADOW;
-		ent->alpha = .11f;
-	}
+		CL_ZombieInvisibility(ent);
 	if ((flags & RF_PP_WINGS) && cl.zombie_wings)
 	{
 		entity_t wings = *ent;
@@ -1653,7 +1728,7 @@ CL_ZombieBody(entity_t *ent, int flags, int number, const clientinfo_t *owner)
 			wings.origin[2] -= 12;
 			wings.oldorigin[2] -= 12;
 		}
-		wings.skin = NULL;
+		wings.skin = CL_ZombieGear(owner);
 		wings.frame = (cl.time / 65) % 8;
 		wings.oldframe = (wings.frame + 7) % 8;
 		wings.backlerp = 1 - (cl.time % 65) / 65.f;
@@ -1665,6 +1740,26 @@ CL_ZombieBody(entity_t *ent, int flags, int number, const clientinfo_t *owner)
 		ent->flags |= RF_FULLBRIGHT;
 	if (flags & RF_PP_FUMES)
 		CL_AddZombieFumes(ent, flags, number);
+}
+
+/* The attachment MD2s use the soldier's full animation table. Inherit both
+ * interpolated poses, including the crouch, and use the model's own skin. */
+static void
+CL_AddSoldierStyle(const entity_state_t *state, const entity_t *body)
+{
+	static const unsigned pieces[] = {BAG_HELMET, BAG_SHADES, BAG_PACK};
+	const clientinfo_t *owner = CL_ColorClientinfo(state->skinnum & PP_PLAYER_SKINNUM_PLAYER_MASK);
+	if (!owner || !(owner->style & (BAG_HELMET | BAG_SHADES | BAG_PACK))) return;
+	int pistol = (state->skinnum & PP_PLAYER_SKINNUM_PISTOL_FLAG) != 0;
+	entity_t piece = *body;
+	piece.skin = NULL;
+	piece.skinnum = 0;
+	piece.flags |= RF_NOSHADOW;
+	for (int i = 0; i < ARRLEN(pieces); ++i)
+	{
+		piece.model = cl.soldier_style[i][pistol];
+		if ((owner->style & pieces[i]) && piece.model) V_AddEntity(&piece);
+	}
 }
 
 void
@@ -1901,6 +1996,13 @@ CL_AddPacketEntities(frame_t *frame)
 						ent.skinnum = 0;
 					}
 				}
+				else if (s1->skinnum >= PP_PROJECTILE_PAINT + 2 &&
+					s1->skinnum <= PP_PROJECTILE_PAINT + 2 * BAG_PRESTIGE + 1 &&
+					(!strncmp(model_path, "models/objects/", 15) || !strncmp(model_path, "models/zombie/", 14)))
+				{
+					ent.skin = CL_ProjectileSkin(model_path, s1->skinnum);
+					ent.skinnum = ent.skin ? 0 : s1->skinnum & 1;
+				}
 				else
 				{
 					ent.skin = CL_EnemyModelSkin(model_path, s1->skinnum, s1->renderfx);
@@ -2022,6 +2124,8 @@ CL_AddPacketEntities(frame_t *frame)
 		{
 			entity_t chute = {0};
 			chute.model = cl.model_draw[s1->modelindex3];
+			chute.skin = CL_PlayerOwnedModelSkin(CL_ColorClientinfo(s1->skinnum & PP_PLAYER_SKINNUM_PLAYER_MASK),
+				PP_PARACHUTE_MODEL);
 			if (s1->number == camera_entity && !CL_MFlashTuneCameraActive())
 			{
 				VectorSubtract(cl.refdef.vieworg, frame->playerstate.viewoffset, chute.origin);
@@ -2102,6 +2206,8 @@ CL_AddPacketEntities(frame_t *frame)
 		if (s1->modelindex > 0 && s1->modelindex < MAX_MODELS &&
 			!Q_stricmp(cl.configstrings[CS_MODELS + s1->modelindex], PP_FIRECRACKER_MODEL))
 			CL_FirecrackerLight(&ent, s1->number);
+		if ((s1->renderfx & RF_PP_PLAYER_COLOR) && s1->modelindex > 0 && s1->modelindex < MAX_MODELS)
+			CL_VehicleExhaust(s1, cent, &ent);
 
 		PP_ApplySoldierBodyTrial(s1, &ent);
 		if (s1->modelindex == 255 && (renderfx & RF_PP_INFECTED))
@@ -2112,6 +2218,8 @@ CL_AddPacketEntities(frame_t *frame)
 		}
 		/* add to refresh list */
 		V_AddEntity(&ent);
+		if (s1->modelindex == 255 && !(s1->renderfx & (RF_PP_INFECTED | RF_PP_MONSTER | RF_USE_DISGUISE | RF_BEAM)))
+			CL_AddSoldierStyle(s1, &ent);
 
 		/* Submit a separate shell at the interpolated pose so the ordinary
 		 * body and any linked gun retain normal depth in every viewport. */
@@ -2404,11 +2512,6 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops, entity_t *view_w
 	{
 		return;
 	}
-	if (ps->gunindex > 0 && ps->gunindex < MAX_MODELS)
-	{
-		gun.skin = CL_PlayerWeaponSkin(CL_ColorClientinfo(CL_CameraClientNum(ps)),
-			cl.configstrings[CS_MODELS + ps->gunindex]);
-	}
 
 	/* Local turns should start and settle with input. Spectators and
 	 * recorded views keep the original server-authored motion. */
@@ -2586,8 +2689,11 @@ CL_AddViewWeapon(player_state_t *ps, const player_state_t *ops, entity_t *view_w
 		base_origin, base_angles, gun.origin, gun.angles);
 
 	gun.flags = RF_MINLIGHT | RF_DEPTHHACK | RF_WEAPONMODEL;
+	const clientinfo_t *owner = CL_ColorClientinfo(CL_CameraClientNum(ps));
 	if (PP_InfectedView(ps->stats))
-		gun.skin = CL_ZombiePaint(CL_ColorClientinfo(CL_CameraClientNum(ps)));
+		CL_ZombieHands(&gun, ps, owner);
+	else if (ps->gunindex > 0 && ps->gunindex < MAX_MODELS)
+		gun.skin = CL_PlayerWeaponSkin(owner, cl.configstrings[CS_MODELS + ps->gunindex]);
 	gun.backlerp = 1.0f - gun_lerp;
 	if (dual)
 	{

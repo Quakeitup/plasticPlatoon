@@ -109,7 +109,7 @@ static void
 R_ReleaseColorPicture(void *ptr)
 {
 	image_t *image = ptr;
-	if (image->type != it_pic || !PP_IsColorADSPicture(image->name)) return;
+	if (image->type != it_pic || !PP_IsCachedPicture(image->name)) return;
 	free(image->pixels[0]);
 	ImageHash_Remove((int)(image - r_images));
 	memset(image, 0, sizeof(*image));

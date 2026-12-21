@@ -87,11 +87,12 @@ On either side, press **Enter** or open the match menu and choose
 **Quartermaster** to edit both loadouts. Changes apply on your next spawn
 on the corresponding side. You can also shop on the death screen and
 after match awards. The default zombie kit allows **two mutations and one
-zombie ultimate**.
+zombie ultimate**. The [Z-Gear tab](zombies.md#zombie-upgrades) offers
+five permanent upgrades that apply while infected.
 
 **Clawed Feet** unlocks unlimited climbing and wall-running. **Tentacles**
 upgrades the Climbing Claw to fire instantly and grab survivors.
-**Volatile Spores** gives you two splatter grenades per life.
+**Volatile Spores** gives you one splatter grenade per life.
 See [Zombies loadouts](zombies.md)
 for the full catalog, prices and controls.
 
@@ -109,6 +110,8 @@ server settings includes both values in `admin.cfg`.
 
 The player with the most points wins the Zombies match. Each enemy frag
 earns 1 point on either side. You keep your points when you turn.
+Infections pay **10 Sprues**. An opening zombie earns **10 extra Sprues**
+for scoring the first credited infection of the round.
 If the timer runs out, each living human earns **5 extra points and 25
 Sprues** by default. Zombies win the round by infecting everyone. That
 earns no group bonus. The zombie HUD counts personal infections separately.
@@ -390,6 +393,10 @@ Bots have to react again after losing sight of an opponent. All four settings
 use the same movement, pickup and weapon rules. In Zombies, higher difficulties
 favor direct climbs over long detours to jump pads. Hard and Brutal hunters
 also look for alternate landing spots when another zombie is climbing the same edge.
+
+On Play Room, bots watch the locomotive and freight cars as they turn.
+They can brake before crossing the tracks or sidestep if they are already
+in the train's path. A bot riding a car can stay aboard.
 
 In deathmatch, bots rank destinations by their current inventory, health,
 weapon preferences, and estimated travel distance. A bot can plan up to two

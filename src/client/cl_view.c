@@ -465,6 +465,12 @@ CL_PrepRefresh(void)
 	}
 
 	CL_LoadClientinfo(&cl.baseclientinfo, "unnamed\\soldier/green");
+	cl.soldier_style[0][0] = R_RegisterModel("models/objects/soldier_style/helmet.md2");
+	cl.soldier_style[0][1] = R_RegisterModel("models/objects/soldier_style/helmet_pistol.md2");
+	cl.soldier_style[1][0] = R_RegisterModel("models/objects/soldier_style/shades.md2");
+	cl.soldier_style[1][1] = R_RegisterModel("models/objects/soldier_style/shades_pistol.md2");
+	cl.soldier_style[2][0] = R_RegisterModel("models/objects/soldier_style/pack.md2");
+	cl.soldier_style[2][1] = R_RegisterModel("models/objects/soldier_style/pack_pistol.md2");
 	/* A role material outside the selectable player color palette. */
 	cl.zombie_skin = R_RegisterSkin("models/players/zombie.png");
 	cl.zombie_body = R_RegisterModel("models/zombie/body.md2");

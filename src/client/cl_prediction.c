@@ -251,10 +251,10 @@ CL_ReplayMovement(pmove_t *pm, int ack, int current, const usercmd_t *cmds,
 		pm->zombie_jump_percent = Q_clamp(atoi(cl.configstrings[CS_ZOMBIE_JUMP]), 0, 500);
 	}
 	pm->leap = pm->zombie && (stats[STAT_DM_PERKS] & (1 << MUT_LEAP));
-	pm->climbing_claw = pm->zombie && !(stats[STAT_DM_PERKS] & (1 << MUT_TENTACLES));
 	int active = pm->zombie && stats[STAT_DM_CHARGE] < 0 ? stats[STAT_DM_ULTIMATE] : ZULT_NONE;
 	pm->wings = active == ZULT_WINGS;
 	pm->monstrosity = active == ZULT_MONSTROSITY;
+	pm->climbing_claw = pm->zombie && !pm->monstrosity && !(stats[STAT_DM_PERKS] & (1 << MUT_TENTACLES));
 	for (int seq = ack + 1; seq <= current; ++seq)
 	{
 		int index = seq & (CMD_BACKUP - 1);

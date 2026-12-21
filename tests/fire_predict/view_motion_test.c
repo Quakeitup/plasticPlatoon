@@ -20,6 +20,8 @@ qboolean CL_FirePredict_GunFrame(int index, int *frame, int *old, float *lerp)
 }
 const pp_ladder_aim_t *CL_LadderAim(void) { return NULL; }
 const clientinfo_t *CL_ColorClientinfo(int playernum) { (void)playernum; return NULL; }
+struct image_s *CL_ZombieGear(const clientinfo_t *ci) { (void)ci; return NULL; }
+struct image_s *CL_ZombiePaint(const clientinfo_t *owner) { (void)owner; return NULL; }
 struct image_s *CL_PlayerWeaponSkin(const clientinfo_t *owner, const char *model)
 {
 	(void)owner; (void)model;

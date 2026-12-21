@@ -228,7 +228,7 @@ GrappleAvailable(edict_t *player, const pmove_state_t *state)
 {
 	gclient_t *client = player->client;
 
-	return (DM_IsZombie(player) || (DM_HasPerk(player, PERK_GRAPPLING_HOOK) &&
+	return (Z_CanGrapple(player) || (DM_HasPerk(player, PERK_GRAPPLING_HOOK) &&
 		client->pers.inventory[ITEM_INDEX(FindItem("Grappling Hook"))] > 0)) &&
 		state->pm_type == PM_NORMAL && !(state->pm_flags &
 			(PMF_ON_LADDER | PMF_TIME_TELEPORT | PMF_TIME_WATERJUMP)) &&
@@ -307,7 +307,7 @@ DM_MobilityTraits(const edict_t *player, pmove_t *pm)
 		pm->zombie_jump_percent = DM_ModeValue(MR_ZOMBIE_JUMP);
 	}
 	pm->leap = pm->zombie && Z_HasMutation(player, MUT_LEAP);
-	pm->climbing_claw = pm->zombie && !Z_HasMutation(player, MUT_TENTACLES);
+	pm->climbing_claw = Z_CanGrapple(player) && !Z_HasMutation(player, MUT_TENTACLES);
 	pm->wings = pm->zombie && Z_Active(player, ZULT_WINGS);
 	pm->monstrosity = pm->zombie && Z_Active(player, ZULT_MONSTROSITY);
 }

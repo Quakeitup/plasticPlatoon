@@ -149,13 +149,20 @@ CL_ColorModelPath(const char *model_path, const char *color, int skin,
 }
 
 static const char *
+CL_Finish(const clientinfo_t *ci, int paint)
+{
+	static const char *const keys[BAG_PRESTIGE + 1] = {
+		NULL, "bag01", "bag02", "bag03", "bag04", "bag05", "bag06", "bag07", "bag08",
+		"bag09", "bag10", "bag11", "bag12", "bag13", "bag14", "bag15", "bag16"
+	};
+	if (paint > 0 && paint <= BAG_PRESTIGE) return keys[paint];
+	return ci && ci->weaponcolor[0] ? ci->weaponcolor : "green";
+}
+
+static const char *
 CL_Paint(const clientinfo_t *ci, int slot)
 {
-	static const char *const keys[BAG_COUNT + 1] = {
-		NULL, "bag01", "bag02", "bag03", "bag04", "bag05", "bag06", "bag07", "bag08"
-	};
-	if (ci && slot >= 0 && ci->paint[slot]) return keys[ci->paint[slot]];
-	return ci && ci->weaponcolor[0] ? ci->weaponcolor : "green";
+	return CL_Finish(ci, ci && slot >= 0 ? ci->paint[slot] : 0);
 }
 
 struct image_s *
@@ -166,6 +173,22 @@ CL_ZombiePaint(const clientinfo_t *ci)
 	Com_sprintf(path, sizeof(path), "models/zombie/colors/plastic_%s.png", CL_Paint(ci, BAG_ZOMBIE));
 	color_image_t *entry = CL_ColorImage(path, false);
 	return entry ? entry->image : NULL;
+}
+
+static struct image_s *
+CL_ZombieAttachment(int finish)
+{
+	if (finish < 1 || finish > BAG_PRESTIGE) return NULL;
+	char path[MAX_QPATH];
+	Com_sprintf(path, sizeof(path), "models/zombie/colors/appendages_%s.png", CL_Finish(NULL, finish));
+	color_image_t *entry = CL_ColorImage(path, false);
+	return entry ? entry->image : NULL;
+}
+
+struct image_s *
+CL_ZombieGear(const clientinfo_t *ci)
+{
+	return ci ? CL_ZombieAttachment(ci->paint[BAG_ZOMBIE]) : NULL;
 }
 
 static struct image_s *
@@ -190,25 +213,79 @@ struct image_s *
 CL_PlayerOwnedModelSkin(const clientinfo_t *ci, const char *model_path)
 {
 	static const char tank[] = "models/monsters/plastic_tank/";
-	int slot = model_path && !strncmp(model_path, tank, sizeof(tank) - 1) ? BAG_TANK : -1;
+	if (!model_path) return NULL;
+	int slot = -1;
+	if (!strncmp(model_path, tank, sizeof(tank) - 1)) slot = BAG_TANK;
+	else if (!strcmp(model_path, "models/vehicles/plastic_jeep/tris.md2")) slot = BAG_JEEP;
+	else if (!strcmp(model_path, PP_PARACHUTE_MODEL)) slot = BAG_CHUTE;
+	else if (!strcmp(model_path, PP_MOUNT_MODEL) ||
+		!strcmp(model_path, "models/weapons/g_chain/tris.md2")) slot = BAG_MOUNT;
+	else if (!strcmp(model_path, "models/vr/cockpit.md2")) slot = BAG_HELI;
+	if (slot >= 0 && slot != BAG_TANK && slot != BAG_JEEP && (!ci || !ci->paint[slot])) return NULL;
 	return CL_PaintedModel(model_path, CL_Paint(ci, slot));
+}
+
+/* A projectile keeps its launch paint if its owner disconnects or changes kit.
+ * The low bit still selects the armed mine atlas, even on a missing material. */
+struct image_s *
+CL_ProjectileSkin(const char *model_path, int skinnum)
+{
+	char path[MAX_QPATH];
+	int finish = (skinnum & ~PP_PROJECTILE_PAINT) >> 1;
+	if (!strcmp(model_path, "models/zombie/spore.md2") || !strcmp(model_path, "models/zombie/boulder.md2"))
+		return CL_ZombieAttachment(finish);
+	if (finish < 1 || finish > BAG_PRESTIGE ||
+		!CL_ColorModelPath(model_path, CL_Finish(NULL, finish), skinnum & 1, path, sizeof(path))) return NULL;
+	color_image_t *entry = CL_ColorImage(path, false);
+	return entry ? entry->image : NULL;
+}
+
+static int
+CL_GunForModel(const char *path)
+{
+	/* Both the view weapon and the soldier attachment use the same choice. */
+#define WEAPON(view, held) {"models/weapons/v_" view "/tris.md2", "players/soldier/w_" held ".md2"}
+	static const char *const models[BAG_GUNS][2] = {
+		[BAG_GUN_M9] = WEAPON("blast", "blaster"),
+		[BAG_GUN_M16] = WEAPON("machn", "machinegun"),
+		[BAG_GUN_SMG] = WEAPON("smg", "smg"),
+		[BAG_GUN_SHOTGUN] = WEAPON("shotg", "shotgun"),
+		[BAG_GUN_SUPER] = WEAPON("shotg2", "sshotgun"),
+		[BAG_GUN_THUNDER] = WEAPON("thunderhead", "thunderhead"),
+		[BAG_GUN_M60] = WEAPON("chain", "chaingun"),
+		[BAG_GUN_SNIPER] = WEAPON("rail", "railgun"),
+		[BAG_GUN_GL] = WEAPON("launch", "glauncher"),
+		[BAG_GUN_RL] = WEAPON("rocket", "rlauncher"),
+		[BAG_GUN_FLAME] = WEAPON("hyperb", "hyperblaster"),
+		[BAG_GUN_MORTAR] = WEAPON("bfg", "bfg"),
+		[BAG_GUN_KNIFE] = WEAPON("knife", "knife"),
+		[BAG_GUN_GRENADE] = {"models/weapons/v_handgr/tris.md2", "models/vr/grenade.md2"}
+	};
+#undef WEAPON
+	if (!strcmp(path, "players/soldier/weapon.md2")) return BAG_GUN_M16;
+	if (!strcmp(path, "models/objects/grapple/hook.md2") ||
+		!strcmp(path, "models/objects/grapple/rope.md2")) return BAG_GUN_HOOK;
+	for (int i = 0; i <= BAG_GUN_GRENADE; ++i)
+		if (!strcmp(path, models[i][0]) || !strcmp(path, models[i][1])) return i;
+	return -1;
 }
 
 struct image_s *
 CL_PlayerWeaponSkin(const clientinfo_t *ci, const char *model_path)
 {
-	if (!model_path ||
-		(strncmp(model_path, "models/weapons/v_", 17) &&
-		 strncmp(model_path, "players/soldier/", 16))) return NULL;
-	if (strstr(model_path, "/tris_pistol.md2") ||
-		!strcmp(model_path, "players/soldier/tris.md2")) return NULL;
+	if (!model_path) return NULL;
+	int id = CL_GunForModel(model_path);
+	if (id < 0) return NULL;
+	int paint = ci ? Bag_GunPaint(ci->paint[BAG_WEAPON], ci->paint[BAG_SLOTS + id]) : 0;
+	if (!paint && (id == BAG_GUN_HOOK || !strcmp(model_path, "models/vr/grenade.md2"))) return NULL;
+	const char *gun = CL_Finish(ci, paint);
 	/* First-person MD2s share an atlas with the hands. Third-person
 	 * weapons are separate meshes and only need the weapon finish. */
 	if (!strncmp(model_path, "models/weapons/v_", 17) && ci &&
-		(ci->paint[BAG_BODY] || ci->paint[BAG_WEAPON]))
+		(ci->paint[BAG_BODY] || paint))
 	{
 		char mix[MAX_QPATH];
-		const char *hands = CL_Paint(ci, BAG_BODY), *gun = CL_Paint(ci, BAG_WEAPON);
+		const char *hands = CL_Paint(ci, BAG_BODY);
 		const char *slash = strrchr(model_path, '/');
 		if (strcmp(slash, "/tris.md2") || !strcmp(hands, gun))
 			return CL_PaintedModel(model_path, gun);
@@ -218,7 +295,7 @@ CL_PlayerWeaponSkin(const clientinfo_t *ci, const char *model_path)
 		if (entry && entry->image) return entry->image;
 		return CL_PaintedModel(model_path, gun);
 	}
-	return CL_PaintedModel(model_path, CL_Paint(ci, BAG_WEAPON));
+	return CL_PaintedModel(model_path, gun);
 }
 
 struct image_s *
@@ -240,7 +317,7 @@ struct image_s *
 CL_HelicopterPilotSkin(int playernum)
 {
 	const clientinfo_t *ci = CL_ColorClientinfo(playernum);
-	const char *color = ci->weaponcolor;
+	const char *color = CL_Paint(ci, BAG_HELI);
 	const char *directory = "models/monsters/plastic_helicopter/colors/";
 	char path[MAX_QPATH];
 	color_image_t *entry;

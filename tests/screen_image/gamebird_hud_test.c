@@ -338,6 +338,15 @@ static void test_loadout(void)
     assert(strstr(rendered_text, "Mutations 2/2") && strstr(rendered_text, "Z-ULTS"));
     assert(strstr(rendered_text, "1-5 TABS") && strstr(rendered_text, "PERKS"));
     setup(1152, 648);
+    SCR_QuartermasterPurchase("quartermaster qmzup 00010 xv 16 qmdm qmbuy 3 1 60 10 ", &cl.qm_purchase);
+    assert(cl.qm_purchase.upgrade == QM_REANIMATION);
+    char zombie_gear[] = "qmzup 00000 xv 16 yv 32 string2 \"10 Sprues\" "
+        "yv 117 string2 \"> Reanimation             0>I     50\" "
+        "yv 155 string \"Respawn reduction   +0% -> +4%\" yv 192 string \"  Ready\" qmdm qmrules 127 55555 ";
+    SCR_QMDrawMenu(zombie_gear, &cl.qm_purchase, 0, 0, 1152, 648, true, false);
+    assert(strstr(rendered_text, "Z-GEAR") && strstr(rendered_text, "+20%"));
+    assert(!strcmp(portrait, "pp_qm_mut_feast.jpg"));
+    setup(1152, 648);
     char zombie_ults[] = "qmzults xv 16 yv 32 string2 \"10 Sprues\" "
         "yv 114 string2 \"> Quantum Tunneling           250 *\" "
         "yv 169 string \"Fire a spore. Teleport on impact.\" "

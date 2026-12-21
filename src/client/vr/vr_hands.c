@@ -131,6 +131,7 @@ VR_AddHands(refdef_t *scene, XrVector3f head, float yaw, const vec3_t center)
 		{
 			ent.frame = ent.oldframe = squeezed || ps->gunframe != 0;
 			if (!claws[hand]) ent.flags |= RF_PP_INFECTED;
+			CL_ZombieHands(&ent, ps, claws[hand] ? owner : NULL);
 		}
 		else
 		{
@@ -148,8 +149,7 @@ VR_AddHands(refdef_t *scene, XrVector3f head, float yaw, const vec3_t center)
 		VectorCopy(ent.origin, ent.oldorigin);
 		ent.frame = ent.oldframe = 0;
 		ent.model = held->model;
-		/* The standalone wand uses the view atlas. The small prop keeps
-		 * its pickup atlas, which has no team override. */
+		/* The standalone wand uses the view atlas. The grenade has its own atlas. */
 		ent.skin = CL_PlayerWeaponSkin(owner, !strcmp(held->model_path, "models/vr/wand.md2") ?
 			held->view_path : held->model_path);
 		scene->entities[scene->num_entities++] = ent;

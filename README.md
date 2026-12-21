@@ -262,13 +262,28 @@ that slot. Press **Esc** or **B** on the controller to return to play.
 
 * **C** or controller **X** switches between the skin grid and **All Unlocks**.
   Question marks hide missing rewards. Checkmarks show equipped items. The
-  percentage counts all rewards available under the server's rules.
+  standard wall tracks 173 items, including 112 skins. Disabled offers
+  on custom servers don't count toward 100%.
+* **G** or the **left trigger** opens the **Armory**. Set the default on
+  the Weapon row, then pick individual finishes for 16 weapons and tools.
+  **Auto** follows the default and **Base** keeps that weapon's original look.
+  Every weapon finish you own is available across the Armory.
 * **B** on the keyboard or **Y** on a controller opens **Blind Bags**.
-  Each 25-Sprue bag contains a random soldier, weapon, tank or zombie skin.
-  Five duplicate pellets let you craft a specific missing skin.
+  Each bag costs 25 Sprues. Use **R** or **right stick click** to switch
+  between Series 01 (64 skins) and Series 02 (48 skins). The first page
+  covers Soldier, Weapon, Tank and Zombie. Move down past Zombie for
+  Helicopter, Jeep, Parachute and Mounted M60.
+  Five duplicate pellets let you craft a missing bag skin from either series.
+* **V** or **left stick click** opens the **Style Locker**. Every four skins,
+  up through 24, unlocks a new accessory or effect. You can toggle each
+  one separately. Set `cl_stylefx 0` to hide all cosmetic effects locally.
+* Finish Series 01 to earn **Holographic** and the **Collector** title.
+  Complete the original wall (125 items under standard rules) to earn
+  **Prestige** and **Marshal**. Equip the two bonus finishes in the last
+  two columns of Series 02. Equip a title and its badge in the Style Locker.
 * In free-for-all, the first bag each match also grants a one-use bonus
   on your next spawn. Other modes award cosmetics only. Team uniforms
-  and tank colors take priority in team matches.
+  and vehicle colors take priority in team matches.
 
 Standard servers save your collection and equipped skins with your wallet.
 See [drop chances and controls](tools/blind_bags/README.md) for details.

@@ -1357,18 +1357,19 @@ typedef enum
 	QM_PAGE_MUTATIONS,
 	QM_PAGE_ZOMBIE_ULTIMATES,
 	QM_PAGE_BAGS,
+	QM_PAGE_ZOMBIE_UPGRADES,
 	QM_PAGE_COUNT
 } qm_page_t;
 
 /* The qmrules layout mask and numbered tab shortcuts use this order. */
-enum { QM_DM_TABS = 6, QM_MUTATION_SLOTS = 2 };
+enum { QM_DM_TABS = 7, QM_MUTATION_SLOTS = 2 };
 
 static inline qm_page_t
 QM_DMPage(int index)
 {
 	static const qm_page_t pages[QM_DM_TABS] = {
 		QM_PAGE_PERKS, QM_PAGE_ULTIMATES, QM_PAGE_UPGRADES, QM_PAGE_MUTATIONS, QM_PAGE_ZOMBIE_ULTIMATES,
-		QM_PAGE_BAGS
+		QM_PAGE_BAGS, QM_PAGE_ZOMBIE_UPGRADES
 	};
 	return pages[index];
 }
@@ -1393,6 +1394,24 @@ enum
 	QM_LUCKY_SOLDIER = QM_ORDNANCE
 };
 
+/* Both upgrade pages use five rows. Keep the original indices for
+ * campaign saves, human loadouts and collection artwork. */
+enum
+{
+	QM_THICK_SKIN = QM_UPGRADE_COUNT,
+	QM_SHARP_CLAWS,
+	QM_PUTREFACTION,
+	QM_REANIMATION,
+	QM_SCAVENGER,
+	QM_TRACK_COUNT
+};
+
+static inline int
+QM_Track(int page, int row)
+{
+	return page == QM_PAGE_ZOMBIE_UPGRADES ? QM_THICK_SKIN + row : row;
+}
+
 enum { QM_CAMPAIGN_TIERS = 4, QM_DM_TIERS = 5 };
 
 /* Cumulative bonuses for both gameplay and the multiplayer shop preview.
@@ -1400,12 +1419,17 @@ enum { QM_CAMPAIGN_TIERS = 4, QM_DM_TIERS = 5 };
 static inline int
 QM_DMUpgradeBonus(int upgrade, int tier)
 {
-	static const int bonus[QM_UPGRADE_COUNT][QM_DM_TIERS + 1] = {
+	static const int bonus[QM_TRACK_COUNT][QM_DM_TIERS + 1] = {
 		[QM_HEALTH]         = {0,  5, 15, 30,  50,  75},
 		[QM_ARMOR]          = {0,  5, 15, 30,  50,  75},
 		[QM_BANDOLIER]      = {0, 10, 25, 45,  70, 100},
 		[QM_FIELD_TRAINING] = {0,  5, 15, 30,  50,  75},
-		[QM_LUCKY_SOLDIER]  = {0, 10, 25, 50, 100, 200}
+		[QM_LUCKY_SOLDIER]  = {0, 10, 25, 50, 100, 200},
+		[QM_THICK_SKIN]     = {0,  5, 10, 15,  20,  25},
+		[QM_SHARP_CLAWS]    = {0,  1,  2,  3,   4,   5},
+		[QM_PUTREFACTION]   = {0,  2,  4,  6,   8,  10},
+		[QM_REANIMATION]    = {0,  4,  8, 12,  16,  20},
+		[QM_SCAVENGER]      = {0,  2,  4,  6,   8,  10}
 	};
 	return bonus[upgrade][tier];
 }
@@ -1913,6 +1937,9 @@ PP_TeamFromColor(const char *color)
 #define PP_PLAYER_SKINNUM_WEAPON_SHIFT 8
 #define PP_PLAYER_SKINNUM_WEAPON_MASK 0x0000003f
 #define PP_PLAYER_SKINNUM_PISTOL_FLAG 0x00004000
+
+/* Painted projectiles carry their launch finish in bits 1..5 and mine state in bit 0. */
+#define PP_PROJECTILE_PAINT 0x100
 
 /* non-player entity skinnum flag: force gib skin override to ".../player.png" */
 #define PP_GIB_PLAYER_SKIN_OVERRIDE 0x20000000

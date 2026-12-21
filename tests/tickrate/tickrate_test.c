@@ -915,6 +915,84 @@ CheckRailVehicle(qboolean helicopter, rail_vehicle_test_t scenario)
 }
 
 static void
+CheckRailBotRider(void)
+{
+	Start();
+	Bot_ResetLevel();
+	crusher = RailCar(-320, "*2");
+	/* Ride the low deck ahead of the raised cab. The bot overlaps the
+	 * locomotive's bounds, but it is already safely aboard. */
+	VectorSet(player->s.origin, -288, -640, 70.125f);
+	Link(player);
+	Frames(0.7f, 0, 0);
+	assert(player->groundentity == crusher);
+	player->svflags |= SVF_BOT;
+	ge->RunFrame();
+	assert(player->groundentity == crusher && fabsf(player->velocity[1]) < 5);
+	player->svflags &= ~SVF_BOT;
+	Bot_ClientRemoved(player);
+	crusher = NULL;
+}
+
+static void
+CheckRailDodge(qboolean blocked, qboolean crossing)
+{
+	Start();
+	Bot_ResetLevel();
+	edict_t *rear = RailCar(-32, "*1");
+	crusher = RailCar(128, "*2");
+	rear->teamchain = crusher;
+	rear->teammaster = crusher->teammaster = rear;
+	crusher->flags |= FL_TEAMSLAVE;
+	Frames(0.5f, 0, 0);
+	player->svflags |= SVF_BOT;
+	player->client->spawn_protect_framenum = 0;
+	player->die = RailDeath;
+	player->takedamage = DAMAGE_YES;
+	player->groundentity = world;
+	player->groundentity_linkcount = world->linkcount;
+	if (crossing)
+	{
+		/* A pickup beyond the tracks gives the bot a reason to resume. */
+		player->client->v_angle[YAW] = 90;
+		edict_t *item = G_Spawn();
+		item->classname = "weapon_rocketlauncher";
+		VectorSet(item->s.origin, crusher->s.origin[0] + 144, -420, 32);
+		SpawnItem(item, FindItemByClassname(item->classname));
+	}
+	/* Start in the lane or approach a crossing at full speed. */
+	VectorSet(player->s.origin, crusher->s.origin[0] + 144, crossing ? -760 : -632, 24.125f);
+	VectorSet(player->velocity, 0, crossing ? 300 : 0, 0);
+	Link(player);
+	const box_t fence = {{180, -590, 0}, {400, -560, 96}, CONTENTS_SOLID};
+	wall = blocked ? &fence : NULL;
+	for (int ms = 0; ms < 400; ms += frame_msec)
+		ge->RunFrame();
+	assert(!player->deadflag);
+	if (crossing)
+		assert(player->s.origin[1] < -704);
+	else if (blocked)
+		assert(player->s.origin[1] < -696);
+	else
+		assert(player->s.origin[1] > -584);
+	if (crossing)
+	{
+		/* The trace fixture models one solid car at a time. */
+		crusher = rear;
+		for (int ms = 0; ms < 5000 && player->s.origin[1] < -540; ms += frame_msec)
+			ge->RunFrame();
+		assert(player->s.origin[1] >= -540 && !player->deadflag);
+	}
+	/* Let the nose pass the position the bot reached. */
+	player->svflags &= ~SVF_BOT;
+	Bot_ClientRemoved(player);
+	Frames(0.4f, 0, 0);
+	assert(!player->deadflag);
+	wall = NULL;
+	crusher = NULL;
+}
+
+static void
 CheckRailCars(void)
 {
 	for (int ms = 100; ms >= 25; ms /= 2)
@@ -957,8 +1035,16 @@ CheckRailCars(void)
 		float previous = 0;
 		for (int i = 0; i < 31000 / ms; i++)
 		{
-			vec3_t forward, delta;
+			vec3_t forward, delta, predicted;
+			float heading = G_RailcarAhead(car, g_frametime, predicted);
 			Frame(0, 0);
+			/* The predictor must follow all four bends and wrap at the seam. */
+			if (level.time >= leader->timestamp)
+			{
+				VectorSubtract(predicted, car->s.origin, delta);
+				assert(VectorLength(delta) < 0.25f);
+				assert(fabsf(remainderf(heading - car->s.angles[YAW], 360)) < 0.1f);
+			}
 			assert(player->groundentity == car && player->health > 0);
 			assert(player->groundentity_linkcount == car->linkcount);
 			AngleVectors(car->s.angles, forward, NULL, NULL);
@@ -983,6 +1069,10 @@ CheckRailCars(void)
 		assert(turns == 4);
 		crusher = NULL;
 
+		CheckRailBotRider();
+		CheckRailDodge(false, false);
+		CheckRailDodge(true, false);
+		CheckRailDodge(false, true);
 		CheckRailContact(true, 49, 24.125f, false);   /* freight front */
 		CheckRailContact(false, 145, 70.125f, false); /* riding against cab */
 		CheckRailContact(false, 145, 110, false);     /* falling past cab */
@@ -1119,6 +1209,7 @@ main(void)
 	puts("A blocked mover crushes as often at 10, 20 and 40 Hz");
 	CheckRailCars();
 	puts("Tank and helicopter run-overs and railcar destruction passed at 10/20/40 Hz");
+	puts("Bots dodge around a fence, wait, cross and ride at 10/20/40 Hz");
 	puts("Railcars carry riders and pickups, preserve jump momentum and advance through collisions at 10/20/40 Hz");
 	CheckPlayroomSounds();
 	puts("Playroom launch sounds, hidden health respawn and locomotive audio passed");

@@ -43,7 +43,8 @@ static struct
 	int site_items[MAX_EDICTS];
 	int site_count, site, hill_color, control_ticks, controller;
 	int phase, deadline, remaining, completed, hill_started;
-	qboolean opening;
+	qboolean opening, infection_scored;
+	qboolean initial_zombie[MAX_CLIENTS];
 	cvar_t *roundlimit, *hilltime, *overrides[MR_COUNT];
 	int round_rules[MR_COUNT];
 	qboolean hill_starts;
@@ -138,7 +139,7 @@ DM_ZombieSpawn(edict_t *player)
 	if ((player->svflags & SVF_BOT) && client->deathmatch_round.in_round &&
 		!client->deathmatch_round.verifying_navigation)
 		QM_BotZombieShop(player, true);
-	int health = DM_ModeValue(MR_ZOMBIE_HEALTH);
+	int health = DM_ModeValue(MR_ZOMBIE_HEALTH) + QM_ZombieBonus(client, QM_THICK_SKIN);
 	player->health = player->max_health = health;
 	client->pers.health = client->pers.max_health = health;
 	memset(client->pers.inventory, 0, sizeof(client->pers.inventory));
@@ -150,7 +151,7 @@ DM_ZombieSpawn(edict_t *player)
 	round->ultimate_end = round->zombie_active = 0;
 	round->throw_frame = round->claw_frame = round->lunge_frame = 0;
 	round->lunge_hold = round->lunge_recovery = round->rage_swing = 0;
-	round->spores = Z_HasMutation(player, MUT_VOLATILE_SPORES) ? 2 : 0;
+	round->spores = Z_HasMutation(player, MUT_VOLATILE_SPORES) ? 1 : 0;
 	if (Z_HasMutation(player, MUT_CARAPACE))
 		client->pers.inventory[ITEM_INDEX(FindItem("Jacket Armor"))] = 50;
 	DM_LoadoutSpawn(player);
@@ -379,6 +380,12 @@ DM_RoundLimitHit(void)
 }
 
 qboolean
+DM_ZombieRoundOver(void)
+{
+	return dm_match_mode == MATCH_ZOMBIES && match.phase == ROUND_OVER;
+}
+
+qboolean
 DM_OpeningCountdown(void)
 {
 	return match.opening;
@@ -452,8 +459,24 @@ DM_ModeLeave(edict_t *ent)
 	if (dm_match_mode == MATCH_CTF) DropFlag(ent);
 	ent->client->deathmatch_round.in_round = false;
 	ent->client->deathmatch_round.infected = false;
+	if (dm_match_mode == MATCH_ZOMBIES)
+		match.initial_zombie[ent - g_edicts - 1] = false;
 	if (match.survivor == ent) match.survivor = NULL;
 	if (match.last_infected == ent) match.last_infected = NULL;
+}
+
+/* Called before the victim changes sides. A hazard can turn a survivor
+ * without claiming the first credited infection of the round. */
+int
+DM_FragSprues(const edict_t *player, const edict_t *victim)
+{
+	if (!DM_InfectedInPlay(player) || !victim || !victim->client ||
+		!victim->client->deathmatch_round.in_round || DM_IsZombie(victim))
+		return 5;
+	int reward = DM_ModeValue(MR_ZOMBIE_INFECTION_SPRUES);
+	if (!match.infection_scored && match.initial_zombie[player - g_edicts - 1])
+		reward += DM_ModeValue(MR_ZOMBIE_FIRST_BONUS);
+	return reward;
 }
 
 /* Score the frag before DM_ModeDeath converts the victim. */
@@ -482,6 +505,7 @@ DM_ModeDeath(edict_t *ent, edict_t *attacker)
 		r->infected = true;
 		if (attacker && attacker != ent && Playing(attacker) && attacker->client->deathmatch_round.infected)
 		{
+			match.infection_scored = true;
 			attacker->client->deathmatch_round.infections++;
 			gi.bprintf(PRINT_HIGH, "%s infected %s!\n", attacker->client->pers.netname, ent->client->pers.netname);
 		}
@@ -519,6 +543,7 @@ StartRound(int count)
 	match.winner = 0;
 	match.deadline = level.framenum + 10 * DM_ModeValue(zombies ? MR_ZOMBIE_SECONDS : MR_SURVIVAL_SECONDS);
 	match.remaining = count - initial;
+	match.infection_scored = false;
 	if (DM_IsTeamMatch())
 	{
 		if (!match.base[PP_TEAM_GREEN]) ChooseBases();
@@ -552,6 +577,7 @@ StartRound(int count)
 		--left;
 		if (infected) --needed;
 		else if (zombies && match.remaining == 1) match.survivor = p;
+		match.initial_zombie[i - 1] = infected;
 		p->client->deathmatch_round.infected = infected;
 	}
 	for (int i = 1; i <= game.maxclients; ++i)

@@ -587,6 +587,7 @@ R_AliasSetupLighting(entity_t *currententity)
 		r_lightlevel->value = 150.0 * light[0];
 
 
+	if (currententity->skin) R_AfterglowLighting(currententity->skin->name, currententity->flags, light);
 	if ( currententity->flags & RF_MINLIGHT )
 	{
 		for (i=0 ; i<3 ; i++)

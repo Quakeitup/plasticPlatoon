@@ -64,10 +64,16 @@ TestRules(void)
 	assert(loaded.zombie_spawn_charge == -1 && !loaded.zombie_recharge_seconds);
 	assert(loaded.mutations_enabled && loaded.bot_mutations && loaded.mutation_slots == 2);
 	assert(loaded.zombie_ultimates_enabled && loaded.bot_zombie_ultimates);
-	assert(loaded.mutations[MUT_TENTACLES].cost == 250 && loaded.zombie_ultimates[ZULT_MONSTROSITY].cost == 500);
+	assert(loaded.mutations[MUT_VOLATILE_SPORES].cost == 225 && loaded.zombie_ultimates[ZULT_INVISIBILITY].cost == 300);
+	assert(loaded.mutations[MUT_TENTACLES].cost == 400 && loaded.zombie_ultimates[ZULT_MONSTROSITY].cost == 750);
+	assert(loaded.mode_values[MR_ZOMBIE_INFECTION_SPRUES] == 10 && loaded.mode_values[MR_ZOMBIE_FIRST_BONUS] == 10);
+	assert(loaded.upgrades[QM_SCAVENGER].max_tier == 5 && loaded.upgrades[QM_THICK_SKIN].costs[0] == 50);
 	Write("rulesets/infected.json", "{\"mutations\":{\"bots\":false,\"slots\":1,\"leap\":{\"cost\":31}},"
 		"\"zombie_ultimates\":{\"spawn_charge\":0,\"recharge_seconds\":24,\"wings\":{\"state\":\"forced\"}}}");
 	assert(PP_RulesLoad(&r, ".", "infected", error));
+	r.upgrades[QM_THICK_SKIN].max_tier = 2;
+	r.upgrades[QM_REANIMATION].costs[1] = 123;
+	r.mode_values[MR_ZOMBIE_FIRST_BONUS] = 35;
 	assert(!r.bot_mutations && r.mutation_slots == 1 && r.mutations[MUT_LEAP].cost == 31);
 	assert(r.zombie_spawn_charge == 0 && r.zombie_recharge_seconds == 24 && r.recharge_seconds == 200);
 	assert(r.zombie_ultimates[ZULT_WINGS].state == RULE_FORCED && r.bot_zombie_ultimates);
@@ -173,6 +179,7 @@ TestProgress(void)
 	cl->loadout.preferred_mutations = (1 << MUT_LEAP) | (1 << MUT_TENTACLES);
 	cl->loadout.owned_zombie_ultimates = (1 << ZULT_MONSTROSITY) | (1 << ZULT_RAGE);
 	cl->loadout.preferred_zombie_ultimate = ZULT_MONSTROSITY;
+	for (int i = 0; i < QM_UPGRADE_COUNT; ++i) cl->loadout.zombie_tier[i] = i + 1;
 	cl->deathmatch_round.upgrades_bought = 1 << QM_HEALTH;
 	cl->deathmatch_round.stats[DM_FRAGS] = 8;
 	cl->deathmatch_round.stats[DM_STREAK] = 7;
@@ -192,6 +199,7 @@ TestProgress(void)
 	assert(cl->loadout.preferred_mutations == ((1 << MUT_LEAP) | (1 << MUT_TENTACLES)));
 	assert(cl->loadout.owned_zombie_ultimates == ((1 << ZULT_MONSTROSITY) | (1 << ZULT_RAGE)));
 	assert(cl->loadout.preferred_zombie_ultimate == ZULT_MONSTROSITY);
+	for (int i = 0; i < QM_UPGRADE_COUNT; ++i) assert(cl->loadout.zombie_tier[i] == i + 1);
 	/* A temporary server loadout must not be saved to the player profile. */
 	pp_rules.mutations[MUT_LEAP].state = RULE_DISABLED;
 	pp_rules.mutations[MUT_CARAPACE].state = RULE_EQUIPPED;
@@ -249,6 +257,21 @@ TestProgress(void)
 		struct stat state;
 		assert(!stat(record, &state) && state.st_size == strlen(bad));
 	}
+	/* The first zombie profiles had abilities but no upgrade tracks. */
+	char *tiers = strstr(zombie, ", \"thick_skin\": ");
+	assert(tiers && tiers < next);
+	char prior[8192];
+	snprintf(prior, sizeof(prior), "%.*s},%s", (int)(tiers - legacy), legacy, next);
+	Write(record, prior);
+	cl = Join(2, id);
+	assert(cl->loadout.preferred_zombie_ultimate == ZULT_MONSTROSITY);
+	for (int i = 0; i < QM_UPGRADE_COUNT; ++i) assert(!cl->loadout.zombie_tier[i]);
+	Progress_Disconnect(&players[2]);
+	snprintf(prior, sizeof(prior), "%.*s, \"reanimation\": 6},%s", (int)(tiers - legacy), legacy, next);
+	Write(record, prior);
+	cl = Join(2, id);
+	assert(strstr(message, "unreadable"));
+	Progress_Disconnect(&players[2]);
 	/* Older v1 profiles lack the zombie block. Keep the human gear and
 	 * wallet on their first visit to the new shop. */
 	memmove(zombie, next + 1, strlen(next + 1) + 1);
@@ -319,11 +342,32 @@ TestBags(void)
 			assert(Bag_Move(row, 0, -1) < row && Bag_Move(row, 0, 1) > row);
 		}
 	}
-	assert(tiles == BAG_TOTAL + BAG_OTHER && BAG_WALL + tiles == BAG_DONE);
+	assert(tiles == BAG_DROPS * BAG_SLOTS + BAG_OTHER && BAG_WALL + tiles == BAG_ARMORY);
+	assert(BAG_TOTAL == 64 && BAG_TOTAL + BAG_OTHER == 125 && tiles == 173);
+	for (int row = BAG_ARMORY; row < BAG_DONE; ++row)
+	{
+		assert(Bag_Move(Bag_Move(row, 1, 0), -1, 0) == row);
+		assert(Bag_Move(Bag_Move(row, 0, -1), 0, 1) == row);
+	}
+	assert(Bag_Move(BAG_ARMORY, -1, 0) == BAG_ARMORY + BAG_GUN_COLS - 1);
+	assert(Bag_Move(BAG_ARMORY, 0, -1) == BAG_STYLE - BAG_GUN_COLS);
 	int counts[BAG_COUNT + 1] = {0};
 	for (int roll = 0; roll < 100; ++roll) counts[Bag_Finish(roll)]++;
 	assert(counts[1] == 25 && counts[2] == 25 && counts[3] == 15 && counts[4] == 15);
 	assert(counts[5] == 7 && counts[6] == 7 && counts[7] == 5 && counts[8] == 1);
+	memset(counts, 0, sizeof(counts));
+	for (int roll = 0; roll < 100; ++roll) counts[Bag_SecondFinish(roll)]++;
+	assert(counts[1] == 25 && counts[2] == 25 && counts[3] == 15 && counts[4] == 15);
+	assert(counts[5] == 15 && counts[6] == 5 && !counts[7] && !counts[8]);
+	for (int i = 0; i <= BAG_ORIGINAL; ++i) assert(Bag_Decode(Bag_Encode(i)) == i);
+	assert(Bag_Decode('9') == BAG_ORIGINAL && Bag_Decode('i') == -1);
+	assert(Bag_Move(BAG_STYLE, 1, 0) == BAG_STYLE+4);
+	int drops[BAG_SLOTS] = {0};
+	for (int i = 0; i < BAG_SLOTS; ++i) drops[i] = BAG_MASK;
+	assert(Bag_RewardBits(drops, false) == BAG_HOLO_BIT);
+	assert(Bag_StyleUnlocks(drops, Bag_RewardBits(drops, true)) == BAG_STYLE_MASK);
+	drops[BAG_MOUNT] = BAG_ALL_DROPS ^ 1;
+	assert(!Bag_RewardBits(drops, true));
 
 	Write("rulesets/bags.json", "{\"progression\":{\"enabled\":true,\"group\":\"series\"},"
 		"\"economy\":{\"starting_sprues\":250},\"items\":{\"jacket\":{\"allowed\":false}}}");
@@ -364,6 +408,26 @@ TestBags(void)
 	QM_Shortcut(player, "select");
 	assert(shop->page == QM_PAGE_BAGS && !cl->gear_deferred);
 	QM_Shortcut(player, "next");
+	assert(shop->page == QM_PAGE_BAGS && shop->row == BAG_ARMORY);
+	QM_Shortcut(player, "armory");
+	assert(shop->row == BAG_WEAPON * BAG_COUNT + 1);
+	QM_Shortcut(player, "armory");
+	assert(shop->row == BAG_ARMORY);
+	QM_Shortcut(player, "next");
+	assert(shop->page == QM_PAGE_BAGS && shop->row == BAG_STYLE);
+	assert(!strcmp(Progress_BagSelect(player), "Milestone locked"));
+	QM_Shortcut(player, "style");
+	assert(shop->row == 1);
+	QM_Shortcut(player, "series");
+	assert(shop->bag_series && shop->row == 1);
+	QM_Shortcut(player, "unlocks");
+	QM_Shortcut(player, "left");
+	QM_Shortcut(player, "select");
+	assert(shop->bag_series && shop->row == BAG_SECOND);
+	QM_Shortcut(player, "series");
+	assert(!shop->bag_series);
+	QM_Shortcut(player, "style");
+	QM_Shortcut(player, "next");
 	assert(shop->page == QM_PAGE_BAGS && shop->row == 0);
 	QM_Shortcut(player, "close");
 	assert(!cl->respawn_shop && shop->progress.sprues == 250);
@@ -402,6 +466,9 @@ TestBags(void)
 	paint[(first-1)/BAG_COUNT] = (first-1)%BAG_COUNT + 1;
 	char skin[MAX_QPATH];
 	if (paint[BAG_ZOMBIE]) strcpy(skin, "soldier/red");
+	else if (first > BAG_HELI * BAG_COUNT)
+		Com_sprintf(skin, sizeof(skin), "soldier/bb0000%d%d%d%d0000000000000000_red",
+			paint[4], paint[5], paint[6], paint[7]);
 	else Com_sprintf(skin, sizeof(skin), "soldier/bb%d%d%d0_red", paint[0], paint[1], paint[2]);
 	assert(!strcmp(Progress_BagSkin(player, "soldier/red"), skin));
 	cl->pers.health = 100;
@@ -504,7 +571,115 @@ TestBags(void)
 	Join(1, "local1");
 	assert(!strcmp(Progress_BagSkin(player, "soldier/green"), "soldier/bb3820_green"));
 	Progress_Shutdown();
-	puts("Split collection, migration, crafting, bag odds, rollback and spawn limits passed");
+	/* A four-slot save keeps its weapon paints and needs no second unlock on each gun. */
+	strcpy(bags, "\"blind_bags\":{\"pellets\":20,\"soldier\":{\"owned\":4,\"equipped\":3},"
+		"\"weapon\":{\"owned\":132,\"equipped\":8},\"tank\":{\"owned\":2,\"equipped\":2},"
+		"\"zombie\":{\"owned\":16,\"equipped\":5}}}\n");
+	Write(file, text);
+	Progress_Init();
+	cl = Join(1, "local1");
+	shop = &cl->quartermaster;
+	assert(!strcmp(Progress_BagSkin(player, "soldier/green"), "soldier/bb3820_green"));
+	before = shop->progress.sprues;
+	shop->bag_series = 1;
+	shop->row = 7;
+	assert(!strcmp(Progress_BagSelect(player), "Finish Series 01"));
+	shop->row = 8;
+	assert(!strcmp(Progress_BagSelect(player), "Finish original wall"));
+	shop->bag_series = 0;
+	shop->row = BAG_ARMORY + 1;
+	assert(!strcmp(Progress_BagSelect(player), "Unlock the weapon skin"));
+	shop->row = BAG_ARMORY + 3;
+	assert(!mkdir(tmp, 0700));
+	assert(!strcmp(Progress_BagSelect(player), "Save failed"));
+	assert(!rmdir(tmp));
+	assert(Progress_ProjectilePaint(player, BAG_GUN_M9) == 8);
+	assert(!strcmp(Progress_BagSelect(player), "Equipped"));
+	shop->row = BAG_ARMORY + 2*BAG_GUN_COLS - 1;
+	assert(!strcmp(Progress_BagSelect(player), "Original restored"));
+	for (int i = BAG_HELI; i < BAG_SLOTS; ++i)
+	{
+		shop->row = i * BAG_COUNT + 8 - (i-BAG_HELI);
+		assert(!strcmp(Progress_BagSelect(player), "Crafted"));
+		assert(!strcmp(Progress_BagSelect(player), "Equipped"));
+	}
+	assert(shop->progress.sprues == before);
+	Progress_Shutdown();
+	Progress_Init();
+	cl = Join(1, "local1");
+	assert(!strcmp(Progress_BagSkin(player, "soldier/green"), "soldier/bb382087653900000000000000_green"));
+	assert(Progress_ProjectilePaint(player, BAG_GUN_M9) == 3);
+	assert(Progress_ProjectilePaint(player, BAG_GUN_M16) == 0);
+	assert(Progress_ProjectilePaint(player, BAG_GUN_MINE) == 8);
+	cl->quartermaster.row = BAG_ARMORY + 3;
+	assert(!strcmp(Progress_BagSelect(player), "Using weapon default"));
+	assert(Progress_ProjectilePaint(player, BAG_GUN_M9) == 8);
+	assert(!strcmp(Progress_BagSelect(player), "Equipped"));
+	sv_team_deathmatch = &on;
+	assert(!strcmp(Progress_BagSkin(player, "soldier/red"), "soldier/bb080000653900000000000000_red"));
+	sv_team_deathmatch = NULL;
+	shop = &cl->quartermaster;
+	shop->row = BAG_STYLE;
+	assert(!strcmp(Progress_BagSelect(player), "Equipped"));
+	assert(Progress_BagStyle(player) == BAG_HELMET);
+	shop->row = BAG_STYLE + 2;
+	assert(!strcmp(Progress_BagSelect(player), "Milestone locked"));
+	shop->row = 0;
+	shop->bag_series = 1;
+	assert(!strcmp(Progress_BagSelect(player), "New finish"));
+	assert(shop->progress.sprues == before - BAG_PRICE);
+	assert(!strcmp(Progress_BagSelect(player), "Equipped"));
+	Progress_Shutdown();
+	Progress_Init();
+	cl = Join(1, "local1");
+	assert(Progress_BagStyle(player) == BAG_HELMET);
+	assert(cl->quartermaster.progress.sprues == before - BAG_PRICE);
+	Progress_Shutdown();
+	/* The last classic square unlocks Holographic without any new drops.
+	 * Completing the remaining offers then awards permanent Prestige. */
+	strcpy(bags, "\"blind_bags\":{\"pellets\":5,\"soldier\":{\"owned\":127,\"equipped\":1},"
+		"\"weapon\":{\"owned\":255,\"equipped\":2},\"tank\":{\"owned\":255,\"equipped\":0},"
+		"\"zombie\":{\"owned\":255,\"equipped\":0},\"helicopter\":{\"owned\":255,\"equipped\":0},"
+		"\"jeep\":{\"owned\":255,\"equipped\":0},\"parachute\":{\"owned\":255,\"equipped\":0},"
+		"\"mounted\":{\"owned\":255,\"equipped\":0}}}\n");
+	Write(file, text);
+	Progress_Init();
+	cl = Join(1, "local1");
+	shop = &cl->quartermaster;
+	before = shop->progress.sprues;
+	shop->row = BAG_COUNT;
+	assert(!strcmp(Progress_BagSelect(player), "Holographic unlocked!"));
+	shop->bag_series = 1;
+	shop->row = 7;
+	assert(!strcmp(Progress_BagSelect(player), "Equipped"));
+	shop->row = 8;
+	assert(!strcmp(Progress_BagSelect(player), "Finish original wall"));
+	shop->row = BAG_STYLE + 6;
+	assert(!strcmp(Progress_BagSelect(player), "Equipped"));
+	assert(Progress_BagStyle(player) == BAG_COLLECTOR);
+	shop->row = BAG_STYLE + 7;
+	assert(!strcmp(Progress_BagSelect(player), "Milestone locked"));
+	cl->loadout.owned_perks = (1u << PERK_COUNT)-1;
+	cl->loadout.owned_ultimates = (1u << ULT_COUNT)-2;
+	cl->loadout.owned_mutations = (1u << MUT_COUNT)-1;
+	cl->loadout.owned_zombie_ultimates = (1u << ZULT_COUNT)-2;
+	for (int i = 0; i < QM_UPGRADE_COUNT; ++i) shop->progress.tier[i] = QM_DM_TIERS;
+	shop->row = BAG_ARMORY + 7;
+	assert(!strcmp(Progress_BagSelect(player), "Equipped"));
+	shop->row = BAG_ARMORY + 8;
+	assert(!strcmp(Progress_BagSelect(player), "Equipped"));
+	shop->row = BAG_STYLE + 7;
+	assert(!strcmp(Progress_BagSelect(player), "Equipped"));
+	assert(Progress_BagStyle(player) == BAG_MARSHAL);
+	assert(shop->progress.sprues == before);
+	Progress_Shutdown();
+	Progress_Init();
+	cl = Join(1, "local1");
+	assert(Progress_BagStyle(player) == BAG_MARSHAL);
+	assert(Progress_ProjectilePaint(player, BAG_GUN_M9) == BAG_PRESTIGE);
+	assert(!strcmp(Progress_BagSkin(player, "soldier/green"), "soldier/bbg2000000h00000000000000080_green"));
+	Progress_Shutdown();
+	puts("Both collections, milestones, migration, crafting, odds, rollback and spawn limits passed");
 }
 
 int

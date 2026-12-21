@@ -484,12 +484,18 @@ or unsupported held-weapon variants fall back to green at runtime. Per-entity
 skin overrides keep each player's weapon color independent and leave unheld
 pickups and existing player debris unchanged.
 
-The [Series 01 generator](../blind_bags/README.md) bakes unlockable finishes
+The [Blind Bags generator](../blind_bags/README.md) bakes unlockable finishes
 on these same UVs. The main overlay includes the checked-in `*_bagNN.png`
 atlases and `pics/bags/` artwork. Rebuild those with
 `python3 tools/blind_bags/build.py` after changing the underlying textures or
 UVs. The shared renderer composes mixed hands and weapons when loading a
 view model, so the pack needs one atlas per finish per weapon.
+The same bake covers the helicopter and cockpit, jeep, parachute,
+mounted M60, grapple and rope, grenades, firecrackers, mines, launcher
+projectiles and zombie appendages. The [soldier accessories](sources/soldier-style/README.md)
+have editable Sculta sources and separate rifle and pistol animations. Keep the
+weapon order in `tools/blind_bags/armory.py` aligned with the saved
+indices in `src/common/header/blind_bags.h` when adding new models.
 
 Player body atlases use `players/soldier/colors/body_<color>.png`, shared by the
 unchanged `tris.md2` and `tris_pistol.md2` models. They apply the weapon pigment

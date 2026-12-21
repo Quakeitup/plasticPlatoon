@@ -241,6 +241,13 @@ def check_model(model, parsed, groups):
     elif model in ("claws", "fists"):
         if not np.allclose(points[[6, 12, 18]], points[0]):
             raise ValueError(f"{model} did not return to the ready pose")
+        if model == "claws":
+            # A separating plane at every key also keeps the linearly
+            # interpolated MD2 vertices apart between keys. +Y is left.
+            left = points[:, np.char.startswith(groups, "L"), 1].min(axis=1)
+            right = points[:, np.char.startswith(groups, "R"), 1].max(axis=1)
+            if (left - right).min() < 1:
+                raise ValueError(f"Claws too close at frame {(left - right).argmin()}")
         # Distance from the optical axis in a 90-degree horizontal field of view.
         radius = np.linalg.norm(points[:, :, 1:], axis=2) / np.maximum(points[:, :, 0], .01)
         if radius[0].min() < .12 or np.any(radius[[3, 9, 15]].min(axis=1) > .05):

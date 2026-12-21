@@ -374,7 +374,7 @@ qboolean
 DM_UltimateReady(const edict_t *player)
 {
 	if (!deathmatch->value || !DM_IsPlayer(player) || player->health <= 0 ||
-		player->deadflag || level.intermissiontime)
+		player->deadflag || level.intermissiontime || DM_ZombieRoundOver())
 	{
 		return false;
 	}
@@ -543,7 +543,7 @@ DM_SpawnProtected(const edict_t *ent)
 void
 DM_RewardFrag(edict_t *player, edict_t *victim)
 {
-	int reward = 5;
+	int reward = DM_FragSprues(player, victim);
 	deathmatch_round_t *round = &player->client->deathmatch_round;
 
 	if (level.intermissiontime || !DM_IsPlayer(player))

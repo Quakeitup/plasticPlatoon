@@ -14,6 +14,8 @@ typedef struct
 	int perks[DM_MAX_PERKS];
 	int ultimate;
 	int upgrades[QM_UPGRADE_COUNT]; /* highest priority first */
+	int mutations[QM_MUTATION_SLOTS]; /* movement, then support */
+	int zombie_ultimate; /* ZULT_NONE uses stable slot preferences */
 } bot_shop_t;
 
 /* How one bot plays. Skill (reaction, aim, turning) is separate: bot_difficulty

@@ -42,7 +42,7 @@ typedef struct
 	int ascent_turn;
 	float ascent_best, ascent_progress, ascent_retry;
 	float order_radius, next_cover, cover_until;
-	float next_climb, pad_until;
+	float next_climb, pad_until, rail_wait_until;
 	int climb_probe;
 	vec3_t cover;
 	float retry[MAX_EDICTS], next_jump_clear;
@@ -116,6 +116,8 @@ typedef struct
 static bot_actor_t *actors[MAX_CLIENTS];
 static bot_verification_t verification;
 static int next_slot;
+static const edict_t *railcars[MAX_EDICTS];
+static int rail_count = -1;
 static int escapes_started, escapes_completed, escapes_failed;
 static int graph_routes, graph_hops, graph_hop_fails;
 
@@ -209,6 +211,7 @@ Bot_ResetLevel(void)
 	memset(actors, 0, sizeof(actors));
 	memset(&verification, 0, sizeof(verification));
 	next_slot = 0;
+	rail_count = -1;
 	escapes_started = escapes_completed = escapes_failed = 0;
 	BotNav_Reset();
 	BotCombat_ResetSounds();
@@ -925,6 +928,157 @@ Bot_Steer(edict_t *ent, float yaw, short forward, byte buttons)
 	if (verification.bot != ent)
 		BotNav_CushionFall(ent, &cmd);
 	ClientThink(ent, &cmd);
+}
+
+/* Check the exit before committing to it. A full hull trace avoids
+ * steering into another bot, a wall or a drop on the edge of the track. */
+static qboolean
+Bot_RailExit(edict_t *ent, const vec3_t side, float distance)
+{
+	vec3_t end, below;
+	VectorMA(ent->s.origin, distance, side, end);
+	trace_t walk = gi.trace(ent->s.origin, ent->mins, ent->maxs, end, ent, MASK_PLAYERSOLID);
+	if (walk.startsolid || walk.fraction < 1)
+	{
+		/* Low track edges are walkable steps. */
+		vec3_t raised;
+		VectorCopy(ent->s.origin, raised);
+		raised[2] += 18;
+		end[2] += 18;
+		walk = gi.trace(raised, ent->mins, ent->maxs, end, ent, MASK_PLAYERSOLID);
+		if (walk.startsolid || walk.fraction < 1)
+			return false;
+	}
+	VectorCopy(end, below);
+	below[2] = ent->s.origin[2] - 48;
+	trace_t floor = gi.trace(end, ent->mins, ent->maxs, below, ent, MASK_SOLID);
+	if (floor.startsolid || floor.fraction == 1 || floor.plane.normal[2] < 0.7f)
+		return false;
+	floor.endpos[2] += ent->mins[2] + 1;
+	return !(gi.pointcontents(floor.endpos) & (CONTENTS_LAVA | CONTENTS_SLIME));
+}
+
+/* Train spacing is measured along the loop from the starting X pivots.
+ * A short gap between cars is not a safe time to resume a crossing. */
+static float
+Bot_RailWait(const edict_t *car, float ahead)
+{
+	const edict_t *leader = car->teammaster ? car->teammaster : car;
+	float tail = car->moveinfo.start_origin[0] + car->mins[0];
+	for (const edict_t *part = leader; part; part = part->teamchain)
+		tail = Q_min(tail, part->moveinfo.start_origin[0] + part->mins[0]);
+	float distance = car->moveinfo.start_origin[0] + ahead - tail + 24;
+	return Q_clamp(distance / leader->speed, 0.12f, 3.0f);
+}
+
+static qboolean
+Bot_RailThreat(edict_t *ent, bot_actor_t *actor, float *heading)
+{
+	/* Find map railcars once, after entities have spawned. Freight cars
+	 * can pin a runner against a wall even after the engine has passed. */
+	if (rail_count < 0)
+	{
+		edict_t *car = NULL;
+		rail_count = 0;
+		while (rail_count < ARRLEN(railcars) &&
+			(car = G_Find(car, FOFS(classname), "func_railcar")) != NULL)
+			railcars[rail_count++] = car;
+	}
+
+	gclient_t *cl = ent->client;
+	if (!rail_count || (!ent->groundentity && !(cl->ps.pmove.pm_flags & PMF_ON_GROUND)) ||
+		G_IsRailcar(ent->groundentity) ||
+		cl->tank || cl->jeep || cl->dm_mount || (cl->ps.pmove.pm_flags & (PMF_GRAPPLING | PMF_ON_LADDER)) ||
+		PP_HelicopterForPilot(ent))
+		return false;
+
+	/* A new opponent can interrupt a planned wait. An imminent collision
+	 * still takes priority over combat. */
+	if (actor->combat.visible)
+		actor->rail_wait_until = 0;
+	for (int i = 0; i < rail_count; ++i)
+	{
+		const edict_t *car = railcars[i];
+		if (!G_IsRailcar(car) || level.time < car->timestamp ||
+			ent->s.origin[2] + ent->mins[2] >= car->s.origin[2] + car->maxs[2] ||
+			ent->s.origin[2] + ent->maxs[2] <= car->s.origin[2] + car->mins[2])
+			continue;
+
+		/* Allow for the hull and for the corners swinging out on bends. */
+		float width = Q_max(car->maxs[1], -car->mins[1]) + ent->maxs[0] + 10;
+		vec3_t offset;
+		VectorSubtract(ent->s.origin, car->s.origin, offset);
+		float length = Q_max(car->maxs[0], -car->mins[0]);
+		float range = length + width + car->speed * 0.6f + VectorLength(ent->velocity) * 0.4f;
+		if (DotProduct(offset, offset) > range * range)
+			continue;
+
+		/* Look 600 ms ahead for the train. Trust the runner's current
+		 * velocity only for the first 400 ms, since combat or a new route
+		 * can stop a bot in the middle of a crossing. */
+		for (int n = 0; n <= 8; ++n)
+		{
+			float t = n * 0.075f;
+			vec3_t pivot;
+			float yaw = G_RailcarAhead(car, t, pivot);
+			float a = yaw * (float)M_PI / 180;
+			vec3_t forward = {cosf(a), sinf(a), 0};
+			vec3_t side = {-forward[1], forward[0], 0};
+			VectorSubtract(ent->s.origin, pivot, offset);
+			float ahead = DotProduct(offset, forward);
+			float across = DotProduct(offset, side);
+			float lateral = DotProduct(ent->velocity, side);
+			qboolean in_path = fabsf(across) < width && fabsf(ahead) < length + 32;
+			qboolean crossing = t <= 0.4f && fabsf(across + t * lateral) < width &&
+				fabsf(ahead + t * DotProduct(ent->velocity, forward)) < length + 32;
+			if (!in_path && !crossing)
+				continue;
+
+			/* Brake short of a crossing. Once committed, finish crossing
+			 * instead of reversing through the path of the engine. */
+			if (fabsf(across) > width + 22)
+			{
+				float wait = t + Bot_RailWait(car, ahead);
+				actor->rail_wait_until = Q_max(actor->rail_wait_until, level.time + wait);
+				break;
+			}
+			/* Include momentum when choosing which side is closer. */
+			float sign = across + 0.08f * lateral >= 0 ? 1 : -1;
+			if (!Bot_RailExit(ent, side, sign * (width + 24) - across))
+			{
+				sign = -sign;
+				if (!Bot_RailExit(ent, side, sign * (width + 24) - across))
+				{
+					if (!in_path)
+						actor->rail_wait_until = level.time + t;
+					break;
+				}
+			}
+			actor->rail_wait_until = 0;
+			actor->hold_target = 0;
+			*heading = yaw + sign * 90;
+			return true;
+		}
+	}
+	return level.time < actor->rail_wait_until;
+}
+
+static qboolean
+Bot_AvoidTrain(edict_t *ent, bot_actor_t *actor)
+{
+	float heading = ent->client->v_angle[YAW];
+	if (!Bot_RailThreat(ent, actor, &heading))
+		return false;
+	/* Predicted positions are stale. Keep the itinerary and reconsider
+	 * it immediately after the train clears instead of wandering. */
+	Bot_ClearRoute(ent, actor);
+	actor->next_decision = 0;
+	actor->still_frames = 0;
+	actor->recovering = false;
+	short speed = level.time < actor->rail_wait_until ? 0 : 400;
+	for (int step = 0; step < BOT_MOVES_PER_FRAME && !ent->deadflag; ++step)
+		Bot_Steer(ent, heading, speed, 0);
+	return true;
 }
 
 /* A shove, a dropped route or a spawn above a pad can leave a bot
@@ -1858,7 +2012,7 @@ static qboolean
 Bot_PreferPad(edict_t *ent, bot_actor_t *actor, int skill)
 {
 	vec3_t pad;
-	if (Z_HasMutation(ent, MUT_TENTACLES) ||
+	if ((Z_CanGrapple(ent) && Z_HasMutation(ent, MUT_TENTACLES)) ||
 		!BotNav_PadApproach(ent->s.origin, actor->pursuit_origin, pad))
 		return false;
 
@@ -2049,7 +2203,7 @@ Bot_LocalMove(edict_t *ent, bot_actor_t *actor, const vec3_t goal,
 	{
 		actor->next_approach = level.time + 0.4f;
 		qboolean hunt = clear_walk && actor->pursuing && actor->role == BOT_HUNT &&
-			DM_IsZombie(ent) && actor->pursuit_origin[2] >= ent->s.origin[2] + 76 &&
+			Z_CanGrapple(ent) && actor->pursuit_origin[2] >= ent->s.origin[2] + 76 &&
 			ent->client->grapple_ready <= level.time;
 		if (clear_walk && !hunt)
 			length = BotNav_Climb(ent, goal, &budget->local_moves, actor->route, &actor->lead_end);
@@ -2696,6 +2850,8 @@ Bot_Think(edict_t *ent, bot_frame_budget_t *budget, bot_frame_profile_t *profile
 			if (actor->combat.visible) BotOrders_Sighting(ent, actor->combat.enemy);
 			BotCombat_UseUltimate(ent, &actor->combat);
 		}
+		if (Bot_AvoidTrain(ent, actor))
+			return;
 		/* Finish a planned jump or grapple through its landing. Turning
 		 * toward an enemy mid-cast would discard the simulated route. */
 		qboolean maneuver = actor->cursor < actor->length &&

@@ -8,7 +8,8 @@ first.
 
 Use the arrow keys or controller shoulders to switch tabs. With standard
 rules, **1–3** open human perks, ultimates and gear, **4** opens **Mutate**
-and **5** opens **Z-Ults**. Infected players start on **Mutate**. If the
+and **5** opens **Z-Ults**. **Z-Gear** is the last tab. Press **6** to open it,
+or **7** when **Bags** is available. Infected players start on **Mutate**. If the
 server disables a tab, the shortcuts follow the remaining tabs in order.
 Move up or down to choose a row. Press Enter, Fire or the controller's
 south button to select.
@@ -18,7 +19,7 @@ spawn on the corresponding side. Servers with progression enabled save
 your purchases and selections for both roles.
 
 By default, you can equip **two mutations and one zombie ultimate**.
-For a 125-Sprue starter kit, buy Lunge, Leap and Rage. Each purchase
+For a 200-Sprue starter kit, buy Lunge, Leap and Rage. Each purchase
 equips the ability. Select it again to free its slot. Swapping an owned
 ability back in is free.
 
@@ -33,8 +34,15 @@ The highest individual score wins the match. Every enemy frag is worth
 1 point, including the infection that ends a round. You keep your points
 when you switch sides. A zombie round win gives no group bonus.
 
+Infect a survivor to earn **10 Sprues**. If an opening zombie scores the
+round's first credited infection, that player earns **10 extra Sprues**.
+A hazard can turn a survivor without claiming the bonus. If a converted
+player scores the first infection, nobody receives the extra 10.
+Human kills of zombies still start at 5 Sprues. Streaks and bounties
+apply on both sides.
+
 Stay human until time runs out to earn **5 bonus points and 25 Sprues**.
-Hosts can adjust both rewards in **Custom rules → Mode settings → Zombies**.
+Hosts can adjust these rewards in **Custom rules → Mode settings → Zombies**.
 The server's earnings rate and Lucky Soldier apply to the Sprues.
 
 ## Starting stats
@@ -45,6 +53,25 @@ use a survivor as the baseline. These rules apply to infected players and
 bots on every life. Admins can change them for the next round in
 **Server → Game mode and rules**. The [mode settings guide](rulesets/README.md#mode-settings)
 lists console commands, ranges, claw damage, timers and the opening zombie count.
+
+## Zombie upgrades
+
+In **Z-Gear**, each track has five tiers. They cost 50, 100, 250, 500 and
+1,000 Sprues in order. You can buy one tier per track per match. Each
+purchase takes effect on your next infected spawn and uses no mutation
+slot. Progress carries over on servers with saved progression.
+
+| Upgrade | Per tier | At tier V |
+| --- | --- | --- |
+| Thick Skin | +5 starting HP | +25 HP |
+| Sharp Claws | +1 claw damage, including Leap and Lunge | +5 damage |
+| Putrefaction | +2% zombie ultimate charge earned | +10% |
+| Reanimation | 4% shorter respawn delay after dying as a zombie | 20% shorter |
+| Scavenger | +2% Sprues earned while infected | +10% |
+
+Putrefaction and Scavenger add to Field Training and Lucky Soldier.
+Reanimation leaves the delay on first conversion unchanged. Monstrosity
+keeps its own health and punch damage.
 
 ## Climbing Claw
 
@@ -63,19 +90,23 @@ the windup and the time left before the next climb.
 Equipping **Tentacles** upgrades the same button. It fires immediately,
 works in midair, pulls faster and can grab survivors and vehicles.
 
+While **Monstrosity** is active, you cannot use the Climbing Claw or
+Tentacles. Transforming releases any Tentacles already in use. Both
+abilities work normally again when the transformation ends.
+
 ## Mutations
 
 | Mutation | Sprues | How it works |
 | --- | ---: | --- |
-| Lunge | 25 | Hold Attack for 0.3 seconds to dash. A swipe or body contact deals claw damage plus 45 once per dash. The bar shows the windup and 1.3-second cooldown. |
+| Lunge | 75 | Hold Attack for 0.3 seconds to dash. A swipe or body contact deals claw damage plus 45 once per dash. The bar shows the windup and 1.3-second cooldown. |
 | Leap | 50 | Press Jump to leap at least three times as high as a survivor. Touching a survivor in the air or on landing deals one claw hit per survivor per jump (45 damage by default). No aiming or Attack input needed. |
-| Toxic Fumes | 75 | Damage nearby survivors continuously. The drifting wisps are harmless once the zombie moves away. |
-| Feast | 100 | Recover up to 50 HP when you kill a survivor. |
-| Bloat | 125 | Explode on death. |
-| Clawed Feet | 150 | Hold Jump and move into or along a wall to climb or wall-run without a time limit. Release Jump to spring away. |
-| Volatile Spores | 175 | Spawn with two splatter grenades. Use Quick Grenade to throw them. The spore icon shows how many remain. |
+| Toxic Fumes | 100 | Damage nearby survivors continuously. The drifting wisps are harmless once the zombie moves away. |
+| Feast | 125 | Recover up to 50 HP when you kill a survivor. |
+| Bloat | 150 | Explode on death. |
+| Clawed Feet | 175 | Hold Jump and move into or along a wall to climb or wall-run without a time limit. Release Jump to spring away. |
+| Volatile Spores | 225 | Spawn with one splatter grenade. Use Quick Grenade to throw it. |
 | Carapace | 200 | Spawn with 50 armor. |
-| Tentacles | 250 | Aim and tap Use to grapple scenery, pull a survivor closer or latch onto a vehicle. Tap Use again to release scenery or a survivor. Jump to detach from a vehicle. |
+| Tentacles | 400 | Aim and tap Use to grapple scenery, pull a survivor closer or latch onto a vehicle. Tap Use again to release scenery or a survivor. Jump to detach from a vehicle. |
 | Unnatural Senses | 300 | See red silhouettes of survivors and their occupied vehicles through walls. |
 
 **Leap** needs no charge. The HUD shows **ACTIVE** while you can hit
@@ -88,17 +119,17 @@ as soon as the cooldown ends.
 Wait for the meter to flash, then press Ultimate. During Monstrosity the
 grenade slot shows a boulder. Each impact sprays gray dust and stone chips
 and deals blast damage. Press Quick Grenade again when the slot refills
-after 1.2 seconds. Throws cost no spores. Any unused spores return to the
+after 2.4 seconds. Throws cost no spores. An unused spore returns to the
 slot when the form ends.
 
 | Ultimate | Sprues | How it works |
 | --- | ---: | --- |
-| Rage | 50 | Add 50 percentage points to run speed and attack at 175% speed for 30 seconds. |
-| Vomit | 100 | Spew green fire for 5 seconds. |
-| Invisibility | 150 | Fade to a faint silhouette for 30 seconds. |
-| Wings | 200 | Fly for 30 seconds. Steer with your aim and movement, jump to rise and crouch to descend. |
+| Rage | 75 | Add 50 percentage points to run speed and attack at 175% speed for 30 seconds. |
+| Vomit | 125 | Spew green fire for 5 seconds. |
+| Invisibility | 300 | Fade to a faint silhouette for 30 seconds. |
+| Wings | 350 | Fly for 30 seconds. Steer with your aim and movement, jump to rise and crouch to descend. |
 | Quantum Tunneling | 250 | Launch a spore and teleport to its impact point. |
-| Monstrosity | 500 | Transform for 60 seconds with 600 HP, powerful leaps and heavy punches. Use Quick Grenade to throw boulders. |
+| Monstrosity | 750 | Transform for 60 seconds with 600 HP, powerful leaps and heavy punches. Use Quick Grenade to throw boulders. |
 
 ## Default controls
 
@@ -114,26 +145,40 @@ are hidden. A forced ability stays equipped for the session.
 
 ## Bots
 
-Bots spend their own Sprues when they spawn as zombies, including on
-first infection. They use starting funds and free unlocks right away.
-Earnings during a life can buy better abilities on the next spawn.
-New bots on standard servers start with zero Sprues. With 100 Sprues
-they can take Leap and Rage, then add Lunge for 25 more. Some hunters
-prioritize Wings or Tentacles as soon as they can afford them.
+Bots spend their own Sprues on infected spawns and after match awards.
+They save for a favorite zombie ultimate and two mutations. A bot can
+buy one favorite mutation costing up to 50 Sprues while saving for
+its ultimate. Once it has the ultimate, it can buy either favorite
+mutation as soon as it can afford it. Infected bots with a complete kit
+spend spare Sprues on Z-Gear, favoring their lowest tiers.
 
-At each spawn, hunters check whether they can afford a stronger mutation
-or ultimate. For example, a hunter with Invisibility can spend 500 Sprues
-on Monstrosity. Hunters normally keep one slot for movement, upgrading
-Leap to Clawed Feet or Tentacles. Forced abilities stay equipped.
+| Personality | Movement | Second mutation | Zombie ultimate |
+| --- | --- | --- | --- |
+| Rusher | Leap | Lunge | Rage |
+| Sniper | Clawed Feet | Unnatural Senses | Quantum Tunneling |
+| Grenadier | Leap | Volatile Spores | Monstrosity |
+| Cautious | Clawed Feet | Carapace | Invisibility |
+| Hunter | Tentacles | Feast | Wings |
+| Recruit | Leap | Toxic Fumes | Vomit |
 
-Bots also shop after match awards. Survivors can prepare for infection,
-then spend on human equipment once their zombie kit is full. Bots keep
-their purchases across map changes while connected.
+Regular bots choose by player slot so they pursue different kits.
+Custom personalities inherit their base personality's favorites. If
+a host disables a favorite, the bot picks an allowed alternative.
+Forced items stay equipped. Starting grants last at least through the
+first eligible infected life.
+
+Before their first infection, survivors can spend on human gear. After
+that, they continue saving across survivor spawns until their zombie
+kit is complete, then spend the rest on human gear. Bots keep their
+purchases across map changes while connected.
 
 Bots use the same charge meter as players. A short match can end before
 the meter fills. Hunters can use Wings to reach a known survivor on a
 ledge or activate Rage, Invisibility or Monstrosity on the approach.
 They wait for a clear shot before using Vomit or Quantum Tunneling.
+Boulder throws use the bot's difficulty to estimate target movement
+and apply aim error. Neither side can spend a charge in the break
+between rounds.
 
 On Hard and Brutal, hunters favor survivors who have drifted away from
 their teammates. Two or three hunters can pursue the same survivor.

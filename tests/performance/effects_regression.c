@@ -77,7 +77,18 @@ float CalcFov(float fov, float width, float height) { return atan(height / (widt
 /* Material selection is covered by color_skins_test; this fixture stubs
  * graphics resources while exercising the real effect submission paths. */
 struct image_s *CL_EnemyModelSkin(const char *path, int skin, int flags) { (void)path; (void)skin; (void)flags; return NULL; }
-struct image_s *CL_PlayerOwnedModelSkin(const clientinfo_t *ci, const char *path) { (void)ci; (void)path; return NULL; }
+struct image_s *CL_ProjectileSkin(const char *path, int skin) { (void)path; (void)skin; return NULL; }
+static struct image_s *test_zombie_skin;
+struct image_s *CL_ZombieGear(const clientinfo_t *ci) { (void)ci; return test_zombie_skin; }
+struct image_s *CL_ZombiePaint(const clientinfo_t *ci) { (void)ci; return NULL; }
+static const clientinfo_t *gear_owner;
+struct image_s *CL_PlayerOwnedModelSkin(const clientinfo_t *ci, const char *path) {
+    if (!gear_owner || ci != gear_owner) return NULL;
+    if (!strcmp(path,PP_PARACHUTE_MODEL)) return (struct image_s *)(uintptr_t)10;
+    if (!strcmp(path,PP_MOUNT_MODEL)) return (struct image_s *)(uintptr_t)11;
+    if (!strcmp(path,"models/weapons/g_chain/tris.md2")) return (struct image_s *)(uintptr_t)12;
+    return NULL;
+}
 struct image_s *CL_HelicopterPilotSkin(int playernum) { (void)playernum; return NULL; }
 static struct image_s *test_weapon_skin;
 struct image_s *CL_PlayerWeaponSkin(const clientinfo_t *ci, const char *path) { (void)ci; (void)path; return test_weapon_skin; }
@@ -601,6 +612,7 @@ static void TestDualPistolViews(void)
         ps->gunindex=1;
         slot->viewmodel_raise=1;
         ps->stats[STAT_DM_PERKS]=1<<PERK_DUAL_PISTOLS;
+        test_weapon_skin=(struct image_s *)(uintptr_t)(7+player);
         assert(CL_DualPistols(ps) && CL_KeepsADSCrosshair(ps));
         pp_model_ads_config_t pose=CL_GetModelADSConfig(ps);
         assert(pose.right<0 && pose.right+pose.muzzle_right>3);
@@ -616,6 +628,7 @@ static void TestDualPistolViews(void)
             for (int i=0; i<2; ++i) {
                 entity_t *e=&entity_submissions[i];
                 assert(e->model==cl.model_draw[1] && e->flags&RF_WEAPONMODEL);
+                assert(e->skin==test_weapon_skin && !(e->flags&RF_PP_INFECTED));
                 assert(R_WeaponMirrored(e->flags,0)==i && R_WeaponMirrored(e->flags,1)!=i);
                 assert(VectorCompare(e->origin,e->oldorigin));
             }
@@ -643,6 +656,7 @@ static void TestDualPistolViews(void)
         ResetOutput();
         assert(SS_AddSlotViewWeapon(player,&view,ps,&gun));
         assert(submitted_entities==1 && !(gun.flags&RF_OFFHAND));
+        test_weapon_skin=NULL;
     }
     puts("PASS dual pistols: per-player mirrored hands, aimed spacing, alternating kick and attached flash");
 }
@@ -676,6 +690,16 @@ static void TestPrimaryViewHistory(void)
     assert(SS_AddSlotViewWeapon(0,&camera,&cl.frame.playerstate,&gun));
     assert(!gun.skin && !(gun.flags & RF_PP_INFECTED));
     assert(gun.frame==6 && gun.oldframe==5 && gun.backlerp==0.75f);
+    test_zombie_skin=(struct image_s *)(uintptr_t)8;
+    cl.frame.playerstate.stats[STAT_DM_ULTIMATE]=ZULT_INVISIBILITY;
+    cl.frame.playerstate.stats[STAT_DM_CHARGE]=-30;
+    assert(SS_AddSlotViewWeapon(0,&camera,&cl.frame.playerstate,&gun));
+    assert(gun.skin==test_zombie_skin && (gun.flags & RF_TRANSLUCENT));
+    assert((gun.flags & RF_NOSHADOW) && gun.alpha==.11f);
+    cl.frame.playerstate.stats[STAT_DM_CHARGE]=0;
+    assert(SS_AddSlotViewWeapon(0,&camera,&cl.frame.playerstate,&gun));
+    assert(gun.skin==test_zombie_skin && !(gun.flags & RF_TRANSLUCENT));
+    test_zombie_skin=NULL;
     cl.frame.playerstate.stats[STAT_OBJECTIVE_A+1]=0;
     strcpy(cl.configstrings[CS_MODELS+1],"models/weapons/v_knife/tris.md2");
     assert(SS_AddSlotViewWeapon(0,&camera,&cl.frame.playerstate,&gun));
@@ -1399,6 +1423,8 @@ static void TestMultiplayerAttachments(void)
         cent->current.number=view+1;
         cent->current.modelindex=255;
         cent->current.modelindex3=2;
+        cent->current.skinnum=view;
+        gear_owner=&cl.clientinfo[view];
         cent->current.frame=170;
         cent->current.angles[PITCH]=-28;
         cent->prev=cent->current;
@@ -1410,6 +1436,7 @@ static void TestMultiplayerAttachments(void)
         CL_AddPacketEntities(&cl.frame);
         entity_t *chute=&entity_submissions[0];
         assert(submitted_entities==1 && chute->model==cl.model_draw[2]);
+        assert(chute->skin==(struct image_s *)(uintptr_t)10);
         assert(!chute->frame && !chute->angles[PITCH] && chute->origin[2]==58);
         cl.playernum=(view+1)%4;
         ResetOutput();
@@ -1510,11 +1537,14 @@ static void TestMultiplayerAttachments(void)
         assert(!submitted_entities);
 
         strcpy(cl.configstrings[CS_MODELS+1],PP_MOUNT_MODEL);
+        strcpy(cl.configstrings[CS_MODELS+2],"models/weapons/g_chain/tris.md2");
         cent=&cl_entities[10];
         memset(cent,0,sizeof(*cent));
         cent->current.number=10;
         cent->current.modelindex=1;
         cent->current.modelindex2=2;
+        cent->current.skinnum=view;
+        cent->current.renderfx=RF_PP_PLAYER_COLOR;
         cent->current.origin[2]=15;
         cent->prev=cent->current;
         cent->serverframe=10;
@@ -1530,6 +1560,7 @@ static void TestMultiplayerAttachments(void)
             CL_AddPacketEntities(&cl.frame);
             entity_t *base=&entity_submissions[0], *gun=&entity_submissions[1];
             assert(submitted_entities==2 && base->model==cl.model_draw[1] && gun->model==cl.model_draw[2]);
+            assert(base->skin==(struct image_s *)(uintptr_t)11 && gun->skin==(struct image_s *)(uintptr_t)12);
             assert(!VectorLength(base->angles) && base->origin[2]==15);
             vec3_t pivot, tip, muzzle, forward, right, up;
             AngleVectors(gun->angles,forward,NULL,up);
@@ -1541,6 +1572,7 @@ static void TestMultiplayerAttachments(void)
             for (int axis=0; axis<3; ++axis) assert(fabsf(tip[axis]-muzzle[axis])<.01f);
         }
     }
+    gear_owner=NULL;
     puts("PASS all four views: local and remote parachutes, fixed tripod, pivoting camera and barrel");
 }
 
@@ -1612,7 +1644,7 @@ static void TestPerkProps(void)
     ResetOutput();
     cl_mod_grapple_cable=(struct model_s *)(uintptr_t)2;
     vec3_t start={0,0,5}, end={800,0,5};
-    CL_AddRope(NULL,start,end,false);
+    CL_AddRope(NULL,start,end,false,NULL);
     assert(submitted_entities>1 && submitted_entities<32 && !submitted_lights);
     assert(entity_submissions[submitted_entities/2].origin[2]<start[2]);
     for (unsigned i=0; i<submitted_entities; ++i) {
@@ -2045,12 +2077,96 @@ static void TestWidePlayerState(void)
     assert(msg.readcount==msg.cursize);
 }
 
+static void TestStyleEffects(void)
+{
+    cvar_t *saved = cl_stylefx;
+    cl_stylefx = &one;
+    SetupSplitMuzzleObservers(2, 2);
+    cl.playernum = 1;
+    CL_SetEffectScope(1, -1, false);
+    clientinfo_t *owner = &cl.clientinfo[1];
+    owner->paint[BAG_WEAPON] = 2;
+    owner->paint[BAG_SLOTS + BAG_GUN_M16] = BAG_PRESTIGE;
+    CL_PlayMuzzleFlash(2, MZ_MACHINEGUN);
+    assert(!cl_effect_stats.particles_created);
+    owner->style = BAG_TRACER;
+    CL_PlayMuzzleFlash(2, MZ_MACHINEGUN | MZ_SILENCED);
+    cl_entities[2].current.renderfx = RF_PP_INVISIBLE;
+    CL_PlayMuzzleFlash(2, MZ_MACHINEGUN);
+    cl_entities[2].current.renderfx = 0;
+    CL_PlayMuzzleFlash(2, MZ_ROCKET);
+    assert(!cl_effect_stats.particles_created);
+    CL_PlayMuzzleFlash(2, MZ_MACHINEGUN);
+    CL_PrepareParticles();
+    cl_effect_render_slot = 0;
+    CL_AddParticles();
+    assert(!submitted_particles);
+    cl_effect_render_slot = 1;
+    CL_AddParticles();
+    assert(submitted_particles == 10 && submissions[1].color == CL_FinishAccent(BAG_PRESTIGE));
+    cl.time += 100;
+    CL_PrepareParticles();
+    assert(!cl_effect_stats.active_particles);
+
+    byte payload[16];
+    vec3_t center = {50, 0, 32}, up = {0, 0, 1};
+    SZ_Init(&net_message, payload, sizeof(payload));
+    MSG_WriteByte(&net_message, TE_LASER_SPARKS);
+    MSG_WriteByte(&net_message, 0);
+    MSG_WritePos(&net_message, center);
+    MSG_WriteDir(&net_message, up);
+    MSG_WriteByte(&net_message, 1);
+    MSG_BeginReading(&net_message);
+    CL_ParseTEnt();
+    assert(!cl_effect_stats.active_particles);
+    owner->style = BAG_KILLFX;
+    owner->paint[BAG_BODY] = 3;
+    MSG_BeginReading(&net_message);
+    CL_ParseTEnt();
+    ResetOutput();
+    CL_PrepareParticles();
+    CL_AddParticles();
+    assert(net_message.readcount == net_message.cursize && submitted_particles == 30);
+    assert(submissions[0].color == CL_FinishAccent(3) && !submitted_lights);
+    cl.time += 500;
+    CL_PrepareParticles();
+    assert(!cl_effect_stats.active_particles);
+
+    ResetEffects();
+    ss_state.session_active = false;
+    SetupProjectileTrail(0, 10, 1, 0);
+    cl.model_draw[1] = (struct model_s *)(uintptr_t)1;
+    test_streams[0][0].renderfx = RF_PP_PLAYER_COLOR;
+    test_streams[0][0].skinnum = 1;
+    const char *vehicles[] = {"models/monsters/plastic_tank/hull.md2",
+        "models/vehicles/plastic_jeep/tris.md2", "models/monsters/plastic_helicopter/body.md2"};
+    for (size_t i = 0; i < ARRLEN(vehicles); ++i) {
+        strcpy(cl.configstrings[CS_MODELS + 1], vehicles[i]);
+        owner->style = BAG_EXHAUST;
+        ResetOutput();
+        CL_AddPacketEntities(&cl.frame);
+        assert(submitted_particles == 12 && submissions[0].origin[0] < 65 && !submitted_lights);
+        assert(!cl_effect_stats.active_particles);
+        ResetOutput();
+        owner->style = 0;
+        CL_AddPacketEntities(&cl.frame);
+        assert(!submitted_particles);
+    }
+    owner->style = BAG_EXHAUST | BAG_TRACER | BAG_KILLFX;
+    cl_stylefx = &zero;
+    CL_AddPacketEntities(&cl.frame);
+    assert(!submitted_particles && !CL_StyleOwner(1, BAG_TRACER) && !CL_StyleOwner(1, BAG_KILLFX));
+    cl_stylefx = saved;
+    puts("PASS optional styles: scoped shot streaks, killer burst, occupied vehicle exhaust and viewer opt-out");
+}
+
 int main(void)
 {
     Swap_Init();
     TestZombieFumes(); TestBoulderImpact();
     TestOccurrences(); TestParticleFrame(); TestAuthoredWeaponADS(); TestPlayerMuzzleFlashes(); TestDualPistolViews();
     TestCompactMuzzleLight(); TestScopedModelMuzzleFlashes(); TestMovingSplitViewMuzzle(); TestPrimaryViewHistory(); TestFlamethrowerAndMortarPresentation(); TestSniperSplitZoom(); TestGrenadeLauncherAndHandGrenadeFlashes(); TestSplitMuzzleScopes(); TestMuzzleModelMatrix(); TestAttachedPlayerMuzzleFlashes(); TestSoldierPlayerReports(); TestHeavyMuzzleFlash(); TestHelicopterMuzzleFlash(); TestFriendlyDropshipPresentation(); TestPilotCockpit(); TestMultiplayerAttachments(); TestPerkProps(); TestProjectilePresentation(); TestTrailInputs(); TestSpritePreparation(); TestBulletImpacts(); TestBeamViews(); TestMapTransition(); TestWidePlayerState();
+    TestStyleEffects();
     puts("All shared-effect production regressions passed.");
     return 0;
 }

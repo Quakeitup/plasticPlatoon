@@ -207,6 +207,11 @@ static void test_modifier_use(void)
         cl.frame.playerstate.stats[STAT_OBJECTIVE_A + 1] = 1;
         cl.frame.playerstate.stats[STAT_DM_PERKS] = tentacles << MUT_TENTACLES;
         assert(CL_HasGrapple(&cl.frame.playerstate));
+        cl.frame.playerstate.stats[STAT_DM_ULTIMATE] = ZULT_MONSTROSITY;
+        cl.frame.playerstate.stats[STAT_DM_CHARGE] = -60;
+        assert(!CL_HasGrapple(&cl.frame.playerstate));
+        cl.frame.playerstate.stats[STAT_DM_CHARGE] = 100;
+        assert(CL_HasGrapple(&cl.frame.playerstate));
         key(IN_GameBirdModifierDown, 120);
         assert(!(command_frame().buttons & BUTTON_USE));
         key(IN_UpDown, 130);

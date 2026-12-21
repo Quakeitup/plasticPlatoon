@@ -462,7 +462,8 @@ DM_DeployUltimate(edict_t *player, int ultimate)
 		item->classname = "dm_mounted";
 		item->s.modelindex = gi.modelindex(PP_MOUNT_MODEL);
 		item->s.modelindex2 = gi.modelindex(FindItemByClassname("weapon_chaingun")->world_model);
-		item->s.renderfx = RF_GLOW;
+		item->s.renderfx = RF_GLOW | RF_PP_PLAYER_COLOR;
+		item->s.skinnum = player - g_edicts - 1;
 		item->think = DM_ExpireMount;
 		item->nextthink = level.time + DM_ULT_DURATION;
 		gi.linkentity(item);

@@ -1037,7 +1037,8 @@ G_SetClientEffects(edict_t *ent)
 
 	if (DM_IsZombie(ent))
 	{
-		if (!Z_HasMutation(ent, MUT_TENTACLES)) ent->s.renderfx |= RF_PP_CLIMBING_CLAW;
+		if (Z_CanGrapple(ent) && !Z_HasMutation(ent, MUT_TENTACLES))
+			ent->s.renderfx |= RF_PP_CLIMBING_CLAW;
 		if (Z_Active(ent, ZULT_WINGS)) ent->s.renderfx |= RF_PP_WINGS;
 		if (Z_Active(ent, ZULT_MONSTROSITY)) ent->s.renderfx |= RF_PP_MONSTER;
 		if (Z_Active(ent, ZULT_INVISIBILITY)) ent->s.renderfx |= RF_PP_INVISIBLE;

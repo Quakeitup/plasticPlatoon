@@ -2280,13 +2280,33 @@ RailPose(const edict_t *loop, float along, vec3_t destination)
 	return 0;
 }
 
+static float
+RailLap(const edict_t *loop)
+{
+	float r = loop->moveinfo.distance;
+	return 2 * (loop->pos2[0] - loop->pos1[0] +
+			loop->pos2[1] - loop->pos1[1] - 4 * r + (float)M_PI * r);
+}
+
+/* Read the committed distance without advancing the train or its sounds. */
+float
+G_RailcarAhead(const edict_t *car, float seconds, vec3_t dest)
+{
+	const edict_t *loop = car->teammaster ? car->teammaster : car;
+	float lap = RailLap(loop);
+	float start = car->moveinfo.start_origin[0] - loop->pos1[0] - loop->moveinfo.distance;
+	float along = lap - loop->moveinfo.remaining_distance + start + seconds * loop->speed;
+	float yaw = RailPose(loop, fmodf(along, lap), dest);
+	dest[2] = car->moveinfo.start_origin[2];
+	return yaw;
+}
+
 /* Commit the returned distance after applying the poses for all cars. */
 float
 G_PlanRailcars(edict_t *leader)
 {
 	float r = leader->moveinfo.distance;
-	float lap = 2 * (leader->pos2[0] - leader->pos1[0] +
-			leader->pos2[1] - leader->pos1[1] - 4 * r + (float)M_PI * r);
+	float lap = RailLap(leader);
 	float remaining = leader->moveinfo.remaining_distance - leader->speed * g_frametime;
 	if (remaining <= 0)
 		remaining += lap;

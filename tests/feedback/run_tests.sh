@@ -8,6 +8,10 @@ ${CC:-cc} -std=c11 -D_DEFAULT_SOURCE -O2 -g -UNDEBUG ${TEST_CFLAGS:-} \
     tests/feedback/feedback_test.c $(find build/debug/baseq2 -name '*.o' -print) \
     -lm -o "$test_build/feedback_test"
 "$test_build/feedback_test"
+${CC:-cc} -std=c11 -D_DEFAULT_SOURCE -O2 -g -UNDEBUG -ffunction-sections -fdata-sections ${TEST_CFLAGS:-} \
+    tests/feedback/style_test.c src/game/player/pp_feedback.c src/common/shared/shared.c -Wl,--gc-sections -lm \
+    -o "$test_build/style_test"
+"$test_build/style_test"
 ${CC:-cc} -std=c11 -D_DEFAULT_SOURCE -DYQ2ARCH='"test"' -DYQ2OSTYPE='"test"' \
     -O2 -g -UNDEBUG -ffunction-sections -fdata-sections ${TEST_CFLAGS:-} \
     tests/feedback/precache_test.c src/client/cl_feedback.c src/common/shared/shared.c \

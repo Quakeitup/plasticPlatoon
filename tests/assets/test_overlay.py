@@ -47,19 +47,37 @@ def wav():
 
 
 class CollectionAssetTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.base = ROOT / 'baseq2'
+        cls.files = {path.relative_to(cls.base).as_posix() for path in asset_files(cls.base)}
+
     def test_release_includes_all_counter_art_and_paint_sources(self):
         # Skin overrides and gallery art are referenced by code, outside the
         # normal MD2 dependency scan. Mixed views are composed by the renderer.
-        base = ROOT / 'baseq2'
-        files = {path.relative_to(base).as_posix() for path in asset_files(base)}
-        gallery = {'foil.png', 'pack.jpg', 'header.png', 'locked.png', 'check.png'}
+        base, files = self.base, self.files
+        gallery = {'foil.png', 'foil2.png', 'pack.jpg', 'pack2.jpg', 'header.png', 'header2.png',
+                   'locked.png', 'check.png'}
         models = list(base.glob('players/soldier/w*.md2')) + list(base.glob('models/weapons/v_*/tris.md2'))
         stems = {'players/soldier/colors/body', 'models/zombie/colors/plastic',
-                 'models/monsters/plastic_tank/colors/hull', 'models/monsters/plastic_tank/colors/turret'}
+                 'models/zombie/colors/appendages', 'models/objects/grapple/colors/rope',
+                 'models/monsters/plastic_tank/colors/hull', 'models/monsters/plastic_tank/colors/turret',
+                 'models/monsters/plastic_helicopter/colors/pilot', 'models/vr/colors/cockpit',
+                 'models/vehicles/plastic_jeep/colors/tris', 'models/weapons/g_chain/colors/tris',
+                 'models/vr/colors/grenade', 'models/objects/grapple/colors/hook'}
+        stems.update(f'models/objects/{name}/colors/tris' for name in
+                     ('parachute', 'field_stand', 'grenade', 'grenade2', 'rocket', 'mortar',
+                      'prox_mine', 'firecracker'))
         for model in models:
             stems.add((model.parent.relative_to(base) / 'colors' / model.stem).as_posix())
-        for i in range(9):
+        # Original, eight Series 01 finishes, six Series 02 finishes and
+        # the Holographic and Prestige rewards. Original uses the stock UVs.
+        for i in range(17):
             gallery.update((f'body{i}.png', f'gun{i}.png'))
+            for gun in range(16):
+                gallery.add(f'armory/{gun}_{i}.png')
+                if i:
+                    gallery.add(f'armory/t{gun}_{i}.png')
             if i:
                 for stem in stems:
                     name = f'{stem}_bag{i:02d}.png'
@@ -67,11 +85,48 @@ class CollectionAssetTests(unittest.TestCase):
                     if stem.startswith('models/weapons/v_'):
                         size = 128 if '/v_handgr/' in stem else 256
                         self.assertEqual(struct.unpack('>II', (base / name).read_bytes()[16:24]), (size, size))
-                for slot in range(4):
+                self.assertIn(f'models/objects/prox_mine/colors/tris_bag{i:02d}_1.png', files)
+                for slot in range(8):
                     gallery.update((f'label{slot}.png', f'card{slot}_{i}.jpg', f'tile{slot}_{i}.png'))
                     if slot:
                         gallery.add(f'item{slot}_{i}.png')
         self.assertFalse({f'pics/bags/{name}' for name in gallery} - files)
+
+    def test_style_icons_and_title_badges_are_transparent_squares(self):
+        icons = [f'style{i}.png' for i in range(8)] + ['badge6.png', 'badge7.png']
+        for icon in icons:
+            with self.subTest(icon=icon):
+                path = 'pics/bags/' + icon
+                self.assertIn(path, self.files)
+                data = (self.base / path).read_bytes()
+                self.assertEqual(data[:8], b'\x89PNG\r\n\x1a\n')
+                width, height, depth, color = struct.unpack_from('>IIBB', data, 16)
+                self.assertEqual(width, height)
+                self.assertEqual((depth, color), (8, 6))  # 8-bit RGBA
+                if icon.startswith('badge'):
+                    self.assertEqual(width, 64)
+
+    def test_accessories_share_their_wearers_animation_frames(self):
+        def frame_names(data):
+            header = struct.unpack_from('<17i', data)
+            stride, count, start = header[4], header[10], header[14]
+            return [struct.unpack_from('16s', data, start + frame*stride + 24)[0]
+                    for frame in range(count)]
+
+        directory = 'models/objects/soldier_style'
+        atlas = directory + '/skin.png'
+        self.assertIn(atlas, self.files)
+        for suffix in ('', '_pistol'):
+            body = self.base / f'players/soldier/tris{suffix}.md2'
+            frames = frame_names(body.read_bytes())
+            self.assertEqual(len(frames), 198)
+            for piece in ('helmet', 'shades', 'pack'):
+                path = f'{directory}/{piece}{suffix}.md2'
+                with self.subTest(model=path):
+                    self.assertIn(path, self.files)
+                    data = (self.base / path).read_bytes()
+                    self.assertEqual(model_images(path, data), [atlas])
+                    self.assertEqual(frame_names(data), frames)
 
 
 class SoldierSoundConversionTests(unittest.TestCase):

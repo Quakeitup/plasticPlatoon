@@ -14,6 +14,7 @@
 
 #include <limits.h>
 #include "../header/local.h"
+#include "../../common/header/blind_bags.h"
 
 static pp_feedback_t *
 Feedback(const edict_t *ent)
@@ -55,6 +56,24 @@ PP_Feedback_Kill(edict_t *attacker, const edict_t *victim)
 
 	fb->hit = fb->kill = true;
 	fb->hit_flags |= PP_FB_HIT_KILL;
+	/* A zero-count spark event is inert on older clients. The color byte
+	 * names the killer's style, and the PVS and position are the victim's.
+	 * No shooter position or shot direction travels in this event. */
+	if (!(victim->monsterinfo.aiflags & AI_GOOD_GUY) &&
+		!((victim->s.renderfx | attacker->s.renderfx) & RF_PP_INVISIBLE) &&
+		(Progress_BagStyle(attacker) & BAG_KILLFX))
+	{
+		vec3_t center, up = {0, 0, 1};
+		VectorAdd(victim->mins, victim->maxs, center);
+		VectorMA(victim->s.origin, .5f, center, center);
+		gi.WriteByte(svc_temp_entity);
+		gi.WriteByte(TE_LASER_SPARKS);
+		gi.WriteByte(0);
+		gi.WritePosition(center);
+		gi.WriteDir(up);
+		gi.WriteByte((int)(attacker - g_edicts) - 1);
+		gi.multicast(center, MULTICAST_PVS);
+	}
 	fb->kill_victim = victim->client ? (int)(victim - g_edicts) : 0;
 	fb->kill_kind = PP_FB_KILL_GENERIC;
 	if (victim->client || !victim->classname)

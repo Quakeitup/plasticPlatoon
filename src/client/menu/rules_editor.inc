@@ -401,7 +401,7 @@ RE_Build(void)
 	case RE_UPGRADES:
 		m->title = "Upgrades";
 		RE_Toggle("Enable upgrades", &r->upgrades_enabled, "Allow upgrades in match");
-		for (int t = 0; t < QM_UPGRADE_COUNT; ++t)
+		for (int t = 0; t < QM_TRACK_COUNT; ++t)
 			RE_Row(pp_upgrades[t].name, r->upgrades[t].max_tier ? "On" : "Off",
 				"Select to set tier costs", RE_TRACK, t);
 		break;

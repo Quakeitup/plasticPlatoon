@@ -114,7 +114,7 @@ static void
 GL3_ReleaseColorPicture(void *ptr)
 {
 	gl3image_t *image = ptr;
-	if (image->type != it_pic || !PP_IsColorADSPicture(image->name)) return;
+	if (image->type != it_pic || !PP_IsCachedPicture(image->name)) return;
 	GL3_Draw_Flush2D();
 	if (gl3state.currenttexture == image->texnum) gl3state.currenttexture = (GLuint)-1;
 	glDeleteTextures(1, &image->texnum);

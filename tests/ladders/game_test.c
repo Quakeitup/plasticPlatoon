@@ -1149,6 +1149,50 @@ CheckTentacles(void)
 	deathmatch->value = 0;
 }
 
+static void
+CheckMonsterGrapple(void)
+{
+	for (int tentacles = 0; tentacles <= 1; ++tentacles)
+	{
+		Start();
+		deathmatch->value = 1;
+		dm_match_mode = MATCH_ZOMBIES;
+		gclient_t *cl = player->client;
+		cl->deathmatch_round.infected = true;
+		cl->loadout.mutations = tentacles ? 1u << MUT_TENTACLES : 0;
+		cl->loadout.zombie_ultimate = ZULT_MONSTROSITY;
+		cl->deathmatch_round.ultimate_charge = DM_CHARGE_FULL;
+		Place(0, 0, 24.125f);
+		Think(0, 0, 0, 0, 25);
+		assert(player->groundentity && Z_CanGrapple(player));
+		if (tentacles)
+		{
+			cl->ps.stats[STAT_GRAPPLE_FLIGHT] = GRAPPLE_VEHICLE;
+			cl->ps.pmove.pm_flags |= PMF_GRAPPLING;
+		}
+		DM_UseUltimate(player);
+		assert(Z_Active(player, ZULT_MONSTROSITY) && !Z_CanGrapple(player));
+		assert(!cl->ps.stats[STAT_GRAPPLE_FLIGHT] && !(cl->ps.pmove.pm_flags & PMF_GRAPPLING));
+		DM_UseGrapple(player, NULL);
+		assert(!cl->claw_windup && !cl->ps.stats[STAT_GRAPPLE_FLIGHT]);
+		Think(0, 0, 0, BUTTON_USE, 25);
+		assert(!cl->claw_windup && !cl->ps.stats[STAT_GRAPPLE_FLIGHT] && !cl->grapple_ready);
+		assert(!(cl->ps.pmove.pm_flags & PMF_GRAPPLING));
+		level.framenum = cl->deathmatch_round.ultimate_end;
+		DM_LoadoutFrame(player);
+		assert(Z_CanGrapple(player));
+		Think(0, 0, 0, 0, 25);
+		Think(0, 0, 0, BUTTON_USE, 25);
+		if (tentacles)
+			assert(cl->ps.stats[STAT_GRAPPLE_FLIGHT] == GRAPPLE_OUTBOUND);
+		else
+			assert(cl->claw_windup == 975);
+		dm_match_mode = MATCH_DEATHMATCH;
+		deathmatch->value = 0;
+	}
+	puts("Monstrosity releases and blocks grapples until expiration");
+}
+
 static float
 JumpHeight(int msec)
 {
@@ -1537,6 +1581,7 @@ main(void)
 	CheckWallRuns();
 	CheckMobility();
 	CheckTentacles();
+	CheckMonsterGrapple();
 	CheckZombieClimb();
 	CheckBotMobility();
 	CheckBotClimbDecision();

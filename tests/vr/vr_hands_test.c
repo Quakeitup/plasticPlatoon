@@ -26,6 +26,7 @@ struct model_s *R_RegisterModel(const char *name)
 	return (struct model_s *)name;
 }
 const clientinfo_t *CL_ColorClientinfo(int n) { return &cl.baseclientinfo; }
+struct image_s *CL_ZombieGear(const clientinfo_t *ci) { (void)ci; return NULL; }
 struct image_s *CL_PlayerWeaponSkin(const clientinfo_t *ci, const char *name)
 {
 	assert(ci == &cl.baseclientinfo);
@@ -97,9 +98,15 @@ int main(void)
 	primary = 1;
 	assert(draw(0) == 2 && entities[0].model == claws[1] && entities[1].model == claws[0]);
 	assert(entities[0].frame == 1 && entities[1].frame == 1);
+	ps->stats[STAT_DM_ULTIMATE] = ZULT_INVISIBILITY;
+	ps->stats[STAT_DM_CHARGE] = -1;
+	assert(draw(0) == 2);
+	for (int i = 0; i < 2; ++i)
+		assert((entities[i].flags & RF_TRANSLUCENT) && entities[i].alpha == .11f);
 	ps->stats[STAT_DM_ULTIMATE] = ZULT_MONSTROSITY;
 	ps->stats[STAT_DM_CHARGE] = -60;
 	assert(draw(0) == 2 && entities[0].model == fists[1] && entities[1].model == fists[0]);
+	assert(!((entities[0].flags | entities[1].flags) & RF_TRANSLUCENT));
 	assert(!entities[0].skin && !entities[1].skin);
 	ps->stats[STAT_DM_CHARGE] = 0;
 	struct model_s *left = claws[1];
@@ -152,6 +159,10 @@ int main(void)
 		assert(!(entities[i].flags & (RF_WEAPONMODEL | RF_DEPTHHACK)));
 	}
 	assert(VectorCompare(point, lights[0].origin) && lights[0].intensity == 100);
+	assert(VectorCompare(point, CL_TrackedMuzzle(1, ps->gunindex)->point));
+	assert(!CL_TrackedMuzzle(1, ps->gunindex + 1));
+	cl.time += 80;
+	assert(!CL_TrackedMuzzle(1, ps->gunindex));
 	assert(entities[5].angles[ROLL] == entities[4].angles[ROLL] + 90);
 	grips[0].position.x += .1f;
 	assert(draw(0) == 7 && !VectorCompare(point, entities[4].origin));

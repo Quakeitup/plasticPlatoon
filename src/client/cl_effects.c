@@ -27,6 +27,7 @@
 
 #include "header/client.h"
 #include "header/compact_weapon_effects.h"
+#include "header/style_effects.h"
 #ifdef PP_VR
 #include "vr/vr.h"
 #endif
@@ -45,6 +46,7 @@ void CL_ClearParticles(void);
 int pp_viewmodel_muzzle_seq = 0;
 int pp_viewmodel_muzzle_rounds = 1;
 int cl_effect_render_slot = -1;
+cvar_t *cl_stylefx;
 int cl_effect_only_slot = 0;
 int cl_effect_exclude_slot = 0;
 qboolean cl_effect_force_unique_dlight_keys = false;
@@ -800,6 +802,7 @@ void
 CL_InitMuzzleFlashCvars(void)
 {
 	/* Register cvars with defaults first */
+	cl_stylefx = Cvar_Get("cl_stylefx", "1", CVAR_ARCHIVE);
 	cl_mflash_enabled = Cvar_Get("cl_mflash_enabled", "1", CVAR_ARCHIVE);
 	cl_mflash_forward = Cvar_Get("cl_mflash_forward", "18", CVAR_ARCHIVE);
 	cl_mflash_right = Cvar_Get("cl_mflash_right", "8", CVAR_ARCHIVE);
@@ -1363,7 +1366,7 @@ CL_PlayMuzzleFlash(int i, int weapon)
 		}
 #endif
 		CL_SpawnMuzzleFlashSprite(mflash_origin, mflash_fv, mflash_rv, mflash_uv,
-			mflash_velocity, weapon, (!local_player || tune_local_as_thirdperson), ads_active, i);
+			mflash_velocity, weapon | silenced, (!local_player || tune_local_as_thirdperson), ads_active, i);
 	}
 
 	if (split_primary_scope)

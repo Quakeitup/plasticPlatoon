@@ -682,6 +682,7 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 		}
 	}
 
+	if (currententity->skin) R_AfterglowLighting(currententity->skin->name, currententity->flags, shadelight);
 	if (currententity->flags & RF_MINLIGHT)
 	{
 		for (i = 0; i < 3; i++)

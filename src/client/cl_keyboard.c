@@ -1406,10 +1406,12 @@ Key_QuartermasterCommand(int key, qboolean gamepad, int layouts)
 	if (layouts & LAYOUT_COLLECTION)
 	{
 		if (key == (gamepad ? K_BTN_WEST : 'c')) return "qm_nav browse";
+		if (key == (gamepad ? K_STICK_RIGHT : 'r')) return "qm_nav series";
+		if (key == (gamepad ? K_STICK_LEFT : 'v')) return "qm_nav style";
+		if (key == (gamepad ? K_TRIG_LEFT : 'g')) return "qm_nav armory";
 		if (key == (gamepad ? K_BTN_NORTH : 'b')) return "qm_nav bags";
 		if (key == K_LEFTARROW || (gamepad && key == K_DPAD_LEFT)) return "qm_nav left";
 		if (key == K_RIGHTARROW || (gamepad && key == K_DPAD_RIGHT)) return "qm_nav right";
-		if (!gamepad && key == '6') return "qm_nav 6";
 	}
 
 	if (gamepad)
@@ -1448,6 +1450,8 @@ Key_QuartermasterCommand(int key, qboolean gamepad, int layouts)
 		case '3': return "qm_nav 3";
 		case '4': return "qm_nav 4";
 		case '5': return "qm_nav 5";
+		case '6': return "qm_nav 6";
+		case '7': return "qm_nav 7";
 		case K_ENTER:
 		case K_KP_ENTER: return local || SCR_QuartermasterConfirm() ? "qm_nav select" : "";
 		default: return NULL;

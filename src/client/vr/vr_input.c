@@ -458,6 +458,8 @@ VR_InputUpdate(bool focused, XrSpace local, XrTime time, XrQuaternionf head)
 			{
 				if (buttons[i].game == K_BTN_WEST) key = K_BTN_WEST;
 				if (buttons[i].game == K_BTN_BACK) key = K_BTN_NORTH;
+				if (buttons[i].game == K_STICK_LEFT) key = K_STICK_LEFT;
+				if (buttons[i].game == K_BTN_NORTH) key = K_STICK_RIGHT;
 			}
 			if (key)
 			{

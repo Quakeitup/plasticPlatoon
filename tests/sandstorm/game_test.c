@@ -2439,7 +2439,7 @@ static void test_zombie_shop(void)
     QM_Shortcut(opening, "open");
     QM_Shortcut(opening, "5");
     ClientBeginServerFrame(opening);
-    assert(strstr(layouts[1], "qmzults") && strstr(layouts[1], "qmrules 31 "));
+    assert(strstr(layouts[1], "qmzults") && strstr(layouts[1], "qmrules 95 "));
     QM_Shortcut(opening, "close");
     mode_step(30);
     edict_t *p = NULL, *survivor = NULL;
@@ -2515,7 +2515,11 @@ static void test_zombie_shop(void)
     QM_Shortcut(p, "select");
     ClientBeginServerFrame(p);
     assert(strstr(layouts[slot], "qmzults") && cl->loadout.zombie_ultimate == ZULT_VOMIT);
-    assert(Z_Active(p, ZULT_RAGE) && cl->quartermaster.progress.sprues == balance - 100);
+    assert(Z_Active(p, ZULT_RAGE) && cl->quartermaster.progress.sprues == balance - 125);
+    QM_Shortcut(p, "6");
+    assert(cl->quartermaster.page == QM_PAGE_ZOMBIE_UPGRADES);
+    QM_Shortcut(p, "select");
+    assert(cl->loadout.zombie_tier[0] == 1 && !QM_ZombieBonus(cl, QM_THICK_SKIN));
     QM_Shortcut(p, "close");
     G_SetStats(p);
     assert(!cl->respawn_shop && !cl->showscores && !cl->latched_buttons);
@@ -2532,6 +2536,7 @@ static void test_zombie_shop(void)
     QM_Shortcut(p, "spawn");
     ClientBeginServerFrame(p);
     assert(!p->deadflag && !cl->respawn_shop && Z_HasMutation(p, MUT_LEAP));
+    assert(p->max_health == DM_ModeValue(MR_ZOMBIE_HEALTH) + 5);
     DM_LoadoutStats(p);
     assert(cl->ps.stats[STAT_DM_ULTIMATE] == ZULT_VOMIT);
 
@@ -2599,17 +2604,17 @@ static void test_zombie_combat(void)
     int before_drop = globals.num_edicts;
     TossClientWeapon(p);
     assert(globals.num_edicts == before_drop);
-    assert(!cl->pers.inventory[ITEM_INDEX(FindItem("Grappling Hook"))] && r->spores == 2);
+    assert(!cl->pers.inventory[ITEM_INDEX(FindItem("Grappling Hook"))] && r->spores == 1);
     DM_LoadoutStats(p);
     assert(cl->ps.stats[STAT_DM_PERKS] == kit->mutations);
     assert(cl->ps.stats[STAT_DM_ULTIMATE] == ZULT_MONSTROSITY);
-    assert(Z_Throw(p) && r->spores == 1 && !Z_Throw(p));
+    assert(Z_Throw(p) && !r->spores && !Z_Throw(p));
     edict_t *spore = G_Find(NULL, FOFS(classname), "volatile_spore");
     assert(spore && spore->movetype == MOVETYPE_BOUNCE);
     spore->touch(spore, world, NULL, NULL);
     assert(spore->inuse);
     mode_step(8);
-    assert(Z_Throw(p) && !r->spores);
+    assert(!Z_Throw(p) && !r->spores);
     VectorSet(spore->s.origin, 120, 180, 40);
     VectorSet(survivor->s.origin, 120, 180, 40);
     survivor->health = 400;
@@ -2640,12 +2645,12 @@ static void test_zombie_combat(void)
     rock->touch(rock, survivor, NULL, NULL);
     assert(!rock->inuse && survivor->health == 45 && nearby->health == 180);
     G_FreeEdict(nearby);
-    /* Quick Grenade refills every 1.2 s even with no spores left. */
+    /* Quick Grenade refills every 2.4 s even with no spores left. */
     char *(*saved_argv)(int) = gi.argv;
     gi.argv = quick_grenade_argv;
     for (int repeat = 0; repeat < 2; ++repeat)
     {
-        mode_step(11);
+        mode_step(23);
         G_SetStats(p);
         assert(!cl->ps.stats[STAT_GRENADES]);
         ClientCommand(p);
@@ -2715,9 +2720,11 @@ static void test_zombie_combat(void)
     Z_MoveContacts(second, &bump);
     assert(second->health == 100);
     second->client->spawn_protect_framenum = 0;
+    kit->zombie_tier[QM_SHARP_CLAWS - QM_THICK_SKIN] = 5;
     Z_MoveContacts(second, &bump);
+    kit->zombie_tier[QM_SHARP_CLAWS - QM_THICK_SKIN] = 0;
     Z_MoveContacts(second, &bump);
-    assert(second->health == 55);
+    assert(second->health == 50);
     contact.leap_started = false;
     contact.groundentity = survivor;
     Z_MoveContacts(p, &contact);
@@ -2922,6 +2929,7 @@ static void test_round_modes(void)
     assert(z->health == 125 && z->client->pers.weapon == claws);
     test_round_kill(human, z, MOD_CLAWS);
     assert(z->client->deathmatch_round.infections == 1);
+    assert(DM_FragSprues(z, other) == 10 && DM_FragSprues(other, z) == 5);
     assert(z->client->resp.score == 1);
     assert(OnSameTeam(human, z));
     PutClientInServer(human);
@@ -2945,9 +2953,16 @@ static void test_round_modes(void)
     mode_step(1);
     DM_ModeStats(z);
     assert(!hunt[STAT_OBJECTIVE_B] && stats[STAT_OBJECTIVE] == ROUND_OVER);
+    /* The round break used to consume a ready zombie ultimate. */
+    z->client->loadout.zombie_ultimate = ZULT_VOMIT;
+    z->client->deathmatch_round.ultimate_charge = DM_CHARGE_FULL;
+    assert(!DM_UltimateReady(z));
+    DM_UseUltimate(z);
+    assert(z->client->deathmatch_round.ultimate_charge == DM_CHARGE_FULL);
+    assert(!Z_Active(z, ZULT_VOMIT));
     assert(other->client->resp.score == 5 && !human->client->resp.score && z->client->resp.score == 1);
     assert(other->client->quartermaster.progress.sprues == 25);
-    assert(!human->client->quartermaster.progress.sprues && z->client->quartermaster.progress.sprues == 5);
+    assert(!human->client->quartermaster.progress.sprues && z->client->quartermaster.progress.sprues == 20);
     assert(!other->client->deathmatch_round.stats[DM_FRAGS]);
     assert(!other->client->deathmatch_round.stats[DM_SPRUES_FOUND]);
     assert(stats[STAT_OBJECTIVE_A+2] == ZOMBIE_WIN_SURVIVORS && match_cues == 3);
@@ -3018,12 +3033,27 @@ static void test_round_modes(void)
     assert(stats[STAT_OBJECTIVE_A+2] == ZOMBIE_WIN_INFECTED);
     assert(z->client->resp.score == 2 && !human->client->resp.score && !other->client->resp.score);
     assert(!human->client->quartermaster.progress.sprues && !other->client->quartermaster.progress.sprues);
+    assert(z->client->quartermaster.progress.sprues == 20 + 10 + 1); /* First bonus, then streak. */
     DM_ChangeScore(human, 1); /* No points during the break. */
     assert(!human->client->resp.score);
     DM_AwardMatchSprues();
     DM_SendAwards(human);
     assert(strstr(layout_message, DM_WINNER_LAYOUT "1 2 \"Hunter\" \"\""));
     assert(!strcmp(PP_ScoreUnit(MATCH_ZOMBIES, 2), "POINTS"));
+    mode_setup(MATCH_ZOMBIES, false);
+    mode_step(31);
+    z = DM_IsZombie(a) ? a : DM_IsZombie(b) ? b : c;
+    human = z == a ? b : a;
+    other = z == c ? b : c;
+    human->client->loadout.zombie_tier[QM_REANIMATION - QM_THICK_SKIN] = 5;
+    test_round_kill(human, world, MOD_CRUSH);
+    assert(DM_IsZombie(human) && fabsf(human->client->respawn_time - level.time - 1) < .001f);
+    assert(DM_FragSprues(z, other) == 20 && DM_FragSprues(human, other) == 10);
+    PutClientInServer(human);
+    test_round_kill(human, other, MOD_BLASTER);
+    assert(fabsf(human->client->respawn_time - level.time - .8f) < .001f);
+    test_round_kill(other, z, MOD_CLAWS);
+    assert(z->client->quartermaster.progress.sprues == 20 + 2); /* Plus the bounty on the survivor. */
     puts("Individual zombie frags, survivor points and Sprues, and match winner passed");
     puts("Round winners, countdown and one reliable cue per win or draw passed");
     puts("Survival squads, Zombies timeouts, final survivor tracking and last infections passed");

@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -14,10 +15,21 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 RELEASE = ROOT / 'release'
 OUT = ROOT / 'build/blind-bags'
-SLOTS = ('soldier', 'weapon', 'tank', 'zombie')
+SLOTS = ('soldier', 'weapon', 'tank', 'zombie', 'helicopter', 'jeep', 'parachute', 'mounted')
+FINISHES = 8
+TOTAL = FINISHES * len(SLOTS)
+WALL = 2 * TOTAL + 1
+ARMORY = WALL + 14 * len(SLOTS) + 61  # Non-cosmetic unlocks
+GUNS, COLS = 16, FINISHES + 2
+INHERIT = '0' * GUNS
+STYLE = ARMORY + GUNS * COLS
+DONE = STYLE + 8
+PAINTS = '012345678abcdefgh'
+PARTIAL = (47, 77, 102, 21, 165, 75, 178, 85)
+FULL = (255,) * len(SLOTS)
 
 
-def stage(runtime, review, zombies=False, standard=False):
+def stage(runtime, review, zombies=False, standard=False, gear=False):
     base = runtime/'baseq2'
     (base/'rulesets').mkdir(exist_ok=True, parents=True)
     for name in ['quake2', 'baseq2/game.so', 'ref_gl3.so', 'ref_gl1.so']:
@@ -27,13 +39,16 @@ def stage(runtime, review, zombies=False, standard=False):
     if old_pack.is_symlink() and old_pack.resolve() == OUT/'blind-bags.pk3':
         old_pack.unlink()
     for path in (RELEASE/'baseq2/plastic-platoon.pk3',
-                 RELEASE/'baseq2/operation-tile-tide.pk3'):
+                 RELEASE/'baseq2'/('operation-tank-test.pk3' if gear else 'operation-tile-tide.pk3')):
         if not (base/path.name).exists():
             (base/path.name).symlink_to(path)
     shutil.copytree(RELEASE/'baseq2/tuning', base/'tuning', dirs_exist_ok=True)
     rules = dict(starting_weapon='rifle', items=dict(rifle=dict(start=1), heavy_bullets=dict(start=100)),
                  ultimates=dict(resupply=dict(state='equipped'), battle_tank=dict(state='unlocked')),
                  progression=dict(enabled=True, group='blindbags'), economy=dict(starting_sprues=250))
+    if gear:
+        rules.update(ultimates=dict(mounted=dict(state='equipped'), spawn_charge=100),
+                     perks=dict(parachute=dict(state='equipped')), map_vehicles=True)
     (base/'rulesets/bags.json').write_text(json.dumps(rules, indent=2))
     settings = dict(name='Scout', skin='soldier/green', sv_ruleset='standard' if standard else 'bags',
                     sv_matchmode=3 if zombies else 0, sv_team_deathmatch=0, deathmatch=1, singleplayer=0, coop=0,
@@ -55,7 +70,7 @@ def stage(runtime, review, zombies=False, standard=False):
     if not standard:
         cfg += 'bind F3 "cmd qm_nav collection"\nbind F2 "cmd qm_nav unlocks"\n'
         cfg += 'bind F4 "cmd qm_nav bags"\nbind F5 "addbot"\nbind F6 "kill"\n'
-    cfg += 'map pp_tile_tide\n'
+    cfg += 'map pp_tank_test\n' if gear else 'map pp_tile_tide\n'
     (base/'trial.cfg').write_text(cfg)
     return command + ['+exec', 'trial.cfg']
 
@@ -100,7 +115,10 @@ def capture(runtime, command, output, *, gallery=False):
         qa.wait(lambda: 'Scout entered the game' in (base/'qconsole.log').read_text(errors='replace')
                 if (base/'qconsole.log').exists() else False, 'player profile', timeout=40)
         time.sleep(1.5)
-        cmd('cl_bench_pose 0 932 72 60 0 153', 'set r_modulate 1.28', 'set fov 66')
+        pose = '318 -671 32 -8 128' if gallery in ('standard', 'air') else '932 72 60 0 153'
+        if gallery == 'gear':
+            pose = '112 -1400 24 0 90'
+        cmd('cl_bench_pose 0 ' + pose, 'set r_modulate 1.28', 'set fov 66')
 
         def nav(*keys):
             cmd(*('cmd qm_nav '+str(k) for k in keys))
@@ -109,11 +127,24 @@ def capture(runtime, command, output, *, gallery=False):
         def inventory():
             return json.loads(profile.read_text())['blind_bags']
 
-        def expect(soldier=0, weapon=0, tank=0, zombie=0):
-            chosen = (soldier, weapon, tank, zombie)
-            qa.wait(lambda: tuple(inventory()[s]['equipped'] for s in SLOTS) == chosen,
-                    f'equipped {chosen}')
-            key = f'bb{soldier}{weapon}{tank}0_' if soldier or weapon or tank else ''
+        def expect(soldier=0, weapon=0, tank=0, zombie=0, helicopter=0, jeep=0,
+                   parachute=0, mounted=0, *, armory=INHERIT, style=0):
+            chosen = (soldier, weapon, tank, zombie, helicopter, jeep, parachute, mounted)
+
+            def saved():
+                bags = inventory()
+                return (tuple(bags[s]['equipped'] for s in SLOTS) == chosen and
+                        bags.get('armory', INHERIT) == armory and bags.get('style', 0) == style)
+
+            qa.wait(saved, f'equipped {chosen} and armory {armory}')
+            # Human snapshots suppress the infected finish. The compact form
+            # is still used for players with only the original four slots.
+            digits = ''.join(PAINTS[n] for n in chosen[:3]) + '0'
+            if any(chosen[4:]) or armory != INHERIT or style:
+                digits += ''.join(PAINTS[n] for n in chosen[4:]) + armory
+            if style:
+                digits += f'{style:02X}'
+            key = f'bb{digits}_' if digits.strip('0') else ''
             qa.wait(lambda: qa.state()['clients'][0]['body_skin'] == f'soldier/{key}green',
                     'player configstring')
             color = f'bag{soldier:02d}' if soldier else 'green'
@@ -129,10 +160,21 @@ def capture(runtime, command, output, *, gallery=False):
                 qa.action('key ' + key)
                 time.sleep(.4)
 
-        def screen(row):
+        def screen(row, series=0):
             def visible():
                 client = qa.state()['clients'][0]
-                return client['layouts'] & 4 and f'qmbags {row} ' in client['layout']
+                if not client['layouts'] & 4 or f'qmbags {row} ' not in client['layout']:
+                    return False
+                # Compare the server's actual menu payload to the saved kit,
+                # including the last slot and last weapon on scrolled pages.
+                values = shlex.split(client['layout'].partition('qmbags ')[2])
+                end = 5 + 2*len(SLOTS)
+                bags = inventory()
+                expected = [bags[s][field] for field in ('owned', 'equipped') for s in SLOTS]
+                return (list(map(int, values[5:end])) == expected and
+                        values[end+2] == bags.get('armory', INHERIT) and
+                        list(map(int, values[end+3:end+6])) ==
+                        [series, bags.get('style', 0), bags.get('prestige', 0)])
             qa.wait(visible, f'collection cursor {row}')
 
         if gallery == 'standard':
@@ -146,7 +188,7 @@ def capture(runtime, command, output, *, gallery=False):
             screen(1)
             shot('main-collection')
             press('C')
-            screen(65)
+            screen(WALL)
             shot('main-unlocks')
             press('B')
             screen(0)
@@ -157,11 +199,124 @@ def capture(runtime, command, output, *, gallery=False):
             press('Down', 'Left', 'Left', 'Left')
             screen(16)
             shot('main-gold')
+            # Cross the page boundary, equip a finish on each new model,
+            # then check that returning from Done reaches the final tile.
+            press('Down', 'Down', 'Down', 'Return')
+            expect(0, 8, 2, 5, 8)
+            screen(40)
+            shot('main-helicopter')
+            for row in (47, 54, 61):
+                press('Down', 'Left', 'Return')
+                screen(row)
+            kit = (0, 8, 2, 5, 8, 7, 6, 5)
+            expect(*kit)
+            shot('main-equipment')
+            press('Down')
+            screen(DONE)
+            press('Up')
+            screen(TOTAL)
+            press('G')
+            screen(ARMORY)
+            shot('main-armory')
+            # Deep Sea is locked on weapons. Tiger Stripe is owned and can
+            # be pinned to the M9 independently of the shared gold finish.
+            press('Right', 'Right', 'Return')
+            screen(ARMORY + 2)
+            expect(*kit)
+            press('Right', 'Return')
+            pistol = '3' + INHERIT[1:]
+            expect(*kit, armory=pistol)
+            screen(ARMORY + 3)
+            shot('main-armory-pistol')
+            # Check both special columns on a second gun and wrap vertically
+            # to the last row without overwriting the pistol selection.
+            press('Down', 'Left', 'Left', 'Left', 'Left', 'Return')
+            screen(ARMORY + 2*COLS - 1)
+            expect(*kit, armory='39' + INHERIT[2:])
+            press('Right', 'Return', 'Up', 'Up')
+            expect(*kit, armory=pistol)
+            screen(STYLE - COLS)
+            shot('main-armory-last')
+            press('G')
+            screen(FINISHES + 1)
             press('Escape')
             qa.wait(lambda: not qa.state()['clients'][0]['layouts'] & 4, 'resume via Escape')
             assert json.loads(profile.read_text())['sprues'] == before
+            assert qa.state()['clients'][0]['gunmodel'] == 'models/weapons/v_blast/tris.md2'
+            cmd('set vid_gamma 1.45')
             shot('main-pistol')
             portrait('main-player')
+            return
+        if gallery == 'gear':
+            expect(3, 8, 2, 8)
+            qa.wait(lambda: qa.state()['clients'][0]['layouts'] & 256, 'jeep available')
+            cmd('+use')
+            cmd('-use')
+            qa.wait(lambda: qa.state()['clients'][0]['layouts'] & 512, 'jeep driver')
+            # Neutral lights keep the range's red wash off the paint swatches.
+            cmd('set fov 74', 'set vid_gamma 1.55', 'set gl3_colorlight 0', 'set r_modulate 1.6')
+            nav('collection', 'down', 'down', 'down')
+            nav('down', 'down', 'left', 'select')
+            expect(3, 8, 2, 8, jeep=8)
+            nav('close')
+            shot('jeep-driving')
+            cmd('+use')
+            cmd('-use')
+            qa.wait(lambda: not qa.state()['clients'][0]['layouts'] & 512, 'jeep parked')
+            cmd('cl_bench_pose 0 -180 -1488 24 0 90')
+            nav('collection', 'down', 'down', 'down')
+            nav('down', 'down', 'down', 'down')
+            nav('right', 'right', 'select')
+            expect(3, 8, 2, 8, jeep=8, mounted=3)
+            nav('close')
+            cmd('ultimate')
+            qa.wait(lambda: any(e['model'].endswith('/field_stand/tris.md2') and
+                    e['flags'] & 0x00400000 and e['skinnum'] == 0 and
+                    e['attached'][0].endswith('/g_chain/tris.md2') for e in
+                    qa.record('enemy_state', 'PP_COLOR_ENEMIES ')['entities']), 'mounted M60 deployed')
+            cmd('cl_bench_pose 0 -111 -1494 24 12 142', 'set cl_gun 0', 'set fov 75')
+            time.sleep(3.2)
+            shot('mounted-deployed')
+            nav('collection', 'down', 'down', 'down')
+            nav('down', 'down', 'down')
+            nav('left', 'left', 'left', 'select')
+            expect(3, 8, 2, 8, jeep=8, parachute=6, mounted=3)
+            nav('close')
+            cmd('set fov 100', 'set r_modulate 2', 'cl_bench_pose 0 0 -730 340 -85 90')
+            cmd('+moveup')
+            qa.wait(lambda: qa.state()['clients'][0]['pm_flags'] & 1024, 'parachute deployed', timeout=3)
+            shot('parachute-open')
+            cmd('-moveup')
+            return
+        if gallery == 'air':
+            expect(3, 8, 2, 8)
+            cmd('ultimate')
+            qa.wait(lambda: qa.state()['clients'][0]['layouts'] & 16, 'boarding prompt')
+            cmd('+use')
+            cmd('-use')
+
+            def piloting():
+                client = qa.state()['clients'][0]
+                if not client['layouts'] & 32 or client['gunindex']:
+                    return False
+                entities = qa.record('enemy_state', 'PP_COLOR_ENEMIES ')['entities']
+                return any(e['model'].endswith('/plastic_helicopter/body.md2') and
+                           e['flags'] & 0x00400000 and e['skinnum'] == client['playernum']
+                           for e in entities)
+
+            qa.wait(piloting, 'local player owns the helicopter')
+            cmd('set vid_gamma 1.3', 'set fov 99', '+moveup')
+            time.sleep(1.6)
+            cmd('-moveup')
+            shot('cockpit-original')
+            press('Escape', 'Down', 'Return')
+            screen(1)
+            press('Down', 'Down', 'Down', 'Down', 'Left', 'Return')
+            screen(40)
+            expect(3, 8, 2, 8, 8)
+            press('Escape')
+            qa.wait(piloting, 'still piloting after equipping Gold Rush')
+            shot('cockpit-gold')
             return
         if gallery == 'field':
             expect(3, 8, 2, 8)
@@ -184,7 +339,7 @@ def capture(runtime, command, output, *, gallery=False):
             cmd('set vid_gamma 1.55', 'set fov 92')
             shot('driving')
             return
-        if gallery == 'zombies':
+        if gallery in ('zombies', 'wings'):
             def logged(phrase):
                 return phrase in (base/'qconsole.log').read_text(errors='replace')
             press('Escape', 'Down')
@@ -220,6 +375,107 @@ def capture(runtime, command, output, *, gallery=False):
             qa.wait(lambda: qa.state()['clients'][0]['body_skin'] == 'soldier/gray', 'live infected reset')
             nav('select', 'close')
             qa.wait(lambda: qa.state()['clients'][0]['body_skin'] == 'soldier/bb0008_gray', 'live infected equip')
+            if gallery == 'wings':
+                nav('collection', 'series', 'down', 'down')
+                nav('down', 'left', 'left', 'left', 'select')
+                screen(30, 1)
+                nav('close')
+                qa.wait(lambda: qa.state()['clients'][0]['body_skin'] == 'soldier/bb000f_gray',
+                        'infected Cosmic finish')
+                cmd('set vid_gamma 1.6')
+                shot('cosmic-claws')
+                cmd('ultimate')
+                time.sleep(.6)
+                cmd('set cl_mflash_tune_cam_back -88', 'set cl_mflash_tune_cam_right 29')
+                portrait('cosmic-wings')
+            return
+        if gallery == 'series':
+            expect(3, 8, 2, 5)
+            nav('collection')
+            press('R')
+            screen(1, 1)
+            shot('series-locked')
+            press('B')
+            screen(0, 1)
+            shot('series-counter')
+            press('Return')
+            qa.wait(lambda: json.loads(profile.read_text())['sprues'] == 200, 'Series 02 purchase')
+            bags = inventory()
+            assert sum(bags[s]['owned'].bit_count() for s in SLOTS) == TOTAL+1
+            assert all(255 <= bags[s]['owned'] < 16384 for s in SLOTS)
+            assert bags['prestige'] == 1 and bags['pellets'] == 5
+            shot('series-reveal')
+            nav('collection', 'left', 'select')
+            screen(8, 1)
+            expect(16, 8, 2, 5)
+            shot('prestige')
+            nav('down', 'left', 'select')
+            screen(15, 1)
+            expect(16, 15, 2, 5)
+            shot('holographic')
+            press('V')
+            screen(STYLE, 1)
+            nav('select', 'down', 'select', 'down')
+            nav('select', 'down', 'select', 'down')
+            nav('select', 'down', 'select', 'down')
+            nav('select')
+            expect(16, 15, 2, 5, style=127)
+            shot('collector')
+            nav('down', 'select')
+            screen(STYLE+7, 1)
+            expect(16, 15, 2, 5, style=191)
+            shot('style')
+            nav('close')
+            portrait('marshal')
+            cmd('set r_hudscale 3', 'cmd score')
+            shot('badge')
+            return
+        if gallery == 'restore':
+            expect(16, 15, 2, 5, style=191)
+            assert json.loads(profile.read_text())['sprues'] == 200 and inventory()['prestige'] == 1
+            nav('style')
+            screen(STYLE)
+            shot('restored-style')
+            nav('close')
+            return
+        if gallery == 'showcase':
+            nav('collection', 'series', 'right', 'right')
+            screen(3, 1)
+            shot('afterglow')
+            nav('left', 'left', 'select', 'close')
+            expect(9, 8, 2, 5)
+            portrait('toy-box')
+            nav('collection', 'right', 'right')
+            nav('select', 'down', 'right', 'select')
+            screen(12, 1)
+            expect(11, 12, 2, 5)
+            shot('magma')
+            nav('down', 'right', 'select')
+            screen(21, 1)
+            shot('chrome')
+            nav('down', 'right', 'select')
+            screen(30, 1)
+            shot('cosmic')
+            nav('down', 'right', 'select')
+            screen(39, 1)
+            shot('series-heli')
+            nav('down', 'right', 'right', 'right')
+            screen(42, 1)
+            shot('sea-glass')
+            nav('armory', 'down', 'right', 'right')
+            nav('right', 'right', 'right', 'right', 'select')
+            screen(ARMORY + COLS + 6, 1)
+            expect(11, 12, 13, 14, 15, armory='0f' + INHERIT[2:])
+            shot('series-armory')
+            nav('series')
+            screen(ARMORY + COLS + 6)
+            shot('cross-series')
+            nav('series', 'unlocks', 'down', 'left')
+            screen(WALL + 27, 1)
+            shot('all-complete')
+            nav('close')
+            portrait('afterglow-soldier')
+            shot('cosmic-rifle')
             return
         if gallery == 'complete':
             # Restore a mixed kit, craft the last item and verify duplicate handling.
@@ -228,11 +484,37 @@ def capture(runtime, command, output, *, gallery=False):
             shot('last-tile')
             nav('select', 'select')
             expect(3, 8, 2, 8)
-            assert inventory()['pellets'] == 0
+            bags = inventory()
+            assert bags['pellets'] == 0 and sum(bags[s]['owned'].bit_count() for s in SLOTS) == TOTAL
             shot('complete')
+            assert inventory()['prestige'] == 1
+            nav('down')
+            screen(40)
+            shot('helicopter-gold')
+            nav('down')
+            screen(48)
+            shot('jeep-gold')
+            nav('down', 'left', 'left')
+            screen(54)
+            shot('parachute-arcade')
+            nav('down', 'left', 'left', 'left')
+            screen(59)
+            shot('mounted-tiger')
+            nav('armory', 'down', 'down', 'down')
+            nav('down', 'down', 'down')
+            nav('left', 'left')
+            screen(ARMORY + 6*COLS + 8)
+            shot('m60-gold')
+            nav('down', 'down', 'down')
+            nav('left', 'left', 'select')
+            screen(ARMORY + 9*COLS + 6)
+            expect(3, 8, 2, 8, armory='0'*9 + '6' + '0'*6)
+            shot('rocket-arcade')
+            nav('select')
+            expect(3, 8, 2, 8)
             nav('unlocks', 'down')
             nav('left')
-            shot('all-complete')
+            shot('classic-wall')
             nav('bags', 'select')
             qa.wait(lambda: inventory()['pellets'] == 1, 'duplicate')
             shot('duplicate')
@@ -242,8 +524,9 @@ def capture(runtime, command, output, *, gallery=False):
         if gallery:
             nav('bags')
             shot('shop')
-            nav('up', 'down')
-            nav('left')
+            nav('up', 'down', 'right', 'right')
+            nav('right', 'right', 'right', 'right', 'right')
+            screen(WALL + 14 + 7)
             shot('all-locked')
             nav('select')
             shot('craft')
@@ -328,8 +611,8 @@ def capture(runtime, command, output, *, gallery=False):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--capture', action='store_true')
-    p.add_argument('--only', choices=['menu', 'field'], help='capture a single flow with a prepared profile')
-    p.add_argument('--field', action='store_true', help='also drive a tank and spawn infected with bots')
+    p.add_argument('--only', choices=['menu', 'gallery', 'complete', 'field', 'air', 'gear', 'series', 'showcase', 'wings'], help='capture a single flow with a prepared profile')
+    p.add_argument('--field', action='store_true', help='also drive a tank, spawn infected and pilot a helicopter')
     p.add_argument('--zombies', action='store_true', help='play Zombies with the same saved cosmetics')
     args = p.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
@@ -339,50 +622,72 @@ def main():
             command = stage(runtime, True)
             # Limit the run to one flow when profiling the menu or field.
             path = runtime/'baseq2/progression/blindbags/local1.json'
+            checks = {'menu': (47, 205, *PARTIAL[2:]), 'gallery': PARTIAL,
+                      'complete': (255, 255, 255, 127, *FULL[4:]), 'air': FULL, 'field': FULL, 'gear': FULL,
+                      'series': FULL, 'showcase': (16383,)*len(SLOTS), 'wings': (16383,)*len(SLOTS)}
             if args.only:
                 path.parent.mkdir(parents=True)
                 path.write_text(json.dumps(dict(version=1, last_seen=int(time.time()), sprues=225,
                     preferred_ultimate=0, frags=0, deaths=0, ammo=0, health=0, best_streak=0,
                     sprues_found=0, zombie={}, blind_bags={s: {} for s in SLOTS})))
-                flows = [('menu', (47, 205, 102, 21))] if args.only == 'menu' else [('field', (255,)*4)]
+                flows = [(args.only, checks[args.only])]
             else:
                 capture(runtime, command, OUT/'captures')
-                flows = [('gallery', (47, 77, 102, 21)), ('complete', (255, 255, 255, 127))]
+                flows = [(name, checks[name]) for name in ('gallery', 'complete')]
             for name, masks in flows:
                 fixture = json.loads(path.read_text())
                 # Mix purchases and remaining gaps for the full server inventory.
-                full = name in ('complete', 'field')
+                full = name in ('complete', 'field', 'air', 'gear', 'series', 'showcase', 'wings')
                 fixture.update(owned_perks=1023 if full else 93, preferred_perks=1,
                                owned_ultimates=2046 if full else 100,
                                reinforced_body=5 if full else 2, reinforced_vest=5 if full else 3,
                                bandolier=5, field_training=5 if full else 1, lucky_soldier=5 if full else 0)
                 fixture['zombie'].update(owned_mutations=1023 if full else 199, mutations=1,
-                                         owned_ultimates=126 if full else 18, ultimate=1)
+                                         owned_ultimates=126 if full else 18, ultimate=4 if name == 'wings' else 1)
                 bags = fixture['blind_bags']
-                bags['pellets'] = 0 if args.only else 5
-                selected = (3, 8, 2, 8 if full else 5) if args.only else (0,)*4
-                for slot, owned, equipped in zip(SLOTS, masks, selected):
+                bags['pellets'] = 5 if name in ('gallery', 'complete', 'series') else 0
+                bags['armory'] = INHERIT
+                selected = ((0,)*len(SLOTS) if name == 'gallery' else
+                            (3, 8, 2, 8 if name in ('air', 'field', 'gear', 'wings') else 5, 0, 0, 0, 0))
+                for slot, owned, equipped in zip(SLOTS, masks, selected, strict=True):
                     bags[slot]['owned'] = owned
-                    if name != 'complete':
+                    if name != 'complete' or args.only:
                         bags[slot]['equipped'] = equipped
                 path.write_text(json.dumps(fixture))
-                if not args.only:
+                if name == 'wings':
+                    command = stage(runtime, True, zombies=True)
+                    ruleset = runtime/'baseq2/rulesets/bags.json'
+                    rules = json.loads(ruleset.read_text())
+                    rules['zombie_ultimates'] = dict(wings=dict(state='equipped'), spawn_charge=100)
+                    ruleset.write_text(json.dumps(rules))
                     capture(runtime, command, OUT/'captures', gallery=name)
-                if name in ('gallery', 'menu'):
+                if name == 'gear':
+                    capture(runtime, stage(runtime, True, gear=True), OUT/'captures', gallery=name)
+                if name in ('gallery', 'complete', 'series', 'showcase'):
+                    capture(runtime, command, OUT/'captures', gallery=name)
+                if name == 'series':
+                    capture(runtime, command, OUT/'captures', gallery='restore')
+                if name == 'menu' or (name == 'gallery' and not args.only):
                     # Seed a separate, disposable standard profile for the pause-menu test.
                     normal = runtime/'baseq2/progression/main/local1.json'
                     normal.parent.mkdir(exist_ok=True)
                     shutil.copyfile(path, normal)
                     capture(runtime, stage(runtime, True, standard=True), OUT/'captures', gallery='standard')
                     command = stage(runtime, True)
-            if args.field or args.only == 'field':
+            def vehicle(name, ultimate):
+                command = stage(runtime, True)
                 ruleset = runtime/'baseq2/rulesets/bags.json'
                 rules = json.loads(ruleset.read_text())
-                rules['ultimates'] = dict(battle_tank=dict(state='equipped'), spawn_charge=100)
+                rules['ultimates'] = {ultimate: dict(state='equipped'), 'spawn_charge': 100}
                 ruleset.write_text(json.dumps(rules))
-                capture(runtime, command, OUT/'captures', gallery='field')
+                capture(runtime, command, OUT/'captures', gallery=name)
+
+            if args.field or args.only == 'field':
+                vehicle('field', 'battle_tank')
                 command = stage(runtime, True, zombies=True)
                 capture(runtime, command, OUT/'captures', gallery='zombies')
+            if args.field or args.only == 'air':
+                vehicle('air', 'helicopter')
     else:
         runtime = OUT/'play'
         subprocess.run(stage(runtime, False, zombies=args.zombies), cwd=runtime, check=True)

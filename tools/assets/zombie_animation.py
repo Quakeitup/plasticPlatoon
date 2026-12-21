@@ -386,6 +386,10 @@ def player(rest, names, heavy):
 
 def claws(rest, groups):
     """Three six-frame cuts following the knife's contact frames 3, 9 and 15."""
+    spread = .65
+    rest = rest.copy()
+    rest[groups["L"], 1] += spread
+    rest[groups["R"], 1] -= spread
     yield "ready", rest
     for cut in range(3):
         for i in range(6):
@@ -393,17 +397,19 @@ def claws(rest, groups):
             for side, s in (("L", 1), ("R", -1)):
                 ids = groups[side]
                 if cut == 0 or (s < 0) == (cut == 1):
-                    # Cross the centerline then follow through past the target.
-                    yaw = s * (4, 9, -19, -31, -13, 0)[i]
+                    # Frame the reticle on the paired cut. A single claw can
+                    # sweep past it while the other hand pulls out of the way.
+                    yaw = s * (4, 9, -8, -14, -9, 0)[i]
                     pitch = (-3, -14, -6, 12, 7, 0)[i]
                     if cut:
-                        yaw = s * (6, 12, -23, -45, -22, 0)[i]
+                        yaw = s * (6, 12, -16, -29, -16, 0)[i]
                         pitch = (-2, -9, -6, -3, 8, 0)[i]
                     roll = s * (5, 12, 0, -20, -12, 0)[i]
-                    pose[ids] = turn(pose[ids], (3, s*9, -12), roll, pitch, yaw)
+                    pose[ids] = turn(pose[ids], (3, s*(9+spread), -12), roll, pitch, yaw)
                     pose[ids] += np.array(((0, 0, 0), (-1, 0, 0), (5, 0, 2),
                                            (5, 0, 1), (2, 0, -1), (0, 0, 0)))[i]
                 else:
+                    pose[ids, 1] += s * (0, .5, 1.5, 2, 1, 0)[i]
                     pose[ids, 2] -= (1, 3, 4, 2, 1, 0)[i]
             yield f"slash{cut+1}_{i+1}", pose
 

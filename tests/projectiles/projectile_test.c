@@ -1,8 +1,9 @@
 /* Exercise production projectile spawns, player/monster callers and impacts.
- * Only engine I/O and damage recipients are stubbed; firing code is real. */
+ * Stub the engine, loadout and damage recipients; firing code is real. */
 #include <assert.h>
 #include <stdarg.h>
 #include "../../src/game/player/weapon.c"
+#include "../../src/common/header/blind_bags.h"
 
 /* Mortar stages, linked from g_weapon.c. */
 void Mortar_Whistle(edict_t *ent);
@@ -28,6 +29,15 @@ static float splash_damage, splash_radius;
 static edict_t *splash_ignore, *damage_attacker;
 static int splash_self_damageable;
 static qboolean mine_target_visible, mine_same_team;
+static int finishes[BAG_GUNS];
+
+int Progress_ProjectilePaint(const edict_t *owner, int gun)
+{
+    assert(owner == &entities[1] && owner->client == &client);
+    assert(gun >= 0 && gun < BAG_GUNS);
+    return finishes[gun];
+}
+
 /* The world for traces: horizontal solid slabs, optionally limited in x. */
 typedef struct { float lo, hi, xlo, xhi; qboolean sky; } slab_t;
 static slab_t slabs[4];
@@ -152,6 +162,7 @@ static YQ2_ATTR_NORETURN void error(const char *format,...)
 static edict_t *reset(qboolean player)
 {
     memset(entities,0,sizeof(entities)); memset(&client,0,sizeof(client));
+    memset(finishes, 0, sizeof(finishes));
     memset(&level,0,sizeof(level)); memset(&game,0,sizeof(game));
     memset(&globals,0,sizeof(globals));
     game.maxclients=1;game.maxentities=64;game.clients=&client;
@@ -277,6 +288,44 @@ static void test_player_and_monster_callers(void)
     assert(bytes[0]==svc_muzzleflash2&&bytes[1]==MZ2_GUNNER_GRENADE_1);
     puts("PASS production callers: player hip/ADS speed, ammo, quad, recoil and monster rocket/grenade routing preserved");
 }
+static void test_projectile_finishes(void)
+{
+    vec3_t start = {0, 0, 30}, dir = {1, 0, 0}, eye = {0, 0, 100}, down = {0, 0, -1};
+    edict_t *owner = reset(true);
+    fire_rocket(owner, start, dir, 117, 650, 120, 120);
+    assert(last_projectile()->s.skinnum == 0);
+    finishes[BAG_GUN_RL] = 8;
+    finishes[BAG_GUN_GL] = 3;
+    finishes[BAG_GUN_GRENADE] = 1;
+    fire_rocket(owner, start, dir, 117, 650, 120, 120);
+    fire_grenade(owner, start, dir, 120, 600, 1.5f, 160);
+    fire_grenade2(owner, start, dir, 125, 500, 1, 165, false);
+    /* A mounted rocket belongs to the vehicle, even with a player driving. */
+    fire_mounted_rocket(&entities[2], owner, start, dir, 180, 900, 120, 105);
+    assert(entities[11].s.skinnum == (PP_PROJECTILE_PAINT | (8 << 1)));
+    assert(entities[12].s.skinnum == (PP_PROJECTILE_PAINT | (3 << 1)));
+    assert(entities[13].s.skinnum == (PP_PROJECTILE_PAINT | (1 << 1)));
+    assert(entities[14].s.skinnum == 0);
+
+    owner = reset(true);
+    finishes[BAG_GUN_MORTAR] = 6;
+    add_slab(-1e6f, 0, false);
+    add_slab(600, 1e6f, true);
+    fire_mortar(owner, start, eye, down, 500, 480);
+    edict_t *strike = mortar_strike();
+    assert(entities[10].s.skinnum == (PP_PROJECTILE_PAINT | (6 << 1)));
+    finishes[BAG_GUN_MORTAR] = 2;
+    level.time = strike->nextthink;
+    strike->think(strike);
+    level.time = strike->nextthink;
+    strike->think(strike);
+    assert(strike->touch == Mortar_Touch && strike->s.skinnum == entities[10].s.skinnum);
+    edict_t *support = G_Spawn();
+    Mortar_StartStrike(support, owner, 500, 480, 2, true);
+    assert(support->s.skinnum == 0);
+    puts("PASS projectile finishes: launcher, rocket, hand grenade, mortar launch and fall, stock vehicles and air support");
+}
+
 static void test_contacts_fuses_and_explosions(void)
 {
     vec3_t start={0,0,0},dir={1,0,0};edict_t target={.takedamage=DAMAGE_YES};
@@ -407,8 +456,12 @@ static void test_proximity_mine(void)
     for (int i = 0; i < ARRLEN(normals); ++i)
     {
         edict_t *owner = reset(true);
+        int skin = i ? PP_PROJECTILE_PAINT | (i << 1) : 0;
+        finishes[BAG_GUN_MINE] = i;
         assert(fire_proximity_mine(owner, start, dir, &params, 150));
         edict_t *mine = last_projectile();
+        assert(mine->s.skinnum == skin);
+        finishes[BAG_GUN_MINE] = 8;
         near(mine->velocity[0], 650);
         assert(mine->movetype == MOVETYPE_TOSS && mine->clipmask == MASK_SOLID);
         assert(!strcmp(models[mine->s.modelindex], PP_PROX_MINE_MODEL));
@@ -431,12 +484,12 @@ static void test_proximity_mine(void)
         target->svflags = SVF_MONSTER;
         mine_target_visible = true;
         mine->think(mine);
-        assert(mine->inuse && !mine->s.skinnum && !splash_calls);
+        assert(mine->inuse && mine->s.skinnum == skin && !splash_calls);
 
         level.time = mine->delay;
         target->monsterinfo.aiflags = AI_GOOD_GUY;
         mine->think(mine);
-        assert(mine->inuse && mine->s.skinnum == 1);
+        assert(mine->inuse && mine->s.skinnum == (skin | 1));
         target->monsterinfo.aiflags = 0;
         mine_target_visible = false;
         mine->think(mine);
@@ -556,6 +609,7 @@ int main(void)
     gi.BoxEdicts=mortar_triggers;
     gi.positioned_sound=positioned_effect;gi.pointcontents=point_contents;gi.WriteByte=write_byte;gi.WriteShort=write_short;gi.WritePosition=write_position;gi.multicast=multicast;
     test_spawn_and_orientation();test_player_and_monster_callers();test_contacts_fuses_and_explosions();
+    test_projectile_finishes();
     test_mortar_ceiling();
     test_proximity_mine();
     test_burn_disconnect();

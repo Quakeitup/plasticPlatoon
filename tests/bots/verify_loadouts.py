@@ -11,12 +11,11 @@ from verify_sandbox import ROOT, fixture, package_fixture, sandbox_server, send,
 def check_zombies(runtime, override):
     # Either bot can be randomly infected. Give both enough to afford their
     # preferred kit and a charged meter so the duel doesn't end mid-recharge.
-    # The first kit costs 11 + 50 + 375. Any extra 17 would let the
-    # Rage bot buy discounted Invisibility before the carryover check.
+    # The regulars keep their slot favorites even with cheaper options available.
     rules = runtime / "baseq2/rulesets"
     rules.mkdir(exist_ok=True)
     (rules / "zduel.json").write_text(
-        '{"economy":{"starting_sprues":436,"earning_percent":0},'
+        '{"economy":{"starting_sprues":542,"earning_percent":0},'
         '"mutations":{"clawed_feet":{"cost":11},"toxic_fumes":{"cost":375}},'
         '"zombie_ultimates":{"spawn_charge":100,"invisibility":{"cost":17}}}')
     settings = (("maxclients", 3), ("sv_matchmode", 3), ("sv_roundlimit", 1), ("sv_ruleset", "zduel"))
@@ -31,8 +30,8 @@ def check_zombies(runtime, override):
     assert "Round limit hit." in shop
     assert 'slot=1 purchase="Clawed Feet" cost=11 ' in shop
     assert 'slot=2 purchase="Invisibility" cost=17 ' in shop
-    for slot, kit in ((1, ("Clawed Feet", "Rage", "Toxic Fumes")),
-                      (2, ("Tentacles", "Invisibility", "Feast"))):
+    for slot, kit in ((1, ("Rage", "Clawed Feet", "Toxic Fumes")),
+                      (2, ("Invisibility", "Tentacles", "Feast"))):
         purchases = re.findall(rf'bot_shop slot={slot} purchase="(.+?)"', shop)
         assert tuple(purchases[:3]) == kit, purchases
     # The opening zombie must buy and use the kit immediately. The other
@@ -50,8 +49,8 @@ def check_zombies(runtime, override):
             assert purchase not in live, live
     print("Zombies PASS: kits purchased before use, activated on first infection and after map change.")
 
-    # Even the cheaper fallback kit can be useful. Either slot can afford
-    # exactly Tentacles and Wings. A free grant cannot satisfy this test.
+    # Hunters in either slot prefer Tentacles and Wings. Give them
+    # exactly enough for both. A free grant cannot satisfy this test.
     (rules / "zduel.json").write_text(
         '{"economy":{"starting_sprues":28,"earning_percent":0},'
         '"mutations":{"tentacles":{"cost":11}},'
@@ -59,12 +58,12 @@ def check_zombies(runtime, override):
     log = runtime / "wings.log"
     with sandbox_server(runtime, override, 30, log, 29621, 0x200 | 0x20, combat=True,
                         settings=settings + (("sv_zombie_health", 500),)) as (process, reader, deadline):
-        send(process, "set bot_difficulty brutal", "addbot Ace", "addbot Jack")
+        send(process, "set bot_difficulty brutal", "addbot Ace blue hunter brutal", "addbot Jack blue hunter brutal")
         wait_for(process, reader, lambda line: " win the round!" in line, deadline)
     live = log.read_text().split(" win the round!", 1)[0]
     slot = 2 if "Ace is the first zombie!" in live else 1
-    assert f'bot_shop slot={slot} purchase="Tentacles" cost=11 balance=17' in live, live
-    assert f'bot_shop slot={slot} purchase="Wings" cost=17 balance=0' in live, live
+    assert f'bot_shop slot={slot} purchase="Tentacles" cost=11 balance=0' in live, live
+    assert f'bot_shop slot={slot} purchase="Wings" cost=17 balance=11' in live, live
     flight = live.index(f'bot_ultimate slot={slot} name="Wings"')
     assert re.search(rf"bot_combat hit slot={slot} .* mod=47 .* kill=1 ", live[flight:]), live
     print("Zombies PASS: bought Tentacles and Wings on a tight budget, activated Wings and killed with claws.")

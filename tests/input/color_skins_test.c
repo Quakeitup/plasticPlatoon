@@ -2,6 +2,7 @@
 #include "../../src/client/cl_color_skins.c"
 #include "../../src/client/cl_parse.c"
 #include "../../src/client/cl_splitscreen.c"
+#include "../../src/client/refresh/ref_shared.h"
 #include <assert.h>
 
 client_state_t cl;
@@ -82,6 +83,13 @@ static void player(const char *name, const char *color, clientinfo_t *ci)
 
 int main(void)
 {
+	vec3_t lighting = {0, .3f, 1};
+	R_AfterglowLighting("players/soldier/colors/body_bag11.png", RF_TRANSLUCENT, lighting);
+	R_AfterglowLighting("models/zombie/colors/appendages_bag11.png", RF_SHELL_RED, lighting);
+	R_AfterglowLighting("models/zombie/colors/appendages_bag10.png", 0, lighting);
+	assert(lighting[0] == 0 && lighting[1] == .3f);
+	R_AfterglowLighting("models/weapons/v_blast/mix/tris_bag08_bag11.png", 0, lighting);
+	assert(lighting[0] == .9f && lighting[1] == .9f && lighting[2] == 1);
 	assert(CL_AllowStuffText("ppm_begin 1\nppm_auth 1 1\nppm_end\n"));
 	assert(!CL_AllowStuffText("skin soldier/red\n"));
 	assert(!CL_AllowStuffText("skin soldier/green\n"));
@@ -103,7 +111,58 @@ int main(void)
 	assert(strstr(path(CL_PlayerOwnedModelSkin(&paint, "models/monsters/plastic_tank/hull.md2")), "_bag02.png"));
 	assert(strstr(path(CL_PlayerOwnedModelSkin(&paint, "models/monsters/plastic_tank/turret.md2")), "_bag02.png"));
 	assert(!CL_ZombiePaint(&paint));
+	player("Scout", "bb382087652900000000000456_green", &paint);
+	assert(strstr(path(CL_PlayerWeaponSkin(&paint, "models/weapons/v_blast/tris.md2")), "_bag03_bag02.png"));
+	assert(strstr(path(CL_PlayerWeaponSkin(&paint, "players/soldier/w_blaster.md2")), "_bag02.png"));
+	assert(strstr(path(CL_PlayerWeaponSkin(&paint, "models/weapons/v_machn/tris.md2")), "_bag03_green.png"));
+	assert(strstr(path(CL_PlayerLinkedWeaponSkin(&paint, &paint, 1)), "w_machinegun_green.png"));
+	assert(strstr(path(CL_PlayerWeaponSkin(&paint, "players/soldier/w_smg.md2")), "_bag08.png"));
+	assert(strstr(path(CL_PlayerWeaponSkin(&paint, "models/vr/grenade.md2")), "_bag04.png"));
+	assert(strstr(path(CL_PlayerWeaponSkin(&paint, "models/objects/grapple/hook.md2")), "_bag06.png"));
+	assert(strstr(path(CL_PlayerOwnedModelSkin(&paint, "models/vr/cockpit.md2")), "cockpit_bag08.png"));
+	cl.clientinfo[1] = paint;
+	assert(strstr(path(CL_HelicopterPilotSkin(1)), "pilot_bag08.png"));
+	assert(strstr(path(CL_PlayerOwnedModelSkin(&paint, "models/vehicles/plastic_jeep/tris.md2")), "_bag07.png"));
+	assert(strstr(path(CL_PlayerOwnedModelSkin(&paint, PP_PARACHUTE_MODEL)), "_bag06.png"));
+	assert(strstr(path(CL_PlayerOwnedModelSkin(&paint, PP_MOUNT_MODEL)), "_bag05.png"));
+	assert(strstr(path(CL_PlayerOwnedModelSkin(&paint, "models/weapons/g_chain/tris.md2")), "_bag05.png"));
+	const char *mine = "models/objects/prox_mine/tris.md2";
+	assert(strstr(path(CL_ProjectileSkin(mine, PP_PROJECTILE_PAINT | 10)), "_bag05.png"));
+	assert(strstr(path(CL_ProjectileSkin(mine, PP_PROJECTILE_PAINT | 11)), "_bag05_1.png"));
+	assert(strstr(path(CL_ProjectileSkin(mine, PP_PROJECTILE_PAINT | 18)), "_bag09.png"));
+	assert(strstr(path(CL_ProjectileSkin(mine, PP_PROJECTILE_PAINT | 33)), "_bag16_1.png"));
+	assert(!CL_ProjectileSkin(mine, PP_PROJECTILE_PAINT | (BAG_ORIGINAL << 1)));
+	assert(!strcmp(CL_BaseSkin("soldier", "bb382097652900000000000456_green"), "bb382097652900000000000456_green"));
+	assert(!strcmp(CL_BaseSkin("soldier", "bb38208765_green"), "bb38208765_green"));
+	/* Slots and pinned guns have eight new finish codes. A literal '9'
+	 * remains the original-weapon choice for earlier Armory saves. */
+	player("Scout", "bbabcdefgh" "abcdefgh90000000" "BF_purple", &paint);
+	for (int i = 0; i < 8; ++i)
+	{
+		assert(Bag_Encode(9 + i) == 'a' + i);
+		assert(paint.paint[i] == 9 + i);
+		assert(paint.paint[BAG_SLOTS + i] == 9 + i);
+	}
+	assert(paint.paint[BAG_SLOTS + BAG_GUN_GL] == BAG_ORIGINAL);
+	assert(paint.style == (BAG_HELMET | BAG_SHADES | BAG_PACK | BAG_TRACER |
+		BAG_KILLFX | BAG_EXHAUST | BAG_MARSHAL));
+	assert(!strcmp(paint.weaponcolor, "purple"));
+	assert(strstr(path(paint.skin), "body_bag09.png"));
+	assert(strstr(path(CL_PlayerWeaponSkin(&paint, "models/weapons/v_machn/tris.md2")), "_bag09_bag10.png"));
+	assert(strstr(path(CL_PlayerWeaponSkin(&paint, "players/soldier/w_glauncher.md2")), "_purple.png"));
+	assert(strstr(path(CL_PlayerWeaponSkin(&paint, "players/soldier/w_railgun.md2")), "_bag16.png"));
+	assert(strstr(path(CL_PlayerOwnedModelSkin(&paint, PP_PARACHUTE_MODEL)), "_bag15.png"));
+	assert(strstr(path(CL_PlayerOwnedModelSkin(&paint, PP_MOUNT_MODEL)), "_bag16.png"));
+	assert(strstr(path(CL_ZombieGear(&paint)), "appendages_bag12.png"));
+	assert(strstr(path(CL_ProjectileSkin("models/zombie/spore.md2", PP_PROJECTILE_PAINT | 24)), "appendages_bag12.png"));
+	const char *bad_style = "bbabcdefghabcdefgh90000000BZ_purple";
+	const char *bad_gun = "bbabcdefghabcdefgh9000000iBF_purple";
+	assert(CL_BaseSkin("soldier", bad_style) == bad_style);
+	assert(CL_BaseSkin("soldier", bad_gun) == bad_gun);
 	player("Scout", "bb0005_gray", &paint);
+	assert(!paint.style);
+	assert(!paint.paint[BAG_CHUTE] && !paint.paint[BAG_SLOTS + BAG_GUN_HOOK]);
+	assert(!CL_PlayerOwnedModelSkin(&paint, PP_PARACHUTE_MODEL));
 	assert(!strcmp(path(CL_ZombiePaint(&paint)), "models/zombie/colors/plastic_bag05.png"));
 	player("Scout", "red", &paint);
 	assert(!CL_ZombiePaint(&paint) && !strcmp(path(paint.skin), "players/soldier/colors/body_red.png"));

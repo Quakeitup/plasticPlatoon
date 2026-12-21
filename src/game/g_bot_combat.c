@@ -1059,6 +1059,13 @@ BotCombat_PrepareThrow(edict_t *ent, bot_combat_t *combat)
 }
 
 static void
+BotCombat_AimError(const bot_combat_t *combat, float error, vec3_t desired)
+{
+	desired[YAW] += error * combat->aim_bias[0];
+	desired[PITCH] = Q_clamp(desired[PITCH] + error * 0.75f * combat->aim_bias[1], -89, 89);
+}
+
+static void
 BotCombat_Aim(edict_t *ent, const bot_combat_t *combat, const bot_weapon_t *profile,
 		vec3_t eye, float error, vec3_t desired)
 {
@@ -1108,8 +1115,7 @@ BotCombat_Aim(edict_t *ent, const bot_combat_t *combat, const bot_weapon_t *prof
 			aim[2] += 8 + 0.5f * sv_gravity->value * travel * (travel + FRAMETIME) - lift * travel;
 	}
 	BotCombat_Direction(eye, aim, desired);
-	desired[YAW] += error * combat->aim_bias[0];
-	desired[PITCH] = Q_clamp(desired[PITCH] + error * 0.75f * combat->aim_bias[1], -89, 89);
+	BotCombat_AimError(combat, error, desired);
 }
 
 static void
@@ -1265,7 +1271,7 @@ BotCombat_InfectedMove(edict_t *ent, bot_combat_t *combat)
 	BotCombat_Eye(ent, eye);
 	/* Running or jumping under a ledge during the reaction delay can
 	 * lose a clear tentacle shot before the hunter is ready to aim. */
-	if (!cable && !wings && ent->groundentity && combat->visible &&
+	if (!cable && !wings && !giant && ent->groundentity && combat->visible &&
 		level.framenum < combat->react_frame && combat->last_seen[2] > ent->s.origin[2] + 44 &&
 		combat->distance < PP_GRAPPLE_RANGE && level.time >= client->grapple_ready &&
 		Z_HasMutation(ent, MUT_TENTACLES))
@@ -1293,7 +1299,8 @@ BotCombat_InfectedMove(edict_t *ent, bot_combat_t *combat)
 	int ready = contact && DM_UltimateReady(ent) ? client->loadout.zombie_ultimate : ZULT_NONE;
 	qboolean activate = (ready == ZULT_VOMIT && distance < 440 && ent->waterlevel < 2) ||
 		(ready == ZULT_QUANTUM_TUNNELING && distance > 315);
-	qboolean grasp = contact && !intercept && !activate && !vomit && !cable && Z_HasMutation(ent, MUT_TENTACLES) &&
+	qboolean grasp = contact && !intercept && !activate && !vomit && !cable && !giant &&
+		Z_HasMutation(ent, MUT_TENTACLES) &&
 		level.time >= client->grapple_ready && !melee && distance < PP_GRAPPLE_RANGE;
 	qboolean toss = contact && !activate && !vomit && !grasp && !cable &&
 		(giant || client->deathmatch_round.spores > 0) &&
@@ -1354,6 +1361,10 @@ BotCombat_InfectedMove(edict_t *ent, bot_combat_t *combat)
 				/* The cable advances during this command. A runner can
 				 * cross several body widths on a full-length cast. */
 				float lead = grasp ? Q_max(0, travel - g_frametime * .5f) : Q_min(travel, .45f);
+				/* Estimate a runner's path with the same tracking skill as guns.
+				 * Fast changes of direction should beat a boulder prediction. */
+				if (toss && giant)
+					lead *= difficulties[combat->difficulty].tracking;
 				VectorMA(point, lead, body->velocity, aim);
 				if (toss)
 					aim[2] += (giant ? 6 : 3) + (giant ? .25f : .5f) * sv_gravity->value *
@@ -1378,6 +1389,8 @@ BotCombat_InfectedMove(edict_t *ent, bot_combat_t *combat)
 	else
 		VectorCopy(combat->last_seen, aim);
 	BotCombat_Direction(eye, aim, desired);
+	if (toss && giant)
+		BotCombat_AimError(combat, difficulties[combat->difficulty].hip_error, desired);
 	qboolean ascend = detour && aim[0] == eye[0] && aim[1] == eye[1];
 	if (ascend)
 	{

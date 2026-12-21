@@ -33,6 +33,7 @@ typedef enum {
 	MR_ZOMBIE_CLAWS, MR_ZOMBIE_COUNT, MR_ZOMBIE_RESPAWN, MR_ZOMBIE_SECONDS, MR_ZOMBIE_BREAK,
 	MR_ZOMBIE_SURVIVAL_POINTS, MR_ZOMBIE_SURVIVAL_SPRUES,
 	MR_CTF_RETURN, MR_CTF_RADIUS, MR_CTF_AWAY, MR_CTF_RESPAWN,
+	MR_ZOMBIE_INFECTION_SPRUES, MR_ZOMBIE_FIRST_BONUS,
 	MR_COUNT
 } pp_mode_id_t;
 
@@ -54,14 +55,14 @@ typedef struct {
 	int bot_mutations, bot_zombie_ultimates;
 	int zombie_spawn_charge, zombie_recharge_seconds; /* -1 and 0 inherit survivor settings */
 	pp_offer_t mutations[MUT_COUNT], zombie_ultimates[ZULT_COUNT];
-	pp_upgrade_t upgrades[QM_UPGRADE_COUNT];
+	pp_upgrade_t upgrades[QM_TRACK_COUNT];
 	int spawn_charge, recharge_seconds, earning_percent, starting_sprues;
 	int persistence, retention_days; /* 0 days = forever */
 	char group[32];
 } pp_rules_t;
 
 extern const pp_item_def_t pp_items[RI_COUNT]; /* ammo index -1 if none */
-extern const pp_offer_def_t pp_perks[PERK_COUNT], pp_ultimates[ULT_COUNT], pp_upgrades[QM_UPGRADE_COUNT];
+extern const pp_offer_def_t pp_perks[PERK_COUNT], pp_ultimates[ULT_COUNT], pp_upgrades[QM_TRACK_COUNT];
 extern const pp_offer_def_t pp_mutations[MUT_COUNT], pp_zombie_ultimates[ZULT_COUNT];
 extern const char *const pp_states[5];
 extern const char *const pp_presets[]; /* NULL terminated, "standard" first */

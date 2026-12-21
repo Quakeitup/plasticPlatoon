@@ -25,6 +25,7 @@
  */
 
 #include "header/client.h"
+#include "header/style_effects.h"
 #include "header/weapon_model_ads.h"
 #include "header/shake.h"
 #ifdef PP_VR
@@ -81,6 +82,25 @@ typedef struct
 #define MAX_LASERS 256
 
 static explosion_t cl_explosions[MAX_EXPLOSIONS];
+
+#ifdef PP_VR
+/* The firing event arrives before the tracked hands are posed for the
+ * next frame. Use only a recent sample of the same hand and weapon. */
+typedef struct
+{
+	int time, gun;
+	vec3_t point, forward;
+} tracked_muzzle_t;
+static tracked_muzzle_t tracked_muzzles[2];
+
+static tracked_muzzle_t *
+CL_TrackedMuzzle(int hand, int gun)
+{
+	tracked_muzzle_t *pose = &tracked_muzzles[hand - 1];
+	int age = cl.time - pose->time;
+	return gun && pose->gun == gun && age >= 0 && age <= 75 ? pose : NULL;
+}
+#endif
 
 typedef struct
 {
@@ -411,6 +431,9 @@ CL_ClearTEntModelVars(void)
 void
 CL_ClearTEnts(void)
 {
+#ifdef PP_VR
+	memset(tracked_muzzles, 0, sizeof(tracked_muzzles));
+#endif
 	memset(cl_beams, 0, sizeof(cl_beams));
 	memset(cl_explosions, 0, sizeof(cl_explosions));
 	memset(cl_lasers, 0, sizeof(cl_lasers));
@@ -425,6 +448,9 @@ CL_ClearTEnts(void)
 void
 CL_ClearTEntModels(void)
 {
+#ifdef PP_VR
+	memset(tracked_muzzles, 0, sizeof(tracked_muzzles));
+#endif
 	memset(cl_explosions, 0, sizeof(cl_explosions));
 
 	memset(cl_beams, 0, sizeof(cl_beams));
@@ -598,6 +624,57 @@ CL_MFlashRenderScaleToSkinNum(float render_scale)
 	return -Q_clamp(code, 1, 255);
 }
 
+/* One short, tapering streak per muzzle report (including shotguns).
+ * Clip to the scene without testing players or revealing hidden targets.
+ * Allocation inherits the muzzle's split-screen visibility mask. */
+static void
+CL_ShotStreak(int entnum, int weapon, vec3_t anchor, vec3_t muzzle, vec3_t forward)
+{
+	const clientinfo_t *ci = CL_StyleOwner(entnum - 1, BAG_TRACER);
+	if (!ci || !cl.frame.valid || entnum >= cl_numentities ||
+		cl_entities[entnum].serverframe != cl.frame.serverframe ||
+		(cl_entities[entnum].current.renderfx & RF_PP_INVISIBLE) ||
+		cl_effect_stats.active_particles > MAX_PARTICLES * 3 / 4)
+		return;
+	int gun;
+	switch (weapon)
+	{
+		case MZ_BLASTER: gun = BAG_GUN_M9; break;
+		case MZ_MACHINEGUN: case MZ_ETF_RIFLE: gun = BAG_GUN_M16; break;
+		case MZ_SMG: gun = BAG_GUN_SMG; break;
+		case MZ_SHOTGUN: case MZ_SHOTGUN2: gun = BAG_GUN_SHOTGUN; break;
+		case MZ_SSHOTGUN: gun = BAG_GUN_SUPER; break;
+		case MZ_THUNDERHEAD: gun = BAG_GUN_THUNDER; break;
+		case MZ_CHAINGUN1: case MZ_CHAINGUN2: case MZ_CHAINGUN3: gun = BAG_GUN_M60; break;
+		case MZ_RAILGUN: gun = BAG_GUN_SNIPER; break;
+		default: return;
+	}
+	int tint = CL_FinishAccent(Bag_GunPaint(ci->paint[BAG_WEAPON], ci->paint[BAG_SLOTS + gun]));
+	const ss_local_player_t *slot = cl_effect_only_slot > 1 ? SS_GetSlot(cl_effect_only_slot - 1) : NULL;
+	vec3_t end, delta;
+	VectorMA(muzzle, 160, forward, end);
+	trace_t clip = CL_TraceSnapshot(&cl.frame, slot ? slot->parse_entities : cl_parse_entities,
+		entnum, MASK_SOLID, anchor, vec3_origin, vec3_origin, end);
+	VectorSubtract(clip.endpos, muzzle, delta);
+	float range = DotProduct(delta, forward) - 2;
+	if (clip.startsolid || clip.allsolid || range < 24)
+		return;
+	int count = CL_UseCompactWeaponEffects() ? 6 : 10;
+	for (int i = 0; i < count; ++i)
+	{
+		cparticle_t *p = CL_AllocParticle();
+		if (!p) return;
+		float t = (float)i / (count - 1);
+		p->time = cl.time;
+		p->color = i == count - 1 ? 254 : tint;
+		p->alpha = .32f + .62f*t;
+		p->alphavel = -p->alpha / .095f;
+		VectorMA(muzzle, 2 + 20*t, forward, p->org);
+		VectorScale(forward, (range - 22) / .095f, p->vel);
+		VectorClear(p->accel);
+	}
+}
+
 /*
  * Spawn a muzzle flash sprite effect.
  * Creates multi-sprite cone flash (H+V planes) + optional billboard flash.
@@ -624,6 +701,8 @@ CL_SpawnMuzzleFlashSprite(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up
 	vec3_t model_muzzle = {0};
 	qboolean attached_muzzle = false;
 	qboolean launcher_flash = false;
+	qboolean tracer = !(weapon & MZ_SILENCED);
+	weapon &= ~MZ_SILENCED;
 
 	if (cl_mflash_enabled && !cl_mflash_enabled->value)
 	{
@@ -711,7 +790,14 @@ CL_SpawnMuzzleFlashSprite(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up
 	}
 #ifdef PP_VR
 	int vr_hand = thirdperson ? 0 : VR_FlashHand();
-	if (vr_hand) view_gun = cl.frame.playerstate.gunindex;
+	if (vr_hand)
+	{
+		view_gun = cl.frame.playerstate.gunindex;
+		tracked_muzzle_t *pose = CL_TrackedMuzzle(vr_hand, view_gun);
+		if (tracer && pose)
+			CL_ShotStreak(entnum, weapon, origin, pose->point, pose->forward);
+		tracer = false;
+	}
 #endif
 	duration = (float)cfg->duration_ms;
 	vel_scale = cfg->velocity_scale;
@@ -739,6 +825,8 @@ CL_SpawnMuzzleFlashSprite(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up
 		if (attached_muzzle)
 		{
 			VectorCopy(muzzle_origin, spawn_origin);
+			if (tracer)
+				CL_ShotStreak(entnum, weapon, origin, spawn_origin, muzzle_forward);
 		}
 		ex = CL_AllocExplosion();
 		ex->type = ex_mflash_billboard;
@@ -773,6 +861,8 @@ CL_SpawnMuzzleFlashSprite(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up
 	}
 	else
 	{
+		if (tracer)
+			CL_ShotStreak(entnum, weapon, origin, spawn_origin, forward);
 		for (int type = ex_mflash_cone_h; type <= ex_mflash_cone_v; ++type)
 		{
 			ex = CL_SpawnConeSprite(spawn_origin, forward, right, up, velocity, vel_scale,
@@ -1206,6 +1296,35 @@ CL_Shockwave(const vec3_t origin)
 		}
 	}
 }
+/* A short spray of five-point stars in the killer's body finish. Each
+ * spoke rises independently so the burst reads from a side view too. */
+static void
+CL_KillBurst(const vec3_t center, int player)
+{
+	const clientinfo_t *ci = CL_StyleOwner(player, BAG_KILLFX);
+	if (!ci || cl_effect_stats.active_particles > MAX_PARTICLES * 3 / 4)
+		return;
+	int tint = CL_FinishAccent(ci->paint[BAG_BODY]);
+	int layers = CL_UseCompactWeaponEffects() ? 2 : 3;
+	for (int i = 0; i < 10; i++)
+	{
+		float a = i * (M_PI / 5);
+		vec3_t spoke = {cosf(a), sinf(a), 0};
+		for (int j = 0; j < layers; j++)
+		{
+			cparticle_t *p = CL_AllocParticle();
+			if (!p) return;
+			p->time = cl.time;
+			p->color = !j ? PP_RGB_INDEX(5, 5, 4) : tint;
+			p->alpha = 1;
+			p->alphavel = -1 / (.35f + .07f*j);
+			VectorMA(center, 4, spoke, p->org);
+			VectorScale(spoke, (i & 1 ? 36 : 68) + 15*j, p->vel);
+			p->vel[2] = (i & 1 ? 58 : 96) + 16*j;
+			VectorSet(p->accel, 0, 0, -188);
+		}
+	}
+}
 #undef PP_RGB_INDEX
 
 enum
@@ -1494,7 +1613,11 @@ CL_ParseTEnt(void)
 			MSG_ReadPos(&net_message, pos);
 			MSG_ReadDir(&net_message, dir);
 			color = MSG_ReadByte(&net_message);
-			CL_ParticleEffect2(pos, dir, color, cnt);
+			/* An empty spray carries a cosmetic kill event. */
+			if (!cnt)
+				CL_KillBurst(pos, color);
+			else
+				CL_ParticleEffect2(pos, dir, color, cnt);
 			break;
 
 		case TE_BLUEHYPERBLASTER:
@@ -2062,9 +2185,9 @@ CalculatePitchYaw(const vec3_t dir, float *pitch, float *yaw)
 /* A VR view appends to its private scene. Other views use V_AddEntity. */
 static qboolean
 CL_AddGrapplePart(refdef_t *scene, struct model_s *model, int frame,
-		const vec3_t origin, const vec3_t dir)
+		const vec3_t origin, const vec3_t dir, struct image_s *skin)
 {
-	entity_t part = {.model = model, .flags = RF_MINLIGHT | RF_NOSHADOW};
+	entity_t part = {.model = model, .skin = skin, .flags = RF_MINLIGHT | RF_NOSHADOW};
 	part.oldframe = part.frame = frame;
 	VectorCopy(origin, part.origin);
 	VectorCopy(origin, part.oldorigin);
@@ -2083,7 +2206,7 @@ CL_AddGrapplePart(refdef_t *scene, struct model_s *model, int frame,
 /* Both cords have one pose per unit of length, up to 48. The human
  * rope sags while the black sinew behind the Climbing Claw stays taut. */
 static void
-CL_AddRope(refdef_t *scene, const vec3_t start, const vec3_t end, qboolean claw)
+CL_AddRope(refdef_t *scene, const vec3_t start, const vec3_t end, qboolean claw, struct image_s *skin)
 {
 	struct model_s *cord = claw ? cl_mod_sinew : cl_mod_grapple_cable;
 	vec3_t span, prev;
@@ -2102,7 +2225,7 @@ CL_AddRope(refdef_t *scene, const vec3_t start, const vec3_t end, qboolean claw)
 		next[2] -= 4 * sag * t * (1 - t);
 		VectorSubtract(next, prev, dir);
 		int frame = Q_clamp((int)ceilf(VectorLength(dir)), 1, 48) - 1;
-		if (!CL_AddGrapplePart(scene, cord, frame, prev, dir))
+		if (!CL_AddGrapplePart(scene, cord, frame, prev, dir, skin))
 			return;
 		VectorCopy(next, prev);
 	}
@@ -2111,7 +2234,7 @@ CL_AddRope(refdef_t *scene, const vec3_t start, const vec3_t end, qboolean claw)
 /* Both heads pivot at the impact point. End the cord at the wrist or
  * hook eye. Keep the head visible even on a nearly full scene. */
 static void
-CL_AddGrapple(refdef_t *scene, const vec3_t start, const vec3_t tip, qboolean claw)
+CL_AddGrapple(refdef_t *scene, const vec3_t start, const vec3_t tip, qboolean claw, int owner)
 {
 	if (!cl_mod_climbing_claw || !cl_mod_sinew) claw = false;
 	struct model_s *head = claw ? cl_mod_climbing_claw : cl_mod_grapple_hook;
@@ -2121,25 +2244,28 @@ CL_AddGrapple(refdef_t *scene, const vec3_t start, const vec3_t tip, qboolean cl
 	/* Allow room for a sprint away from the shot during flight. */
 	if (length > PP_GRAPPLE_RANGE + 512)
 		return;
+	const clientinfo_t *ci = owner >= 0 && owner < MAX_CLIENTS ? CL_ColorClientinfo(owner) : NULL;
+	struct image_s *rope = claw ? CL_ZombieGear(ci) : CL_PlayerWeaponSkin(ci, "models/objects/grapple/rope.md2");
 	if (!head || length < 18)
 	{
-		CL_AddRope(scene, start, tip, claw);
+		CL_AddRope(scene, start, tip, claw, rope);
 		return;
 	}
-	if (!CL_AddGrapplePart(scene, head, 0, tip, dir))
+	struct image_s *skin = claw ? rope : CL_PlayerWeaponSkin(ci, "models/objects/grapple/hook.md2");
+	if (!CL_AddGrapplePart(scene, head, 0, tip, dir, skin))
 		return;
 	VectorMA(tip, (claw ? -16 : -14), dir, eye);
-	CL_AddRope(scene, start, eye, claw);
+	CL_AddRope(scene, start, eye, claw, rope);
 }
 
 /* The claw tips touch the target. Space the 16-unit segments evenly with
  * at least two units of overlap so the joints stay closed as it extends. */
 static void
-CL_AddTentacle(refdef_t *scene, const vec3_t start, const vec3_t tip, qboolean attached)
+CL_AddTentacle(refdef_t *scene, const vec3_t start, const vec3_t tip, qboolean attached, int owner)
 {
 	if (!cl_mod_grabber || !cl_mod_tentacle)
 	{
-		CL_AddGrapple(scene, start, tip, false);
+		CL_AddGrapple(scene, start, tip, false, -1);
 		return;
 	}
 	vec3_t dir, origin;
@@ -2149,14 +2275,15 @@ CL_AddTentacle(refdef_t *scene, const vec3_t start, const vec3_t tip, qboolean a
 		return;
 	VectorMA(tip, -14, dir, origin);
 	int frame = attached ? 3 : (cl.time / 60) % 6;
-	if (!CL_AddGrapplePart(scene, cl_mod_grabber, frame, origin, dir))
+	struct image_s *skin = owner >= 0 && owner < MAX_CLIENTS ? CL_ZombieGear(CL_ColorClientinfo(owner)) : NULL;
+	if (!CL_AddGrapplePart(scene, cl_mod_grabber, frame, origin, dir, skin))
 		return;
 	float span = length - 14;
 	int count = (int)ceilf(span / 14);
 	for (int i = 0; i < count; i++)
 	{
 		VectorMA(start, i * span / count, dir, origin);
-		if (!CL_AddGrapplePart(scene, cl_mod_tentacle, 0, origin, dir))
+		if (!CL_AddGrapplePart(scene, cl_mod_tentacle, 0, origin, dir, skin))
 			return;
 	}
 }
@@ -2184,9 +2311,9 @@ CL_AddLocalGrapple(refdef_t *scene, const vec3_t start)
 	}
 	qboolean infected = PP_InfectedView(ps->stats);
 	if (infected && (ps->stats[STAT_DM_PERKS] & (1 << MUT_TENTACLES)))
-		CL_AddTentacle(scene, start, tip, ps->stats[STAT_GRAPPLE_FLIGHT] != GRAPPLE_OUTBOUND);
+		CL_AddTentacle(scene, start, tip, ps->stats[STAT_GRAPPLE_FLIGHT] != GRAPPLE_OUTBOUND, cl.playernum);
 	else
-		CL_AddGrapple(scene, start, tip, infected);
+		CL_AddGrapple(scene, start, tip, infected, cl.playernum);
 }
 
 static void
@@ -2225,10 +2352,10 @@ CL_AddBeams(void)
 					/* Remote views receive the ordinary cable multicast. Slow
 					 * endpoints are following a target instead of flying out. */
 					VectorSubtract(b->end, b->previous_tip, dist);
-					CL_AddTentacle(NULL, org, tip, VectorLength(dist) <= 1.1f * cl.serverframetime);
+					CL_AddTentacle(NULL, org, tip, VectorLength(dist) <= 1.1f * cl.serverframetime, b->entity - 1);
 				}
 				else
-					CL_AddGrapple(NULL, org, tip, (flags & RF_PP_CLIMBING_CLAW) != 0);
+					CL_AddGrapple(NULL, org, tip, (flags & RF_PP_CLIMBING_CLAW) != 0, b->entity - 1);
 			}
 			continue;
 		}
@@ -2853,6 +2980,11 @@ void
 CL_AddVRMuzzleFlashes(refdef_t *scene, int hand, const vec3_t origin, const vec3_t angles)
 {
 	int gun = cl.frame.playerstate.gunindex;
+	tracked_muzzle_t *pose = &tracked_muzzles[hand - 1];
+	pose->gun = gun;
+	pose->time = cl.time;
+	VectorCopy(origin, pose->point);
+	AngleVectors(angles, pose->forward, NULL, NULL);
 	for (int i = 0; i < MAX_EXPLOSIONS && scene->num_entities < MAX_ENTITIES; ++i)
 	{
 		const explosion_t *ex = &cl_explosions[i];
