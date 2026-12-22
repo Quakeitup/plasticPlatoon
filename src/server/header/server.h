@@ -129,6 +129,7 @@ typedef struct
 typedef struct client_s
 {
 	client_state_t state;
+	qboolean pending_local; /* Reserved until a local deathmatch player connects. */
 	qboolean bot;
 	pp_team_t team;
 	int team_switch_time;
@@ -244,6 +245,12 @@ extern server_t sv;                         /* local server */
 extern cvar_t *sv_paused;
 extern cvar_t *sv_fps;
 extern cvar_t *sv_split_fps;
+
+static inline qboolean
+SV_AllowRemoteClients(void)
+{
+	return !Cvar_VariableValue("ss_active") || Cvar_VariableValue("ss_lan");
+}
 
 void SV_SetClientSnapshotRate(client_t *cl);
 

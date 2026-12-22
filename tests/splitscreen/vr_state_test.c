@@ -23,7 +23,7 @@ int main(void)
 	SS_SetPendingMatch(&match);
 	SS_BeginJoinLobby(1);
 	SS_BeginLobby();
-	SS_BeginSession();
+	SS_BeginSession(true);
 	assert(SS_GetPlayerCount() == 1);
 	assert(!SS_HasPendingMatch());
 	assert(!SS_IsLobbyActive());

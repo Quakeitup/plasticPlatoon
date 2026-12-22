@@ -160,6 +160,11 @@ you ready instead. Servers with forced respawns skip the mid-match shop.
 
 ## Test a shared match
 
+To join a split-screen host, have the PC or Game Bird players choose
+**Multiplayer → split-screen**, keep **allow LAN** on and start their
+match. On the Quest, use **Multiplayer → local → find LAN servers**.
+The headset takes one of the LAN seats shown in the host lobby.
+
 1. On the PC, start a LAN match from Multiplayer or run a dedicated server
    from the Linux release directory with the command below.
 2. On the headset choose **Multiplayer → local → find LAN servers** and

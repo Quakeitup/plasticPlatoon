@@ -51,11 +51,19 @@ and wrapped objective text at 240x240; its output directory is recorded in
 retains the previous package beside the installed one; the shell is restored
 after checks and the existing save directory is unchanged.
 
-## Deathmatch server rates
+## Hosting and deathmatch server rates
 
-The Game Bird profile hosts LAN deathmatch at 20 Hz and local split-screen
-deathmatch at 10 Hz. Single-player and co-op run at 10 Hz. `sv_fps` sets the
-deathmatch rate and `sv_split_fps` overrides it for local split-screen. Set
+The packaged `gamebird.cfg` sets `sv_host_limit 8`. This caps deathmatch
+on the host, including matches started from the console. Each local player
+and bot uses a seat. A solo host can accept seven LAN guests, or four
+split-screen players can accept four guests with no bots. Keep **allow LAN**
+enabled in **Multiplayer → split-screen** for mixed matches. Choose **no**
+to play offline. Campaign co-op still has four seats.
+
+The Game Bird profile hosts deathmatch at 20 Hz with one local player and
+10 Hz in split-screen, including when LAN guests join. Single-player and
+co-op run at 10 Hz. `sv_fps` sets the deathmatch rate and `sv_split_fps`
+overrides it for split-screen. Set
 `sv_split_fps 0` to inherit `sv_fps`. Rate changes take effect when a map
 loads. Use `netstats` to see the running server's tick rate.
 

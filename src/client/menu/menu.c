@@ -879,6 +879,7 @@ M_Menu_Main_f(void)
 
 static menuframework_s s_multiplayer_menu;
 static menulist_s s_play_mode_box;
+static menulist_s s_split_lan_box = {.curvalue = 1};
 static menuaction_s s_join_network_server_action;
 static menuaction_s s_start_network_server_action;
 static menuaction_s s_player_setup_action;
@@ -902,9 +903,13 @@ Multiplayer_UpdateRows(void)
 	s_multiplayer_menu.nitems = 0;
 	Menu_AddItem(&s_multiplayer_menu, &s_play_mode_box);
 	Menu_AddItem(&s_multiplayer_menu, &s_start_network_server_action);
-	Menu_AddItem(&s_multiplayer_menu, &s_join_network_server_action);
-	if (!split)
+	if (split)
 	{
+		Menu_AddItem(&s_multiplayer_menu, &s_split_lan_box);
+	}
+	else
+	{
+		Menu_AddItem(&s_multiplayer_menu, &s_join_network_server_action);
 		Menu_AddItem(&s_multiplayer_menu, &s_player_setup_action);
 		Menu_AddItem(&s_multiplayer_menu, &s_customize_options_action);
 	}
@@ -975,6 +980,13 @@ Multiplayer_MenuInit(void)
 	s_play_mode_box.generic.callback = MultiplayerPlayModeCallback;
 	s_play_mode_box.itemnames = play_mode_names + SS_FIRST_TRANSPORT;
 	s_play_mode_box.curvalue = (int)SS_GetTransport() - SS_FIRST_TRANSPORT;
+
+	static const char *lan_choices[] = {"no", "yes", NULL};
+	s_split_lan_box.generic.type = MTYPE_SPINCONTROL;
+	s_split_lan_box.generic.y = 28;
+	s_split_lan_box.generic.name = "allow LAN";
+	s_split_lan_box.generic.statusbar = "Let other devices join after launch";
+	s_split_lan_box.itemnames = lan_choices;
 
 	s_join_network_server_action.generic.type = MTYPE_ACTION;
 	s_join_network_server_action.generic.flags = QMF_LEFT_JUSTIFY;
@@ -5201,6 +5213,7 @@ static menufield_s s_roundlimit_field, s_hilltime_field;
 static menufield_s s_bot_count_field = {.buffer = "0"};
 static menufield_s s_capturelimit_field;
 static menufield_s s_maxclients_field;
+static menufield_s s_coop_maxclients_field;
 static menufield_s s_hostname_field;
 static menulist_s s_startmap_list;
 static menulist_s s_rules_box;
@@ -5432,7 +5445,7 @@ RulesChangeFunc(void *self)
 		{
 			StartServer_AddRow(&s_startserver_team_box.generic);
 		}
-		StartServer_AddRow(&s_maxclients_field.generic);
+		StartServer_AddRow(coop ? &s_coop_maxclients_field.generic : &s_maxclients_field.generic);
 		StartServer_AddRow(&s_hostname_field.generic);
 	}
 	if (!coop)
@@ -5527,7 +5540,7 @@ StartServer_ExecuteConfig(const ss_match_config_t *config, qboolean activate_spl
 
 	if (activate_split_session)
 	{
-		SS_BeginSession();
+		SS_BeginSession(config->allow_lan);
 	}
 
 	if (config->save_slot[0])
@@ -5576,7 +5589,7 @@ StartServer_Launch(int save_index)
 	config.friendly_fire = (s_coop_friendlyfire_box.curvalue != 0);
 	config.host_team = s_startserver_team_box.curvalue;
 	config.difficulty = s_coop_difficulty_box.curvalue;
-	config.maxclients = strtod(s_maxclients_field.buffer, NULL);
+	config.allow_lan = split && s_split_lan_box.curvalue;
 	Q_strlcpy(config.hostname, s_hostname_field.buffer, sizeof(config.hostname));
 
 	if (config.coop)
@@ -5584,7 +5597,8 @@ StartServer_Launch(int save_index)
 		if (M_IsGame(BASEDIRNAME))
 			for (int i = 0; i < ARRLEN(s_rescue_boxes); ++i)
 				config.rescue[i] = atof(s_rescue_boxes[i].itemnames[s_rescue_boxes[i].curvalue]);
-		config.maxclients = split ? COOP_MAX_PLAYERS : Q_clamp(config.maxclients, 2, COOP_MAX_PLAYERS);
+		int slots = atoi(s_coop_maxclients_field.buffer);
+		config.maxclients = split ? COOP_MAX_PLAYERS : Q_clamp(slots, 2, COOP_MAX_PLAYERS);
 		if (save_index >= 0)
 		{
 			const char *slot = s_coop_save_slots[save_index];
@@ -5616,6 +5630,9 @@ StartServer_Launch(int save_index)
 	{
 		const char *level = s_startmap_list.itemnames[s_startmap_list.curvalue];
 		const char *map = level ? strchr(level, '\n') : NULL;
+		int host_limit = SV_HostPlayerLimit();
+		int slots = atoi(s_maxclients_field.buffer);
+		config.maxclients = Q_min(slots > 1 ? slots : 8, host_limit);
 		if (M_IsGame(BASEDIRNAME))
 		{
 			/* The saved profile may have been moved or edited since selection.
@@ -5643,9 +5660,9 @@ StartServer_Launch(int save_index)
 			s_mode_limits[config.match_mode].buffer, NULL);
 		if (M_IsGame(BASEDIRNAME))
 		{
-			/* Match the server's default for an unset deathmatch capacity. */
-			int slots = config.maxclients > 1 ? Q_min(config.maxclients, MAX_CLIENTS) : 8;
-			int limit = split ? MAX_CLIENTS - SS_MAX_LOCAL_PLAYERS : slots - 1;
+			/* The final local headcount is only known at lobby launch. */
+			int limit = split ? host_limit - 2 : config.maxclients - 1;
+			limit = Q_min(limit, SV_HostBotLimit());
 			long count = strtol(s_bot_count_field.buffer, NULL, 10);
 
 			config.bot_count = Q_clamp(count, 0, limit);
@@ -6111,8 +6128,7 @@ StartServer_MenuInit(void)
 	s_bot_count_field.generic.type = MTYPE_FIELD;
 	s_bot_count_field.generic.name = "bot count";
 	s_bot_count_field.generic.flags = QMF_NUMBERSONLY;
-	s_bot_count_field.generic.statusbar = SS_IsSplitScreenSelected() ?
-		"D-PAD +/-1   0 = OFF" : "D-PAD +/-1   USES MAX PLAYER SLOTS";
+	s_bot_count_field.generic.statusbar = "D-PAD +/-1   USES MAX PLAYER SLOTS";
 	s_bot_count_field.length = 4;
 	s_bot_count_field.visible_length = 3;
 	s_bot_count_field.cursor = strlen(s_bot_count_field.buffer);
@@ -6137,9 +6153,17 @@ StartServer_MenuInit(void)
 	s_maxclients_field.generic.statusbar = "LEFT/RIGHT +/-1";
 	s_maxclients_field.length = 4;
 	s_maxclients_field.visible_length = 3;
-	Com_sprintf(s_maxclients_field.buffer, sizeof(s_maxclients_field.buffer), "%d",
-		Cvar_VariableValue("maxclients") > 1 ? (int)Cvar_VariableValue("maxclients") : COOP_MAX_PLAYERS);
+	int limit = SV_HostPlayerLimit();
+	int slots = (int)Cvar_VariableValue("maxclients");
+	if (slots <= 1)
+		slots = COOP_MAX_PLAYERS;
+	int dm_slots = limit < MAX_CLIENTS ? limit : Q_min(slots, limit);
+	Com_sprintf(s_maxclients_field.buffer, sizeof(s_maxclients_field.buffer), "%d", dm_slots);
 	s_maxclients_field.cursor = strlen(s_maxclients_field.buffer);
+	s_coop_maxclients_field = s_maxclients_field;
+	Com_sprintf(s_coop_maxclients_field.buffer, sizeof(s_coop_maxclients_field.buffer),
+		"%d", Q_min(slots, COOP_MAX_PLAYERS));
+	s_coop_maxclients_field.cursor = strlen(s_coop_maxclients_field.buffer);
 
 	s_hostname_field.generic.type = MTYPE_FIELD;
 	s_hostname_field.generic.name = "hostname";
@@ -6184,7 +6208,7 @@ StartServer_MenuKey(int key)
 {
 	menufield_s *field = Menu_ItemAtCursor(&s_startserver_menu);
 	int direction = Key_GetMenuKey(key);
-	qboolean max_players = field == &s_maxclients_field;
+	qboolean max_players = field == &s_maxclients_field || field == &s_coop_maxclients_field;
 	qboolean bot_count = field == &s_bot_count_field;
 
 	if ((Key_GetEventGamepadIndex() >= 0 || key == K_MOUSE1) &&
@@ -6197,8 +6221,13 @@ StartServer_MenuKey(int key)
 		int step = max_players || bot_count || field == &s_roundlimit_field ||
 			field == &s_mode_limits[MATCH_SURVIVAL] || field == &s_mode_limits[MATCH_CTF] ? 1 : 5;
 		int min = max_players ? 2 : 0;
-		int max = max_players ? (StartServer_IsCoop() ? COOP_MAX_PLAYERS : MAX_CLIENTS) :
-			(bot_count ? MAX_CLIENTS - 1 : 999);
+		int cap = SV_HostPlayerLimit();
+		int max = max_players ? (StartServer_IsCoop() ? COOP_MAX_PLAYERS : cap) : 999;
+		if (bot_count)
+		{
+			int available = cap - (SS_IsSplitScreenSelected() ? 2 : 1);
+			max = Q_min(available, SV_HostBotLimit());
+		}
 
 		int delta = key == K_MOUSE1 ? pointer_direction : (direction == K_LEFTARROW ? -1 : 1);
 		limit = Q_clamp(limit, min, max) + delta * step;

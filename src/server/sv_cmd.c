@@ -895,6 +895,13 @@ SV_BotSkin(const char *requested, char *skin, size_t size)
 	Com_sprintf(skin, size, "soldier/%s", color);
 }
 
+int
+SV_HostBotLimit(void)
+{
+	cvar_t *limit = Cvar_Get("bot_max", "16", 0);
+	return (int)Q_clamp(limit->value, 0, MAX_CLIENTS - 1);
+}
+
 static qboolean
 SV_AddBot(const char *requested_name, const char *requested_color,
 		const char *personality, const char *skill)
@@ -904,7 +911,6 @@ SV_AddBot(const char *requested_name, const char *requested_color,
 	edict_t *ent;
 	int slot;
 	int bot_count = 0;
-	cvar_t *bot_max;
 	int max_bots;
 	char name[16], requested[16];
 
@@ -914,8 +920,7 @@ SV_AddBot(const char *requested_name, const char *requested_color,
 		return false;
 	}
 
-	bot_max = Cvar_Get("bot_max", "16", 0);
-	max_bots = (int)Q_clamp((int)bot_max->value, 0, MAX_CLIENTS - 1);
+	max_bots = SV_HostBotLimit();
 	for (int i = 0; i < (int)maxclients->value; i++)
 	{
 		if (svs.clients[i].state != cs_free && svs.clients[i].bot)
@@ -929,10 +934,10 @@ SV_AddBot(const char *requested_name, const char *requested_color,
 		return false;
 	}
 
-	/* Leave room for the primary local client to finish connecting. */
+	/* Map bots spawn before the local players finish connecting. */
 	for (slot = maxclients->value - 1; slot > 0; slot--)
 	{
-		if (svs.clients[slot].state == cs_free)
+		if (svs.clients[slot].state == cs_free && !svs.clients[slot].pending_local)
 			break;
 	}
 	if (slot <= 0)

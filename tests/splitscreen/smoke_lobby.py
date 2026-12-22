@@ -7,15 +7,54 @@ The preload fixture reads ss_state using the executable's own ELF symbol table;
 it never changes engine state directly. All interaction uses SDL input events.
 """
 import argparse
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
 import re
 import shutil
+import socket
 import subprocess
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def check_lan(host, log, address, occupied, timeout, check_dropout=False):
+    """Use the same discovery and connection exchange as a LAN guest."""
+    deadline = time.monotonic() + timeout
+
+    def wait_state(label):
+        while host.poll() is None and time.monotonic() < deadline:
+            if 'PP_SMOKE_STATE {"label":"' + label + '"' in log.read_text(errors='replace'):
+                return
+            time.sleep(.1)
+        raise RuntimeError(f'host never reached {label}')
+
+    def request(sock, text):
+        sock.sendto(b'\xff' * 4 + text.encode(), address)
+        return sock.recv(2048)[4:].decode().strip()
+
+    wait_state('started')
+    with ExitStack() as guests:
+        vacancies = 8 - occupied
+        for i in range(vacancies + 1 + int(check_dropout)):
+            if i > vacancies:
+                wait_state('after_dropout')
+            sock = guests.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
+            sock.settimeout(2)
+            if i == 0:
+                info = request(sock, 'info 3401')
+                if not re.search(rf'\b{occupied}/\s*8$', info):
+                    raise RuntimeError(f'wrong LAN occupancy: {info}')
+            # All test guests share one address and its connectionless rate limit.
+            time.sleep(.2)
+            challenge = request(sock, 'getchallenge').split()[1]
+            response = request(sock, f'connect 3401 {3000+i} {challenge} "\\name\\Guest{i}\\skin\\soldier/green"')
+            expected = 'Server is full' if i == vacancies else 'client_connect'
+            if expected not in response:
+                raise RuntimeError(f'guest {i+1}: expected {expected}, received {response}')
 
 
 def main():
@@ -33,6 +72,8 @@ def main():
     parser.add_argument('--launch', choices=('gamepad', 'f10'), default='gamepad')
     parser.add_argument('--from-match', action='store_true',
                         help='open multiplayer after the normal solo map launch')
+    parser.add_argument('--gamebird-lan', action='store_true',
+                        help='check Game Bird LAN discovery, guest joins and the eight-player limit')
     parser.add_argument('--check-back', action='store_true',
                         help='use host cancel to revisit match settings and reenter')
     parser.add_argument('--rescue', action='store_true',
@@ -49,7 +90,8 @@ def main():
     parser.add_argument('--profiles', action='store_true',
                         help='check concurrent options, live profile edits and host-only exit')
     args = parser.parse_args()
-    args.deathmatch = args.deathmatch or args.team_deathmatch
+    args.deathmatch = args.deathmatch or args.team_deathmatch or args.gamebird_lan
+    bots = 3 if args.team_deathmatch else 0 if args.gamebird_lan else 2
     if args.save_resume and (args.from_match or args.players != 2):
         parser.error('--save-resume requires a fresh two-player session')
     if args.deathmatch and (args.rescue or args.save_resume):
@@ -78,6 +120,16 @@ def main():
     bindings = 'bind F12 "screenshot png 0"\nbind BTN_NORTH "screenshot png 0"\nbind F9 "menu_multiplayer"\n'
     if args.deathmatch:
         shutil.copy2(ROOT/'baseq2/operation-tile-tide.pk3', base)
+    port = 0
+    if args.gamebird_lan:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.bind(('127.0.0.1', 0))
+            port = sock.getsockname()[1]
+        # Use the packaged server settings, preserving the fixture's input and video.
+        profile = (ROOT/'packaging/gamebird/gamebird.cfg').read_text()
+        bindings += ''.join(line for line in profile.splitlines(True) if line.startswith('set sv_'))
+        bindings += 'set maxclients 16\n'
+    bindings += f'set ip 127.0.0.1\nset port {port}\n'
     if args.team_deathmatch:
         bindings += 'set skin soldier/purple\n'
     if use_test_range:
@@ -148,9 +200,8 @@ def main():
             action('axis', 0, 0, 32767, delay=100)
             action('axis', 0, 0, 0)
         button(0, 12)  # Bot Count.
-        button(0, 14); button(0, 14)  # Two bots.
-        if args.team_deathmatch:
-            button(0, 14)  # An odd count exercises the closest possible balance.
+        for _ in range(bots):
+            button(0, 14)
         button(0, 12)  # Bot Difficulty.
         button(0, 14); button(0, 14)  # Normal -> Hard -> Brutal.
         button(0, 12); button(0, 12)  # Deathmatch Flags -> Next.
@@ -241,6 +292,8 @@ def main():
         button(0, 9)  # Take both players from the briefing room to the rescue range.
         now += 5000
     shot('started', gameplay=True)
+    if args.gamebird_lan:
+        now += 5000
     if args.profiles:
         action('state', 'before_pitch', delay=0)
         action('axis', 0, 3, 23000, delay=0)
@@ -358,6 +411,11 @@ def main():
         button(0, 11)  # Wrap to Save Campaign.
         button(0, 0)
         action('state', 'saved')
+    if args.gamebird_lan and not bots:
+        button(1, 6); button(1, 12); button(1, 12)  # Player 2: Drop Out.
+        action('button', 1, 0, 1, delay=3300)
+        action('button', 1, 0, 0, delay=3000)  # Let the server retire the old connection.
+        action('state', 'after_dropout', delay=2000)
     action('quit', delay=0)
     input_script = output/'input.txt'
     input_script.write_text('\n'.join(script)+'\n')
@@ -382,9 +440,16 @@ def main():
            'PP_SMOKE_PADS': str(args.players), 'PP_SMOKE_STATE_OFFSET': match[1],
            'PP_SMOKE_CLIENT_OFFSET': client[1], 'PP_SMOKE_STATIC_OFFSET': static[1],
            'PP_SMOKE_CVARS_OFFSET': cvars[1]}
-    with (output/'console.log').open('w') as log:
-        result = subprocess.run(command, cwd=runtime, env=env, stdout=log,
-                                stderr=subprocess.STDOUT, timeout=now/1000+90)
+    with (output/'console.log').open('w') as log, subprocess.Popen(
+            command, cwd=runtime, env=env, stdout=log, stderr=subprocess.STDOUT) as result:
+        try:
+            if args.gamebird_lan:
+                check_lan(result, output/'console.log', ('127.0.0.1', port),
+                          args.players + bots, now/1000+90, check_dropout=not bots)
+            result.wait(timeout=now/1000+90)
+        finally:
+            if result.poll() is None:
+                result.kill()
     log = (output/'console.log').read_text(errors='replace')
     snapshots = {s['label']: s for s in
                  (json.loads(line) for line in re.findall(r'PP_SMOKE_STATE (.+)', log))}
@@ -452,8 +517,8 @@ def main():
         match = state('started')
         check(match.get('timelimit') == 5 and match.get('fraglimit') == 10,
               'controller-adjusted time and frag limits did not reach the server')
-        check(match.get('bots') == (3 if args.team_deathmatch else 2), 'wrong bot count joined the match')
-        check(match.get('bot_difficulty') == 'brutal',
+        check(match.get('bots') == bots, 'wrong bot count joined the match')
+        check(not bots or match.get('bot_difficulty') == 'brutal',
               'menu-selected bot difficulty did not reach the server')
         check(match.get('dmflags') == (80 if args.team_deathmatch else 16),
               'mode did not replace the old team flags while preserving the other flags')

@@ -224,7 +224,8 @@ typedef struct
 	char save_title[48];
 	char spot[MAX_QPATH];
 	char hostname[80];
-	float maxclients;
+	int maxclients;
+	qboolean allow_lan;
 	float timelimit;
 	float fraglimit;
 	int roundlimit, hilltime;
@@ -308,7 +309,7 @@ const char *SS_PadActionName(ss_pad_action_t action);
 int SS_PadActionKey(const ss_local_player_t *slot, ss_pad_action_t action);
 qboolean SS_ValidPadBindingKey(int key);
 void SS_BindPadAction(ss_local_player_t *slot, ss_pad_action_t action, int key);
-void SS_BeginSession(void);
+void SS_BeginSession(qboolean allow_lan);
 void SS_EndSession(void);
 qboolean SS_IsSessionActive(void);
 qboolean SS_LocalEventRecipient(netadr_t address);

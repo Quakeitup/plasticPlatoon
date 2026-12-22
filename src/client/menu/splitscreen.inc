@@ -377,6 +377,22 @@ SplitScreenLobby_DrawPanel(int slot_index, int x, int y, int w, int h,
 	}
 }
 
+static int
+SplitScreenLobby_Capacity(const ss_match_config_t *match, int players)
+{
+	if (match->coop)
+		return match->maxclients;
+
+	int seats = players + match->bot_count;
+	if (match->allow_lan)
+	{
+		/* Keep at least one guest seat on larger desktop bot matches. */
+		seats = Q_max(seats + 1, Q_max(8, match->maxclients));
+	}
+	int limit = SV_HostPlayerLimit();
+	return Q_min(seats, limit);
+}
+
 static void
 SplitScreenLobby_MenuDraw(void)
 {
@@ -391,8 +407,18 @@ SplitScreenLobby_MenuDraw(void)
 
 	SS_RefreshDevices();
 	Draw_Fill(0, 0, viddef.width, viddef.height, PP_UI_SURFACE);
+	const char *heading = "SPLIT-SCREEN";
+	if (match->allow_lan)
+	{
+		int players = 0;
+		for (int i = 0; i < SS_MAX_LOCAL_PLAYERS; ++i)
+			players += SS_GetSlot(i)->active;
+		int open = SplitScreenLobby_Capacity(match, players) - players - match->bot_count;
+		heading = match->save_slot[0] ? "SPLIT-SCREEN + LAN" :
+			va("SPLIT-SCREEN   LAN seats %d", Q_max(open, 0));
+	}
 	SplitScreenLobby_DrawText(x + (int)(8 * scale), y + (int)(8 * vertical), w,
-		"SPLIT-SCREEN", text_scale, true);
+		heading, text_scale, true);
 
 	const char *title = SplitScreenLobby_MatchTitle(match);
 	const char *summary = match->coop && !match->save_slot[0] ?
@@ -459,7 +485,8 @@ SplitScreenLobby_Start(int source_device)
 	}
 	if (config.deathmatch)
 	{
-		config.maxclients = players + config.bot_count;
+		config.maxclients = SplitScreenLobby_Capacity(&config, players);
+		config.bot_count = Q_min(config.bot_count, config.maxclients - players);
 	}
 	SS_PackLobbySlots();
 	SplitScreenLobby_Close();

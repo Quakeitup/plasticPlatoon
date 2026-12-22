@@ -150,13 +150,28 @@ SV_CoopClientSlot(netadr_t address, const char *id)
 {
 	int first = dedicated->value ? 0 : 1;
 	int preferred = address.type == NA_LOOPBACK ? BigShort(address.port) - 1 : -1;
+	int locals = NET_GetLoopbackClientCount();
+	int pending = 0;
 	int i;
 
+	/* A saved squad may already have remote players in the low slots.
+	 * Reserve one free seat per local player without a saved identity. */
+	if (preferred < 0 && !dedicated->value && locals > 1)
+	{
+		first = 0;
+		pending = locals;
+	}
 	for (i = 0; i < maxclients->value; ++i)
 	{
 		if (!strcmp(svs.coop_players[i], id))
 		{
 			return svs.clients[i].state == cs_free ? i : -1;
+		}
+		const char *seat = svs.coop_players[i];
+		if (pending && !strncmp(seat, "local", 5) && seat[5] >= '1' &&
+			seat[5] < '1' + locals && !seat[6])
+		{
+			--pending;
 		}
 	}
 
@@ -169,6 +184,11 @@ SV_CoopClientSlot(netadr_t address, const char *id)
 	{
 		if (!svs.coop_players[i][0] && svs.clients[i].state == cs_free)
 		{
+			if (pending)
+			{
+				--pending;
+				continue;
+			}
 			return i;
 		}
 	}
@@ -194,7 +214,7 @@ SVC_DirectConnect(void)
 	int challenge;
 
 	adr = net_from;
-	if (Cvar_VariableValue("ss_active") && adr.type != NA_LOOPBACK)
+	if (adr.type != NA_LOOPBACK && !SV_AllowRemoteClients())
 	{
 		return;
 	}
@@ -330,7 +350,7 @@ SVC_DirectConnect(void)
 	{
 		for (i = 0, cl = svs.clients; i < maxclients->value; i++, cl++)
 		{
-			if (cl->state == cs_free)
+			if (cl->state == cs_free && (!cl->pending_local || adr.type == NA_LOOPBACK))
 			{
 				newcl = cl;
 				break;

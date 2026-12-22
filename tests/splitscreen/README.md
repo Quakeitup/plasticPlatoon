@@ -33,6 +33,17 @@ Use `--profiles` to check simultaneous lobby and in-game options, continued
 gameplay for the other player, live name and color changes, profile reload,
 guest rejoining, hold-to-confirm Drop Out, and host-only match exit. Run at `--players 4 --size 240x240` to cover small quadrants.
 
+Use `--gamebird-lan` to run the packaged host settings with real UDP
+connections on 127.0.0.1. The test requests 16 seats, checks the advertised
+occupancy, fills the available seats and checks that the ninth player is
+refused. Without bots it also replaces a dropped local player with a LAN
+guest. The team variant includes three bots in the count.
+
+```sh
+python3 tests/splitscreen/smoke_lobby.py --gamebird-lan --players 4 --size 240x240
+python3 tests/splitscreen/smoke_lobby.py --gamebird-lan --team-deathmatch --players 4 --size 240x240
+```
+
 For SDL3, build the client and renderer with `make WITH_SDL3=yes` in a fresh
 checkout, then run the same test against that release directory.
 

@@ -67,6 +67,26 @@ The game creates missing folders on capture and saves your choice on exit.
 You can also use an absolute path or a folder relative to `baseq2`.
 Enter `set screenshot_dir "scrnshot"` to restore the default.
 
+### Host a split-screen match with LAN guests
+
+1. On the host, open **Multiplayer**, choose **split-screen** and leave
+   **allow LAN** set to **yes**. Choose **no** for offline play.
+2. Choose **set up split-screen**. Have two to four local players join and
+   ready up. The lobby shows the remaining LAN seats for a new match.
+   Player 1 starts the match.
+3. On the same trusted network, each Quest or desktop guest chooses
+   **Multiplayer → local → find LAN servers** and selects the host.
+   If discovery fails, enter the host's LAN address with **Join by IP**
+   on Quest or use `connect <host-ip>` in the desktop console.
+   The default port is UDP 27910.
+
+Each local player, LAN guest and bot takes one seat. Split-screen LAN
+deathmatch starts with eight seats on PC and can use a higher `maxclients`
+setting. A Game Bird host allows eight total, so four local players and
+one bot leave room for three guests. Campaign co-op supports four players
+total and reserves returning players' seats in saves. Split-screen players
+must host on their own machine. Each joining device brings one player.
+
 ### In-game playtest chat (desktop debug builds)
 
 Sign in to the Codex or Claude Code CLI, then run from the repository root.

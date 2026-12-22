@@ -511,6 +511,15 @@ SV_ChooseGamemode(void)
 	return gamemode;
 }
 
+/* A hardware profile can limit hosted matches without restricting the
+ * servers this client can join. Leave room for all local controllers. */
+int
+SV_HostPlayerLimit(void)
+{
+	int limit = (int)Cvar_VariableValue("sv_host_limit");
+	return limit > 0 ? Q_clamp(limit, MAX_LOOPBACK_CLIENTS, MAX_CLIENTS) : MAX_CLIENTS;
+}
+
 void
 SV_InitGame(void)
 {
@@ -542,13 +551,13 @@ SV_InitGame(void)
 	/* init clients */
 	if (gamemode == GAMEMODE_DM)
 	{
-		if (maxclients->value <= 1)
+		int limit = SV_HostPlayerLimit();
+		int minimum = Q_max(2, NET_GetLoopbackClientCount());
+		float requested = maxclients->value >= 2 ? maxclients->value : 8;
+		int slots = (int)Q_clamp(requested, minimum, limit);
+		if (maxclients->value != slots)
 		{
-			Cvar_FullSet("maxclients", "8", CVAR_SERVERINFO | CVAR_LATCH);
-		}
-		else if (maxclients->value > MAX_CLIENTS)
-		{
-			Cvar_FullSet("maxclients", va("%i", MAX_CLIENTS), CVAR_SERVERINFO | CVAR_LATCH);
+			Cvar_FullSet("maxclients", va("%i", slots), CVAR_SERVERINFO | CVAR_LATCH);
 		}
 	}
 	else if (gamemode == GAMEMODE_COOP)
@@ -583,7 +592,7 @@ SV_InitGame(void)
 	}
 	else
 	{
-		NET_Config((maxclients->value > 1) && !Cvar_VariableValue("ss_active"));
+		NET_Config(maxclients->value > 1 && SV_AllowRemoteClients());
 	}
 
 	/* heartbeats will always be sent to the id master */
@@ -597,6 +606,11 @@ SV_InitGame(void)
 	for (i = 0; i < maxclients->value; i++)
 	{
 		CLNUM_EDICT(i)->s.number = i + 1;
+		/* A local connection replaces the whole client record. Once it
+		 * leaves, another player can use the seat even if the split-screen
+		 * viewport still exists. Co-op uses persistent identities instead. */
+		svs.clients[i].pending_local = gamemode == GAMEMODE_DM &&
+			!dedicated->value && i < NET_GetLoopbackClientCount();
 		memset(&svs.clients[i].lastcmd, 0, sizeof(svs.clients[i].lastcmd));
 	}
 }

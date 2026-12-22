@@ -859,6 +859,8 @@ void Con_Print(char *text);
 void SCR_BeginLoadingPlaque(void);
 
 void SV_Init(void);
+int SV_HostPlayerLimit(void);
+int SV_HostBotLimit(void);
 void SV_Shutdown(char *finalmsg, qboolean reconnect);
 qboolean SV_SaveGame(const char *dir);
 qboolean SV_CoopSaveInfo(const char *slot, char *title, size_t title_size, int local_players);

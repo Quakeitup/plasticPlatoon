@@ -4005,6 +4005,7 @@ SS_ResetState(void)
 	ss_state.transport = SS_FIRST_TRANSPORT;
 	ss_state.requested_players = SS_DEFAULT_PLAYERS;
 	SS_SetSessionCvar("ss_active", 0);
+	SS_SetSessionCvar("ss_lan", 0);
 	SS_SetSessionCvar("ss_players", 0);
 }
 
@@ -4847,7 +4848,7 @@ SS_BindPadAction(ss_local_player_t *slot, ss_pad_action_t action, int key)
 }
 
 void
-SS_BeginSession(void)
+SS_BeginSession(qboolean allow_lan)
 {
 	int i;
 
@@ -4909,6 +4910,7 @@ SS_BeginSession(void)
 	}
 
 	SS_SetSessionCvar("ss_active", 1);
+	SS_SetSessionCvar("ss_lan", allow_lan);
 	SS_SetSessionCvar("ss_players", SS_GetPlayerCount());
 	Cvar_Set("paused", "0");
 }
@@ -4969,6 +4971,7 @@ SS_EndSession(void)
 
 	SS_ClearPendingMatch();
 	SS_SetSessionCvar("ss_active", 0);
+	SS_SetSessionCvar("ss_lan", 0);
 	SS_SetSessionCvar("ss_players", 0);
 	Cvar_Set("paused", "0");
 }

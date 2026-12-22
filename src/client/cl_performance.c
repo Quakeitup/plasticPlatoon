@@ -118,7 +118,7 @@ CL_BenchLocal_f(void)
 			SS_GetSlot(i)->ready = true;
 		}
 		SS_EndLobby();
-		SS_BeginSession();
+		SS_BeginSession(false);
 	}
 	M_ForceMenuOff();
 	Cbuf_AddText(va("map %s\n", map));
