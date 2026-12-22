@@ -1234,6 +1234,10 @@ G_SetClientFrame(edict_t *ent)
 
 	client = ent->client;
 
+	/* Weapon_Claws advances both sets of poses together, even during Rage. */
+	if (client->anim_priority == ANIM_ATTACK && client->ps.gunframe && DM_IsZombie(ent))
+		return;
+
 	if (client->ps.pmove.pm_flags & PMF_DUCKED)
 	{
 		duck = true;

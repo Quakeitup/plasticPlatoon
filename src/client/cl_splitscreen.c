@@ -702,6 +702,7 @@ SS_DeltaEntity(ss_local_player_t *slot, frame_t *frame, int newnum,
 		ent->prev = ent->current;
 	}
 
+	CL_RecordMonsterChange(ent, state, frame->serverframe, cl.time);
 	ent->serverframe = frame->serverframe;
 	ent->current = *state;
 }
@@ -3781,6 +3782,7 @@ SS_DrawViewportHUD(int slot_index)
 		return;
 	}
 
+	SCR_DrawMonsterChange(slot_index, viewport->x, viewport->y, viewport->w, viewport->h);
 	SCR_DrawScopeMask(viewport->x, viewport->y, viewport->w, viewport->h,
 		SS_SlotScopeProgress(slot_index, ps));
 	ads_active = SS_DrawViewportADSOverlay(slot_index, viewport, ps);

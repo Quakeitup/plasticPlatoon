@@ -394,6 +394,7 @@ CL_DeltaEntity(frame_t *frame, int newnum, const entity_state_t *old, int bits)
 		}
 	}
 
+	CL_RecordMonsterChange(ent, state, frame->serverframe, cl.time);
 	ent->serverframe = cl.frame.serverframe;
 	ent->current = *state;
 }

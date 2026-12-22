@@ -42,11 +42,14 @@ def sheet(filename, rows):
 def strikes():
     """Perspective framing check at 90 degrees horizontal, 16:9."""
     texture = Image.open(ROOT / "baseq2" / SKIN)
-    canvas = Image.new("RGB", (4*416, 2*264), "#abb4c0")
+    rows = (("claws", (0, 3, 9, 15)), ("fists", (0, 3, 9, 15)),
+            ("claws", (1, 2, 3, 4)), ("claws", (7, 8, 9, 10)),
+            ("claws", (13, 14, 15, 16)), ("fists", (19, 20, 21, 22)))
+    canvas = Image.new("RGB", (4*416, len(rows)*264), "#abb4c0")
     draw = ImageDraw.Draw(canvas)
-    for row, key in enumerate(("claws", "fists")):
+    for row, (key, frames) in enumerate(rows):
         model = MD2.read((ROOT / f"baseq2/models/zombie/{key}.md2").read_bytes())
-        for col, frame in enumerate((0, 3, 9, 15)):
+        for col, frame in enumerate(frames):
             # Pre-project positions for the shared orthographic rasterizer.
             # The offscreen ends of the sleeves extend behind the eye.
             local = model.positions[frame:frame+1].copy()
@@ -73,8 +76,14 @@ if __name__ == "__main__":
         sheet(key + "-poses.png", [[(key, i, angle) for i, angle in row] for row in (
             ((0, 0), (0, -43), (0, -90), (0, 155), (42, -60)),
             ((47, -46), (49, -47), (49, -86), (68, -62), (135, -43)),
-            ((200, -38), (202, -38), (202, -90), (183, -81), (197, -42)),
+            ((199, -38), (200, -38), (200, -90), (183, -81), (197, -42)),
         )])
+    sheet("attacks.png", [
+        [(key, base + i, angle) for i in range(1, 6)]
+        for key, base, angle in (("body", 214, -24), ("body", 46, -24), ("body", 206, -24),
+                                 ("monster", 46, -24), ("monster", 206, -24),
+                                 ("monster", 214, -24), ("monster", 198, -52))
+    ])
     sheet("deaths.png", [
         [(key, frame, angle) for frame in frames]
         for angle, frames in ((-76, (178, 180, 181, 182, 183)),

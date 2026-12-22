@@ -2127,6 +2127,33 @@ CL_ParseTEnt(void)
 	}
 }
 
+/* Follow the displayed torso through the change of form. Keep the splash
+ * just in front of the chest so it masks the swap from every viewing angle. */
+void
+CL_AddMonsterBurst(const vec3_t origin, int age)
+{
+	vec3_t chest, toward;
+	VectorCopy(origin, chest);
+	chest[2] += 6;
+	VectorSubtract(cl.refdef.vieworg, chest, toward);
+	float distance = VectorNormalize(toward);
+	float grow = Q_min(age / (float)MONSTER_SWAP_MS, 1.f);
+	float fade = Q_min(1.f, (MONSTER_BURST_MS - age) / (float)(MONSTER_BURST_MS - MONSTER_SWAP_MS));
+	V_AddLight(chest, 235 * grow * fade, .46f, 1, .08f);
+	if (!cl_mod_splatter || distance < 32)
+		return;
+
+	entity_t spray = {.model = cl_mod_splatter,
+		.flags = RF_FULLBRIGHT | RF_NOSHADOW | RF_TRANSLUCENT};
+	VectorMA(chest, 20, toward, spray.origin);
+	VectorCopy(spray.origin, spray.oldorigin);
+	spray.frame = age * 8 / MONSTER_BURST_MS;
+	spray.skinnum = -(int)(42 + 116 * grow + 90 * (1 - fade));
+	spray.angles[ROLL] = 32 * (1 - fade);
+	spray.alpha = grow * fade * fade * Q_min(1.f, (distance - 32) / 46.f);
+	V_AddEntity(&spray);
+}
+
 /*
  * Add temp entities to rendering list
  */

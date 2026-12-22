@@ -37,9 +37,9 @@ then tests the MD2 topology, quantized faces, skin path, frame counts,
 floor contact, strike recovery, aim, VR grip interpolation and tentacle
 reach. The review command uses the project's CPU rasterizer to show decoded
 game poses in `build/zombie/body-poses.png`, `monster-poses.png`,
-`deaths.png` and `powers.png`. Those sheets fit each pose individually. The separate
-`strikes.png` compares the guards and contact poses from the eye at a
-fixed horizontal field of view of 90 degrees.
+`attacks.png`, `deaths.png` and `powers.png`. Those sheets fit each pose individually.
+`strikes.png` compares the guards, claw swings and overhand throw from the eye
+at a fixed horizontal field of view of 90 degrees.
 
 ## Edit the geometry
 
@@ -84,16 +84,23 @@ of each clip also serves as the stationary corpse in the body queue.
 | 184–189 | Shoulder roll onto the right arm |
 | 190–197 | Knees buckle, last reach and forward fall |
 
-After changing server-side animation selection, run
-`sh tests/sandstorm/run_tests.sh` and rebuild with `make -j2 game`.
+`AttackPose()` in `src/game/player/zombie.c` pairs each six-frame hand
+sequence with the inner six keys of an eight-frame body clip. Held attacks
+cycle through all three strikes. Rage advances both views two keys at a
+time. The throw starts at 19 in the hands and 199 on the body. The rock
+launches immediately and the arms reach full extension one tick later.
+
+After changing animation selection, run `sh tests/sandstorm/run_tests.sh`
+and `sh tests/performance/run_effects_tests.sh`, then rebuild with
+`make -j2 game client`.
 
 | Model | Triangles | Frames and placement |
 | --- | ---: | --- |
-| body | 2,052 | Player origin with feet at −24. Standard 0–197, swipe 46–53, overhand throw 198–205. |
-| monster | 2,792 | Same origin, standing top near +48. Punch 46–53, throw 198–205 with extension at 202. |
+| body | 2,052 | Player origin with feet at −24. Paired rake 214–221, right slash 46–53, left slash 206–213. |
+| monster | 2,792 | Same origin, standing top near +48. Cross 46–53, jab 206–213, uppercut 214–221, throw 198–205. |
 | claws | 968 | First person. Ready at 0, paired cut framing the reticle at 3, single cuts at 9 and 15, recovery at 6, 12 and 18. |
 | left, right | 484 each | Each hand from the claws assembly shortened at its cuff. Controller grip at origin, 32 units per metre. Ready at 0, strike at 1. |
-| fists | 1,152 | First person. Guard at 0, cross at 3, jab at 9, uppercut at 15. Recovery at 6, 12 and 18. |
+| fists | 1,152 | First person. Guard at 0, cross at 3, jab at 9, uppercut at 15. Throw 19–24 with extension at 20. |
 | fist_l, fist_r | 576 each | Monstrosity controller grips. Guard at 0, strike at 1. |
 | wings | 392 | Player origin. Eight-frame flap loop with the tips trailing the roots. |
 | climbing_claw | 380 | Three curved talons meet the impact plane at X=0. The wrist joins the cord at X=−16. |

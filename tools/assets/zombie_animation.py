@@ -6,13 +6,13 @@ from typing import NamedTuple
 import numpy as np
 
 
-# Same slots as src/game/monster/misc/player.h, followed by an overhand cast.
+# Same slots as src/game/monster/misc/player.h, then the cast and extra strikes.
 CLIPS = (
     ("stand", 40), ("run", 6), ("attack", 8), ("pain1", 4), ("pain2", 4),
     ("pain3", 4), ("jump", 6), ("flip", 12), ("salute", 11), ("taunt", 17),
     ("wave", 11), ("point", 12), ("crstnd", 19), ("crwalk", 6), ("crattak", 9),
     ("crpain", 4), ("crdeath", 5), ("death1", 6), ("death2", 6), ("death3", 8),
-    ("throw", 8),
+    ("throw", 8), ("left", 8), ("paired", 8),
 )
 
 
@@ -208,7 +208,10 @@ def action(clip, i, count, heavy, hip, knee, ankle):
     land = (0, 0, .4, 1, .35, 0)[i] if clip == "jump" else 0
     hit = (.84, 1, .38, 0)[i] if "pain" in clip else 0
     side = {"pain1": -1, "pain2": 1, "crpain": 1}.get(clip, 0)
-    strike = clip in ("attack", "crattak")
+    strike = clip in ("attack", "crattak", "left", "paired")
+    paired = clip == "paired" and not heavy
+    uppercut = clip == "paired" and heavy
+    lead = 1 if clip == "left" else -1
     cast = clip == "throw"
     drop = 12 if crouch else (0 if heavy else .48)
     drop += (.72 if heavy else .4)*breath**2 + 2*hit + 4*land
@@ -229,16 +232,29 @@ def action(clip, i, count, heavy, hip, knee, ankle):
         roll += side*13*hit
         lean += (-19 if side else 18)*hit
     lean += 8*leap + 13*land
-    if strike:
-        # Cross the target on attack4, carry the slash through on attack5.
-        drop += (0, 1.7, .5, 1, 2.4, 2, .7, 0, 0)[i]
-        lean += (0, -10, -3, 7, 14, 10, 4, 0, 0)[i]
-        twist += (0, -26, -12, 25, 39, 25, 7, 0, 0)[i]
-        roll += (0, 9, 3, -4, -9, -3, 0, 0, 0)[i]
+    # Keys 1–6 play with the view model. Hit on 3, then carry the
+    # shoulders through the target before the next swing on tick 6.
+    if paired:
+        drop += (0, 2, 0, 2, 5, 2, .5, 0)[i]
+        lean += (0, -15, -23, 11, 29, 15, 4, 0)[i]
+        twist += (0, 5, 9, 9, 9, 6, 3, 0)[i]
+    elif uppercut:
+        drop += (0, 5, 8, 1, 0, 1, .5, 0)[i]
+        lean += (0, 12, 21, 6, -12, -6, 0, 0)[i]
+        twist += (0, -22, -33, 23, 42, 29, 9, 0)[i]
+        roll += (0, 10, 16, 0, -15, -9, -3, 0)[i]
+    elif strike:
+        drop += (0, 2.5, .5, 1, 3, 2, .7, 0, 0)[i]
+        lean += (0, -14, -6, 7, 18-9*crouch, 10, 4, 0, 0)[i]
+        twist = -lead*(0, -38, -22, 25, 45, 25, 7, 0, 0)[i] + twist*(1, .5, 0, 0, 0, .5, 1, 1, 1)[i]
+        roll -= lead*(0, 12, 6, -4, -12, -6, 0, 0, 0)[i]
     if cast:
-        lean += (0, -8, -18, -10, 9, 20, 9, 0)[i]
-        twist += (0, -17, -27, -14, 16, 28, 13, 0)[i]
-        drop += (0, 3, 1, 0, 1, 4, 2, 0)[i]
+        # Coil over the rear foot, snap forward, then let the weight
+        # drag the throwing shoulder down and across the opposite knee.
+        lean += (0, -23, 10, 31, 39, 24, 7, 0)[i]
+        twist += (0, -42, 22, 47, 54, 27, 8, 0)[i]
+        roll += (0, -12, -9, 9, 17, 10, 2, 0)[i]
+        drop += (0, 3, 0, 4, 6, 3, 1, 0)[i]
     if clip == "taunt":
         lean += 21*gesture*sin(2*phase)
         roll += 8*gesture*cos(phase)
@@ -283,24 +299,40 @@ def action(clip, i, count, heavy, hip, knee, ankle):
         lift += (32-20*s)*leap - 14*land
         spread += (24+10*s)*leap + 12*land
         bend -= 14*leap
-        if strike and s < 0:
+        if cast and 0 < i < 7:
+            if s < 0:
+                return ((127, -97, -34, 12), (104, -24, 4, -5),
+                        (81, -8, 7, 13), (52, -13, 15, 29),
+                        (15, 4, 19, 15), (-6, 0, 13, 2))[i-1]
+            return ((65, -13, 11, 28), (23, -8, 33, 29),
+                    (-28, 17, 49, 16), (-37, 29, 46, 9),
+                    (-19, 17, 26, 5), (2, 2, 14, 5))[i-1]
+        if paired and 0 < i < 7:
+            lift, bend, spread, sweep = (
+                (41, -51, 36, 39), (96, -64, 8, 35),
+                (84, -18, 6, -9), (65, 9, 8, -8),
+                (27, 16, 24, 5), (21, -12, 16, 2))[i-1]
+            return lift, bend, spread, s*sweep
+        if uppercut and s < 0 and 0 < i < 7:
+            return ((-18, -9, 24, -7), (4, 0, 20, -5),
+                    (54, -40, 7, 1), (96, -72, 0, 4),
+                    (65, -46, 10, -7), (21, -16, 13, -7))[i-1]
+        if strike and s == lead and 0 < i < 7:
             if heavy:
-                lift += (0, -36, 20, 76, 64, 33, 8, 0, 0)[i]
-                bend += (0, -28, -26, -6, 3, 16, 8, 0, 0)[i]
-                sweep += (0, -16, -8, 3-7*crouch, 11, 14, 3, 0, 0)[i]
+                lift, bend, spread, sweep = (
+                    (-36, -33, 29, 21), (20, -31, 21, 13),
+                    (76, -11, 5, 2+7*crouch), (64, -2, 9, -6),
+                    (33, 11, 17, -9), (8, 3, 14, 2))[i-1]
             else:
-                lift += (0, -19, 37, 63, 47, 24, 4, 0, 0)[i]
-                bend += (0, -37, -43, -6, 17, 27, 13, 0, 0)[i]
-                sweep += (0, -32, -38, -8-11*crouch, 29, 21, 9, 0, 0)[i]
-            spread += (0, 20, 12, -4, 0, 8, 5, 0, 0)[i]
+                lift, bend, spread, sweep = (
+                    (4, -57, 35, 42), (64, -65, 17, 53),
+                    (72, -9, 5, 14+11*crouch), (65, 8, 5, -34),
+                    (35, 21, 14, -21), (23, -5, 16, -4))[i-1]
+            return lift, bend, spread, s*sweep
         elif strike:
             lift += (0, 27, 10, -30, -42, -25, -8, 0, 0)[i]
             bend += (0, -6, 7, 34, 53, 41, 12, 0, 0)[i]
             spread += (0, 11, 19, 31, 20, 8, 2, 0, 0)[i]
-        if cast:
-            lift += (0, 34, 111, 125, 68, 24, -7, 0)[i] * (1 if s < 0 else .75)
-            bend += (0, -31, -103, -54, -16, 31, 23, 0)[i]
-            sweep -= s*(0, 6, 12, 17, 5, 1, 0, 0)[i]
         if clip in ("salute", "wave", "point", "flip") and s < 0:
             lift += gesture * (59 if clip == "point" else 88)
             bend += gesture * (13 if clip == "point" else -56)
@@ -381,7 +413,8 @@ def player(rest, names, heavy):
                 pose = turn(pose, (0, 0, 1), *key.pelvis)
             # Physics supplies world displacement, including the jump arc.
             pose[:, 2] -= pose[:, 2].min() + 24
-            yield f"{clip}{i+1:02d}", pose
+            label = "uppercut" if heavy and clip == "paired" else clip
+            yield f"{label}{i+1:02d}", pose
 
 
 def claws(rest, groups):
@@ -399,18 +432,19 @@ def claws(rest, groups):
                 if cut == 0 or (s < 0) == (cut == 1):
                     # Frame the reticle on the paired cut. A single claw can
                     # sweep past it while the other hand pulls out of the way.
-                    yaw = s * (4, 9, -8, -14, -9, 0)[i]
-                    pitch = (-3, -14, -6, 12, 7, 0)[i]
+                    yaw = s * (10, 17, -8, -14, -6, 0)[i]
+                    pitch = (-9, -25, -6, 22, 12, 0)[i]
+                    roll = s * (12, 24, 0, -31, -18, 0)[i]
                     if cut:
-                        yaw = s * (6, 12, -16, -29, -16, 0)[i]
-                        pitch = (-2, -9, -6, -3, 8, 0)[i]
-                    roll = s * (5, 12, 0, -20, -12, 0)[i]
+                        yaw = s * (16, 25, -16, -53, -22, 0)[i]
+                        pitch = (-7, -20, -6, 3, 12, 0)[i]
+                        roll = s * (17, 37, 0, -38, -19, 0)[i]
                     pose[ids] = turn(pose[ids], (3, s*(9+spread), -12), roll, pitch, yaw)
-                    pose[ids] += np.array(((0, 0, 0), (-1, 0, 0), (5, 0, 2),
-                                           (5, 0, 1), (2, 0, -1), (0, 0, 0)))[i]
+                    pose[ids] += ((-1, 0, 0), (-2, 0, 1), (7, 0, 2),
+                                  (6, 0, 0), (2, 0, -2), (0, 0, 0))[i]
                 else:
-                    pose[ids, 1] += s * (0, .5, 1.5, 2, 1, 0)[i]
-                    pose[ids, 2] -= (1, 3, 4, 2, 1, 0)[i]
+                    pose[ids, 1] += s * (0, 1, 3, 5, 2.5, 0)[i]
+                    pose[ids, 2] -= (1, 3, 5, 5, 2, 0)[i]
             yield f"slash{cut+1}_{i+1}", pose
 
 
@@ -435,14 +469,24 @@ def fists(rest, names):
     uppercut = ((12, 8, -8, 16, -42, 11), (14, 6, -10, 69, -46, 14),
                 (19, 1, -2, 106, -48, 21), (20, 0, 2.5, 112, -50, 21),
                 (16, 5, -1, 45, -44, 20), guard)
+    # The left hand sights downrange, then pulls back as the right
+    # comes over the shoulder and sweeps across the body.
+    throw = ((13, 10, 6, -14, -67, 8), (25, 2, 3, 24, -21, 18),
+             (24, -5, -2, 53, -8, 36), (19, -6, -7, 69, 7, 44),
+             (15, 2, -9, 10, -18, 21), guard)
+    brace = ((22, 6, -2, 11, -24, 22), (16, 10, -6, -5, -32, 19),
+             (12, 16, -8, -23, -41, 16), (12, 17, -7, -28, -48, 17),
+             (14, 10, -6, -27, -45, 23), guard)
     yield_groups = (("guard", 0, (guard,)), ("cross", -1, right),
-                    ("jab", 1, left), ("uppercut", -1, uppercut))
+                    ("jab", 1, left), ("uppercut", -1, uppercut), ("throw", -1, throw))
     for label, active, sequence in yield_groups:
         for i, key in enumerate(sequence):
             pose = rest.copy()
             for ids, s, hand in hands:
                 x, y, z, roll, pitch, yaw = key if active == s else guard
-                if active and s != active:
+                if label == "throw" and s > 0:
+                    x, y, z, roll, pitch, yaw = brace[i]
+                elif active and s != active:
                     y += (0, .5, 1.4, 1.3, .6, 0)[i]
                     z -= (0, 1, 1.5, 1, .5, 0)[i]
                 pose[ids] = turn(hand, (0, 0, 0), -s*roll, pitch, -s*yaw) + (x, s*y, z)

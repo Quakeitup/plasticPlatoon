@@ -33,6 +33,7 @@
 #include "cl_splitscreen.h"
 #include "header/player_muzzle_points.h"
 #include "header/weapon_model_ads.h"
+#include "../game/monster/misc/player.h"
 #ifdef PP_VR
 #include "vr/vr.h"
 #include "vr/vr_vehicle.h"
@@ -1697,6 +1698,22 @@ CL_ZombieHands(entity_t *hands, const player_state_t *ps, const clientinfo_t *ow
 	hands->skin = CL_ZombieGear(owner);
 	if (ps->stats[STAT_DM_ULTIMATE] == ZULT_INVISIBILITY && ps->stats[STAT_DM_CHARGE] < 0)
 		CL_ZombieInvisibility(hands);
+#ifndef PP_VR
+	/* Carry the standard weapon raise a little past guard, then settle.
+	 * A punch immediately takes priority over the flourish. */
+	int number = CL_CameraClientNum(ps) + 1;
+	if (ps->stats[STAT_DM_ULTIMATE] == ZULT_MONSTROSITY && ps->stats[STAT_DM_CHARGE] < 0 &&
+		!ps->gunframe && number > 0 && number < cl_numentities)
+	{
+		int age = CL_MonsterChangeAge(&cl_entities[number], cl.time);
+		if (age > 150 && age < 530)
+		{
+			float lift = sinf((age - 150) * (M_PI / 380));
+			VectorMA(hands->origin, 2.3f * lift * lift, cl.v_up, hands->origin);
+			VectorCopy(hands->origin, hands->oldorigin);
+		}
+	}
+#endif
 }
 
 /* Apply form changes to this submission only, so the original soldier
@@ -1705,6 +1722,22 @@ static void
 CL_ZombieBody(entity_t *ent, int flags, int number, const clientinfo_t *owner)
 {
 	qboolean monster = (flags & RF_PP_MONSTER) != 0;
+	int age = CL_MonsterChangeAge(&cl_entities[number], cl.time);
+	if (monster && age >= 0 && age < MONSTER_BURST_MS &&
+		(ent->frame < FRAME_crdeath1 || ent->frame > FRAME_death308))
+	{
+		CL_AddMonsterBurst(ent->origin, age);
+		/* Both bodies share a crouched pose. Coil as a zombie, change at
+		 * peak splatter, then spring up. Leave combat poses untouched. */
+		if (ent->frame < FRAME_attack1 && age < MONSTER_SWAP_MS + MONSTER_RISE_MS)
+		{
+			monster = age >= MONSTER_SWAP_MS;
+			float t = monster ? 1.f - (age - MONSTER_SWAP_MS) / (float)MONSTER_RISE_MS :
+				age / (float)MONSTER_SWAP_MS;
+			ent->oldframe = FRAME_crstnd01;
+			ent->backlerp = t * t * (3 - 2 * t);
+		}
+	}
 	struct model_s *body = monster ? cl.zombie_monster : cl.zombie_body;
 	ent->flags = (ent->flags & ~RF_PP_INFECTED) | RF_MINLIGHT;
 	if (body)
@@ -1712,8 +1745,11 @@ CL_ZombieBody(entity_t *ent, int flags, int number, const clientinfo_t *owner)
 		ent->model = body;
 		ent->skin = CL_ZombiePaint(owner);
 		ent->skinnum = 0;
-		if (!monster && ent->oldframe >= 198) ent->oldframe = ent->frame;
-		if (!monster && ent->frame >= 198) ent->frame = ent->oldframe = 0;
+		/* Both bodies carry the extra melee clips after the rock throw. */
+		if (!monster && ent->oldframe >= FRAME_zthrow1 && ent->oldframe < FRAME_zleft1)
+			ent->oldframe = ent->frame;
+		if (!monster && ent->frame >= FRAME_zthrow1 && ent->frame < FRAME_zleft1)
+			ent->frame = ent->oldframe = 0;
 	}
 	else if (cl.zombie_skin)
 		ent->skin = cl.zombie_skin;

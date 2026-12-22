@@ -1370,6 +1370,7 @@ typedef struct
 	byte charge_remainder, sprue_remainder;
 	int passive_remainder;
 	byte economy_remainder;
+	byte next_zombie_swing;
 	unsigned int upgrades_bought; /* one tier per track across all visits this round */
 	int ultimate_charge; /* units out of DM_CHARGE_FULL, preserved through respawns */
 	int ultimate_end;

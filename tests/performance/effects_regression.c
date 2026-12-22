@@ -699,6 +699,13 @@ static void TestPrimaryViewHistory(void)
     cl.frame.playerstate.stats[STAT_DM_CHARGE]=0;
     assert(SS_AddSlotViewWeapon(0,&camera,&cl.frame.playerstate,&gun));
     assert(gun.skin==test_zombie_skin && !(gun.flags & RF_TRANSLUCENT));
+    strcpy(cl.configstrings[CS_MODELS+1],"models/zombie/fists.md2");
+    cl.frame.playerstate.gunframe=20;
+    cl.frames[11].playerstate.gunframe=19;
+    assert(SS_AddSlotViewWeapon(0,&camera,&cl.frame.playerstate,&gun));
+    assert(gun.frame==20 && gun.oldframe==19 && gun.backlerp==0.75f);
+    cl.frame.playerstate.gunframe=6;
+    cl.frames[11].playerstate.gunframe=5;
     test_zombie_skin=NULL;
     cl.frame.playerstate.stats[STAT_OBJECTIVE_A+1]=0;
     strcpy(cl.configstrings[CS_MODELS+1],"models/weapons/v_knife/tris.md2");
@@ -1276,6 +1283,75 @@ static void TestPilotCockpit(void)
     puts("PASS helicopter cockpit and exterior visibility per viewport");
 }
 
+static void TestMonstrosityChange(void)
+{
+    ResetEffects();
+    ss_state.session_active=false;
+    cl_entities=test_entities[0];
+    cl_numentities=16;
+    cl_entity_parse_stream=test_streams[0];
+    cl.frame.num_entities=1;
+    cl.zombie_body=(struct model_s *)(uintptr_t)7;
+    cl.zombie_monster=(struct model_s *)(uintptr_t)8;
+    cl_mod_splatter=(struct model_s *)(uintptr_t)9;
+    centity_t *z=&cl_entities[2];
+    *z=(centity_t){.serverframe=9};
+    z->prev=(entity_state_t){.number=2,.modelindex=255,.renderfx=RF_PP_INFECTED};
+    z->prev.origin[0]=200;
+    z->current=z->prev;
+    z->current.renderfx|=RF_PP_MONSTER;
+    test_streams[0][0]=z->current;
+    CL_RecordMonsterChange(z,&z->current,10,1000);
+    assert(z->monster_start==1000);
+    z->serverframe=10;
+    z->prev=z->current;
+    CL_RecordMonsterChange(z,&z->current,11,1100);
+    assert(z->monster_start==1000);
+    for(int ms=80; ms<=560; ms+=80) {
+        cl.time=1000+ms;
+        ResetOutput();
+        CL_AddPacketEntities(&cl.frame);
+        assert(submitted_entities==(ms<540?2:1));
+        assert(submitted_lights==(ms<540));
+        if(ms<540) {
+            entity_t *burst=&entity_submissions[0];
+            assert(burst->model==cl_mod_splatter && burst->frame>=0 && burst->frame<8);
+            assert(burst->alpha>0 && burst->alpha<=1 && burst->skinnum<0);
+        }
+        entity_t *body=&entity_submissions[submitted_entities-1];
+        assert(body->model==(ms<140?cl.zombie_body:cl.zombie_monster));
+        if(ms<360) assert(body->oldframe==135 && body->backlerp>0);
+    }
+    /* The first punch, death and throw must retain their actual poses. */
+    cl.time=1080;
+    int frames[]={46,178,202};
+    for(int i=0; i<3; ++i) {
+        z->current.frame=test_streams[0][0].frame=frames[i];
+        ResetOutput();
+        CL_AddPacketEntities(&cl.frame);
+        entity_t *body=&entity_submissions[submitted_entities-1];
+        assert(body->model==cl.zombie_monster && body->frame==frames[i] && body->oldframe!=135);
+        assert(submitted_lights==(frames[i]!=178));
+    }
+    cl.playernum=1;
+    cl.time=1340;
+    VectorSet(cl.v_up,0,0,1);
+    player_state_t *ps=&cl.frame.playerstate;
+    ps->stats[STAT_DM_ULTIMATE]=ZULT_MONSTROSITY;
+    ps->stats[STAT_DM_CHARGE]=-60;
+    entity_t hands={0};
+    CL_ZombieHands(&hands,ps,NULL);
+    assert(hands.origin[2]>2 && VectorCompare(hands.origin,hands.oldorigin));
+    ps->gunframe=1;
+    hands=(entity_t){0};
+    CL_ZombieHands(&hands,ps,NULL);
+    assert(!hands.origin[2]);
+    CL_RecordMonsterChange(z,&z->current,90,9000);
+    assert(!z->monster_start); /* first sighting after leaving visibility */
+    cl_mod_splatter=NULL;
+    puts("PASS Monstrosity coils, bursts and rises once without replacing combat or death poses");
+}
+
 static void TestZombieFumes(void)
 {
     /* Same path with the display slower and faster than the server. */
@@ -1472,6 +1548,16 @@ static void TestMultiplayerAttachments(void)
         assert((body->flags & RF_TRANSLUCENT) && (wings->flags & RF_TRANSLUCENT));
         assert(body->alpha>0 && body->alpha<.2f && wings->alpha==body->alpha);
         assert(wings->frame>=0 && wings->frame<8 && wings->oldframe==(wings->frame+7)%8);
+        /* The left and paired cuts live beyond the old throw-only cutoff. */
+        const int contacts[]={217,49,209};
+        for (int i=0; i<3; ++i) {
+            cent->current.frame=test_streams[view][0].frame=contacts[i];
+            cent->prev.frame=contacts[i]-1;
+            ResetOutput();
+            CL_AddPacketEntities(&cl.frame);
+            assert(body->frame==contacts[i] && body->oldframe==contacts[i]-1);
+        }
+        cent->prev.frame=170;
         cent->current.frame=test_streams[view][0].frame=0; /* Standing again. */
         cent->current.renderfx=test_streams[view][0].renderfx=RF_PP_INFECTED|RF_PP_WINGS;
         ResetOutput();
@@ -2163,7 +2249,7 @@ static void TestStyleEffects(void)
 int main(void)
 {
     Swap_Init();
-    TestZombieFumes(); TestBoulderImpact();
+    TestMonstrosityChange(); TestZombieFumes(); TestBoulderImpact();
     TestOccurrences(); TestParticleFrame(); TestAuthoredWeaponADS(); TestPlayerMuzzleFlashes(); TestDualPistolViews();
     TestCompactMuzzleLight(); TestScopedModelMuzzleFlashes(); TestMovingSplitViewMuzzle(); TestPrimaryViewHistory(); TestFlamethrowerAndMortarPresentation(); TestSniperSplitZoom(); TestGrenadeLauncherAndHandGrenadeFlashes(); TestSplitMuzzleScopes(); TestMuzzleModelMatrix(); TestAttachedPlayerMuzzleFlashes(); TestSoldierPlayerReports(); TestHeavyMuzzleFlash(); TestHelicopterMuzzleFlash(); TestFriendlyDropshipPresentation(); TestPilotCockpit(); TestMultiplayerAttachments(); TestPerkProps(); TestProjectilePresentation(); TestTrailInputs(); TestSpritePreparation(); TestBulletImpacts(); TestBeamViews(); TestMapTransition(); TestWidePlayerState();
     TestStyleEffects();

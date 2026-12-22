@@ -477,6 +477,9 @@ CL_PrepRefresh(void)
 	cl.zombie_monster = R_RegisterModel("models/zombie/monster.md2");
 	cl.zombie_wings = R_RegisterModel("models/zombie/wings.md2");
 	cl.zombie_fumes = R_RegisterModel("sprites/z_fumes.sp2");
+	Draw_FindPic("pp_morph_left.png");
+	Draw_FindPic("pp_morph_right.png");
+	Draw_FindPic("pp_morph_drop.png");
 	cl.helicopter_cockpit = R_RegisterModel("models/vr/cockpit.md2");
 	cl.helicopter_needle = R_RegisterModel("models/vr/needle.md2");
 #ifdef PP_VR

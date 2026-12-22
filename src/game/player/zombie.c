@@ -243,6 +243,35 @@ Climbing(const edict_t *p)
 		(cl->ps.pmove.pm_flags & PMF_GRAPPLING)) && !Z_HasMutation(p, MUT_TENTACLES);
 }
 
+enum { Z_SWINGS = 3, Z_POSES = 6, Z_THROW = Z_SWINGS };
+
+/* Both views use the same six ticks, including the skipped ticks in Rage.
+ * The body clips bookend those poses with two extra idle keys. */
+static void
+AttackPose(edict_t *p, int clip, int pose, qboolean monster)
+{
+	static const int claws[] = {FRAME_zpaired1, FRAME_attack1, FRAME_zleft1};
+	static const int fists[] = {FRAME_attack1, FRAME_zleft1, FRAME_zpaired1, FRAME_zthrow1};
+	int base = monster ? fists[clip] : claws[clip];
+	gclient_t *cl = p->client;
+	cl->ps.gunframe = clip * Z_POSES + pose;
+	cl->anim_priority = ANIM_ATTACK;
+	p->s.frame = base + pose;
+	cl->anim_end = base + Z_POSES + 1;
+}
+
+static void
+ResetHands(edict_t *p)
+{
+	gclient_t *cl = p->client;
+	cl->ps.gunframe = 0;
+	if (cl->anim_priority == ANIM_ATTACK)
+	{
+		cl->anim_priority = ANIM_BASIC;
+		p->s.frame = cl->anim_end = FRAME_stand01;
+	}
+}
+
 qboolean
 Z_Throw(edict_t *p)
 {
@@ -256,10 +285,10 @@ Z_Throw(edict_t *p)
 	p->client->spawn_protect_framenum = 0;
 	if (rock)
 	{
-		p->client->anim_priority = ANIM_ATTACK;
-		/* Start just before the release pose, advanced by ClientEndServerFrame. */
-		p->s.frame = 201;
-		p->client->anim_end = 205;
+		AttackPose(p, Z_THROW, 1, true);
+		/* Quick Grenade can run before ClientBeginServerFrame. Keep the
+		 * overhead key in that snapshot just like a latched attack. */
+		p->client->weapon_thunk = true;
 		r->claw_frame = level.framenum + 5;
 	}
 	else --r->spores;
@@ -279,6 +308,7 @@ Z_Activate(edict_t *p, int ultimate)
 	{
 		/* Unlike the basic claw, Tentacles can be attached during activation. */
 		ReleaseGrapple(p->client);
+		ResetHands(p);
 		r->pre_monster_health = p->health;
 		p->max_health = p->health = 600;
 		p->client->ps.gunindex = gi.modelindex("models/zombie/fists.md2");
@@ -297,8 +327,7 @@ Z_EndUltimate(edict_t *p)
 		p->max_health = DM_ModeValue(MR_ZOMBIE_HEALTH) + QM_ZombieBonus(cl, QM_THICK_SKIN);
 		cl->ps.gunindex = gi.modelindex("models/zombie/claws.md2");
 		p->health = Q_min(p->health, r->pre_monster_health);
-		/* Frames above the standard player set are monster-only. */
-		if (p->s.frame >= 198) p->s.frame = cl->anim_end = FRAME_stand01;
+		ResetHands(p);
 	}
 	if (r->zombie_active == ZULT_VOMIT) cl->weapon_sound = 0;
 	r->zombie_active = ZULT_NONE;
@@ -476,8 +505,12 @@ Weapon_Claws(edict_t *p)
 	cl->weaponstate = WEAPON_READY;
 	if (cl->ps.gunframe)
 	{
-		int pose = (cl->ps.gunframe - 1) % 6;
-		cl->ps.gunframe = pose >= (rage ? 4 : 5) ? 0 : cl->ps.gunframe + (rage ? 2 : 1);
+		int clip = (cl->ps.gunframe - 1) / Z_POSES;
+		int pose = (cl->ps.gunframe - 1) % Z_POSES + 1 + (rage ? 2 : 1);
+		if (pose > Z_POSES || clip >= (monster ? Z_SWINGS + 1 : Z_SWINGS))
+			cl->ps.gunframe = 0;
+		else
+			AttackPose(p, clip, pose, monster);
 	}
 	if (Climbing(p))
 	{
@@ -515,10 +548,8 @@ Weapon_Claws(edict_t *p)
 		interval = r->rage_swing ? 3 : 2;
 	}
 	r->claw_frame = now + (lunge ? 10 : interval);
-	cl->ps.gunframe = 1 + 6 * ((unsigned)randk() % 3);
-	cl->anim_priority = ANIM_ATTACK;
-	p->s.frame = FRAME_attack1 - 1;
-	cl->anim_end = FRAME_attack8;
+	AttackPose(p, r->next_zombie_swing, 1, monster);
+	r->next_zombie_swing = (r->next_zombie_swing + 1) % Z_SWINGS;
 	gi.sound(p, CHAN_WEAPON, gi.soundindex("weapons/knife_swing.wav"), 1, ATTN_NORM, 0);
 	if (Swipe(p, lunge, monster)) r->lunge_frame = 0;
 }

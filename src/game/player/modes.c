@@ -151,6 +151,7 @@ DM_ZombieSpawn(edict_t *player)
 	round->ultimate_end = round->zombie_active = 0;
 	round->throw_frame = round->claw_frame = round->lunge_frame = 0;
 	round->lunge_hold = round->lunge_recovery = round->rage_swing = 0;
+	round->next_zombie_swing = 0;
 	round->spores = Z_HasMutation(player, MUT_VOLATILE_SPORES) ? 1 : 0;
 	if (Z_HasMutation(player, MUT_CARAPACE))
 		client->pers.inventory[ITEM_INDEX(FindItem("Jacket Armor"))] = 50;

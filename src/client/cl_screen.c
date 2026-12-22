@@ -4561,6 +4561,55 @@ SCR_DrawLayout(void)
 	SCR_ExecuteLayoutString(cl.layout);
 }
 
+/* The slime sticks to the outside of this viewport. Loose drops carry on
+ * towards the middle and fall as the two sheets recede. */
+void
+SCR_DrawMonsterChange(int slot_index, int x, int y, int w, int h)
+{
+	const ss_local_player_t *slot = slot_index > 0 ? SS_GetSlot(slot_index) : NULL;
+	const frame_t *frame = slot ? &slot->frame : &cl.frame;
+	const short *stats = frame->playerstate.stats;
+	int number = (slot ? slot->playernum : cl.playernum) + 1;
+	if (!PP_InfectedView(stats) || stats[STAT_HEALTH] <= 0 || stats[STAT_SPECTATOR] ||
+		stats[STAT_DM_ULTIMATE] != ZULT_MONSTROSITY || stats[STAT_DM_CHARGE] >= 0 ||
+		number <= 0 || number >= (slot ? slot->entity_count : cl_numentities))
+		return;
+	const centity_t *player = slot ? &slot->entities[number] : &cl_entities[number];
+	int age = CL_MonsterChangeAge(player, cl.time);
+	if (player->serverframe != frame->serverframe || age <= 0 || age >= 780)
+		return;
+
+	float reach = Q_min(.36f * w, .58f * h);
+	for (int side = 0; side < 2; ++side)
+	{
+		int ms = age - side * 35;
+		if (ms <= 0) continue;
+		float hit = SCR_QMFade(ms / 155.f);
+		float fade = SCR_QMFade((670 - ms) / 425.f);
+		int width = reach * hit * (.52f + .48f * fade);
+		if (width && fade > 0)
+		{
+			Draw_SetUIOpacity(.90f * hit * fade);
+			Draw_StretchPicBlended(side ? x + w - width : x, y, width, h,
+				side ? "pp_morph_right.png" : "pp_morph_left.png");
+		}
+		for (int i = 0; i < 12; ++i)
+		{
+			int seed = i * 7 + side * 13;
+			float t = (ms - 80 - seed % 83) / 580.f;
+			if (t <= 0 || t >= 1) continue;
+			int size = Q_max(1, (int)(reach * (.02f + .012f * (seed % 5)) * (1 - .6f*t)));
+			int dx = reach * (.18f + (.54f + .05f * (seed % 9)) * t * (2 - t));
+			int dy = h * (.13f + .06f * (seed % 12) - .33f*t + .62f*t*t);
+			if (dy + size > h || dx + size > w) continue;
+			Draw_SetUIOpacity(SCR_QMFade(t * 6) * SCR_QMFade((1 - t) * 2));
+			Draw_StretchPicBlended(side ? x + w - dx - size : x + dx, y + dy,
+				size, size, "pp_morph_drop.png");
+		}
+	}
+	Draw_SetUIOpacity(1);
+}
+
 /* The sniper's scope picture: the view is black outside a large circle, with a
  * thin cross through it, the circle closing in as the zoom comes on. Built from
  * strips of fills, so it needs no image. */
@@ -5888,7 +5937,9 @@ SCR_UpdateScreen(void)
 				}
 				else
 				{
-#ifdef PP_VR
+#ifndef PP_VR
+					SCR_DrawMonsterChange(0, scr_vrect.x, scr_vrect.y, scr_vrect.width, scr_vrect.height);
+#else
 					/* The flat scope and sights point at the center of the HUD. */
 					if (!VR_ControllerAim(NULL) && !VR_ScopeVisible())
 #endif

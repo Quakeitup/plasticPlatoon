@@ -113,6 +113,62 @@ def raster(kind, frame):
                      68 + 182 * light, 4 + 24*light + 135*glints, alpha*255), axis=-1)
 
 
+def morph_slime(side):
+    """Mold a sheet of slime from tapered jets, hanging strands and beads."""
+    drop = side == "drop"
+    w, h = (48, 48) if drop else (256, 512)
+    y, x = np.mgrid[:h, :w] + .5
+    if side == "right":
+        x = w - x
+    rng = random.Random(179 if side == "right" else 714)
+    if not drop:
+        # Bend the jets as if the sheet is stretching under its own weight.
+        y -= (np.sin(.085*x + .04*y)*3.6 + np.cos(.103*y - .023*x)*2.8)
+        x += 2*np.cos(.14*y + .07*x)
+    field = np.full(x.shape, -100.)
+
+    def strand(ax, ay, bx, by, start, end):
+        dx, dy = bx-ax, by-ay
+        t = np.clip(((x-ax)*dx + (y-ay)*dy) / max(1, dx*dx + dy*dy), 0, 1)
+        distance = start + (end-start)*t - np.hypot(x-ax-t*dx, y-ay-t*dy)
+        # Round off the joints where the jets meet.
+        blend = np.maximum(0, 5 - abs(field-distance))
+        field[:] = np.maximum(field, distance) + blend*blend / 20
+
+    if drop:
+        strand(24, 24, 24, 24, 22, 22)
+    else:
+        for i in range(13):
+            y0 = 43*i + rng.uniform(-16, 16)
+            length = rng.uniform(65, 195) if i % 2 else rng.uniform(22, 92)
+            tip = y0 + (.5*h - y0) * length / 360 + rng.uniform(-43, 43)
+            r = rng.uniform(5, 14)
+            strand(-10, y0, length, tip, rng.uniform(20, 55), r*.26)
+            strand(length, tip, length+3, tip+1, r, r)
+            strand(.52*length, .48*y0+.52*tip, .61*length, .39*y0+.61*tip, 11, r+3)
+            if i % 3 == 1:
+                strand(length, tip, length, tip+48, r*.62, 2)
+                strand(length, tip+46, length, tip+51, 4, 6)
+        for _ in range(65):
+            u, v = rng.uniform(23, 239), rng.uniform(0, h)
+            radius = rng.uniform(1.5, 9) * (1 - .55*u/w)
+            strand(u, v, u+radius, v+radius*(.5-v/h), radius, radius*.8)
+
+    # A dark keyline, fluorescent rim and hard white reflections like wet plastic.
+    depth = np.maximum(field, 0)
+    dy, dx = np.gradient(depth)
+    shine = np.clip(.48 + .32*dy + .19*dx + .13*np.sin(depth*.29), 0, 1)
+    rim = np.exp(-((depth-3)/1.8)**2)
+    glint = np.clip((shine-.91)*22, 0, 1)
+    color = np.stack((10+160*shine**2+47*rim+96*glint,
+                      55+190*shine+42*rim+55*glint,
+                      5+18*shine+8*rim+158*glint), axis=-1)
+    color *= np.clip(.24 + depth*.58, .24, 1)[:, :, None]
+    alpha = np.clip(field+1.6, 0, 1)*255
+    data = np.dstack((color, alpha))
+    Image.fromarray(np.clip(data, 0, 255).astype('uint8')).save(BASE / f"pics/pp_morph_{side}.png")
+
+
 def chip(frame):
     """Small angular stone silhouettes with a lit rim and dark fracture faces."""
     rng = random.Random(438 + frame)
@@ -154,3 +210,5 @@ if __name__ == "__main__":
     icons()
     boulder_icon()
     sprites()
+    for side in ("left", "right", "drop"):
+        morph_slime(side)

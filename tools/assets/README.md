@@ -86,7 +86,8 @@ The original 4×4 ability atlas in `sources/zombies/abilities.png` was generated
 with OpenAI image generation for Plastic Platoon. Run
 `python3 tools/assets/build_zombie_effects.py` with FFmpeg, NumPy and Pillow
 to compile its Quartermaster and HUD tiles and generate the fumes, gray rock
-dust and chips, vomit, puddle and splatter sprites. The compiled assets are
+dust and chips, vomit, puddle and splatter sprites, and the three
+`pp_morph_*.png` Monstrosity screen effects. The compiled assets are
 checked in. Repack with `python3 tools/assets/build_overlay.py`.
 
 ### Modeling with Sculta

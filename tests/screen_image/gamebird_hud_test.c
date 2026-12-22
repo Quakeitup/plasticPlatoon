@@ -5,6 +5,11 @@
 client_static_t cls;
 client_state_t cl;
 viddef_t viddef;
+centity_t *cl_entities;
+int cl_numentities;
+static ss_local_player_t guest;
+static int splashes;
+static float ui_opacity;
 
 static cvar_t hud_scale, compact_hud;
 static int draws, icon_x[4], icon_y[4], last_x, last_y, last_w, last_h;
@@ -28,6 +33,15 @@ static int range_badges[3];
 void Draw_SetUIOpacity(float opacity)
 {
     assert(opacity >= 0.f && opacity <= 1.f);
+    ui_opacity = opacity;
+}
+
+void Draw_StretchPicBlended(int x, int y, int w, int h, const char *name)
+{
+    assert(!strncmp(name, "pp_morph_", 9));
+    assert(w > 0 && h > 0 && x >= 240 && y >= 135 && x + w <= 480 && y + h <= 270);
+    assert(x + w < 350 || x > 370); /* Clear sight line in the middle. */
+    ++splashes;
 }
 
 void Draw_GetPicSize(int *w, int *h, const char *name)
@@ -132,7 +146,7 @@ char *keybindings[K_LAST];
 char *Key_KeynumToString(int keynum) { (void)keynum; return "E"; }
 char *Key_KeynumToString_Joy(int key) { (void)key; return "B"; }
 qboolean Key_UsingGamepad(void) { return false; }
-ss_local_player_t *SS_GetSlot(int slot_index) { (void)slot_index; return NULL; }
+ss_local_player_t *SS_GetSlot(int slot_index) { return slot_index == 1 ? &guest : NULL; }
 const char *SS_PadBindingOverride(const ss_local_player_t *slot, int key) { (void)slot; (void)key; return NULL; }
 
 static void setup(int width, int height)
@@ -577,6 +591,37 @@ static void test_round_results(void)
     puts("Round result banners, draws and match award priority passed");
 }
 
+static void test_monstrosity(void)
+{
+    setup(480, 270);
+    centity_t entities[3] = {0};
+    guest.entities = entities;
+    guest.entity_count = 3;
+    guest.playernum = 1;
+    guest.frame.serverframe = entities[2].serverframe = 12;
+    entities[2].monster_start = 1200;
+    short *stats = guest.frame.playerstate.stats;
+    stats[STAT_HEALTH] = 600;
+    stats[STAT_MATCH_MODE] = MATCH_ZOMBIES;
+    stats[STAT_OBJECTIVE_A+1] = 1;
+    stats[STAT_DM_ULTIMATE] = ZULT_MONSTROSITY;
+    stats[STAT_DM_CHARGE] = -60;
+    cl.time = 1400;
+    SCR_DrawMonsterChange(0, 0, 0, 240, 135);
+    assert(!splashes);
+    for (cl.time = 1200; cl.time < 1980; ++cl.time)
+        SCR_DrawMonsterChange(1, 240, 135, 240, 135);
+    assert(splashes && ui_opacity == 1);
+    splashes = 0;
+    SCR_DrawMonsterChange(1, 240, 135, 240, 135);
+    cl.time = 1400;
+    stats[STAT_HEALTH] = 0;
+    SCR_DrawMonsterChange(1, 240, 135, 240, 135);
+    assert(!splashes);
+    guest.entities = NULL;
+    puts("Monstrosity splatter stays in its viewport, clears the reticle and expires");
+}
+
 int main(void)
 {
     setup(240, 240);
@@ -711,6 +756,7 @@ int main(void)
     test_loadout();
     test_climbing_claw();
     test_tank_hud();
+    test_monstrosity();
 
     /* The debug graph must read consecutive samples after multiple wraps. */
     cvar_t height = {.value = 32}, scale = {.value = 1}, shift = {0};

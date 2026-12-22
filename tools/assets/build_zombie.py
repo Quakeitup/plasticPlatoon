@@ -205,8 +205,8 @@ def geometry(path, colors, prefix=""):
 def check_model(model, parsed, groups):
     """Check placement, frame and attachment assumptions against the decoded MD2."""
     points = parsed.positions
-    expected = {"body": 206, "monster": 206, "claws": 19, "wings": 8, "grabber": 6, "sinew": 48,
-                "left": 2, "right": 2, "fists": 19, "fist_l": 2, "fist_r": 2}
+    expected = {"body": 222, "monster": 222, "claws": 19, "wings": 8, "grabber": 6, "sinew": 48,
+                "left": 2, "right": 2, "fists": 25, "fist_l": 2, "fist_r": 2}
     if parsed.skins != [SKIN] or len(parsed.names) != expected.get(model, 1):
         raise ValueError(f"{model} frame or skin mismatch")
     if model in ("body", "monster"):
@@ -220,7 +220,7 @@ def check_model(model, parsed, groups):
         # Allow for per-frame MD2 quantization, but no sliding in place.
         if np.ptp(points[:40, soles], axis=0).max() > .35:
             raise ValueError(f"{model} boots drift in the idle loop")
-        if not np.allclose(points[[46, 160, 198]], points[[53, 168, 205]]):
+        if not np.allclose(points[[46, 160, 198, 206, 214]], points[[53, 168, 205, 213, 221]]):
             raise ValueError(f"{model} attack or throw does not recover")
         # A single low point can hide a floating body. Each final pose
         # needs support at both ends, even on the wide-shouldered form.
@@ -228,10 +228,21 @@ def check_model(model, parsed, groups):
         for frame in (177, 183, 189, 197):
             if points[frame, soles, 2].min() > -23 or points[frame, upper, 2].min() > -23:
                 raise ValueError(f"{model} unsupported death pose at {frame}")
-        tip = "RForeClaw" if model == "body" else "RForeKnuckle"
-        contact = points[49, np.char.startswith(groups, tip)].mean(axis=0)
-        if not (contact[0] > 25 and abs(contact[1]) < 3 and contact[2] > 6):
-            raise ValueError(f"{model} missed the centerline on attack4")
+        tip = "ForeClaw" if model == "body" else "ForeKnuckle"
+        for side, frame in (("R", 49), ("L", 209)):
+            contact = points[frame, np.char.startswith(groups, side + tip)].mean(axis=0)
+            if not (contact[0] > 25 and abs(contact[1]) < 3 and contact[2] > 6):
+                raise ValueError(f"{model} missed the centerline at {frame}")
+        right = points[:, np.char.startswith(groups, "R" + tip)].mean(axis=1)
+        if model == "body":
+            left = points[:, np.char.startswith(groups, "L" + tip)].mean(axis=1)
+            if min(left[217, 0], right[217, 0]) < 25 or not right[217, 1] < 0 < left[217, 1]:
+                raise ValueError("Paired cut must reach with both claws")
+        else:
+            if right[218, 2] - right[216, 2] < 50:
+                raise ValueError("Uppercut lost its rising arc")
+            if not (right[199, 2] > 48 and right[200, 0] > 40 and right[202, 2] < 0):
+                raise ValueError("Rock throw lost its overhead reach or follow-through")
         if abs(points[0, :, 2].max() - (29 if model == "body" else 48)) > 1:
             raise ValueError(f"{model} stance height changed")
         for frame, clip in ((40, b"run"), (46, b"attack"), (66, b"jump"), (135, b"crstnd"),
@@ -239,7 +250,7 @@ def check_model(model, parsed, groups):
             if not parsed.names[frame].startswith(clip):
                 raise ValueError(f"{model} missing {clip!r} at {frame}")
     elif model in ("claws", "fists"):
-        if not np.allclose(points[[6, 12, 18]], points[0]):
+        if not np.allclose(points[6::6], points[0]):
             raise ValueError(f"{model} did not return to the ready pose")
         if model == "claws":
             # A separating plane at every key also keeps the linearly
@@ -252,6 +263,10 @@ def check_model(model, parsed, groups):
         radius = np.linalg.norm(points[:, :, 1:], axis=2) / np.maximum(points[:, :, 0], .01)
         if radius[0].min() < .12 or np.any(radius[[3, 9, 15]].min(axis=1) > .05):
             raise ValueError(f"{model} blocked the reticle at rest or missed it on contact")
+        if model == "fists":
+            right = points[:, groups == "RForeFist"].mean(axis=1)
+            if not (right[19, 2] > 5 and right[20, 0] > 23 and right[22, 1] > 4):
+                raise ValueError("First-person throw must rise, extend and cross the body")
     elif model in ("left", "right", "fist_l", "fist_r"):
         from build_vr_hands import check_grip
         check_grip(parsed)

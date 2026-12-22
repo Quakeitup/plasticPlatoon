@@ -2661,7 +2661,7 @@ static void test_zombie_combat(void)
         ClientCommand(p);
         rock = G_Find(NULL, FOFS(classname), "zombie_boulder");
         assert(rock && rock->owner == p && rock->style == MOD_BOULDER && !r->spores);
-        assert(p->s.frame == 201 && cl->anim_end == 205);
+        assert(p->s.frame == 199 && cl->anim_end == 205 && cl->ps.gunframe == 19);
         /* Isolate the impact message from the damage effects above. */
         vec3_t hit = {1800, 1200, 500 + repeat}, up = {0, 0, 1};
         cplane_t wall = {.normal = {-1, 0, 0}};
@@ -2679,7 +2679,7 @@ static void test_zombie_combat(void)
     level.framenum = r->ultimate_end;
     DM_LoadoutFrame(p);
     assert(!Z_Active(p, ZULT_MONSTROSITY) && p->health == 88 && p->max_health == 125);
-    assert(p->s.frame < 198 && !strcmp(model_names[cl->ps.gunindex], "models/zombie/claws.md2"));
+    assert(!cl->ps.gunframe && p->s.frame < 198 && !strcmp(model_names[cl->ps.gunindex], "models/zombie/claws.md2"));
 
     kit->mutations = (1u << MUT_FEAST) | (1u << MUT_TOXIC_FUMES);
     VectorCopy(survivor->s.origin, p->s.origin);
@@ -2826,6 +2826,64 @@ static void test_zombie_combat(void)
     DM_RecordDeath(p);
     assert(survivor->health == 240 && meansOfDeath == MOD_SMG);
     puts("Zombie spawn, charges, lunge, healing, cover, bloat, projectiles and all six ultimates passed");
+}
+
+static void test_zombie_attack_poses(void)
+{
+    mode_setup(MATCH_ZOMBIES, false);
+    mode_step(31);
+    edict_t *p = NULL;
+    for (int i = 1; i <= game.maxclients; ++i)
+        if (DM_IsZombie(&g_edicts[i])) p = &g_edicts[i];
+    assert(p);
+    gclient_t *cl = p->client;
+    const int forms[] = {ZULT_NONE, ZULT_RAGE, ZULT_MONSTROSITY};
+    const int cuts[] = {214, 46, 206}, punches[] = {46, 206, 214};
+    for (int form = 0; form < 3; ++form)
+    {
+        PutClientInServer(p);
+        cl->loadout.mutations = 0;
+        if (forms[form] != ZULT_NONE)
+        {
+            cl->loadout.zombie_ultimate = forms[form];
+            cl->deathmatch_round.ultimate_charge = DM_CHARGE_FULL;
+            DM_UseUltimate(p);
+            assert(Z_Active(p, forms[form]));
+        }
+        /* Hold fire for two full cycles. Check what the server actually
+         * sends, including the contact key of each accelerated attack. */
+        cl->buttons = BUTTON_ATTACK;
+        int step = forms[form] == ZULT_RAGE ? 2 : 1;
+        for (int i = 0; i < 6; ++i)
+        {
+            int swing = i % 3;
+            int base = forms[form] == ZULT_MONSTROSITY ? punches[swing] : cuts[swing];
+            for (int pose = 1; pose <= 5; pose += step)
+            {
+                mode_step(1);
+                ClientBeginServerFrame(p);
+                ClientEndServerFrame(p);
+                ClientSubFrame(p);
+                assert(cl->ps.gunframe == swing * 6 + pose);
+                assert(p->s.frame == base + pose);
+            }
+        }
+        cl->buttons = 0;
+    }
+    assert(Z_Throw(p));
+    for (int pose = 1; pose <= 6; ++pose)
+    {
+        mode_step(1);
+        ClientBeginServerFrame(p);
+        ClientEndServerFrame(p);
+        assert(cl->ps.gunframe == 18 + pose && p->s.frame == 198 + pose);
+    }
+    mode_step(1);
+    ClientBeginServerFrame(p);
+    ClientEndServerFrame(p);
+    assert(!cl->ps.gunframe && p->s.frame == 205);
+    Z_ClearProjectiles(p);
+    puts("Zombie cuts, Rage, punches and rock throws match in both views");
 }
 
 static void test_zombie_death_poses(void)
@@ -3492,6 +3550,7 @@ int main(int argc, char **argv)
     test_solo_awards_music();
     test_mode_tuning();
     test_hills(); test_ultimate_ready_cue(); test_flags(); test_opening_and_round_cap(); test_round_modes(); test_zombie_shop(); test_zombie_combat();
+    test_zombie_attack_poses();
     test_zombie_death_poses();
     test_bot_orders();
     test_body_and_weapon_names();

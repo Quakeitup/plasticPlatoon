@@ -223,4 +223,9 @@
 #define FRAME_death307 196
 #define FRAME_death308 197
 
+/* Extra eight-frame clips shared by the two zombie bodies. */
+#define FRAME_zthrow1 198
+#define FRAME_zleft1 206
+#define FRAME_zpaired1 214 /* uppercut on the Monstrosity */
+
 #define MODEL_SCALE 1.000000

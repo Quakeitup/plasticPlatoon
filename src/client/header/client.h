@@ -106,9 +106,30 @@ typedef struct
 	   change is blended from (servers faster than 10 Hz) */
 	int			anim_from;
 	int			anim_time;
-
 	int			fly_stoptime;
+	int			monster_start; /* client time of the zombie-to-Monstrosity change */
 } centity_t;
+
+enum { MONSTER_SWAP_MS = 140, MONSTER_RISE_MS = 220, MONSTER_BURST_MS = 540 };
+
+/* Each local connection has its own entity history. Only animate a witnessed
+ * change of form, never the first sighting of an already transformed player. */
+static inline void
+CL_RecordMonsterChange(centity_t *ent, const entity_state_t *state, int frame, int now)
+{
+	const int monster = RF_PP_INFECTED | RF_PP_MONSTER;
+	if (state->modelindex != 255 || (state->renderfx & monster) != monster ||
+		ent->serverframe != frame - 1 || !(ent->prev.renderfx & RF_PP_INFECTED))
+		ent->monster_start = 0;
+	else if (!(ent->prev.renderfx & RF_PP_MONSTER))
+		ent->monster_start = now;
+}
+
+static inline int
+CL_MonsterChangeAge(const centity_t *ent, int now)
+{
+	return ent->monster_start ? now - ent->monster_start : -1;
+}
 
 void SCR_DrawRescueMarker(const refdef_t *view, const centity_t *teammate,
 	int serverframe, float lerp, float scale);
@@ -674,6 +695,7 @@ void CL_AddDLights (void);
 void CL_AddTEnts (void);
 void CL_AddLocalGrapple(refdef_t *scene, const vec3_t start);
 void CL_AddViewTEnts(const entity_t *view_weapon);
+void CL_AddMonsterBurst(const vec3_t origin, int age);
 void CL_AddLightStyles (void);
 qboolean CL_IsKnifeEquipped(const player_state_t *ps);
 qboolean CL_IsADSActive(void);
@@ -729,6 +751,7 @@ void CL_ScopeStep(int direction);
 qboolean CL_ScopeAvailable(void);
 float CL_ScopeMaskProgress(void);
 void SCR_DrawScopeMask(int x, int y, int w, int h, float progress);
+void SCR_DrawMonsterChange(int slot, int x, int y, int w, int h);
 const pp_ladder_aim_t *CL_LadderAim(void);
 const pp_ladder_aim_t *CL_ViewLadderAim(int local_index);
 void CL_AimViewWeapon(entity_t *gun, const refdef_t *view, const pp_ladder_aim_t *aim, float ads_blend);
