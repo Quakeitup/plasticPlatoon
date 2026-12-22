@@ -220,6 +220,8 @@ typedef struct
 {
 	char startmap[MAX_QPATH];
 	char map_title[MAX_QPATH];
+	char maplist[MAX_STRING_CHARS];
+	qboolean random_maps, repeat_map;
 	char save_slot[MAX_QPATH];
 	char save_title[48];
 	char spot[MAX_QPATH];

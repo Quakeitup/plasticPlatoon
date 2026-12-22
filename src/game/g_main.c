@@ -87,6 +87,7 @@ cvar_t *flood_persecond;
 cvar_t *flood_waitdelay;
 
 cvar_t *sv_maplist;
+cvar_t *sv_maprandom;
 
 cvar_t *gib_on;
 
@@ -272,6 +273,37 @@ CreateTargetChangeLevel(char *map)
 	return ent;
 }
 
+/* Ordered lists wrap after the last map. Random play samples only other
+ * entries, so even a two-map playlist never repeats back to back. */
+static char *
+NextPlaylistMap(char *list)
+{
+	const char *seps = " ,\n\r";
+	char *save = NULL, *first = Q_strtok(list, seps, &save);
+	char *choice = NULL;
+	int choices = 0;
+
+	for (char *map = first; map; map = Q_strtok(NULL, seps, &save))
+	{
+		if (!Q_stricmp(map, level.mapname))
+		{
+			if (!sv_maprandom->value)
+			{
+				char *next = Q_strtok(NULL, seps, &save);
+				return next ? next : first;
+			}
+			if (!choice) choice = map; /* Only the current map is listed. */
+		}
+		else if (sv_maprandom->value)
+		{
+			/* Reservoir sampling gives each candidate an equal chance. */
+			++choices;
+			if (randk() % choices == 0) choice = map;
+		}
+	}
+	return choice;
+}
+
 /*
  * The timelimit or fraglimit has been exceeded
  */
@@ -279,8 +311,6 @@ void
 EndDMLevel(void)
 {
 	edict_t *ent;
-	char *s, *t, *f;
-	static const char *seps = " ,\n\r";
 
 	/* stay on same level flag */
 	if ((int)dmflags->value & DF_SAME_LEVEL)
@@ -292,46 +322,16 @@ EndDMLevel(void)
 	/* see if it's in the map list */
 	if (*sv_maplist->string)
 	{
-		s = strdup(sv_maplist->string);
-		f = NULL;
-		t = strtok(s, seps);
-
-		while (t != NULL)
+		char *list = strdup(sv_maplist->string);
+		char *next = NextPlaylistMap(list);
+		if (next)
 		{
-			if (Q_stricmp(t, level.mapname) == 0)
-			{
-				/* it's in the list, go to the next one */
-				t = strtok(NULL, seps);
-
-				if (t == NULL) /* end of list, go to first one */
-				{
-					if (f == NULL) /* there isn't a first one, same level */
-					{
-						BeginIntermission(CreateTargetChangeLevel(level.mapname));
-					}
-					else
-					{
-						BeginIntermission(CreateTargetChangeLevel(f));
-					}
-				}
-				else
-				{
-					BeginIntermission(CreateTargetChangeLevel(t));
-				}
-
-				free(s);
-				return;
-			}
-
-			if (!f)
-			{
-				f = t;
-			}
-
-			t = strtok(NULL, seps);
+			ent = CreateTargetChangeLevel(next);
+			free(list);
+			BeginIntermission(ent);
+			return;
 		}
-
-		free(s);
+		free(list);
 	}
 
 	if (level.nextmap[0]) /* go to a specific map */

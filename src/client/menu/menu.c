@@ -5196,12 +5196,20 @@ static menuframework_s s_coop_save_menu;
 static char **mapnames = NULL;
 static int nummaps;
 static const char *no_maps[] = {"<no maps>", NULL};
-static const char *platoon_deathmatch_maps[] = {
-	"Sandbox\npp_sandbox2",
-	"Tile Tide\npp_tile_tide",
-	"Toy Room\npp_playroom",
-	NULL,
-};
+
+static void
+StartServer_DrawMenu(menuframework_s *menu)
+{
+	if (!Menu_IsCompact())
+	{
+		int width = (int)(strlen(menu->title) * 8 * SCR_GetMenuScale());
+		Menu_DrawStringDark((viddef.width - width) / 2, menu->y - 28, menu->title);
+	}
+	Menu_Draw(menu);
+	M_Popup();
+}
+
+#include "playlist.inc"
 
 static menuaction_s s_startserver_start_action;
 static menuaction_s s_coop_continue_action;
@@ -5418,7 +5426,7 @@ RulesChangeFunc(void *self)
 	else
 	{
 		if (platoon) StartServer_AddRow(&s_teams_box.generic);
-		StartServer_AddRow(&s_startmap_list.generic);
+		StartServer_AddRow(platoon ? &playlist_action.generic : &s_startmap_list.generic);
 		if (ctf)
 		{
 			StartServer_AddRow(&s_capturelimit_field.generic);
@@ -5501,6 +5509,13 @@ StartServer_ExecuteConfig(const ss_match_config_t *config, qboolean activate_spl
 					Cvar_Set(pp_mode_rules[i].cvar, "-1");
 		int flags = Cvar_VariableValue("dmflags");
 		flags &= ~(DF_SKINTEAMS | DF_MODELTEAMS);
+		if (config->deathmatch)
+		{
+			Cvar_Set("sv_maplist", config->maplist);
+			Cvar_SetValue("sv_maprandom", config->random_maps);
+			flags &= ~DF_SAME_LEVEL;
+			if (config->repeat_map) flags |= DF_SAME_LEVEL;
+		}
 		if (config->coop)
 		{
 			for (int i = 0; i < ARRLEN(rescue_settings); ++i)
@@ -5628,8 +5643,6 @@ StartServer_Launch(int save_index)
 	}
 	else
 	{
-		const char *level = s_startmap_list.itemnames[s_startmap_list.curvalue];
-		const char *map = level ? strchr(level, '\n') : NULL;
 		int host_limit = SV_HostPlayerLimit();
 		int slots = atoi(s_maxclients_field.buffer);
 		config.maxclients = Q_min(slots > 1 ? slots : 8, host_limit);
@@ -5644,15 +5657,25 @@ StartServer_Launch(int save_index)
 				RulesEditor_Open();
 				return;
 			}
+			if (!Playlist_Configure(&config))
+			{
+				SplitScreenMenuBlockedMessage("No deathmatch maps are available.");
+				return;
+			}
 		}
-		if (!map)
+		else
 		{
-			SplitScreenMenuBlockedMessage("No deathmatch maps are available.");
-			return;
+			const char *level = s_startmap_list.itemnames[s_startmap_list.curvalue];
+			const char *map = level ? strchr(level, '\n') : NULL;
+			if (!map)
+			{
+				SplitScreenMenuBlockedMessage("No deathmatch maps are available.");
+				return;
+			}
+			Q_strlcpy(config.map_title, level,
+				Q_min(sizeof(config.map_title), (size_t)(map - level) + 1));
+			Q_strlcpy(config.startmap, map + 1, sizeof(config.startmap));
 		}
-		Q_strlcpy(config.map_title, level,
-			Q_min(sizeof(config.map_title), (size_t)(map - level) + 1));
-		Q_strlcpy(config.startmap, map + 1, sizeof(config.startmap));
 		config.timelimit = strtod(s_timelimit_field.buffer, NULL);
 		config.roundlimit = atoi(s_roundlimit_field.buffer);
 		config.hilltime = atoi(s_hilltime_field.buffer);
@@ -5696,18 +5719,6 @@ static void
 StartServer_LoadCoop(void *self)
 {
 	StartServer_Launch(s_coop_save_box.curvalue);
-}
-
-static void
-StartServer_DrawMenu(menuframework_s *menu)
-{
-	if (!Menu_IsCompact())
-	{
-		int width = (int)(strlen(menu->title) * 8 * SCR_GetMenuScale());
-		Menu_DrawStringDark((viddef.width - width) / 2, menu->y - 28, menu->title);
-	}
-	Menu_Draw(menu);
-	M_Popup();
 }
 
 static void
@@ -6050,16 +6061,15 @@ StartServer_MenuInit(void)
 	s_coop_friendlyfire_box.itemnames = coop_yes_no_names;
 	s_coop_friendlyfire_box.curvalue = ((int)Cvar_VariableValue("dmflags") & DF_NO_FRIENDLY_FIRE) == 0;
 
-	s_startmap_list.generic.type = MTYPE_SPINCONTROL;
-	s_startmap_list.generic.name = "level";
-	s_startmap_list.generic.flags = QMF_SINGLE_LINE;
-	if (M_IsGame(BASEDIRNAME))
+	if (platoon)
 	{
-		s_startmap_list.curvalue = 0;
-		s_startmap_list.itemnames = platoon_deathmatch_maps;
+		Playlist_Init();
 	}
 	else
 	{
+		s_startmap_list.generic.type = MTYPE_SPINCONTROL;
+		s_startmap_list.generic.name = "level";
+		s_startmap_list.generic.flags = QMF_SINGLE_LINE;
 		if (!mapnames)
 		{
 			nummaps = 0;
@@ -8237,7 +8247,8 @@ M_UsesPointer(void)
 #endif
 	return cls.key_dest == key_menu && (m_active.draw == M_Main_Draw ||
 		m_active.draw == Multiplayer_MenuDraw || m_active.draw == StartServer_MenuDraw ||
-		m_active.draw == DMOptions_MenuDraw || m_active.draw == RulesEditor_Draw ||
+		m_active.draw == Playlist_Draw || m_active.draw == DMOptions_MenuDraw ||
+		m_active.draw == RulesEditor_Draw ||
 		m_active.draw == Keyboard_Draw);
 }
 

@@ -335,6 +335,7 @@ typedef struct
 static const admin_setting_t settings[] = {
 	{"fraglimit", 0, 0, 500},
 	{"timelimit", 0, 0, 180},
+	{"sv_maprandom", 1, 0, 1},
 	{"sv_roundlimit", 0, 0, 999},
 	{"sv_hilltime", 0, 0, 999},
 	{"sv_zombie_mutations", 0, 0, 2},
@@ -508,7 +509,7 @@ Admin_SendState(edict_t *ent, qboolean full)
 	static const char *keys[] = {"hostname", "fraglimit", "timelimit", "maxclients", "bot_difficulty",
 		"sv_roundlimit", "sv_hilltime", "sv_zombie_mutations", "sv_zombie_ultimates",
 		"bot_count", "bot_fill", "bot_free_slots", "bot_chat", "bot_learning", "bot_grudges", "bot_zones",
-		"vote_allow", "vote_time", "coop"};
+		"vote_allow", "vote_time", "coop", "sv_maprandom"};
 
 	Out(ent, "ppm_begin %d", full);
 	Out(ent, "ppm_auth %d %d", admin, Admin_IsLocal(ent));
@@ -900,7 +901,7 @@ Admin_SaveConfig(char *message, size_t size)
 		"sv_roundlimit", "sv_hilltime", "sv_zombie_mutations", "sv_zombie_ultimates",
 		"bot_free_slots", "bot_chat", "bot_learning", "bot_grudges", "bot_zones", "vote_allow", "vote_time",
 		"pp_coop_bleedout_seconds", "pp_coop_revive_seconds", "pp_coop_revive_health_percent",
-		"sv_team_deathmatch", "sv_matchmode", "sv_maplist"};
+		"sv_team_deathmatch", "sv_matchmode", "sv_maplist", "sv_maprandom"};
 	FILE *f;
 	Com_sprintf(path, sizeof(path), "%s%sadmin.cfg", dir->string, *dir->string ? "/" : "");
 	f = fopen(path, "w");

@@ -498,13 +498,10 @@ SM_SkillShown(const char *skill)
 static const char *
 SM_MapTitle(const char *map)
 {
-	static const char *titles[][2] = {{"pp_sandbox2", "Sandbox"}, {"pp_tile_tide", "Tile Tide"},
-		{"pp_playroom", "Toy Room"}, {"pp_sandbox1", "Sandbox (classic)"}};
-	for (int i = 0; i < ARRLEN(titles); i++)
-	{
-		if (!Q_stricmp(titles[i][0], map))
-			return titles[i][1];
-	}
+	for (int i = 0; i < ARRLEN(playlist_maps); i++)
+		if (!Q_stricmp(playlist_maps[i].map, map))
+			return playlist_maps[i].title;
+	if (!Q_stricmp(map, "pp_sandbox1")) return "Sandbox (classic)";
 	return map;
 }
 
@@ -717,7 +714,12 @@ SM_BuildMaps(void)
 	SM_Action("Restart this map", "!Restart the map? Scores reset.|cmd ppmenu do restart", "Starts the round over.", true);
 	SM_Header("Rotation");
 	Q_strlcpy(rotation, *SM_Get("maplist") ? SM_Get("maplist") : "(none: the map repeats)", sizeof(rotation));
-	SM_Info("Order", rotation);
+	SM_Info("Playlist", rotation);
+	SM_Toggle("Repeat current map", SM_GetInt("flag_same_map"), "cmd ppmenu do flag same_map",
+		"Stay on this map after each match.");
+	if (!SM_GetInt("flag_same_map"))
+		SM_Toggle("Random order", SM_GetInt("sv_maprandom"), "cmd ppmenu do set sv_maprandom",
+			"Skip the last map when possible.");
 	SM_Link("Edit the rotation", P_ROTATION, "", "Which maps follow each other at the frag or time limit.", true);
 }
 

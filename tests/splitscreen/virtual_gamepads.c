@@ -125,7 +125,8 @@ static void snapshot(const char *label)
     int skill = -1;
     int timelimit = -1, fraglimit = -1, paused = -1;
     int bots = 0, green_bots = 0, red_bots = 0, dmflags = 0, team_deathmatch = 0;
-    const char *bot_difficulty = "";
+    const char *bot_difficulty = "", *maplist = "";
+    int maprandom = 0;
     for (const cvar_t *var = cvars ? *cvars : NULL; var; var = var->next) {
         if (!strcmp(var->name, "skill")) {
             skill = var->value;
@@ -137,6 +138,10 @@ static void snapshot(const char *label)
             paused = var->value;
         } else if (!strcmp(var->name, "bot_difficulty")) {
             bot_difficulty = var->string;
+        } else if (!strcmp(var->name, "sv_maplist")) {
+            maplist = var->string;
+        } else if (!strcmp(var->name, "sv_maprandom")) {
+            maprandom = var->value;
         } else if (!strcmp(var->name, "dmflags")) {
             dmflags = var->value;
         } else if (!strcmp(var->name, "sv_team_deathmatch")) {
@@ -161,10 +166,10 @@ static void snapshot(const char *label)
         char *extension = strrchr(map, '.');
         if (extension) *extension = 0;
     }
-    fprintf(stderr, "PP_SMOKE_STATE {\"label\":\"%s\",\"lobby\":%d,\"session\":%d,\"players\":%d,\"primary_connection\":%d,\"menu_depth\":%d,\"connected_pads\":%d,\"map\":\"%s\",\"skill\":%d,\"timelimit\":%d,\"fraglimit\":%d,\"paused\":%d,\"bots\":%d,\"green_bots\":%d,\"red_bots\":%d,\"bot_difficulty\":\"%s\",\"dmflags\":%d,\"team_deathmatch\":%d,\"slots\":[",
+    fprintf(stderr, "PP_SMOKE_STATE {\"label\":\"%s\",\"lobby\":%d,\"session\":%d,\"players\":%d,\"primary_connection\":%d,\"menu_depth\":%d,\"connected_pads\":%d,\"map\":\"%s\",\"skill\":%d,\"timelimit\":%d,\"fraglimit\":%d,\"paused\":%d,\"bots\":%d,\"green_bots\":%d,\"red_bots\":%d,\"bot_difficulty\":\"%s\",\"dmflags\":%d,\"team_deathmatch\":%d,\"maplist\":\"%s\",\"maprandom\":%d,\"slots\":[",
             label, state->lobby_active, state->session_active, state->requested_players, client_static->state,
             menu_depth ? *menu_depth : -1, connected_pads, map, skill, timelimit, fraglimit, paused,
-            bots, green_bots, red_bots, bot_difficulty, dmflags, team_deathmatch);
+            bots, green_bots, red_bots, bot_difficulty, dmflags, team_deathmatch, maplist, maprandom);
     for (int i = 0; i < state->requested_players; i++) {
         ss_local_player_t *slot = &state->slots[i];
         const player_state_t *ps = i ? &slot->frame.playerstate : &primary->frame.playerstate;

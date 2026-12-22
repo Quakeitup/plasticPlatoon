@@ -4,7 +4,8 @@
 
 Choose **Mode** and **Teams** when hosting a local, internet or split-screen game.
 Green and Red share a score with Teams set to Yes. Changing Teams keeps shared
-modes and resets an incompatible selection to Deathmatch. Co-op has its own setup.
+modes and resets an incompatible selection to Deathmatch. Open [Playlist](#map-rotation) to
+choose the maps for any competitive mode. Co-op follows the campaign.
 
 | Mode | sv_matchmode | Teams | Match score |
 | --- | --- | --- | --- |
@@ -278,11 +279,24 @@ that server.
 
 ## Map rotation
 
-Map rotations are configured through the `sv_maplist` CVar added with
-Quake II patch 3.15. The map list must be enclosed in quotation marks
-and all maps must exist. Start the game with the first map.
+Open **Match settings → Playlist** for local, internet or split-screen play.
+Select Sandbox, Tile Tide or Toy Room to add it to the end of the list.
+Select it again to remove it. Keep at least one map selected.
 
-For example: `q2ded +set sv_maplist '"q2dm1 q2dm2 q2dm3"' +map q2dm1`
+- **In order** starts at 1 and loops after the last map. Highlight a selected
+  map and use Left or Right to move it earlier or later.
+- **Random** picks the first map at random and skips the last map played
+  whenever another selected map is available.
+- **Repeat one** lets you pick a single map without losing your other selections.
+
+Done and Back both keep your choices for future sessions. The playlist advances
+at the end of a match, including the last round of Survival or Zombies. During
+a match, admins can change playback under **Server → Maps**.
+
+Dedicated servers use a quoted `sv_maplist` of installed maps. Start on the
+first one, for example `q2ded +set sv_maplist '"pp_sandbox2 pp_tile_tide pp_playroom"' +map pp_sandbox2`.
+Set `sv_maprandom 1` for random rotation or `0` for list order. The same-map
+flag (`dmflags` bit 32) takes precedence over both.
 
 ## Network movement
 

@@ -634,6 +634,7 @@ extern cvar_t *flood_persecond;
 extern cvar_t *flood_waitdelay;
 
 extern cvar_t *sv_maplist;
+extern cvar_t *sv_maprandom;
 extern cvar_t *sv_team_deathmatch;
 
 extern cvar_t *aimfix;

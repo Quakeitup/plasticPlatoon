@@ -1986,6 +1986,50 @@ static void mode_setup(pp_match_t mode, qboolean teams)
     level.framenum = 2;
 }
 
+static void test_map_playlist(void)
+{
+    static cvar_t limit = {.value = 1}, maps, random_maps, flags;
+    static const struct {
+        const char *current, *list, *next;
+        int random, same_level;
+    } cases[] = {
+        {"pp_sandbox2", "pp_sandbox2 pp_tile_tide pp_playroom", "pp_tile_tide", 0, 0},
+        {"pp_playroom", "pp_sandbox2,PP_PLAYROOM", "pp_sandbox2", 0, 0},
+        {"pp_tile_tide", "pp_tile_tide", "pp_tile_tide", 1, 0},
+        {"pp_tile_tide", "pp_playroom pp_tile_tide", "pp_playroom", 1, 0},
+        {"pp_tile_tide", "pp_playroom pp_tile_tide", "pp_tile_tide", 1, DF_SAME_LEVEL},
+        {"pp_tile_tide", "pp_playroom pp_sandbox2", "fallback", 0, 0},
+        {"pp_tile_tide", "", "fallback", 1, 0},
+    };
+    cvar_t *old_list = sv_maplist, *old_random = sv_maprandom;
+    sv_maplist = &maps;
+    sv_maprandom = &random_maps;
+    for (int mode = 0; mode < MATCH_COUNT; ++mode)
+    {
+        for (int i = 0; i < ARRLEN(cases); ++i)
+        {
+            mode_setup(mode, mode == MATCH_CTF);
+            G_Spawn()->classname = "info_player_intermission";
+            edict_t *exit = G_Spawn();
+            exit->classname = "target_changelevel";
+            exit->map = "fallback";
+            Q_strlcpy(level.mapname, cases[i].current, sizeof(level.mapname));
+            maps.string = (char *)cases[i].list;
+            random_maps.value = cases[i].random;
+            flags.value = cases[i].same_level;
+            dmflags = &flags;
+            timelimit = &limit;
+            level.time = 60;
+            CheckDMRules();
+            assert(level.intermission_state == INTERMISSION_DM_AWARDS);
+            assert(level.changemap && !strcmp(level.changemap, cases[i].next));
+        }
+    }
+    sv_maplist = old_list;
+    sv_maprandom = old_random;
+    puts("Ordered, random and repeat map rotation passed in all competitive modes");
+}
+
 static void test_hills(void)
 {
     edict_t *a = &g_edicts[1], *b = &g_edicts[2], *c = &g_edicts[3];
@@ -3546,6 +3590,7 @@ int main(int argc, char **argv)
     test_deathmatch_bot_shop();
     test_deathmatch_items();
     test_team_match_scores();
+    test_map_playlist();
     test_team_awards_music();
     test_solo_awards_music();
     test_mode_tuning();

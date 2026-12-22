@@ -82,9 +82,11 @@ def main():
                         help='save from the host pause menu, restart and continue')
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--deathmatch', action='store_true',
-                        help='launch the curated Deathmatch map with bots and custom match limits')
+                        help='launch a Deathmatch playlist with bots and custom match limits')
     modes.add_argument('--team-deathmatch', action='store_true',
                        help='choose and change teams in the lobby and verify player and bot colors')
+    parser.add_argument('--playlist', choices=('ordered', 'random', 'repeat'), default='ordered',
+                        help='playback to exercise with a competitive match')
     parser.add_argument('--input-parity', action='store_true',
                         help='compare two controllers with render and packet rates separated')
     parser.add_argument('--profiles', action='store_true',
@@ -120,6 +122,7 @@ def main():
     bindings = 'bind F12 "screenshot png 0"\nbind BTN_NORTH "screenshot png 0"\nbind F9 "menu_multiplayer"\n'
     if args.deathmatch:
         shutil.copy2(ROOT/'baseq2/operation-tile-tide.pk3', base)
+        shutil.copy2(ROOT/'baseq2/operation-toy-room.pk3', base)
     port = 0
     if args.gamebird_lan:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
@@ -190,8 +193,25 @@ def main():
         button(0, 12)  # Mode -> Teams.
         if args.team_deathmatch:
             button(0, 14)  # Teams -> Yes.
-        button(0, 12)  # Teams -> Level.
-        button(0, 14)  # Sandbox -> Tile Tide in the deathmatch level list.
+        button(0, 12); button(0, 0)  # Teams -> Playlist -> Playback.
+        button(0, 12); button(0, 0)  # Can't remove the only map.
+        button(0, 12); button(0, 12); button(0, 0)  # Add Toy Room.
+        button(0, 11); button(0, 0)  # Append Tile Tide.
+        button(0, 11); button(0, 0)  # Remove Sandbox.
+        button(0, 12); button(0, 13)  # Move Tile Tide ahead of Toy Room.
+        button(0, 12)
+        shot('playlist')
+        if args.playlist == 'ordered':
+            button(0, 12); button(0, 0)  # Done.
+        else:
+            for _ in range(3): button(0, 11)
+            button(0, 14)  # Random.
+            if args.playlist == 'repeat':
+                button(0, 14)  # Repeat one.
+                button(0, 12); button(0, 12); button(0, 0)  # Tile Tide.
+            shot('playback')
+            button(0, 1)  # Back retains edits.
+        shot('settings')
         button(0, 12)  # Time limit.
         button(0, 14); button(0, 14); button(0, 13)  # 0 -> 5 -> 10 -> 5.
         button(0, 12)  # Frag limit.
@@ -427,7 +447,7 @@ def main():
                '+set', 'allow_download', '0',
                '+set', 'vid_maxfps', '120', '+set', 'logfile', '2',
                *(['+set', 'timelimit', '0', '+set', 'fraglimit', '0',
-                  '+set', 'dmflags', '144'] if args.deathmatch else []),
+                  '+set', 'dmflags', '176'] if args.deathmatch else []),
                *(['+set', 'coop', '1', '+set', 'deathmatch', '0', '+set', 'pp_coop_bleedout_seconds', '8',
                   '+set', 'con_notifytime', '0'] if args.rescue else []),
                *(['+map', 'pp_sandstorm_briefing'] if args.from_match else ['+menu_multiplayer'])]
@@ -510,9 +530,10 @@ def main():
         check(len(slots) > 1 and not slots[1]['ready'], f'{label}: player 2 was still ready')
     check(all(s['ready'] for s in state('ready')['slots']), 'ready state not reached by all pads')
     check(state('started')['session'] == 1, 'host Start did not launch match')
-    check(state('started')['map'] == ('pp_quartermaster_test' if use_test_range else
-          'pp_tile_tide' if args.deathmatch else 'pp_sandstorm_briefing'),
-          'session did not launch the expected map')
+    expected_maps = ['pp_quartermaster_test' if use_test_range else 'pp_sandstorm_briefing']
+    if args.deathmatch:
+        expected_maps = ['pp_tile_tide', 'pp_playroom'] if args.playlist == 'random' else ['pp_tile_tide']
+    check(state('started')['map'] in expected_maps, 'session did not launch the expected map')
     if args.deathmatch:
         match = state('started')
         check(match.get('timelimit') == 5 and match.get('fraglimit') == 10,
@@ -520,7 +541,11 @@ def main():
         check(match.get('bots') == bots, 'wrong bot count joined the match')
         check(not bots or match.get('bot_difficulty') == 'brutal',
               'menu-selected bot difficulty did not reach the server')
-        check(match.get('dmflags') == (80 if args.team_deathmatch else 16),
+        expected_list = 'pp_tile_tide' if args.playlist == 'repeat' else 'pp_tile_tide pp_playroom'
+        check(match.get('maplist') == expected_list and match.get('maprandom') == (args.playlist == 'random'),
+              'playlist did not reach the server')
+        flags = (80 if args.team_deathmatch else 16) | (32 if args.playlist == 'repeat' else 0)
+        check(match.get('dmflags') == flags,
               'mode did not replace the old team flags while preserving the other flags')
         check(match.get('team_deathmatch') == args.team_deathmatch, 'server did not select the lobby mode')
         check(all(s['team_hud'] == args.team_deathmatch for s in match['slots']),
