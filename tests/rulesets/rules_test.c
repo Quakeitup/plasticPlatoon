@@ -399,7 +399,7 @@ TestBags(void)
 	dmflags = &flags;
 	player->health = 100;
 	player->inuse = cl->pers.connected = true;
-	assert(QM_CanCollect(player) && !QM_CanShopLive(player));
+	assert(QM_CanCollect(player) && QM_CanShopLive(player));
 	QM_Shortcut(player, "collection");
 	assert(cl->respawn_shop && shop->page == QM_PAGE_BAGS && shop->row == 1);
 	QM_Shortcut(player, "browse");
@@ -429,12 +429,57 @@ TestBags(void)
 	QM_Shortcut(player, "style");
 	QM_Shortcut(player, "next");
 	assert(shop->page == QM_PAGE_BAGS && shop->row == 0);
-	QM_Shortcut(player, "close");
+	QM_Shortcut(player, "back");
 	assert(!cl->respawn_shop && shop->progress.sprues == 250);
+
+	/* Passing through Bags keeps the arrows on the tab strip. Entering
+	 * focuses the counter without buying, including via the fire button. */
+	level.intermission_state = INTERMISSION_QUARTERMASTER;
+	QM_Enter(player);
+	assert(shop->page == QM_PAGE_PERKS);
+	QM_Shortcut(player, "left");
+	assert(shop->page == QM_PAGE_BAGS);
+	QM_Shortcut(player, "right");
+	assert(shop->page == QM_PAGE_PERKS);
+	QM_Shortcut(player, "left");
+	QM_Shortcut(player, "down");
+	QM_Shortcut(player, "select");
+	assert(shop->page == QM_PAGE_BAGS && !shop->row && shop->progress.sprues == 250);
+	QM_Shortcut(player, "down");
+	QM_Shortcut(player, "right");
+	assert(shop->row == 2);
+	QM_Shortcut(player, "back");
+	QM_Shortcut(player, "left");
+	assert(shop->page == QM_PAGE_UPGRADES);
+	QM_Shortcut(player, "right");
+	usercmd_t input = {0};
+	QM_Input(player, &input);
+	input.buttons = BUTTON_ATTACK;
+	QM_Input(player, &input);
+	QM_Input(player, &input);
+	assert(shop->page == QM_PAGE_BAGS && !shop->row && shop->progress.sprues == 250);
+	const char *screens[] = {"bags", "collection", "unlocks", "armory", "style"};
+	for (int i = 0; i < ARRLEN(screens); ++i)
+	{
+		QM_Shortcut(player, screens[i]);
+		QM_Shortcut(player, "back");
+		QM_Shortcut(player, "right");
+		assert(shop->page == QM_PAGE_PERKS);
+	}
+	level.intermission_state = INTERMISSION_WAITING;
 	dm_match_mode = MATCH_SURVIVAL;
-	assert(QM_CanCollect(player));
+	assert(QM_CanCollect(player) && QM_CanShopLive(player));
+	QM_Shortcut(player, "open");
+	assert(cl->respawn_shop && shop->page == QM_PAGE_PERKS);
+	QM_Shortcut(player, "left");
+	QM_Shortcut(player, "select");
+	assert(shop->page == QM_PAGE_BAGS && !shop->row);
+	QM_Shortcut(player, "back");
+	QM_Shortcut(player, "right");
+	assert(shop->page == QM_PAGE_PERKS && shop->progress.sprues == 250);
+	QM_Shortcut(player, "close");
 	player->deadflag = DEAD_DEAD;
-	assert(!QM_CanCollect(player));
+	assert(QM_CanCollect(player) && !QM_ShopOffersRespawn(player));
 	dm_match_mode = MATCH_DEATHMATCH;
 	assert(QM_CanCollect(player));
 	flags.value = DF_FORCE_RESPAWN;

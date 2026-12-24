@@ -1115,6 +1115,10 @@ Pickup_Ammo(edict_t *ent, edict_t *other)
 	}
 
 	int count = ent->count ? ent->count : ent->item->quantity;
+	if (!(ent->spawnflags & (DROPPED_ITEM | DROPPED_PLAYER_ITEM)) &&
+		(ent->item->tag == AMMO_LIGHT_BULLETS || ent->item->tag == AMMO_BULLETS ||
+		 ent->item->tag == AMMO_SHELLS))
+		count += count * Campaign_Rank(other, CP_SCAVENGER) / 5;
 	if (!Pickup_AddAmmo(ent, other, ent->item, count))
 	{
 		return false;
@@ -1225,6 +1229,8 @@ Pickup_Health(edict_t *ent, edict_t *other)
 
 	before = other->health;
 	other->health += ent->count;
+	if (!(ent->style & (HEALTH_IGNORE_MAX | HEALTH_TIMED)))
+		other->health += ent->count * Campaign_Rank(other, CP_MEDIC) / 5;
 	if (cap)
 	{
 		other->health = Q_min(other->health, cap);

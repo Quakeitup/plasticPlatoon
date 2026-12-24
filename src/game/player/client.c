@@ -893,6 +893,7 @@ InitClientPersistant(gclient_t *client)
 	memset(&client->pers, 0, sizeof(client->pers));
 	memset(&client->quartermaster, 0, sizeof(client->quartermaster));
 	memset(&client->range_progress, 0, sizeof(client->range_progress));
+	memset(&client->campaign, 0, sizeof(client->campaign));
 	memset(&client->loadout, 0, sizeof(client->loadout));
 	client->weapon_state.selected_throwable = AMMO_THROWABLE_GRENADE;
 
@@ -1745,6 +1746,7 @@ PutClientAtSpawn(edict_t *ent, const vec3_t origin, const vec3_t angles)
 	life_id = client->life_id + 1;
 	progress = client->quartermaster.progress;
 	range_progress_t range_progress = client->range_progress;
+	campaign_progress_t campaign = client->campaign;
 	loadout = client->loadout;
 	deathmatch_round = client->deathmatch_round;
 
@@ -1805,6 +1807,8 @@ PutClientAtSpawn(edict_t *ent, const vec3_t origin, const vec3_t angles)
 	}
 	client->quartermaster.progress = progress;
 	client->range_progress = range_progress;
+	client->campaign = campaign;
+	if (QM_Campaign()) Campaign_InitClient(client);
 	client->loadout = loadout;
 	client->deathmatch_round = deathmatch_round;
 
@@ -2088,6 +2092,12 @@ ClientBegin(edict_t *ent)
 	{
 		ClientBeginDeathmatch(ent);
 		return;
+	}
+
+	if (QM_Campaign())
+	{
+		Campaign_InitClient(ent->client);
+		Campaign_ResetEffects(ent->client);
 	}
 
 	if (Coop_HasSavedBody(ent))
@@ -2495,6 +2505,8 @@ ClientDisconnect(edict_t *ent)
 
 	if (deathmatch->value)
 		Progress_Disconnect(ent);
+	else if (QM_Campaign())
+		Campaign_ResetEffects(ent->client);
 	DM_ModeLeave(ent);
 	Base_Close(ent);
 	Admin_ClientDisconnect(ent);
@@ -3018,7 +3030,13 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 		/* Plastic Platoon: ADS slows movement. The client predicts the same
 		 * scale from STAT_ADS_MOVE_SCALE. */
 		PM_ScaleADSMove(&pm.cmd, pm.s.pm_flags, PP_Weapon_ADSMoveScaleMilli(ent));
-		if (deathmatch->value)
+		/* A mission hook shares the normal pull, flight and prediction.
+		 * Check the launch box only on a new Use press, then keep processing
+		 * the player's own line even after leaving the box. */
+		qboolean mobility = deathmatch->value || (((pm.s.pm_flags & PMF_GRAPPLING) ||
+			client->ps.stats[STAT_GRAPPLE_FLIGHT] ||
+			((ucmd->buttons & BUTTON_USE) && !(client->buttons & BUTTON_USE))) && QM_Campaign());
+		if (mobility)
 		{
 			DM_MobilityInput(ent, &pm);
 		}
@@ -3028,7 +3046,7 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 
 		/* perform a pmove */
 		gi.Pmove(&pm);
-		if (deathmatch->value)
+		if (mobility)
 		{
 			DM_MobilityResult(ent, &pm);
 		}
@@ -3155,10 +3173,15 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 		return;
 	}
 	client->latched_buttons |= client->buttons & ~client->oldbuttons;
+	if (QM_Campaign())
+		Campaign_RadioInput(ent);
 	if (client->latched_buttons & BUTTON_ULTIMATE)
 	{
 		client->latched_buttons &= ~BUTTON_ULTIMATE;
-		DM_UseUltimate(ent);
+		if (QM_Campaign())
+			Campaign_UseUltimate(ent);
+		else
+			DM_UseUltimate(ent);
 	}
 	PP_AimAssist_Update(ent, ucmd);
 
@@ -3306,7 +3329,10 @@ ClientBeginServerFrame(edict_t *ent)
 	if (DM_OpeningCountdown() && !client->resp.spectator)
 		return;
 	Base_Frame(ent);
-	DM_LoadoutFrame(ent);
+	if (QM_Campaign())
+		Campaign_Frame(ent);
+	else
+		DM_LoadoutFrame(ent);
 	if (client->tank || client->jeep || PP_HelicopterForPilot(ent))
 	{
 		return;

@@ -673,6 +673,7 @@ PM_DeadBounds(pmtype_t type, vec3_t mins, vec3_t maxs)
 #define PP_FIRECRACKER_FRAMES 14
 #define PP_PARACHUTE_MODEL "models/objects/parachute/tris.md2"
 #define PP_MOUNT_MODEL "models/objects/field_stand/tris.md2"
+#define PP_RADIO_MODEL "models/items/keys/power/tris.md2"
 /* The linked pickup mesh is centered 18 units above its origin, facing -X. */
 #define PP_MOUNT_HEIGHT 18.0f
 #define PP_MOUNT_LENGTH 39.0f
@@ -1339,7 +1340,7 @@ typedef enum
 #define LAYOUT_DEATHMATCH 1024
 #define LAYOUT_LADDER_GRAB 2048 /* Use would grab a ladder */
 #define LAYOUT_TEAM_DEATHMATCH 4096
-#define LAYOUT_LOCAL_SHOP 16384 /* Private base menu or live zombie shop available */
+#define LAYOUT_LOCAL_SHOP 16384 /* Private base menu or in-match shop without respawn */
 #define LAYOUT_RESPAWN_SHOP 8192 /* Quartermaster available while dead */
 #define LAYOUT_COLLECTION 0x8000 /* This player's persistent collection is available */
 #define DM_AWARDS_DURATION 12
@@ -1358,6 +1359,8 @@ typedef enum
 	QM_PAGE_ZOMBIE_ULTIMATES,
 	QM_PAGE_BAGS,
 	QM_PAGE_ZOMBIE_UPGRADES,
+	QM_PAGE_CAMPAIGN_PERKS,
+	QM_PAGE_CAMPAIGN_ULTIMATES,
 	QM_PAGE_COUNT
 } qm_page_t;
 
@@ -1489,6 +1492,12 @@ QM_UltimateForRow(int row)
 }
 
 #define DM_MAX_PERKS 2
+/* Campaign rank IDs persist on disk. Keep the order independent of shop rows. */
+enum {
+	CP_NONE, CP_CRACKSHOT, CP_MEDIC, CP_SALVAGE, CP_SCAVENGER,
+	CP_DIVER, CP_THERMAL, CP_COUNT
+};
+enum { CP_SLOTS = 3, CP_ULT_SECONDS = 12 };
 enum {
 	MUT_LUNGE, MUT_LEAP, MUT_TOXIC_FUMES, MUT_FEAST, MUT_BLOAT,
 	MUT_CLAWED_FEET, MUT_VOLATILE_SPORES, MUT_CARAPACE, MUT_TENTACLES,
@@ -1623,6 +1632,9 @@ enum { LEAP_WAIT, LEAP_READY, LEAP_ACTIVE, LEAP_RELEASE };
 #define STAT_FB_DAMAGE_ATTACKER 43   /* attacker entity number, 0 for a fixed bearing */
 #define STAT_TEAM_GREEN_SCORE 44
 #define STAT_TEAM_RED_SCORE 45
+/* Campaign has no team scoreboard. Each equipped rank occupies two bits. */
+#define STAT_CAMPAIGN_RANKS STAT_TEAM_GREEN_SCORE
+#define STAT_CAMPAIGN_THERMAL STAT_TEAM_RED_SCORE
 #define STAT_DM_PERKS 46       /* bit per equipped perk */
 #define STAT_DM_ULTIMATE 47    /* ULT_NONE hides the meter */
 #define STAT_DM_CHARGE 48      /* 0..100 percent, negative seconds while active */
@@ -1635,6 +1647,10 @@ enum { LEAP_WAIT, LEAP_READY, LEAP_ACTIVE, LEAP_RELEASE };
 #define STAT_OBJECTIVE_TIME 53
 #define STAT_OBJECTIVE_A 54 /* xyz: hill or green flag */
 #define STAT_OBJECTIVE_B 57 /* xyz: red flag or final survivor */
+/* During radio targeting the private preview spans the first and last
+ * impacts. Campaigns have neither a match objective nor flag coordinates. */
+#define STAT_RADIO_CALLS STAT_OBJECTIVE
+#define STAT_RADIO_END STAT_OBJECTIVE_B
 /* Four words for private strike previews without expanding the 64-stat
  * protocol. Arena games have no rescue HUD, campaigns have no match clock.
  * A negative tag distinguishes previews from timers and rescue states. */
@@ -1667,9 +1683,9 @@ PP_CollectionAvailable(const short *stats)
 }
 
 static inline qboolean
-PP_ZombieShopAvailable(const short *stats)
+PP_MatchShopAvailable(const short *stats)
 {
-	return stats[STAT_MATCH_MODE] == MATCH_ZOMBIES && !stats[STAT_SPECTATOR] &&
+	return (stats[STAT_LAYOUTS] & LAYOUT_DEATHMATCH) && !stats[STAT_SPECTATOR] &&
 		(stats[STAT_LAYOUTS] & (LAYOUT_LOCAL_SHOP | LAYOUT_RESPAWN_SHOP)) &&
 		!(stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER);
 }
@@ -1707,6 +1723,17 @@ PP_ScoreUnit(int mode, int score)
 		case MATCH_SURVIVAL: return score == 1 ? "WIN" : "WINS";
 		default: return score == 1 ? "FRAG" : "FRAGS";
 	}
+}
+
+static inline int
+PP_ThermalRange(const short *stats)
+{
+	int rank = stats[STAT_CAMPAIGN_THERMAL];
+	if (rank < 1 || rank > 3 || stats[STAT_HEALTH] <= 0 ||
+		stats[STAT_SPECTATOR] || stats[STAT_CHASE] ||
+		(stats[STAT_LAYOUTS] & (LAYOUT_DEATHMATCH | LAYOUT_QUARTERMASTER)))
+		return 0;
+	return 128 * (rank + 1);
 }
 
 #define STAT_GRAPPLE_FLIGHT 60 /* outbound, pulling a survivor or clinging to a vehicle */

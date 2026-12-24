@@ -288,7 +288,7 @@ qboolean IN_NumpadIsOn();
 void Char_Event(int key);
 void Key_Event(int key, qboolean down, qboolean special);
 qboolean Key_UseGamepadEscape(int key, qboolean down, int gamepad_index);
-const char *Key_QuartermasterCommand(int key, qboolean gamepad, int layouts);
+const char *Key_QuartermasterCommand(int key, qboolean gamepad, int layouts, const char *layout);
 qboolean Key_GameBirdUltimateChord(int key, int local_player);
 void Key_SetEventGamepadIndex(int gamepad_index);
 int Key_GetEventGamepadIndex(void);

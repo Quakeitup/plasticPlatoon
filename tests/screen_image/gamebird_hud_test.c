@@ -392,6 +392,58 @@ static void test_loadout(void)
     puts("Handheld perk selection, charge progress, ready flash and per-view hints passed");
 }
 
+static void test_campaign_shop(void)
+{
+    char perks[] = "qmcapperks xv 16 yv 32 string2 \"175 Sprues\" "
+        "yv 61 string2 \"PERKS 2/3       RANK         COST\" "
+        "yv 78 string \"  Crackshot      I   EQUIPPED  75\" "
+        "yv 88 string \"  Field Medic    I   EQUIPPED  75\" "
+        "yv 98 string \"  Salvage        -             50\" "
+        "yv 108 string \"  Scavenger      -             50\" "
+        "yv 118 string \"  Combat Diver   -             50\" "
+        "yv 128 string2 \"> Thermal Vision II  OWNED    125\" "
+        "yv 155 string \"Now   Aim to scan 384 units\" "
+        "yv 167 string \"Next  Aim to scan 512 units\" qmcard 6 \"Thermal Vision\" "
+        "yv 192 string \"  Ready           Squad ready 1/2\" qmweapons qmkit ";
+    check_bounds = check_range_bounds = true;
+    for (int size = 240; size >= 120; size /= 2)
+    {
+        setup(size, size);
+        SCR_QMDrawMenu(perks, &cl.qm_purchase, 0, 0, size, size, false, false);
+        assert(strstr(rendered_text, "PERKS 2/3") && strstr(rendered_text, "ULTS"));
+        assert(strstr(rendered_text, "1-5 TABS") && strstr(rendered_text, "Squad ready 1/2"));
+        assert(strstr(rendered_text, "OWNED    125") && strstr(rendered_text, "scan 512 units"));
+        assert(!strcmp(portrait, "pp_qm_perk_thermal.jpg"));
+        assert(!strcmp(SCR_CampaignPerkArt(CP_THERMAL)->icon, "pp_perk_thermal.png"));
+    }
+    setup(1152, 648);
+    char ultimate[256];
+    Com_sprintf(ultimate, sizeof(ultimate), "qmcapults xv 16 yv 61 string2 \"ULTIMATES    75%% charged\" "
+        "yv 78 string2 \"> Hard Shell        EQUIPPED\" qmcard %d \"Hard Shell\" "
+        "yv 192 string \"  Close\" qmweapons qmlocker qmkit ", ULT_HARD_SHELL);
+    SCR_QMDrawMenu(ultimate, &cl.qm_purchase, 0, 0, 1152, 648, true, false);
+    assert(strstr(rendered_text, "GREEN BARRACKS") && strstr(rendered_text, "75% charged"));
+    assert(strstr(rendered_text, "EQUIPPED") && !strcmp(portrait, "pp_qm_ult_shell.jpg"));
+    setup(240, 240);
+    player_state_t *ps = &cl.frame.playerstate;
+    ps->stats[STAT_CAMPAIGN_RANKS] = 1 | 2 << (2 * (CP_SALVAGE - 1)) | 3 << (2 * (CP_THERMAL - 1));
+    ps->stats[STAT_DM_PERKS] = 1 << PERK_GRAPPLING_HOOK;
+    ps->stats[STAT_DM_ULTIMATE] = ULT_HARD_SHELL;
+    ps->stats[STAT_DM_CHARGE] = -6;
+    badges = 0;
+    SCR_DrawLoadoutHUD(ps, -1, 6, 58, .75f);
+    assert(badges == 5 && meter_fill == 36 && strstr(meter_label, "6s"));
+    badges = 0;
+    ps->stats[STAT_DM_CHARGE] = 100;
+    SCR_DrawLoadoutHUD(ps, 1, 124, 152, .375f);
+    assert(badges == 5 && strstr(meter_label, "READY Y"));
+    ps->stats[STAT_LAYOUTS] = LAYOUT_QUARTERMASTER;
+    SCR_DrawLoadoutHUD(ps, 1, 124, 152, .375f);
+    assert(badges == 5);
+    check_bounds = check_range_bounds = false;
+    puts("Campaign shop, personal perks and charge meter fit handheld and split-screen views");
+}
+
 static void test_respawn_shop(void)
 {
     setup(240, 240);
@@ -418,6 +470,29 @@ static void test_respawn_shop(void)
     SCR_QMDrawMenu(layout, &cl.qm_purchase, 0, 0, 240, 240, false, false);
     assert(strstr(rendered_text, "MATCH IN PLAY") && strstr(rendered_text, "Respawn"));
     assert(!strstr(rendered_text, "COMPLETE") && strstr(rendered_text, "ESC BACK"));
+}
+
+static void test_bag_navigation(void)
+{
+    char tab[] = "qmbagtab xv 16 yv 32 string2 \"225 Sprues\" qmdm qmspawn qmrules 39 55555 ";
+    char grid[] = "qmbags 1 225 0 0 45 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
+        "\"\" \"\" \"0000000000000000\" 0 0 0 qmdm ";
+    check_bounds = check_range_bounds = true;
+    for (int size = 240; size >= 120; size /= 2)
+    {
+        for (int pad = 0; pad < 2; ++pad)
+        {
+            setup(size, size);
+            SCR_QMDrawMenu(tab, &cl.qm_purchase, 0, 0, size, size, false, pad);
+            assert(strstr(rendered_text, "PERKS") && strstr(rendered_text, "BAGS"));
+            assert(strstr(rendered_text, pad ? "[A] Visit counter" : "[Enter] Visit counter"));
+            setup(size, size);
+            SCR_QMDrawMenu(grid, &cl.qm_purchase, 0, 0, size, size, false, pad);
+            assert(strstr(rendered_text, pad ? "B Back" : "Esc Back"));
+            assert(strstr(rendered_text, pad ? "Y Bags" : "B Bags") && strstr(rendered_text, "45s"));
+        }
+    }
+    check_bounds = check_range_bounds = false;
 }
 
 static void test_climbing_claw(void)
@@ -655,6 +730,19 @@ int main(void)
     SCR_DrawBloom(120, 120, 1, &previous, &current, .25f);
     assert(!bloom_right); /* Never carry arcs between stations. */
     measuring_bloom = false;
+    player_state_t radio = {.gunindex = 1};
+    radio.stats[STAT_RADIO_CALLS] = 2;
+    radio.stats[PP_STRIKE_STAT(radio.stats)] = STRIKE_NO_PASS;
+    SCR_DrawBloom(120, 120, 1, &radio, NULL, 1);
+    assert(!strcmp(meter_label, "AIR x2 UNSAFE"));
+    radio.stats[PP_STRIKE_STAT(radio.stats)] = STRIKE_AIR;
+    SCR_DrawBloom(120, 120, 1, &radio, NULL, 1);
+    assert(!strcmp(meter_label, "AIR x2 READY"));
+    radio.stats[STAT_LAYOUTS] = LAYOUT_DEATHMATCH;
+    radio.stats[PP_STRIKE_STAT(radio.stats)] = STRIKE_AIR;
+    meter_label[0] = 0;
+    SCR_DrawBloom(120, 120, 1, &radio, NULL, 1);
+    assert(!meter_label[0]); /* A match objective may reuse the same stat. */
     setup(240, 240);
     SCR_DrawStats();
     assert(draws > 10);
@@ -754,6 +842,8 @@ int main(void)
     assert(strstr(rendered_text, "ENTER CONTINUE") && !strstr(rendered_text, "NEW DRILL RECORD"));
     check_bounds = check_range_bounds = false;
     test_loadout();
+    test_campaign_shop();
+    test_bag_navigation();
     test_climbing_claw();
     test_tank_hud();
     test_monstrosity();

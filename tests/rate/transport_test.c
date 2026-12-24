@@ -6,7 +6,7 @@
 server_static_t svs;
 server_t sv;
 static client_t peer;
-static edict_t edicts[4];
+static edict_t edicts[16];
 static gclient_t player;
 static game_export_t game;
 game_export_t *ge = &game;
@@ -325,6 +325,61 @@ TestUnnaturalSenses(void)
 	slots.value = 1;
 }
 
+static void
+TestCampaignThermal(void)
+{
+	Reset();
+	short *stats = player.ps.stats;
+	stats[STAT_HEALTH] = 80;
+	edict_t *npc = &edicts[2];
+	npc->s.modelindex = 12;
+	npc->s.renderfx = RF_PP_ENEMY_COLOR;
+	npc->svflags = SVF_MONSTER | SVF_THERMAL_TARGET;
+	npc->s.origin[0] = 257;
+	npc->areanum = npc->clusternums[0] = 1;
+	stats[STAT_CAMPAIGN_THERMAL] = 1;
+	CheckSenses(0, false);
+	npc->s.origin[0] = 256;
+	CheckSenses(2, true);
+	assert(npc->s.renderfx == RF_PP_ENEMY_COLOR); /* Private snapshot only. */
+	npc->s.origin[0] = 512;
+	stats[STAT_CAMPAIGN_THERMAL] = 2;
+	CheckSenses(0, false);
+	stats[STAT_CAMPAIGN_THERMAL] = 3;
+	CheckSenses(2, true);
+	stats[STAT_LAYOUTS] = LAYOUT_DEATHMATCH; /* The same word is a team score. */
+	CheckSenses(0, false);
+	stats[STAT_LAYOUTS] = 0;
+	stats[STAT_CHASE] = 2;
+	CheckSenses(0, false);
+	stats[STAT_CHASE] = 0;
+	npc->svflags |= SVF_NOCLIENT;
+	CheckSenses(0, false);
+	npc->svflags = SVF_MONSTER | SVF_DEADMONSTER | SVF_THERMAL_TARGET;
+	CheckSenses(0, false);
+	npc->svflags = SVF_MONSTER;
+	CheckSenses(0, false);
+	npc->areanum = npc->clusternums[0] = 0;
+	CheckSenses(2, false);
+
+	/* A crowded encounter behind a closed door has a fixed snapshot budget.
+	 * Releasing aim must drop all the extra entities on the next frame. */
+	for (int i = 2; i < ge->num_edicts; ++i)
+	{
+		edicts[i].s.modelindex = 12;
+		edicts[i].s.renderfx = RF_PP_ENEMY_COLOR;
+		edicts[i].svflags = SVF_MONSTER | SVF_THERMAL_TARGET;
+		edicts[i].areanum = edicts[i].clusternums[0] = 1;
+		edicts[i].s.origin[0] = 128 + i;
+	}
+	SV_SendClientDatagram(&peer);
+	assert(peer.frames[sv.framenum & UPDATE_MASK].num_entities == 1 + 12);
+	assert(!sv_snapshot_truncated);
+	peer.lastframe = sv.framenum++;
+	stats[STAT_CAMPAIGN_THERMAL] = 0;
+	CheckSenses(0, false);
+}
+
 int main(void)
 {
 	TestDelta();
@@ -336,6 +391,7 @@ int main(void)
 	TestSkippedFrame();
 	TestPilotVisibility();
 	TestUnnaturalSenses();
+	TestCampaignThermal();
 	puts("Server snapshots: wire deltas, rate pacing, reliable bursts and truncation passed");
 	return 0;
 }

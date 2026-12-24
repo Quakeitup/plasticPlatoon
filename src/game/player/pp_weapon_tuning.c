@@ -585,6 +585,8 @@ PP_Weapon_GetSpreadMultiplier(edict_t *ent, pp_weapon_id_t weapon_id)
 
 	/* Base spread from weapon */
 	spread = params->hitscan.spread_base * DM_SpreadScale(ent);
+	if (params->fire_mode_type == FIRE_MODE_HITSCAN || params->fire_mode_type == FIRE_MODE_SHOTGUN)
+		spread *= 1.0f - 0.10f * Campaign_Rank(ent, CP_CRACKSHOT);
 	/* Ultraspeed keeps the crouched stance bonus on the move. */
 	qboolean steady = DM_UltimateActive(ent, ULT_ULTRASPEED);
 	is_crouched |= steady;

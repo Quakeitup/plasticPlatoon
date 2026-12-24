@@ -245,11 +245,15 @@ players each earn the full payout. Categories with zero activity are skipped.
 Most Ammo counts rounds added by arena pickups, including ammo bundled with
 weapons. Most Healthy counts health actually gained from pickups.
 
-While dead in deathmatch or team deathmatch, press **Fire** to respawn or
-**Enter** (controller **Start**) to open the Quartermaster. The match keeps
-running while you shop. Select **Respawn** or press **Start** to return with
-your new loadout. **Esc** or the controller's east button returns to the
-scoreboard. Servers with forced respawns skip this choice.
+In every competitive mode with shopping enabled, press **Enter** or choose
+**Quartermaster** from the match menu (**Esc** or controller **Start**).
+The match keeps running while you shop. Gear changes apply at your next
+spawn. In Survival you can also shop while waiting for the next round.
+
+On a manual respawn screen, press **Fire** to respawn or **Enter**
+(controller **Start**) to shop. Select **Respawn** or press **Start** to
+return with your new loadout. **Esc** or the controller's east button
+returns to the scoreboard. Forced respawns skip the death-screen shop.
 
 The Quartermaster also opens after awards. Ready up to see everyone's scores
 and ready status. Press Fire to return to the shop. The next match starts
@@ -489,15 +493,16 @@ previous shot (`cl_predict_gun 0` turns that part off).
 
 ## Mission Complete Quartermaster
 
-Campaign kills and secrets award Sprues. In co-op, every connected squad
-member earns the full reward and spends from their own wallet. Sprues and
-upgrades carry forward with the campaign save. The amber model-kit frame
-in the HUD shows your balance and matches the Sprues pickups.
+In solo and co-op, open a footlocker at Green Army Base or shop at Mission
+Complete. Each soldier has their own wallet, upgrades and loadout. Placed
+Sprue packs and secrets pay the whole squad. Loose Sprues dropped by enemies
+go to whoever collects them. The amber frame in the HUD shows your balance.
 
 At the Quartermaster, use Up/Down or forward/back to select a row. Use A/D,
-Left/Right, or Jump to cycle tabs. Keys 1, 2, and 3 open **Upgrades**,
-**Resupply**, and **Weapons** respectively. Press your fire binding to
-purchase or confirm **Ready**. In co-op, every player must select **Ready**.
+Left/Right, or Jump to cycle tabs. Keys **1–5** open **Upgrades**,
+**Resupply**, **Weapons**, **Perks** and **Ultimates** in that order.
+Press **Fire** to select. Close a locker whenever you're done. At Mission
+Complete, every player must confirm **Ready** before the squad moves on.
 
 Each upgrade has four tiers. Resupply offers ammo for your current weapons,
 hand grenades, and proximity mines. Each Demolition Pouch tier adds two slots
@@ -506,6 +511,61 @@ to the capacity of each throwable. Prices scale with the amount you can carry.
 Weapons lists pickups placed in the completed mission that are missing from your
 inventory. Offers cost 175–250 Sprues and include a starter ammo bundle, up to
 your ammo cap. Each player shops from their own balance and inventory.
+
+### Campaign perks
+
+You start with **Field Medic I** equipped and **Crackshot I** in reserve.
+Choose one perk at base. The shop after Garden Infiltration opens a second
+slot and the shop after Sandbox Assault opens a third. Joining a mission
+in progress gives you that mission's slot allowance.
+
+Select a perk to see the current and next effects. Ranks I, II and III cost
+**50, 75 and 125 Sprues** respectively. After buying a new perk, select it
+again to equip it or choose which perk to replace. Upgrades apply to an
+equipped perk immediately. Swapping is free and keeps all purchased ranks.
+
+| Perk | Rank I | Rank II | Rank III |
+| --- | --- | --- | --- |
+| Crackshot | 10% less bullet and pellet spread | 20% less | 30% less |
+| Field Medic | 20% more health from ordinary pickups | 40% more | 60% more |
+| Salvage | 1 armor per enemy kill | 2 armor | 3 armor |
+| Scavenger | 20% more from placed bullet and shell pickups | 40% more | 60% more |
+| Combat Diver | 24 seconds of air in water | 36 seconds | Unlimited air |
+| Thermal Vision | Aim down sights to see enemies through cover within 256 units | 384 units | 512 units |
+
+Health, armor and ammo caps still apply. Dropped ammo and shop supplies
+give the usual amounts. Combat Diver leaves lava and slime damage intact.
+Thermal Vision highlights up to 12 enemies in your own view. Campaign
+bonuses are disabled during scored firing-range drills.
+
+### Personal ultimates
+
+Equip one free ultimate or select it again to remove it. **Hard Shell**,
+the default, reduces incoming enemy damage by 40% for 12 seconds. **Medic**
+restores 5 HP each second for 12 seconds to you and standing teammates in
+sight within 256 units. Downed teammates still need a revive.
+
+While standing with an ultimate equipped, gain 5% for your own enemy kill,
+3% for a teammate's kill and 20% for a secret or mission goal. Charge pauses
+during use. At 100%, press **Q**, **Y/Triangle** or **L + R on Game Bird**
+on foot. Your choices and remaining charge carry through checkpoints,
+mission changes and saves. Going down, changing maps or loading a save
+ends active effects. Older YQ2-9 and YQ2-10 saves include both free perk
+ranks with empty loadout slots so you can choose your build at the next shop.
+
+### Mission equipment
+
+Mission equipment is free and takes no perk slots. At the
+[Quartermaster test range](maps/README-quartermaster-test.md), stand on
+the **A** tile beyond the blue arch and tap **Use** while aiming at the
+matching wall marker to grapple to the cache. During the second wave in
+[Swing Extraction](maps/README-swing-extraction.md), the squad shares one
+Air Support call. Tap **Use** at the green radio, aim at open ground and
+press **Fire** to confirm. A red X means the pass is unsafe. Tap **Use**
+again or walk away to cancel. Both routes work without using the gear.
+Vehicles remain under the level designer's control.
+
+### Pickups and test range
 
 Map authors can place an `item_sprues` pickup with a `count` value to award the
 squad that many Sprues. The default is 20.

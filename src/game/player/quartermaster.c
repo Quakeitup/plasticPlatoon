@@ -361,8 +361,8 @@ static qboolean
 QM_TabAvailable(const edict_t *player, int page)
 {
 	if (page == QM_PAGE_BAGS) return Progress_BagPlayer(player);
-	/* A live collection must not grant access to a mode's next-life shop. */
-	if (player->client->respawn_shop && !player->deadflag && dm_match_mode != MATCH_ZOMBIES)
+	/* Keep the standalone Collection shortcut separate from the full shop. */
+	if (player->client->collection_only && !player->deadflag)
 		return false;
 	if (QM_ZombiePage(page) && !DM_ZombieGear(player, page == QM_PAGE_MUTATIONS))
 		return false;
@@ -409,6 +409,8 @@ static const quartermaster_ammo_t ammo_stock[] = {
 enum
 {
 	QM_RESUPPLY_COUNT = 2 + ARRLEN(ammo_stock),
+	/* The tab strip has focus. Row zero is already a purchase. */
+	QM_BAG_TAB = -1,
 	QM_INPUT_UP = 1,
 	QM_INPUT_DOWN = 2,
 	QM_INPUT_TAB = 4,
@@ -460,26 +462,34 @@ QM_InMatchPlayer(const edict_t *ent)
 static qboolean
 QM_InMatchShop(const edict_t *ent)
 {
-	return QM_InMatchPlayer(ent) && dm_match_mode != MATCH_SURVIVAL && QM_ShopEnabled();
+	return QM_InMatchPlayer(ent) && QM_ShopEnabled();
+}
+
+qboolean
+QM_ShopOffersRespawn(const edict_t *ent)
+{
+	/* Survival always respawns everyone together at the next round. */
+	return ent->deadflag && dm_match_mode != MATCH_SURVIVAL;
 }
 
 qboolean
 QM_CanShopDead(const edict_t *ent)
 {
-	return ent->deadflag && QM_InMatchShop(ent) && !((int)dmflags->value & DF_FORCE_RESPAWN);
+	return ent->deadflag && QM_InMatchShop(ent) &&
+		(!QM_ShopOffersRespawn(ent) || !((int)dmflags->value & DF_FORCE_RESPAWN));
 }
 
 qboolean
 QM_CanShopLive(const edict_t *ent)
 {
-	return dm_match_mode == MATCH_ZOMBIES && !ent->deadflag && ent->health > 0 && QM_InMatchShop(ent);
+	return !ent->deadflag && ent->health > 0 && QM_InMatchShop(ent);
 }
 
 qboolean
 QM_CanCollect(const edict_t *ent)
 {
 	if (!Progress_BagPlayer(ent)) return false;
-	/* Never hold up forced respawns or a Survival wave. */
+	/* Respect the same death-screen restrictions as the gear shop. */
 	return ent->deadflag ? QM_CanShopDead(ent) : ent->health > 0 && QM_InMatchPlayer(ent);
 }
 
@@ -843,9 +853,10 @@ QM_Refill(edict_t *ent, int row)
 void
 QM_Precache(void)
 {
+	if (deathmatch->value || QM_Campaign())
+		gi.soundindex(DM_ULT_READY_SOUND);
 	if (deathmatch->value)
 	{
-		gi.soundindex(DM_ULT_READY_SOUND);
 		gi.soundindex(DM_SHOCKWAVE_SOUND);
 		PrecacheItem(FindItem("Grenades"));
 		PrecacheItem(FindItem("Grappling Hook"));
@@ -1524,6 +1535,114 @@ QM_ResupplyRows(const edict_t *ent, int *refills)
 	return rows;
 }
 
+/* A shop row is never a persistent ID. A player may browse or buy a rank
+ * with full slots, then explicitly select which perk to replace. */
+static const byte campaign_perks[] = {
+	CP_CRACKSHOT, CP_MEDIC, CP_SALVAGE, CP_SCAVENGER, CP_DIVER, CP_THERMAL
+};
+static const byte campaign_ultimates[] = {ULT_HARD_SHELL, ULT_MEDIC};
+static const int campaign_prices[] = {50, 75, 125};
+static const struct {
+	const char *name, *effect[4];
+} campaign_perk[CP_COUNT] = {
+	[CP_CRACKSHOT] = {"Crackshot", {"Base spread", "-10% gun spread", "-20% gun spread", "-30% gun spread"}},
+	[CP_MEDIC] = {"Field Medic", {"Base healing", "+20% health pickups", "+40% health pickups", "+60% health pickups"}},
+	[CP_SALVAGE] = {"Salvage", {"No armor per kill", "+1 armor per kill", "+2 armor per kill", "+3 armor per kill"}},
+	[CP_SCAVENGER] = {"Scavenger", {"Base ammo", "+20% bullets and shells", "+40% bullets and shells", "+60% bullets and shells"}},
+	[CP_DIVER] = {"Combat Diver", {"12s underwater", "24s underwater", "36s underwater", "Unlimited air underwater"}},
+	[CP_THERMAL] = {"Thermal Vision", {"No thermal sight", "Aim to scan 256 units", "Aim to scan 384 units", "Aim to scan 512 units"}}
+};
+
+static int
+QM_PerkSlot(const campaign_progress_t *kit, int id)
+{
+	for (int i = 0; i < kit->slots; ++i)
+		if (kit->equipped[i] == id)
+			return i;
+	return -1;
+}
+
+/* Negative values are menu actions. Nonnegative values identify the exact
+ * equipped slot. Both the preview and the transaction use this list. */
+enum { QM_BUY_RANK = -2, QM_BACK = -1, QM_ACTIONS = CP_SLOTS + 2 };
+
+static int
+QM_PerkActions(const gclient_t *client, int *actions)
+{
+	const campaign_progress_t *kit = &client->campaign;
+	int id = client->qm_perk, count = 0;
+	if (kit->rank[id])
+	{
+		int slot = QM_PerkSlot(kit, id);
+		if (slot < 0) slot = QM_PerkSlot(kit, CP_NONE);
+		if (slot >= 0)
+			actions[count++] = slot;
+		else
+			for (int i = 0; i < kit->slots; ++i)
+				actions[count++] = i;
+	}
+	if (kit->rank[id] < ARRLEN(campaign_prices))
+		actions[count++] = QM_BUY_RANK;
+	actions[count++] = QM_BACK;
+	return count;
+}
+
+static void
+QM_BackToPerks(gclient_t *client)
+{
+	for (int i = 0; i < ARRLEN(campaign_perks); ++i)
+		if (campaign_perks[i] == client->qm_perk)
+			client->quartermaster.row = i;
+	client->qm_perk = CP_NONE;
+	client->quartermaster.redraw = true;
+}
+
+static const char *
+QM_SelectCampaign(edict_t *ent)
+{
+	gclient_t *client = ent->client;
+	quartermaster_t *shop = &client->quartermaster;
+	campaign_progress_t *kit = &client->campaign;
+	int row = shop->row;
+	if (!QM_Campaign() || !QM_IsPlayer(ent) || !kit->slots || kit->slots > CP_SLOTS)
+		return "Unavailable";
+	if (shop->page == QM_PAGE_CAMPAIGN_ULTIMATES)
+	{
+		int id = campaign_ultimates[row];
+		kit->ultimate = kit->ultimate == id ? ULT_NONE : id;
+		return kit->ultimate == id ? "Ultimate equipped" : "Ultimate removed";
+	}
+	if (!client->qm_perk)
+	{
+		client->qm_perk = campaign_perks[row];
+		client->qm_rank = kit->rank[client->qm_perk];
+		shop->row = 0;
+		return "";
+	}
+	int id = client->qm_perk, rank = kit->rank[id], actions[QM_ACTIONS];
+	if (rank != client->qm_rank || row >= QM_PerkActions(client, actions))
+	{
+		QM_BackToPerks(client);
+		return "Rank changed. Select again.";
+	}
+	int action = actions[row];
+	if (action == QM_BUY_RANK)
+	{
+		int cost = campaign_prices[rank];
+		if (shop->progress.sprues < cost)
+			return "Need more Sprues";
+		shop->progress.sprues -= cost;
+		kit->rank[id]++;
+		G_PlayerSound(ent, QM_UPGRADE_SOUND);
+		QM_BackToPerks(client);
+		return va("%s %s acquired", campaign_perk[id].name, tier_names[rank + 1]);
+	}
+	QM_BackToPerks(client);
+	if (action == QM_BACK) return "";
+	kit->equipped[action] = kit->equipped[action] == id ? CP_NONE : id;
+	return kit->equipped[action] == id ? "Perk equipped" : "Perk removed";
+}
+
 static int
 QM_ShopRows(const edict_t *ent, gitem_t **offers, int *refills)
 {
@@ -1533,6 +1652,13 @@ QM_ShopRows(const edict_t *ent, gitem_t **offers, int *refills)
 		return unlocks;
 	switch (page)
 	{
+		case QM_PAGE_CAMPAIGN_PERKS:
+		{
+			int actions[QM_ACTIONS];
+			return ent->client->qm_perk ? QM_PerkActions(ent->client, actions) : ARRLEN(campaign_perks);
+		}
+		case QM_PAGE_CAMPAIGN_ULTIMATES:
+			return ARRLEN(campaign_ultimates);
 		case QM_PAGE_BAGS:
 			return BAG_DONE;
 		case QM_PAGE_WEAPONS:
@@ -1552,6 +1678,84 @@ QM_LayoutLine(char *layout, int y, const char *line, qboolean highlight)
 	Com_sprintf(command, sizeof(command), "yv %d %s \"%s\" ",
 		y, highlight ? "string2" : "string", line);
 	Q_strlcat(layout, command, 1024);
+}
+
+static void
+QM_CampaignLayout(const gclient_t *client, char *layout, int focus, int rows)
+{
+	const campaign_progress_t *kit = &client->campaign;
+	const quartermaster_t *shop = &client->quartermaster;
+	qboolean ultimate = shop->page == QM_PAGE_CAMPAIGN_ULTIMATES;
+	int actions[QM_ACTIONS], selected = client->qm_perk;
+	if (ultimate)
+		QM_LayoutLine(layout, 61, va("ULTIMATES       %d%% charged", kit->charge), true);
+	else if (selected)
+	{
+		QM_PerkActions(client, actions);
+		QM_LayoutLine(layout, 61, campaign_perk[selected].name, true);
+	}
+	else
+	{
+		int used = 0;
+		for (int i = 0; i < kit->slots; ++i)
+			used += kit->equipped[i] != CP_NONE;
+		QM_LayoutLine(layout, 61, va("PERKS %d/%d       RANK         COST", used, kit->slots), true);
+	}
+	for (int i = 0; i < rows; ++i)
+	{
+		char line[42];
+		char marker = focus == i ? '>' : ' ';
+		if (ultimate)
+		{
+			int id = campaign_ultimates[i];
+			Com_sprintf(line, sizeof(line), "%c %-16s %s", marker,
+				QM_UltimateName(id, false), kit->ultimate == id ? "EQUIPPED" : "FREE");
+		}
+		else if (selected)
+		{
+			int action = actions[i], rank = kit->rank[selected];
+			const char *label;
+			if (action == QM_BACK)
+				label = "Back";
+			else if (action == QM_BUY_RANK)
+				label = va("%s rank %s   %d Sprues", rank ? "Upgrade to" : "Buy",
+					tier_names[rank + 1], campaign_prices[rank]);
+			else if (kit->equipped[action] == selected)
+				label = "Remove";
+			else if (!kit->equipped[action])
+				label = "Equip";
+			else
+				label = va("Replace %s", campaign_perk[kit->equipped[action]].name);
+			Com_sprintf(line, sizeof(line), "%c %s", marker, label);
+		}
+		else
+		{
+			int id = campaign_perks[i], rank = kit->rank[id];
+			const char *price = rank == ARRLEN(campaign_prices) ? "MAX" :
+				va("%d", campaign_prices[rank]);
+			Com_sprintf(line, sizeof(line), "%c %-14s %-3s %-8s %3s", marker,
+				campaign_perk[id].name, rank ? tier_names[rank] : "-",
+				QM_PerkSlot(kit, id) >= 0 ? "EQUIPPED" : rank ? "OWNED" : "", price);
+		}
+		QM_LayoutLine(layout, 78 + i * 10, line, focus == i);
+	}
+	if (focus >= rows) return;
+	if (ultimate)
+	{
+		int id = campaign_ultimates[focus];
+		QM_LayoutLine(layout, 155, id == ULT_HARD_SHELL ? "40% less enemy damage for 12s" :
+			"Heal squad in sight 5 HP/s for 12s", false);
+		QM_LayoutLine(layout, 167, kit->ultimate == id ? "Select to remove" : "Select to equip", false);
+		Q_strlcat(layout, va("qmcard %d \"%s\" ", id, QM_UltimateName(id, false)), 1024);
+	}
+	else
+	{
+		int id = selected ? selected : campaign_perks[focus], rank = kit->rank[id];
+		QM_LayoutLine(layout, 155, va("Now   %s", campaign_perk[id].effect[rank]), false);
+		QM_LayoutLine(layout, 167, rank == ARRLEN(campaign_prices) ? "Maximum rank" :
+			va("Next  %s", campaign_perk[id].effect[rank + 1]), false);
+		Q_strlcat(layout, va("qmcard %d \"%s\" ", id, campaign_perk[id].name), 1024);
+	}
 }
 
 static void
@@ -1710,7 +1914,8 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 		QM_SendScores(ent);
 		return;
 	}
-	if (shop->page == QM_PAGE_BAGS)
+	qboolean bag_tab = shop->page == QM_PAGE_BAGS;
+	if (bag_tab && shop->row != QM_BAG_TAB)
 	{
 		Progress_BagLayout(ent, (int)ceilf(level.intermissiontime + DM_AWARDS_DURATION +
 			DM_SHOP_DURATION - level.time));
@@ -1723,9 +1928,11 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 	int rows = QM_ShopRows(ent, offers, refills);
 	qboolean locker = ent->client->base.mode == BASE_LOCKER;
 	qboolean respawning = ent->client->respawn_shop;
-	qboolean live = respawning && !ent->deadflag;
+	qboolean live = respawning && !QM_ShopOffersRespawn(ent);
 	qboolean weapons = shop->page == QM_PAGE_WEAPONS;
 	qboolean resupply = shop->page == QM_PAGE_RESUPPLY;
+	qboolean campaign_kit = shop->page == QM_PAGE_CAMPAIGN_PERKS ||
+		shop->page == QM_PAGE_CAMPAIGN_ULTIMATES;
 	qboolean perk = shop->page == QM_PAGE_PERKS;
 	qboolean zombie = QM_ZombiePage(shop->page);
 	qboolean mutation = shop->page == QM_PAGE_MUTATIONS;
@@ -1741,7 +1948,16 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 
 	/* The themed client uses the page and equipped tiers to decorate the
 	 * standard layout. Older clients skip these tokens and draw the strings. */
-	if (unlocks)
+	if (bag_tab)
+	{
+		Q_strlcpy(layout, "quartermaster qmbagtab xv 16 ", sizeof(layout));
+	}
+	else if (campaign_kit)
+	{
+		Com_sprintf(layout, sizeof(layout), "quartermaster %s xv 16 ",
+			shop->page == QM_PAGE_CAMPAIGN_PERKS ? "qmcapperks" : "qmcapults");
+	}
+	else if (unlocks)
 	{
 		Com_sprintf(layout, sizeof(layout), "quartermaster %s xv 16 ",
 			zombie ? (mutation ? "qmmuts" : "qmzults") : perk ? "qmperks" : "qmults");
@@ -1793,12 +2009,18 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 		}
 
 		const char *notice = "Changes apply on your next spawn";
-		if (shop->page == QM_PAGE_ZOMBIE_UPGRADES)
+		if (bag_tab)
+			notice = "Browse your collection";
+		else if (shop->page == QM_PAGE_ZOMBIE_UPGRADES)
 			notice = "Applies on your next zombie spawn";
 		else if (dm_match_mode == MATCH_ZOMBIES && unlocks)
 			notice = zombie ? "Applies on your next zombie spawn" : "Applies on your next human spawn";
 		QM_LayoutLine(layout, 44, respawning ? notice : va("Next round in %ds", seconds), false);
 		QM_LayoutLine(layout, 61, tabs, true);
+	}
+	else if (campaign_kit)
+	{
+		QM_CampaignLayout(ent->client, layout, focus, rows);
 	}
 	else if (weapons)
 	{
@@ -1816,7 +2038,7 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 			progress->kills_earned, progress->discoveries_earned), false);
 	}
 
-	for (i = first; i < last; ++i)
+	for (i = first; !campaign_kit && !bag_tab && i < last; ++i)
 	{
 		char line[42];
 		char marker = focus == i ? '>' : ' ';
@@ -1906,7 +2128,11 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 			focus == i);
 	}
 
-	if (zombie)
+	if (bag_tab)
+	{
+		QM_LayoutLine(layout, 78, "> Enter Blind Bags", true);
+	}
+	else if (zombie)
 	{
 		if (focus < rows)
 			QM_LayoutLine(layout, 169, mutation ? mutation_description[focus] :
@@ -1948,7 +2174,7 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 			}
 		}
 	}
-	else if (!resupply && focus < rows)
+	else if (!campaign_kit && !resupply && focus < rows)
 	{
 		QM_UpgradePreview(ent, layout, QM_Track(shop->page, focus));
 	}
@@ -1991,6 +2217,8 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 
 		Q_strlcat(layout, va("qmsupply %s ", portrait), sizeof(layout));
 	}
+	if (QM_Campaign())
+		Q_strlcat(layout, "qmkit ", sizeof(layout));
 	if (upgrade_cost)
 	{
 		Q_strlcat(layout, va("qmbuy %d %d %d %d ", focus, QM_Tier(ent->client, QM_Track(shop->page, focus)),
@@ -2012,11 +2240,14 @@ QM_ResetShop(edict_t *ent)
 	quartermaster_progress_t progress = shop->progress;
 	int series = shop->bag_series;
 
+	ent->client->collection_only = false;
 	memset(shop, 0, sizeof(*shop));
 	shop->bag_series = series == 1;
 	shop->progress = progress;
 	if (deathmatch->value)
 		QM_ApplyLoadout(ent->client);
+	else if (QM_Campaign())
+		Campaign_InitClient(ent->client);
 	QM_Tab(ent, 0, 0);
 	/* Start on the current side without changing the numbered shortcuts. */
 	if (DM_IsZombie(ent))
@@ -2079,7 +2310,7 @@ QM_LeaveRespawnShop(edict_t *ent, qboolean spawn)
 	DeathmatchScoreboardMessage(ent, ent->enemy);
 	gi.unicast(ent, true);
 	/* The normal respawn path still enforces the delay after death. */
-	client->latched_buttons = spawn ? BUTTON_ATTACK : 0;
+	client->latched_buttons = spawn && QM_ShopOffersRespawn(ent) ? BUTTON_ATTACK : 0;
 }
 
 void
@@ -2122,7 +2353,10 @@ QM_Move(quartermaster_t *shop, int rows, int direction, int page)
 			shop->row++;
 	}
 	else if (shop->page == QM_PAGE_BAGS)
+	{
+		if (shop->row == QM_BAG_TAB) return;
 		shop->row = Bag_Move(shop->row, 0, direction);
+	}
 	else
 	{
 		do
@@ -2134,6 +2368,16 @@ QM_Move(quartermaster_t *shop, int rows, int direction, int page)
 	shop->redraw = true;
 }
 
+static int
+QM_MatchTabs(const edict_t *ent, int *pages)
+{
+	int count = 0;
+	for (int i = 0; i < QM_DM_TABS; ++i)
+		if (QM_TabAvailable(ent, QM_DMPage(i)))
+			pages[count++] = QM_DMPage(i);
+	return count;
+}
+
 static void
 QM_Tab(edict_t *ent, int index, int direction)
 {
@@ -2141,11 +2385,11 @@ QM_Tab(edict_t *ent, int index, int direction)
 	int pages[QM_PAGE_COUNT] = {QM_PAGE_UPGRADES, QM_PAGE_RESUPPLY, QM_PAGE_WEAPONS};
 	int count = 3;
 	if (deathmatch->value)
+		count = QM_MatchTabs(ent, pages);
+	else if (QM_Campaign())
 	{
-		count = 0;
-		for (int i = 0; i < QM_DM_TABS; ++i)
-			if (QM_TabAvailable(ent, QM_DMPage(i)))
-				pages[count++] = QM_DMPage(i);
+		pages[count++] = QM_PAGE_CAMPAIGN_PERKS;
+		pages[count++] = QM_PAGE_CAMPAIGN_ULTIMATES;
 	}
 	if (index >= count)
 		return;
@@ -2163,7 +2407,11 @@ QM_Tab(edict_t *ent, int index, int direction)
 			index++;
 		index = (index + count + direction) % count;
 	}
+	if (!shop->ready)
+		ent->client->qm_perk = CP_NONE;
 	QM_Move(shop, 0, 0, pages[index]);
+	if (!shop->ready && count > 1 && shop->page == QM_PAGE_BAGS)
+		shop->row = QM_BAG_TAB;
 }
 
 static void
@@ -2172,6 +2420,11 @@ QM_Select(edict_t *ent, gitem_t *offers[], int refills[], int rows)
 	quartermaster_t *shop = &ent->client->quartermaster;
 	int upgrade_cost = 0;
 
+	if (shop->page == QM_PAGE_BAGS && shop->row == QM_BAG_TAB)
+	{
+		QM_Move(shop, 0, 0, QM_PAGE_BAGS);
+		return;
+	}
 	shop->row = Q_clamp(shop->row, 0, rows);
 	if (shop->row == rows)
 	{
@@ -2207,6 +2460,10 @@ QM_Select(edict_t *ent, gitem_t *offers[], int refills[], int rows)
 
 		switch (shop->page)
 		{
+			case QM_PAGE_CAMPAIGN_PERKS:
+			case QM_PAGE_CAMPAIGN_ULTIMATES:
+				result = QM_SelectCampaign(ent);
+				break;
 			case QM_PAGE_BAGS:
 				if (shop->row >= BAG_WALL && shop->row < BAG_ARMORY)
 				{
@@ -2302,6 +2559,8 @@ QM_Shortcut(edict_t *ent, const char *action)
 		client->buttons = 0;
 		client->latched_buttons = 0;
 		client->respawn_shop = true;
+		/* Zombies already links both kits from its live Collection shortcut. */
+		client->collection_only = collection && !ent->deadflag && dm_match_mode != MATCH_ZOMBIES;
 		if (collection) QM_Move(shop, 0, 0, QM_PAGE_BAGS);
 	}
 	if (!strcmp(action, "open")) return;
@@ -2309,10 +2568,28 @@ QM_Shortcut(edict_t *ent, const char *action)
 	{
 		return;
 	}
+	if (!strcmp(action, "back"))
+	{
+		if (shop->ready || shop->page != QM_PAGE_BAGS || shop->row == QM_BAG_TAB)
+			return;
+		int pages[QM_DM_TABS];
+		if (QM_MatchTabs(ent, pages) > 1)
+		{
+			shop->row = QM_BAG_TAB;
+			shop->feedback[0] = 0;
+			shop->redraw = true;
+		}
+		else if (client->respawn_shop)
+			QM_LeaveRespawnShop(ent, false);
+		return;
+	}
 	if (client->base.mode == BASE_LOCKER && (!strcmp(action, "close") ||
 		!strcmp(action, "spawn") || !strcmp(action, "ready")))
 	{
-		Base_Close(ent);
+		if (client->qm_perk && !strcmp(action, "close"))
+			QM_BackToPerks(client);
+		else
+			Base_Close(ent);
 		return;
 	}
 	if (client->respawn_shop && (!strcmp(action, "close") || !strcmp(action, "spawn")))
@@ -2342,7 +2619,7 @@ QM_Shortcut(edict_t *ent, const char *action)
 	{
 		if (series)
 		{
-			if (shop->page != QM_PAGE_BAGS || shop->row >= BAG_STYLE ||
+			if (shop->page != QM_PAGE_BAGS || shop->row == QM_BAG_TAB || shop->row >= BAG_STYLE ||
 				(shop->row >= BAG_WALL && shop->row < BAG_ARMORY))
 			{
 				QM_Move(shop, 0, 0, QM_PAGE_BAGS);
@@ -2368,7 +2645,7 @@ QM_Shortcut(edict_t *ent, const char *action)
 	else if (!strcmp(action, "left") || !strcmp(action, "right"))
 	{
 		int dx = !strcmp(action, "left") ? -1 : 1;
-		if (shop->page == QM_PAGE_BAGS && !shop->ready)
+		if (shop->page == QM_PAGE_BAGS && shop->row != QM_BAG_TAB && !shop->ready)
 		{
 			shop->row = Bag_Move(shop->row, dx, 0);
 			shop->feedback[0] = 0;

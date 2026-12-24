@@ -15,6 +15,21 @@
   "generated_assets": [
     {
       "files": [
+        "baseq2/pics/pp_qm_perk_thermal.jpg",
+        "baseq2/pics/pp_perk_thermal.png"
+      ],
+      "tool": "OpenAI ImageGen (built-in)",
+      "source": "tools/assets/sources/quartermaster/thermal-vision.png",
+      "references": [
+        "baseq2/pics/pp_qm_perk_hook.jpg",
+        "baseq2/pics/pp_qm_perk_crackshot.jpg",
+        "baseq2/pics/pp_qm_ult_shell.jpg"
+      ],
+      "prompt": "Create ONE square Quartermaster catalog photograph for the original Plastic Platoon campaign perk Thermal Vision. The three supplied images are solely style references. Make a new, instantly recognizable miniature molded-plastic toy army accessory, one pair of chunky thermal imaging goggles. A near frontal view from slightly above, turned just a little to show depth, with two huge circular blazing orange-red glass lenses in deep dark olive green concentric ribbed barrels joined by a stout olive bridge with a small warm ochre clasp. The two bright lenses are the unmistakable focal point. In each lens, translucent glossy red at the edge grading to brilliant molten orange and yellow, with a small curved studio glint and real optical depth. A simple broad ribbed olive head strap loops back behind them. A single raised ivory five-point star centered on the small upper bridge. No helmet, soldier, face, display or other props. Slightly playful stocky toy proportions, tactile scuffed injection-molded matte plastic with subtle parting seams and rounded edges, just like the reference photographs. The pair rests on a seamless nearly black very dark green studio background (#0b120f) with a soft grounding shadow. Warm amber rim light from top right and a gentle warm olive fill. Crisp, beautiful simple silhouette at thumbnail size. Center the entire object in the square and fill about 90% of the image width, with a little margin all around. No cropping at edges. No text or lettering, no numbers, no logos, no framing, no UI, no secondary objects, no floating graphic effects or light beams. One square image only.",
+      "notes": "The loadout builder exports the campaign Thermal Vision portrait and HUD thumbnail."
+    },
+    {
+      "files": [
         "baseq2/pics/pp_qm_perk_magnet.jpg",
         "baseq2/pics/pp_qm_perk_spree.jpg",
         "baseq2/pics/pp_qm_perk_boots.jpg",

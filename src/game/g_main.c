@@ -688,6 +688,17 @@ G_RunFrame(void)
 		}
 
 		G_RunEntity(ent);
+		/* The snapshot builder sees only the shared edict prefix. Never
+		 * advertise dead, allied, scripted or waiting reinforcements. */
+		if (ent->inuse && (ent->svflags & SVF_MONSTER))
+		{
+			ent->svflags &= ~SVF_THERMAL_TARGET;
+			if (!deathmatch->value && ent->health > 0 && !ent->deadflag &&
+				ent->takedamage != DAMAGE_NO && ent->solid != SOLID_NOT &&
+				!(ent->monsterinfo.aiflags & AI_GOOD_GUY) && ent->classname &&
+				!Q_strncasecmp(ent->classname, "monster_", 8))
+				ent->svflags |= SVF_THERMAL_TARGET;
+		}
 	}
 
 	/* Attachments must follow the final body pose regardless of edict order. */

@@ -15,7 +15,7 @@ typedef enum
 	SS_SESSION_ACTION_RESUME = 0,
 	SS_SESSION_ACTION_OPTIONS,
 	SS_SESSION_ACTION_EXIT,
-	SS_SESSION_ACTION_SPECIAL, /* campaign save or zombie Quartermaster */
+	SS_SESSION_ACTION_SPECIAL, /* campaign save or match Quartermaster */
 	SS_SESSION_ACTION_COLLECTION,
 	SS_SESSION_ACTION_COUNT
 } ss_session_action_t;
@@ -369,16 +369,16 @@ SS_ExitToMultiplayerMenu(void)
 static const frame_t *SS_GetViewFrame(const ss_local_player_t *slot);
 
 static qboolean
-SS_ZombieShopAvailable(const ss_local_player_t *slot)
+SS_MatchShopAvailable(const ss_local_player_t *slot)
 {
 	const frame_t *frame = SS_GetViewFrame(slot);
-	return frame && PP_ZombieShopAvailable(frame->playerstate.stats);
+	return frame && PP_MatchShopAvailable(frame->playerstate.stats);
 }
 
 static qboolean
 SS_HasSpecialAction(const ss_local_player_t *slot)
 {
-	return SS_ZombieShopAvailable(slot) || (!slot->local_index && Cvar_VariableValue("coop"));
+	return SS_MatchShopAvailable(slot) || (!slot->local_index && Cvar_VariableValue("coop"));
 }
 
 static int
@@ -403,7 +403,7 @@ SS_SessionActionLabel(const ss_local_player_t *slot, int action)
 	{
 		return "Drop Out";
 	}
-	if (action == SS_SESSION_ACTION_SPECIAL && SS_ZombieShopAvailable(slot))
+	if (action == SS_SESSION_ACTION_SPECIAL && SS_MatchShopAvailable(slot))
 		return "Quartermaster";
 	return ss_session_actions[SS_SessionAction(slot, action)];
 }
@@ -490,7 +490,7 @@ SS_ActivateMenuSelection(ss_local_player_t *slot)
 
 		case SS_SESSION_ACTION_SPECIAL:
 			SS_CloseSlotMenu(slot);
-			if (SS_ZombieShopAvailable(slot))
+			if (SS_MatchShopAvailable(slot))
 			{
 				if (slot->local_index == 0)
 					Cbuf_AddText("cmd qm_nav open\n");
@@ -5073,7 +5073,8 @@ SS_HandleSessionKey(int key, qboolean down, qboolean text)
 		const frame_t *frame = SS_GetViewFrame(slot);
 
 		const char *shop = !slot->menu_open && frame ?
-			Key_QuartermasterCommand(key, device >= 2, frame->playerstate.stats[STAT_LAYOUTS]) : NULL;
+			Key_QuartermasterCommand(key, device >= 2, frame->playerstate.stats[STAT_LAYOUTS],
+				slot->local_index == 0 ? cl.layout : slot->layout) : NULL;
 		if (shop)
 		{
 			if (shop[0])
@@ -5183,7 +5184,7 @@ SS_HandleGameplayKey(int key, qboolean down)
 		if (frame)
 		{
 			const char *shop = Key_QuartermasterCommand(key, device_index >= 2,
-				frame->playerstate.stats[STAT_LAYOUTS]);
+				frame->playerstate.stats[STAT_LAYOUTS], slot->layout);
 			if (shop)
 			{
 				if (shop[0])

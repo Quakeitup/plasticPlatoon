@@ -187,15 +187,13 @@ void SP_turret_breach(edict_t *self);
 void SP_turret_base(edict_t *self);
 void SP_turret_driver(edict_t *self);
 
-/* QUAKED func_mortar_sky (0.5 0.3 0.8) ?
- * One axis-aligned box just below a ceiling. Its underside acts as sky
- * for the mortar's launch and incoming strike. */
+/* One axis-aligned brush, hidden and queryable through AREA_TRIGGERS. */
 static void
-SP_func_mortar_sky(edict_t *ent)
+SP_TriggerBox(edict_t *ent)
 {
 	if (!ent->model || ent->model[0] != '*')
 	{
-		gi.dprintf("func_mortar_sky requires a brush model\n");
+		gi.dprintf("%s requires a brush model\n", ent->classname);
 		G_FreeEdict(ent);
 		return;
 	}
@@ -211,6 +209,66 @@ SP_func_mortar_sky(edict_t *ent)
 	ent->solid = SOLID_TRIGGER;
 	ent->svflags |= SVF_NOCLIENT;
 	gi.linkentity(ent);
+}
+
+/* QUAKED func_platoon_anchor (1 0.5 0) ?
+ * Visible stationary catch surface. Give it a unique targetname. */
+static void
+SP_func_platoon_anchor(edict_t *ent)
+{
+	if (!ent->targetname || !*ent->targetname || !ent->model || ent->model[0] != '*')
+	{
+		gi.dprintf("func_platoon_anchor needs a named brush\n");
+		G_FreeEdict(ent);
+		return;
+	}
+	ent->movetype = MOVETYPE_NONE;
+	ent->solid = SOLID_BSP;
+	gi.setmodel(ent, ent->model);
+	gi.linkentity(ent);
+}
+
+void
+Campaign_EnableHook(edict_t *self, edict_t *other, edict_t *activator)
+{
+	self->spawnflags &= ~1;
+}
+
+/* QUAKED trigger_platoon_grapple (1 0.5 0) ? START_OFF
+ * The player's origin must be inside to launch. Target an anchor, enable
+ * with a relay if START_OFF, killtarget the box to close the lane. */
+static void
+SP_trigger_platoon_grapple(edict_t *ent)
+{
+	if (!QM_Campaign())
+	{
+		G_FreeEdict(ent);
+		return;
+	}
+	ent->use = Campaign_EnableHook;
+	SP_TriggerBox(ent);
+}
+
+/* Resolve after all brush entities have spawned. The level save already
+ * preserves target_ent, spawnflags and the use callback across a reload. */
+void
+Campaign_LinkHooks(void)
+{
+	edict_t *box = NULL;
+	while ((box = G_Find(box, FOFS(classname), "trigger_platoon_grapple")))
+	{
+		edict_t *anchor = G_Find(NULL, FOFS(targetname), box->target);
+		if (!anchor || strcmp(anchor->classname, "func_platoon_anchor") ||
+			G_Find(anchor, FOFS(targetname), box->target))
+		{
+			gi.dprintf("trigger_platoon_grapple needs one func_platoon_anchor named '%s'\n",
+				box->target ? box->target : "");
+			G_FreeEdict(box);
+			continue;
+		}
+		box->target_ent = anchor;
+		PrecacheItem(FindItem("Grappling Hook"));
+	}
 }
 
 static spawn_t spawns[] = {
@@ -242,11 +300,16 @@ static spawn_t spawns[] = {
 	{"func_timer", SP_func_timer},
 	{"func_explosive", SP_func_explosive},
 	{"func_killbox", SP_func_killbox},
-	{"func_mortar_sky", SP_func_mortar_sky},
+	/* QUAKED func_mortar_sky (0.5 0.3 0.8) ?
+	 * Its underside acts as sky for the mortar's launch and incoming strike. */
+	{"func_mortar_sky", SP_TriggerBox},
+	{"func_platoon_anchor", SP_func_platoon_anchor},
+	{"trigger_platoon_grapple", SP_trigger_platoon_grapple},
 
 	{"trigger_always", SP_trigger_always},
 	{"trigger_once", SP_trigger_once},
 	{"trigger_platoon_extract", SP_trigger_platoon_extract},
+	{"misc_platoon_radio", SP_misc_platoon_radio},
 	{"trigger_multiple", SP_trigger_multiple},
 	{"trigger_player_tip", SP_trigger_player_tip},
 	{"trigger_relay", SP_trigger_relay},
@@ -830,6 +893,7 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 	gi.dprintf("%i entities inhibited.\n", inhibit);
 
 	G_FindTeams();
+	Campaign_LinkHooks();
 
 	PlayerTrail_Init();
 	MissionLog_LevelStart();

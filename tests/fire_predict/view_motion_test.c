@@ -4,6 +4,8 @@
 
 client_state_t cl;
 client_static_t cls;
+centity_t *cl_entities;
+int cl_numentities;
 static cvar_t enabled = {.value = 1}, disabled;
 cvar_t *cl_gun = &enabled, *cl_predict = &enabled, *cl_paused = &disabled;
 cvar_t *cl_mflash_tune_mode, *cl_mflash_tune_show_viewmodel;

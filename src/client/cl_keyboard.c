@@ -1376,7 +1376,7 @@ Key_UseGamepadEscape(int key, qboolean down, int gamepad_index)
 }
 
 const char *
-Key_QuartermasterCommand(int key, qboolean gamepad, int layouts)
+Key_QuartermasterCommand(int key, qboolean gamepad, int layouts, const char *layout)
 {
 	qboolean local = (layouts & (LAYOUT_RESPAWN_SHOP | LAYOUT_LOCAL_SHOP)) != 0;
 
@@ -1391,6 +1391,11 @@ Key_QuartermasterCommand(int key, qboolean gamepad, int layouts)
 			(key == K_ENTER || key == K_KP_ENTER);
 		return local && open ? "qm_nav open" : NULL;
 	}
+	/* Only the active collection owns Back. Keep Escape available to the
+	 * match menu on other intermission tabs, including the Bags preview. */
+	const char bags[] = "quartermaster qmbags ";
+	if ((key == K_ESCAPE || key == K_BTN_EAST) && !strncmp(layout, bags, sizeof(bags) - 1))
+		return "qm_nav back";
 	if (local)
 	{
 		if (key == K_BTN_START)
@@ -1724,7 +1729,7 @@ Key_Event(int key, qboolean down, qboolean special)
 	if (down && cls.key_dest == key_game && cls.state == ca_active)
 	{
 		const char *shop = Key_QuartermasterCommand(event_key, key_event_gamepad_index >= 0,
-			cl.frame.playerstate.stats[STAT_LAYOUTS]);
+			cl.frame.playerstate.stats[STAT_LAYOUTS], cl.layout);
 
 		if (shop)
 		{

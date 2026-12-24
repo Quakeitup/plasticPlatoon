@@ -697,7 +697,7 @@ CollectionFunc(void *unused)
 }
 
 static void
-ZombieQuartermasterFunc(void *unused)
+MatchQuartermasterFunc(void *unused)
 {
 	ResumeGameFunc(unused);
 	Cbuf_AddText("cmd qm_nav open\n");
@@ -751,7 +751,7 @@ InitMainMenu(void)
 	} actions[] = {
 		{"Resume mission", "Return to the action", ResumeGameFunc},
 		{"Collection", "Skins & all unlocks", CollectionFunc},
-		{"Quartermaster", "Human and zombie gear", ZombieQuartermasterFunc},
+		{"Quartermaster", "Gear for your next spawn", MatchQuartermasterFunc},
 		{"Spectate match", "Follow players and bots", SpectatorToggleFunc},
 		{"New game / saves", "Difficulty & saves", GameFunc},
 		{"Multiplayer", "Local & network play", MultiplayerFunc},
@@ -771,8 +771,8 @@ InitMainMenu(void)
 		if (actions[i].callback == CollectionFunc &&
 			(cls.state != ca_active || SS_IsSessionActive() || !PP_CollectionAvailable(cl.frame.playerstate.stats)))
 			continue;
-		if (actions[i].callback == ZombieQuartermasterFunc &&
-			(cls.state != ca_active || SS_IsSessionActive() || !PP_ZombieShopAvailable(cl.frame.playerstate.stats)))
+		if (actions[i].callback == MatchQuartermasterFunc &&
+			(cls.state != ca_active || SS_IsSessionActive() || !PP_MatchShopAvailable(cl.frame.playerstate.stats)))
 			continue;
 		if (actions[i].callback == SpectatorToggleFunc && (cls.state != ca_active ||
 			SS_IsSessionActive() || !(cl.frame.playerstate.stats[STAT_LAYOUTS] & LAYOUT_DEATHMATCH)))

@@ -156,6 +156,31 @@
 ( 161 -52 122 ) ( 289 -47 122 ) ( 161 -47 122 ) sandkeep/iron 0 0 0 1 1 134217728 0 0
 ( 161 -52 186 ) ( 289 -47 186 ) ( 289 -52 186 ) sandkeep/iron 0 0 0 1 1 134217728 0 0
 }
+// Hook practice after the optional fight. Drop from the shelf to the sand.
+{
+( -304 448 0 ) ( -304 576 92 ) ( -304 448 92 ) sandkeep/wood 0 0 0 1 1 0 0 0
+( -208 448 0 ) ( -208 576 92 ) ( -208 576 0 ) sandkeep/wood 0 0 0 1 1 0 0 0
+( -304 448 0 ) ( -208 448 92 ) ( -208 448 0 ) sandkeep/wood 0 0 0 1 1 0 0 0
+( -304 576 0 ) ( -208 576 92 ) ( -304 576 92 ) sandkeep/wood 0 0 0 1 1 0 0 0
+( -304 448 0 ) ( -208 576 0 ) ( -304 576 0 ) sandkeep/wood 0 0 0 1 1 0 0 0
+( -304 448 92 ) ( -208 576 92 ) ( -208 448 92 ) sandkeep/wood 0 0 0 1 1 0 0 0
+}
+{
+( -304 448 92 ) ( -304 576 96 ) ( -304 448 96 ) sandkeep/plastic_red 0 0 0 1 1 0 0 0
+( -208 448 92 ) ( -208 576 96 ) ( -208 576 92 ) sandkeep/plastic_red 0 0 0 1 1 0 0 0
+( -304 448 92 ) ( -208 448 96 ) ( -208 448 92 ) sandkeep/plastic_red 0 0 0 1 1 0 0 0
+( -304 576 92 ) ( -208 576 96 ) ( -304 576 96 ) sandkeep/plastic_red 0 0 0 1 1 0 0 0
+( -304 448 92 ) ( -208 576 92 ) ( -304 576 92 ) sandkeep/plastic_red 0 0 0 1 1 0 0 0
+( -304 448 96 ) ( -208 576 96 ) ( -208 448 96 ) sandkeep/plastic_red 0 0 0 1 1 0 0 0
+}
+{
+( 48 448 0 ) ( 48 576 2 ) ( 48 448 2 ) sandkeep/plastic_red 0 0 0 1 1 0 0 0
+( 176 448 0 ) ( 176 576 2 ) ( 176 576 0 ) sandkeep/plastic_red 0 0 0 1 1 0 0 0
+( 48 448 0 ) ( 176 448 2 ) ( 176 448 0 ) sandkeep/plastic_red 0 0 0 1 1 0 0 0
+( 48 576 0 ) ( 176 576 2 ) ( 48 576 2 ) sandkeep/plastic_red 0 0 0 1 1 0 0 0
+( 48 448 0 ) ( 176 576 0 ) ( 48 576 0 ) sandkeep/plastic_red 0 0 0 1 1 0 0 0
+( 48 448 2 ) ( 176 576 2 ) ( 176 448 2 ) sandkeep/abc_a 128 -96 90 0.5 0.5 0 0 0
+}
 }
 {
 "classname" "info_player_start"
@@ -415,9 +440,49 @@
 "classname" "target_help"
 "targetname" "range_help"
 "spawnflags" "1"
-"message" "QUARTERMASTER TEST RANGE\nCollect Sprues from the staging area.\nThe blue lane starts an optional fight.\nWalk through the green BACKYARD EXIT to shop and deploy to Garden Infiltration."
+"message" "QUARTERMASTER TEST RANGE\nCollect Sprues from the staging area.\nBeyond the blue lane, grapple from A to A.\nWalk through the green BACKYARD EXIT to shop and deploy to Garden Infiltration."
 }
 {
 "classname" "trigger_always"
 "target" "range_help"
+}
+
+// Stand on the A tile and fire at the matching A on the west wall.
+{
+"classname" "trigger_platoon_grapple"
+"target" "range_hook_a"
+{
+( 48 448 2 ) ( 48 576 80 ) ( 48 448 80 ) sandkeep/trim 0 0 0 1 1 0 0 0
+( 176 448 2 ) ( 176 576 80 ) ( 176 576 2 ) sandkeep/trim 0 0 0 1 1 0 0 0
+( 48 448 2 ) ( 176 448 80 ) ( 176 448 2 ) sandkeep/trim 0 0 0 1 1 0 0 0
+( 48 576 2 ) ( 176 576 80 ) ( 48 576 80 ) sandkeep/trim 0 0 0 1 1 0 0 0
+( 48 448 2 ) ( 176 576 2 ) ( 48 576 2 ) sandkeep/trim 0 0 0 1 1 0 0 0
+( 48 448 80 ) ( 176 576 80 ) ( 176 448 80 ) sandkeep/trim 0 0 0 1 1 0 0 0
+}
+}
+{
+"classname" "func_platoon_anchor"
+"targetname" "range_hook_a"
+{
+( -304 480 128 ) ( -304 544 192 ) ( -304 480 192 ) sandkeep/plastic_red 0 0 0 1 1 0 0 0
+( -296 480 128 ) ( -296 544 192 ) ( -296 544 128 ) sandkeep/abc_a 128 0 0 0.25 0.25 0 0 0
+( -304 480 128 ) ( -296 480 192 ) ( -296 480 128 ) sandkeep/plastic_red 0 0 0 1 1 0 0 0
+( -304 544 128 ) ( -296 544 192 ) ( -304 544 192 ) sandkeep/plastic_red 0 0 0 1 1 0 0 0
+( -304 480 128 ) ( -296 544 128 ) ( -304 544 128 ) sandkeep/plastic_red 0 0 0 1 1 0 0 0
+( -304 480 192 ) ( -296 544 192 ) ( -296 480 192 ) sandkeep/plastic_red 0 0 0 1 1 0 0 0
+}
+}
+{
+"classname" "item_armor_jacket"
+"origin" "-249 484 128"
+}
+{
+"classname" "ammo_rockets"
+"origin" "-249 540 128"
+}
+{
+"classname" "light"
+"origin" "-221 512 192"
+"light" "165"
+"_color" "1 .87 .65"
 }

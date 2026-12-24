@@ -932,6 +932,7 @@ void PP_ClearBurnCredit(edict_t *owner);
 void fire_mortar(edict_t *self, vec3_t start, vec3_t eye, vec3_t aimdir,
 		int damage, float damage_radius);
 qboolean Mortar_FindTarget(edict_t *self, vec3_t eye, vec3_t aimdir, vec3_t target);
+qboolean Mortar_ClearDrop(edict_t *self, vec3_t ground);
 enum { AIR_MAX_BOMBS = 8 };
 int DM_AirTargets(edict_t *player, const vec3_t angles, vec3_t center, vec3_t points[AIR_MAX_BOMBS]);
 qboolean Mortar_PredictBlast(edict_t *self, vec3_t start, vec3_t eye, vec3_t aimdir, vec3_t blast);
@@ -1028,6 +1029,31 @@ void Base_CloseAll(void);
 void Range_Shot(edict_t *player);
 void Range_Hit(edict_t *target, edict_t *player, vec3_t point, int mod);
 
+/* Campaign progression is independent of deathmatch profiles. */
+typedef struct
+{
+	byte rank[CP_COUNT], equipped[CP_SLOTS], slots, ultimate, charge;
+} campaign_progress_t;
+
+void Campaign_InitClient(gclient_t *client);
+void Campaign_Complete(gclient_t *client);
+void Campaign_ResetEffects(gclient_t *client);
+int Campaign_Rank(const edict_t *player, int perk);
+void Campaign_Kill(edict_t *attacker);
+void Campaign_Objective(void);
+void Campaign_Frame(edict_t *player);
+void Campaign_UseUltimate(edict_t *player);
+qboolean Campaign_Active(const edict_t *player, int ultimate);
+void Campaign_Stats(edict_t *player);
+qboolean Campaign_HookAvailable(edict_t *player);
+void Campaign_LinkHooks(void);
+qboolean Coop_ReviveInReach(edict_t *player);
+void SP_misc_platoon_radio(edict_t *ent);
+void Campaign_RadioUse(edict_t *self, edict_t *other, edict_t *activator);
+void Campaign_RadioInput(edict_t *player);
+qboolean Campaign_RadioSight(edict_t *player, vec3_t start, vec3_t end, short *calls);
+void Campaign_RadioTouch(edict_t *self, edict_t *other, cplane_t *plane, csurface_t *surf);
+
 /* quartermaster.c */
 void QM_OpenLocker(edict_t *player);
 void QM_LockerFrame(edict_t *player);
@@ -1056,6 +1082,7 @@ void QM_RecordMapWeapon(const gitem_t *item);
 void QM_Enter(edict_t *ent);
 qboolean QM_CanCollect(const edict_t *ent);
 qboolean QM_CanShopDead(const edict_t *ent);
+qboolean QM_ShopOffersRespawn(const edict_t *ent);
 qboolean QM_CanShopLive(const edict_t *ent);
 void QM_RespawnShopFrame(edict_t *ent);
 const char *QM_UltimateName(int id, qboolean infected);
@@ -1533,7 +1560,8 @@ struct gclient_s
 
 	/* Deathmatch only, never saved. */
 	int spawn_protect_framenum; /* damage from others is absorbed until then */
-	qboolean respawn_shop; /* Private in-match shop, also open to both sides in Zombies. */
+	qboolean respawn_shop; /* Private in-match shop. */
+	qboolean collection_only; /* Direct collection shortcut, outside the gear tabs. */
 	dm_loadout_t loadout;
 	/* Purchases edit the persistent kit. Keep the current life intact
 	 * until PutClientInServer clears these transient fields. */
@@ -1562,7 +1590,12 @@ struct gclient_s
 	int life_id;
 	base_session_t base;
 	range_progress_t range_progress;
+	campaign_progress_t campaign; /* Explicit save block after the range medals. */
+	int campaign_ultimate_end;
+	int campaign_radio;
+	qboolean radio_attack_held;
 	int rail_landing_frame; /* transient, skip duplicate carry on touchdown */
+	byte qm_perk, qm_rank; /* transient campaign action menu and displayed rank */
 };
 
 static inline const dm_loadout_t *DM_LifeLoadout(const gclient_t *client)

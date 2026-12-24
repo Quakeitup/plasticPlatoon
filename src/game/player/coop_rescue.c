@@ -99,6 +99,7 @@ Coop_DownPlayer(edict_t *ent)
 	}
 
 	Coop_InterruptRevive(ent);
+	Campaign_ResetEffects(client);
 	seconds = RescueTuning(bleedout_seconds, FRAMETIME, 300, 25);
 	client->coop_rescue.bleedout_frame = level.framenum +
 		(int)ceilf(seconds * (1.0f / FRAMETIME));
@@ -193,6 +194,7 @@ StartWaiting(edict_t *ent)
 	Coop_InterruptRevive(ent);
 	client->coop_rescue.bleedout_frame = 0;
 	client->coop_rescue.awaiting_redeploy = true;
+	Campaign_ResetEffects(client);
 	client->resp.spectator = true;
 	ent->movetype = MOVETYPE_NOCLIP;
 	ent->solid = SOLID_NOT;
@@ -312,6 +314,20 @@ FindDownedTeammate(edict_t *ent, qboolean *in_reach)
 		}
 	}
 	return nearest;
+}
+
+/* A Use press can arrive between the down event and the next HUD update.
+ * Check the actual rescue target before issuing a new hook shot. */
+qboolean
+Coop_ReviveInReach(edict_t *player)
+{
+	qboolean reachable;
+	if (!Coop_RescueActive() || !Coop_IsStanding(player))
+		return false;
+	if (player->client->coop_rescue.revive_target)
+		return true;
+	FindDownedTeammate(player, &reachable);
+	return reachable;
 }
 
 void

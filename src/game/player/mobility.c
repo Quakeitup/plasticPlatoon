@@ -1,4 +1,4 @@
-/* Plastic Platoon multiplayer movement abilities. GPL version 2 or later. */
+/* Plastic Platoon movement abilities. GPL version 2 or later. */
 
 #include "../header/local.h"
 
@@ -25,6 +25,64 @@ GrappleHit(const trace_t *trace)
 		(trace->ent == world || (trace->ent && trace->ent->solid == SOLID_BSP &&
 			VectorCompare(trace->ent->velocity, vec3_origin) &&
 			VectorCompare(trace->ent->avelocity, vec3_origin)));
+}
+
+/* A relay can close a lane or remove its anchor while a shot is airborne. */
+static qboolean
+Campaign_HookPair(const edict_t *box, const edict_t *hit)
+{
+	const edict_t *anchor = box->target_ent;
+	return box->inuse && box->classname && !strcmp(box->classname, "trigger_platoon_grapple") &&
+		!(box->spawnflags & 1) && anchor && anchor->inuse && (!hit || anchor == hit) &&
+		anchor->classname && !strcmp(anchor->classname, "func_platoon_anchor");
+}
+
+/* Campaign hooks are borrowed at a marked launch box, never granted to
+ * inventory. Recheck the origin because server area links have padded bounds.
+ * Overlapping boxes can offer different anchors from the same launch pad. */
+static edict_t *
+Campaign_HookLane(edict_t *player, const edict_t *hit)
+{
+	edict_t *nearby[MAX_EDICTS];
+	float *pos = player->s.origin;
+	int count = gi.BoxEdicts(pos, pos, nearby, ARRLEN(nearby), AREA_TRIGGERS);
+	for (int i = 0; i < count; i++)
+	{
+		edict_t *box = nearby[i];
+		if (!Campaign_HookPair(box, hit))
+			continue;
+		int axis;
+		for (axis = 0; axis < 3; axis++)
+		{
+			float relative = pos[axis] - box->s.origin[axis];
+			if (relative < box->mins[axis] || relative > box->maxs[axis])
+				break;
+		}
+		if (axis == 3)
+			return box;
+	}
+	return NULL;
+}
+
+static qboolean
+Campaign_HookLaunch(edict_t *player)
+{
+	gclient_t *client = player->client;
+	vec3_t eye, end;
+	VectorCopy(player->s.origin, eye);
+	eye[2] += player->viewheight;
+	VectorMA(eye, PP_GRAPPLE_RANGE, client->grapple_dir, end);
+	trace_t trace = gi.trace(eye, NULL, NULL, end, player, MASK_SHOT);
+	edict_t *box = GrappleHit(&trace) ? Campaign_HookLane(player, trace.ent) : NULL;
+	if (!box)
+	{
+		gi.centerprintf(player, "Aim at the hook marker");
+		return false;
+	}
+	/* Remember the exact lane for this player's outbound shot. Movement can
+	 * carry the player outside it before contact. */
+	client->grapple_target = box - g_edicts;
+	return true;
 }
 
 /* A shelf's exposed rim can be only a few pixels tall from the floor.
@@ -111,6 +169,8 @@ GrappleUse(edict_t *player, pmove_state_t *state, const vec3_t angles)
 
 	/* Use may carry a VR controller aim for just this command. */
 	AngleVectors(angles, client->grapple_dir, NULL, NULL);
+	if (!deathmatch->value && !Campaign_HookLaunch(player))
+		return;
 	if (claw)
 	{
 		if (!player->groundentity)
@@ -197,7 +257,8 @@ GrappleAdvance(edict_t *player, pmove_t *pm, int msec)
 	float step = Q_min(client->grapple_remaining, GRAPPLE_SPEED * msec * 0.001f);
 	VectorMA(client->grapple_tip, step, client->grapple_dir, end);
 	qboolean tentacle = Z_HasMutation(player, MUT_TENTACLES);
-	trace_t trace = gi.trace(client->grapple_tip, NULL, NULL, end, player, tentacle ? MASK_SHOT : MASK_SOLID);
+	trace_t trace = gi.trace(client->grapple_tip, NULL, NULL, end, player,
+		tentacle || !deathmatch->value ? MASK_SHOT : MASK_SOLID);
 	client->grapple_remaining -= step;
 	VectorCopy(trace.endpos, client->grapple_tip);
 	GrapplePosition(stats, trace.endpos);
@@ -205,6 +266,13 @@ GrappleAdvance(edict_t *player, pmove_t *pm, int msec)
 		return;
 
 	stats[STAT_GRAPPLE_FLIGHT] = 0;
+	if (!deathmatch->value)
+	{
+		int id = client->grapple_target;
+		if (id <= game.maxclients || id >= globals.num_edicts ||
+			!trace.ent || !Campaign_HookPair(&g_edicts[id], trace.ent))
+			return;
+	}
 	int kind = tentacle && trace.fraction < 1 && !trace.startsolid ? TentacleTarget(trace.ent) : 0;
 	if (kind || GrappleHit(&trace))
 	{
@@ -224,17 +292,37 @@ GrappleAdvance(edict_t *player, pmove_t *pm, int msec)
 }
 
 static qboolean
-GrappleAvailable(edict_t *player, const pmove_state_t *state)
+GrappleAllowed(edict_t *player, const pmove_state_t *state)
 {
 	gclient_t *client = player->client;
 
-	return (Z_CanGrapple(player) || (DM_HasPerk(player, PERK_GRAPPLING_HOOK) &&
-		client->pers.inventory[ITEM_INDEX(FindItem("Grappling Hook"))] > 0)) &&
-		state->pm_type == PM_NORMAL && !(state->pm_flags &
+	return state->pm_type == PM_NORMAL && !(state->pm_flags &
 			(PMF_ON_LADDER | PMF_TIME_TELEPORT | PMF_TIME_WATERJUMP)) &&
 		player->health > 0 && !player->deadflag && player->movetype == MOVETYPE_WALK &&
 		!level.intermissiontime && !client->resp.spectator && !client->dm_mount &&
 		!client->tank && !client->jeep && !PP_HelicopterForPilot(player);
+}
+
+qboolean
+Campaign_HookAvailable(edict_t *player)
+{
+	gclient_t *client = player->client;
+	if (!QM_Campaign() || !Coop_IsStanding(player) || client->base.mode != BASE_IDLE ||
+		client->campaign_radio || !GrappleAllowed(player, &client->ps.pmove))
+		return false;
+	/* An attached line may be released outside its launch box. */
+	return (client->ps.pmove.pm_flags & PMF_GRAPPLING) || client->ps.stats[STAT_GRAPPLE_FLIGHT] ||
+		(Campaign_HookLane(player, NULL) && !Coop_ReviveInReach(player));
+}
+
+static qboolean
+GrappleAvailable(edict_t *player, const pmove_state_t *state)
+{
+	if (!deathmatch->value)
+		return Campaign_HookAvailable(player);
+	return (Z_CanGrapple(player) || (DM_HasPerk(player, PERK_GRAPPLING_HOOK) &&
+		player->client->pers.inventory[ITEM_INDEX(FindItem("Grappling Hook"))] > 0)) &&
+		GrappleAllowed(player, state);
 }
 
 /* A bot can trace the proposed path once, then simulate ordinary movement
@@ -387,11 +475,11 @@ DM_MobilityResult(edict_t *player, pmove_t *pm)
 	gclient_t *client = player->client;
 	int flags = pm->s.pm_flags;
 
-	if (!(flags & PMF_CHUTE_OPEN) || pm->groundentity)
+	if (deathmatch->value && (!(flags & PMF_CHUTE_OPEN) || pm->groundentity))
 	{
 		player->s.modelindex3 = 0;
 	}
-	else if (!player->s.modelindex3)
+	else if (deathmatch->value && !player->s.modelindex3)
 	{
 		player->s.modelindex3 = gi.modelindex(PP_PARACHUTE_MODEL);
 	}

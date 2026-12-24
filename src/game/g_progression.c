@@ -840,7 +840,7 @@ Progress_BagLayout(edict_t *player, int seconds)
 	Com_sprintf(layout, sizeof(layout),
 		"quartermaster qmbags %d %d %d %d %d%s \"%s\" \"%s\" \"%s\" %d %d %d qmdm ",
 		shop->row, shop->progress.sprues, c->pellets, field,
-		level.intermissiontime ? Q_max(0, seconds) : player->deadflag ? -1 : -2,
+		level.intermissiontime ? Q_max(0, seconds) : QM_ShopOffersRespawn(player) ? -1 : -2,
 		slots, shop->feedback, status, guns, shop->bag_series, c->style, c->prestige);
 	gi.WriteByte(svc_layout);
 	gi.WriteString(layout);

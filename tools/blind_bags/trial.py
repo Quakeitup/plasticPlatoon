@@ -246,6 +246,34 @@ def capture(runtime, command, output, *, gallery=False):
             cmd('set vid_gamma 1.45')
             shot('main-pistol')
             portrait('main-player')
+
+            # A dead player has the full tab strip. Walk through Bags both
+            # ways, enter it, then back out of a grid without respawning.
+            cmd('cmd kill')
+            qa.wait(lambda: qa.state()['clients'][0]['pm_type'] in (2, 3), 'death screen')
+
+            def tab(token):
+                qa.wait(lambda: qa.state()['clients'][0]['layout'].startswith('quartermaster ' + token + ' '),
+                        token + ' tab')
+
+            press('Return')
+            tab('qmperks')
+            press('Left')
+            tab('qmbagtab')
+            shot('main-bags-tab')
+            press('Right')
+            tab('qmperks')
+            press('Left', 'Return')
+            screen(0)
+            press('Down', 'Right')
+            screen(2)
+            press('Escape')
+            tab('qmbagtab')
+            press('Left')
+            tab('qmup')
+            press('Right', 'Escape')
+            qa.wait(lambda: not qa.state()['clients'][0]['layouts'] & 4, 'close from tab strip')
+            assert json.loads(profile.read_text())['sprues'] == before
             return
         if gallery == 'gear':
             expect(3, 8, 2, 8)

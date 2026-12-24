@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pack deathmatch artwork and build the toy props and shockwave sound."""
+"""Pack loadout artwork and build the toy props and shockwave sound."""
 
 import argparse
 from io import BytesIO
@@ -30,8 +30,18 @@ SHEETS = (
 )
 
 
+def portrait_assets(name, tile):
+    """Pack a square portrait and matching menu/HUD thumbnail."""
+    tile = tile.convert('RGB')
+    portrait = tile.resize((384, 384), Image.Resampling.LANCZOS)
+    icon = tile.resize((32, 32), Image.Resampling.LANCZOS)
+    yield f'pics/pp_qm_{name}.jpg', image_bytes(portrait, 'JPEG', quality=90)
+    yield f'pics/pp_{name}.png', image_bytes(icon, 'PNG')
+
+
 def loadout_art():
-    """Pack the Quartermaster portraits and small menu/HUD thumbnails."""
+    with Image.open(SOURCE / 'thermal-vision.png') as thermal:
+        yield from portrait_assets('perk_thermal', thermal)
     for sheet, divider, names in SHEETS:
         with Image.open(SOURCE / f'{sheet}.png') as atlas:
             if atlas.size != (1254, 1254):
@@ -42,11 +52,7 @@ def loadout_art():
                 side = divider if index < 2 else atlas.width // 2
                 x = index % 2 * (atlas.width // 2) + (atlas.width // 2 - side) // 2
                 y = 0 if index < 2 else divider
-                tile = atlas.crop((x, y, x + side, y + side)).convert('RGB')
-                portrait = tile.resize((384, 384), Image.Resampling.LANCZOS)
-                icon = tile.resize((32, 32), Image.Resampling.LANCZOS)
-                yield f'pics/pp_qm_{name}.jpg', image_bytes(portrait, 'JPEG', quality=90)
-                yield f'pics/pp_{name}.png', image_bytes(icon, 'PNG')
+                yield from portrait_assets(name, atlas.crop((x, y, x + side, y + side)))
 
 
 def shockwave_sound():

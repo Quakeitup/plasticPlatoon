@@ -1,5 +1,5 @@
 /*
- * Plastic Platoon deathmatch deployments.
+ * Plastic Platoon deployments and mission radios.
  * Distributed under the GNU General Public License, version 2 or later.
  */
 
@@ -383,16 +383,9 @@ DM_AirTargets(edict_t *player, const vec3_t angles, vec3_t center, vec3_t points
 }
 
 static qboolean
-DM_AirSupport(edict_t *player)
+LaunchAirPass(edict_t *player, vec3_t points[AIR_MAX_BOMBS], int count)
 {
 	const pp_airstrike_params_t *strike = &PP_Weapon_GetParams(WEAP_PP_AIRSTRIKE_MARKER)->airstrike;
-	vec3_t center, points[AIR_MAX_BOMBS];
-	int count = DM_AirTargets(player, player->client->v_angle, center, points);
-	if (!count)
-	{
-		gi.centerprintf(player, "Aim at open ground");
-		return false;
-	}
 	if (!DM_HasEntitySpace(count))
 	{
 		gi.centerprintf(player, "Air support busy. Try again.");
@@ -410,6 +403,212 @@ DM_AirSupport(edict_t *player)
 	}
 	gi.centerprintf(player, "Air support inbound");
 	return true;
+}
+
+static qboolean
+DM_AirSupport(edict_t *player)
+{
+	vec3_t center, points[AIR_MAX_BOMBS];
+	int count = DM_AirTargets(player, player->client->v_angle, center, points);
+	if (!count)
+	{
+		gi.centerprintf(player, "Aim at open ground");
+		return false;
+	}
+	return LaunchAirPass(player, points, count);
+}
+
+/* QUAKED misc_platoon_radio (0 1 0) (-16 -16 -15) (16 16 16)
+ * Origin 15 above the ground. move_origin is the strike area's center,
+ * distance its radius and count the shared passes (default one). Target
+ * to open the station and killtarget to close it. Repeated enables never
+ * replenish a spent radio. The edict, including count, survives saves. */
+#define RADIO_REACH 96
+
+static qboolean
+RadioInReach(edict_t *radio, edict_t *player)
+{
+	if (!radio->inuse || radio->use != Campaign_RadioUse || radio->solid != SOLID_TRIGGER ||
+		radio->count <= 0 || !Coop_IsStanding(player) || level.intermissiontime)
+		return false;
+
+	gclient_t *cl = player->client;
+	if (cl->tank || cl->jeep || !cl->ps.gunindex || cl->grenade_time ||
+		(cl->ps.pmove.pm_flags & (PMF_ON_LADDER | PMF_GRAPPLING)) ||
+		cl->ps.stats[STAT_GRAPPLE_FLIGHT] || cl->base.mode != BASE_IDLE)
+		return false;
+
+	vec3_t delta, eye;
+	VectorSubtract(radio->s.origin, player->s.origin, delta);
+	if (VectorLengthSquared(delta) > RADIO_REACH * RADIO_REACH)
+		return false;
+	VectorCopy(player->s.origin, eye);
+	eye[2] += player->viewheight;
+	trace_t tr = gi.trace(eye, NULL, NULL, radio->s.origin, player, MASK_SOLID);
+	return !tr.startsolid && tr.fraction == 1;
+}
+
+void
+Campaign_RadioTouch(edict_t *self, edict_t *other, cplane_t *plane, csurface_t *surf)
+{
+	if (!other->client || other->client->campaign_radio ||
+		self->touch_debounce_time > level.time || !RadioInReach(self, other))
+		return;
+	self->touch_debounce_time = level.time + 4;
+	gi.centerprintf(other, "Use field radio\nAir support x%d", self->count);
+}
+
+void
+Campaign_RadioUse(edict_t *self, edict_t *other, edict_t *activator)
+{
+	if (!self->count || self->solid == SOLID_TRIGGER)
+		return;
+	self->solid = SOLID_TRIGGER;
+	self->svflags &= ~SVF_NOCLIENT;
+	gi.linkentity(self);
+	gi.bprintf(PRINT_HIGH, "%s\n", self->message ? self->message : "Air support ready at the green radio.");
+}
+
+void
+SP_misc_platoon_radio(edict_t *ent)
+{
+	if (!QM_Campaign() || st.distance <= 0 || !ent->targetname)
+	{
+		G_FreeEdict(ent);
+		return;
+	}
+	gi.modelindex("models/objects/grenade/tris.md2");
+	gi.modelindex("models/objects/mortar/tris.md2");
+	gi.soundindex("weapons/mortar_whistle.wav");
+	ent->s.modelindex = gi.modelindex(PP_MOUNT_MODEL);
+	ent->s.modelindex2 = gi.modelindex(PP_RADIO_MODEL);
+	ent->solid = SOLID_NOT;
+	ent->svflags |= SVF_NOCLIENT;
+	ent->count = Q_max(1, ent->count);
+	ent->moveinfo.distance = st.distance;
+	VectorSet(ent->mins, -RADIO_REACH, -RADIO_REACH, -RADIO_REACH);
+	VectorSet(ent->maxs, RADIO_REACH, RADIO_REACH, RADIO_REACH);
+	ent->touch = Campaign_RadioTouch;
+	ent->use = Campaign_RadioUse;
+	gi.linkentity(ent);
+}
+
+/* Reject the entire pass if even one blast can cross the authored boundary,
+ * hit the squad, or land under cover. The designated area must exclude scripted
+ * objectives. Also protect extraction volumes and friendly NPCs in the area. */
+static int
+RadioTargets(edict_t *player, edict_t *radio, vec3_t center, vec3_t points[AIR_MAX_BOMBS])
+{
+	int count = DM_AirTargets(player, player->client->v_angle, center, points);
+	float radius = PP_Weapon_GetParams(WEAP_PP_AIRSTRIKE_MARKER)->airstrike.radius * .6f;
+	for (int i = 0; i < count; ++i)
+	{
+		vec3_t delta;
+		VectorSubtract(points[i], radio->move_origin, delta);
+		if (VectorLength(delta) + radius > radio->moveinfo.distance ||
+			!Mortar_ClearDrop(player, points[i]))
+			return 0;
+	}
+	for (int j = 1; count && j < globals.num_edicts; ++j)
+	{
+		edict_t *other = &g_edicts[j];
+		if (!other->inuse || (!other->client && !(other->monsterinfo.aiflags & AI_GOOD_GUY) &&
+			!(other->s.renderfx & RF_PP_FRIENDLY_COLOR) &&
+			(!other->classname || strcmp(other->classname, "trigger_platoon_extract"))))
+			continue;
+		if (other->client && (!other->client->pers.connected || other->client->resp.spectator))
+			continue;
+		for (int i = 0; i < count; ++i)
+		{
+			vec3_t delta;
+			VectorSubtract(points[i], other->s.origin, delta);
+			for (int axis = 0; axis < 3; ++axis)
+				delta[axis] -= Q_clamp(delta[axis], other->mins[axis], other->maxs[axis]);
+			if (VectorLength(delta) <= radius)
+				return 0;
+		}
+	}
+	return count;
+}
+
+qboolean
+Campaign_RadioSight(edict_t *player, vec3_t start, vec3_t end, short *calls)
+{
+	int index = player->client->campaign_radio;
+	vec3_t center, points[AIR_MAX_BOMBS];
+	*calls = 0;
+	if (index <= 0 || index >= globals.num_edicts || !RadioInReach(&g_edicts[index], player))
+		return false;
+	*calls = Q_min(g_edicts[index].count, 32767);
+	int count = RadioTargets(player, &g_edicts[index], center, points);
+	if (!count)
+		return false;
+	VectorCopy(points[0], start);
+	VectorCopy(points[count - 1], end);
+	return true;
+}
+
+void
+Campaign_RadioInput(edict_t *player)
+{
+	gclient_t *cl = player->client;
+	qboolean use = (cl->buttons & ~cl->oldbuttons & BUTTON_USE) != 0;
+	qboolean fire = (cl->buttons & BUTTON_ATTACK) != 0;
+	qboolean confirm = fire && !cl->radio_attack_held;
+
+	/* Consume Fire through release even when a squadmate spends the call
+	 * between the last preview and this command. */
+	if (cl->campaign_radio || cl->radio_attack_held)
+	{
+		cl->radio_attack_held = fire;
+		cl->buttons &= ~BUTTON_ATTACK;
+		cl->latched_buttons &= ~BUTTON_ATTACK;
+	}
+	if (!cl->campaign_radio)
+	{
+		if (!use || fire || !QM_Campaign() || Coop_ReviveInReach(player))
+			return;
+		edict_t *radio = NULL;
+		while ((radio = G_Find(radio, FOFS(classname), "misc_platoon_radio")))
+		{
+			if (!RadioInReach(radio, player))
+				continue;
+			cl->campaign_radio = radio - g_edicts;
+			cl->latched_buttons &= ~BUTTON_USE;
+			gi.centerprintf(player, "Air support x%d\nAim at open ground\nFire to call, Use to cancel", radio->count);
+			break;
+		}
+		return;
+	}
+	int index = cl->campaign_radio;
+	if (use || index <= 0 || index >= globals.num_edicts ||
+		!RadioInReach(&g_edicts[index], player) || Coop_ReviveInReach(player))
+	{
+		cl->latched_buttons &= ~BUTTON_USE;
+		cl->campaign_radio = 0;
+		gi.centerprintf(player, "Radio closed");
+		return;
+	}
+	if (!confirm)
+		return;
+	edict_t *radio = &g_edicts[index];
+	vec3_t center, points[AIR_MAX_BOMBS];
+	int count = RadioTargets(player, radio, center, points);
+	if (!count)
+	{
+		gi.cprintf(player, PRINT_HIGH, "Unsafe pass. Aim into the open area.\n");
+		return;
+	}
+	if (!LaunchAirPass(player, points, count))
+		return;
+	cl->campaign_radio = 0;
+	if (!--radio->count)
+	{
+		radio->solid = SOLID_NOT;
+		radio->svflags |= SVF_NOCLIENT;
+		gi.linkentity(radio);
+	}
+	gi.bprintf(PRINT_HIGH, "Air support inbound. Clear the marked area!\n");
 }
 
 qboolean

@@ -887,10 +887,15 @@ P_WorldEffects(void)
 	/* check for drowning */
 	if (waterlevel == 3)
 	{
+		int diver = (current_player->watertype & CONTENTS_WATER) ?
+			Campaign_Rank(current_player, CP_DIVER) : 0;
+		if (diver && (old_waterlevel != 3 || diver == 3))
+			current_player->air_finished = level.time + 12 * (1 + diver);
 		/* breather or envirosuit give air */
 		if (breather || envirosuit)
 		{
-			current_player->air_finished = level.time + 10;
+			current_player->air_finished = diver ?
+				Q_max(current_player->air_finished, level.time + 12 * (1 + diver)) : level.time + 10;
 
 			if (((int)(current_client->breather_framenum -
 					   level.framenum) % 25) == 0)
@@ -1063,7 +1068,12 @@ G_SetClientEffects(edict_t *ent)
 		}
 	}
 
-	if (DM_UltimateActive(ent, ULT_HARD_SHELL) || DM_UltimateActive(ent, ULT_POWER_SURGE))
+	if (Campaign_Active(ent, ULT_HARD_SHELL) || Campaign_Active(ent, ULT_MEDIC))
+	{
+		ent->s.effects |= EF_COLOR_SHELL;
+		ent->s.renderfx |= ent->client->campaign.ultimate == ULT_HARD_SHELL ? RF_SHELL_BLUE : RF_SHELL_GREEN;
+	}
+	else if (DM_UltimateActive(ent, ULT_HARD_SHELL) || DM_UltimateActive(ent, ULT_POWER_SURGE))
 	{
 		remaining = ent->client->deathmatch_round.ultimate_end - level.framenum;
 		if (remaining > 20 || (remaining & 2))

@@ -33,6 +33,11 @@ Print(const char *format, ...)
 }
 
 static void
+CenterPrint(edict_t *ent, const char *format, ...)
+{
+}
+
+static void
 Broadcast(int priority, const char *format, ...)
 {
 	if (!strncmp(format, "Squad wiped.", 12))
@@ -222,6 +227,51 @@ Progress(edict_t *ent)
 }
 
 static void
+CheckCampaignUltimates(void)
+{
+	Start(3);
+	patient->client->campaign.charge = 100;
+	Input(patient, BUTTON_ULTIMATE);
+	assert(Campaign_Active(patient, ULT_HARD_SHELL));
+	assert(!patient->client->campaign.charge);
+	edict_t monster = {.svflags = SVF_MONSTER, .classname = "monster_soldier"};
+	T_Damage(patient, &monster, &monster, vec3_origin, patient->s.origin, vec3_origin,
+		20, 0, DAMAGE_NO_ARMOR, MOD_TRIGGER_HURT);
+	assert(patient->health == 88);
+	Damage(patient, 20);
+	assert(patient->health == 68);
+
+	medic->health = 80;
+	medic->client->campaign.ultimate = ULT_MEDIC;
+	medic->client->campaign.charge = 100;
+	third->health = 70;
+	third->s.origin[0] = 500;
+	Input(medic, BUTTON_ULTIMATE);
+	assert(Campaign_Active(medic, ULT_MEDIC));
+	Campaign_Objective();
+	assert(!patient->client->campaign.charge && !medic->client->campaign.charge);
+	assert(third->client->campaign.charge == 20);
+	Tick(NULL, 0, 10);
+	Campaign_Frame(medic);
+	assert(medic->health == 85 && patient->health == 73 && third->health == 70);
+	block_reach = true;
+	Tick(NULL, 0, 10);
+	Campaign_Frame(medic);
+	assert(medic->health == 90 && patient->health == 73);
+	block_reach = false;
+	Damage(patient, 500);
+	assert(Coop_IsIncapacitated(patient) && !patient->client->campaign_ultimate_end);
+	third->s.origin[0] = 112;
+	for (int i = 2; i < CP_ULT_SECONDS; ++i)
+	{
+		Tick(NULL, 0, 10);
+		Campaign_Frame(medic);
+	}
+	assert(!Campaign_Active(medic, ULT_MEDIC));
+	assert(!patient->health && medic->health == 100 && third->health == 100);
+}
+
+static void
 CheckRevives(void)
 {
 	Start(3);
@@ -336,6 +386,8 @@ CheckRedeploy(void)
 	client->pers.inventory[ammo] = 17;
 	client->quartermaster.progress.sprues = 30;
 	client->quartermaster.progress.tier[QM_HEALTH] = 1;
+	client->campaign.rank[CP_MEDIC] = 3;
+	client->campaign.charge = 42;
 	patient->max_health = 125;
 	BleedOut(patient);
 	assert(client->chase_target == medic && client->resp.spectator);
@@ -355,6 +407,7 @@ CheckRedeploy(void)
 	next->use(next, world, third);
 	assert(patient->s.origin[0] == 350 && patient->health == 125 && !client->resp.spectator);
 	assert(!client->chase_target && client->pers.inventory[ammo] == 17);
+	assert(Campaign_Rank(patient, CP_MEDIC) == 3 && client->campaign.charge == 42);
 	assert(client->quartermaster.progress.sprues == 35 &&
 		client->quartermaster.progress.tier[QM_HEALTH] == 1);
 
@@ -381,6 +434,7 @@ CheckRedeploy(void)
 	InitClientResp(client);
 	PutClientInServer(patient);
 	assert(Coop_IsStanding(patient) && patient->max_health == 125);
+	assert(client->campaign.rank[CP_MEDIC] == 3 && client->campaign.charge == 42);
 	assert(client->pers.inventory[ammo] == 17);
 	assert(client->quartermaster.progress.sprues == 35);
 }
@@ -434,6 +488,7 @@ int
 main(void)
 {
 	game_import_t imports = {
+		.centerprintf = CenterPrint,
 		.bprintf = Broadcast, .dprintf = Print, .sound = Sound, .argv = Arg,
 		.configstring = Config, .modelindex = Index, .soundindex = Index, .imageindex = Index,
 		.WriteByte = WriteInt, .WriteShort = WriteInt, .WriteString = WriteString,
@@ -455,6 +510,7 @@ main(void)
 	g_edicts = calloc(game.maxentities, sizeof(*g_edicts));
 	InitItems();
 	Coop_RescueInit();
+	CheckCampaignUltimates();
 	CheckRevives();
 	CheckRedeploy();
 	CheckWipesAndDisconnects();

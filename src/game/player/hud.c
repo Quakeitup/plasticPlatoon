@@ -112,6 +112,7 @@ MoveClientToIntermission(edict_t *ent)
 	}
 	else if (level.intermission_state == INTERMISSION_QUARTERMASTER)
 	{
+		if (QM_Campaign()) Campaign_Complete(ent->client);
 		QM_Enter(ent);
 	}
 	else if (deathmatch->value || coop->value)
@@ -155,6 +156,7 @@ BeginIntermission(edict_t *targ)
 			continue;
 		}
 
+		if (QM_Campaign()) Campaign_ResetEffects(client->client);
 		if (Coop_RescueActive())
 		{
 			Coop_PrepareTransition(client);
@@ -522,7 +524,17 @@ G_StrikeSight(edict_t *ent)
 		return;
 
 	vec3_t target;
-	if (client->pers.weapon && client->pers.weapon->weapmodel == WEAP_BFG)
+	if (client->campaign_radio)
+	{
+		vec3_t end;
+		stats[tag] = Campaign_RadioSight(ent, target, end, &stats[STAT_RADIO_CALLS]) ?
+			STRIKE_AIR : STRIKE_NO_PASS;
+		if (stats[tag] == STRIKE_AIR)
+			for (int i = 0; i < 3; ++i)
+				stats[STAT_RADIO_END + i] = (short)lroundf(end[i]);
+		stats[STAT_WEAPON_READY] = 0;
+	}
+	else if (client->pers.weapon && client->pers.weapon->weapmodel == WEAP_BFG)
 	{
 		vec3_t eye, start, forward, right, offset = {8, 8, ent->viewheight - 8};
 		VectorCopy(ent->s.origin, eye);
@@ -757,7 +769,8 @@ G_SetStats(edict_t *ent)
 	}
 	else if (QM_CanShopDead(ent))
 	{
-		ent->client->ps.stats[STAT_LAYOUTS] |= LAYOUT_RESPAWN_SHOP |
+		ent->client->ps.stats[STAT_LAYOUTS] |=
+			(QM_ShopOffersRespawn(ent) ? LAYOUT_RESPAWN_SHOP : LAYOUT_LOCAL_SHOP) |
 			(ent->client->respawn_shop ? LAYOUT_QUARTERMASTER : 1);
 	}
 	else if (deathmatch->value)
@@ -809,6 +822,12 @@ G_SetStats(edict_t *ent)
 	ent->client->ps.stats[STAT_FRAGS] = ent->client->resp.score;
 	G_SetTeamScores(stats);
 	DM_ModeStats(ent);
+	if (!deathmatch->value)
+	{
+		stats[STAT_RADIO_CALLS] = 0;
+		stats[STAT_RADIO_END] = stats[STAT_RADIO_END+1] = stats[STAT_RADIO_END+2] = 0;
+	}
+	if (QM_Campaign()) Campaign_Stats(ent);
 
 	/* help icon / current weapon if not shown */
 	if (ent->client->pers.helpchanged && (level.framenum & 8))

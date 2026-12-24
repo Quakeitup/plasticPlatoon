@@ -269,20 +269,27 @@ static void test_quartermaster_controls(void)
     event(0, K_TRIG_RIGHT, true);
     assert(!strcmp(command_text, "cmd qm_nav prev\ncmd qm_nav prev\ncmd qm_nav next\n"
         "cmd qm_nav select\ncmd qm_nav select\n"));
-    assert(!strcmp(Key_QuartermasterCommand(K_DPAD_LEFT, true, LAYOUT_QUARTERMASTER), "qm_nav prev"));
+    assert(!strcmp(Key_QuartermasterCommand(K_DPAD_LEFT, true, LAYOUT_QUARTERMASTER, ""), "qm_nav prev"));
     short collection = (short)(LAYOUT_QUARTERMASTER | LAYOUT_COLLECTION);
-    assert(!strcmp(Key_QuartermasterCommand(K_DPAD_LEFT, true, collection), "qm_nav left"));
-    assert(!strcmp(Key_QuartermasterCommand(K_RIGHTARROW, false, collection), "qm_nav right"));
-    assert(!strcmp(Key_QuartermasterCommand(K_BTN_WEST, true, collection), "qm_nav browse"));
-    assert(!strcmp(Key_QuartermasterCommand(K_BTN_NORTH, true, collection), "qm_nav bags"));
-    assert(!strcmp(Key_QuartermasterCommand('g', false, collection), "qm_nav armory"));
-    assert(!strcmp(Key_QuartermasterCommand(K_TRIG_LEFT, true, collection), "qm_nav armory"));
-    assert(!strcmp(Key_QuartermasterCommand('r', false, collection), "qm_nav series"));
-    assert(!strcmp(Key_QuartermasterCommand('v', false, collection), "qm_nav style"));
-    assert(!Key_QuartermasterCommand('r', false, LAYOUT_QUARTERMASTER));
-    assert(!Key_QuartermasterCommand('v', false, LAYOUT_QUARTERMASTER));
-    assert(!Key_QuartermasterCommand(K_STICK_LEFT, true, LAYOUT_QUARTERMASTER));
-    assert(!Key_QuartermasterCommand(K_STICK_RIGHT, true, LAYOUT_QUARTERMASTER));
+    assert(!strcmp(Key_QuartermasterCommand(K_DPAD_LEFT, true, collection, ""), "qm_nav left"));
+    assert(!strcmp(Key_QuartermasterCommand(K_RIGHTARROW, false, collection, ""), "qm_nav right"));
+    assert(!strcmp(Key_QuartermasterCommand(K_BTN_WEST, true, collection, ""), "qm_nav browse"));
+    assert(!strcmp(Key_QuartermasterCommand(K_BTN_NORTH, true, collection, ""), "qm_nav bags"));
+    assert(!strcmp(Key_QuartermasterCommand('g', false, collection, ""), "qm_nav armory"));
+    assert(!strcmp(Key_QuartermasterCommand(K_TRIG_LEFT, true, collection, ""), "qm_nav armory"));
+    assert(!strcmp(Key_QuartermasterCommand('r', false, collection, ""), "qm_nav series"));
+    assert(!strcmp(Key_QuartermasterCommand('v', false, collection, ""), "qm_nav style"));
+    assert(!Key_QuartermasterCommand('r', false, LAYOUT_QUARTERMASTER, ""));
+    assert(!Key_QuartermasterCommand('v', false, LAYOUT_QUARTERMASTER, ""));
+    assert(!Key_QuartermasterCommand(K_STICK_LEFT, true, LAYOUT_QUARTERMASTER, ""));
+    assert(!Key_QuartermasterCommand(K_STICK_RIGHT, true, LAYOUT_QUARTERMASTER, ""));
+    const char *bags = "quartermaster qmbags 1 ";
+    const char *tab = "quartermaster qmbagtab xv 16 ";
+    assert(!strcmp(Key_QuartermasterCommand(K_ESCAPE, false, collection, bags), "qm_nav back"));
+    assert(!strcmp(Key_QuartermasterCommand(K_BTN_EAST, true, collection, bags), "qm_nav back"));
+    assert(!Key_QuartermasterCommand(K_ESCAPE, false, collection, tab));
+    assert(!strcmp(Key_QuartermasterCommand(K_ESCAPE, false, collection | LAYOUT_RESPAWN_SHOP, tab), "qm_nav close"));
+    assert(!strcmp(Key_QuartermasterCommand(K_BTN_EAST, true, collection | LAYOUT_LOCAL_SHOP, bags), "qm_nav back"));
     cl.frame.playerstate.stats[STAT_LAYOUTS] = collection;
     command_text[0] = '\0';
     event(0, K_STICK_LEFT, true);
@@ -290,16 +297,16 @@ static void test_quartermaster_controls(void)
     event(0, K_STICK_RIGHT, true);
     event(0, K_STICK_RIGHT, false);
     assert(!strcmp(command_text, "cmd qm_nav style\ncmd qm_nav series\n"));
-    assert(!strcmp(Key_QuartermasterCommand('c', false, collection), "qm_nav browse"));
-    assert(!strcmp(Key_QuartermasterCommand('b', false, collection), "qm_nav bags"));
-    assert(!strcmp(Key_QuartermasterCommand('6', false, collection), "qm_nav 6"));
-    assert(!Key_QuartermasterCommand('b', false, LAYOUT_QUARTERMASTER));
-    assert(!strcmp(Key_QuartermasterCommand('3', false, LAYOUT_QUARTERMASTER), "qm_nav 3"));
-    assert(!strcmp(Key_QuartermasterCommand('4', false, LAYOUT_QUARTERMASTER), "qm_nav 4"));
-    assert(!strcmp(Key_QuartermasterCommand('5', false, LAYOUT_QUARTERMASTER), "qm_nav 5"));
-    assert(!strcmp(Key_QuartermasterCommand('6', false, LAYOUT_QUARTERMASTER), "qm_nav 6"));
-    assert(!strcmp(Key_QuartermasterCommand('7', false, collection), "qm_nav 7"));
-    assert(!strcmp(Key_QuartermasterCommand(K_ENTER, false, LAYOUT_QUARTERMASTER), "qm_nav select"));
+    assert(!strcmp(Key_QuartermasterCommand('c', false, collection, ""), "qm_nav browse"));
+    assert(!strcmp(Key_QuartermasterCommand('b', false, collection, ""), "qm_nav bags"));
+    assert(!strcmp(Key_QuartermasterCommand('6', false, collection, ""), "qm_nav 6"));
+    assert(!Key_QuartermasterCommand('b', false, LAYOUT_QUARTERMASTER, ""));
+    assert(!strcmp(Key_QuartermasterCommand('3', false, LAYOUT_QUARTERMASTER, ""), "qm_nav 3"));
+    assert(!strcmp(Key_QuartermasterCommand('4', false, LAYOUT_QUARTERMASTER, ""), "qm_nav 4"));
+    assert(!strcmp(Key_QuartermasterCommand('5', false, LAYOUT_QUARTERMASTER, ""), "qm_nav 5"));
+    assert(!strcmp(Key_QuartermasterCommand('6', false, LAYOUT_QUARTERMASTER, ""), "qm_nav 6"));
+    assert(!strcmp(Key_QuartermasterCommand('7', false, collection, ""), "qm_nav 7"));
+    assert(!strcmp(Key_QuartermasterCommand(K_ENTER, false, LAYOUT_QUARTERMASTER, ""), "qm_nav select"));
 }
 
 static void test_respawn_shop_controls(void)
@@ -310,15 +317,15 @@ static void test_respawn_shop_controls(void)
     Key_MarkAllUp();
     command_text[0] = 0;
     int base = LAYOUT_QUARTERMASTER | LAYOUT_LOCAL_SHOP;
-    assert(!strcmp(Key_QuartermasterCommand(K_ENTER, false, base), "qm_nav select"));
-    assert(!strcmp(Key_QuartermasterCommand(K_ESCAPE, false, base), "qm_nav close"));
-    assert(!strcmp(Key_QuartermasterCommand(K_BTN_SOUTH, true, base), "qm_nav select"));
-    assert(!strcmp(Key_QuartermasterCommand(K_BTN_EAST, true, base), "qm_nav close"));
+    assert(!strcmp(Key_QuartermasterCommand(K_ENTER, false, base, ""), "qm_nav select"));
+    assert(!strcmp(Key_QuartermasterCommand(K_ESCAPE, false, base, ""), "qm_nav close"));
+    assert(!strcmp(Key_QuartermasterCommand(K_BTN_SOUTH, true, base, ""), "qm_nav select"));
+    assert(!strcmp(Key_QuartermasterCommand(K_BTN_EAST, true, base, ""), "qm_nav close"));
     int live = LAYOUT_DEATHMATCH | LAYOUT_LOCAL_SHOP;
-    assert(!strcmp(Key_QuartermasterCommand(K_ENTER, false, live), "qm_nav open"));
-    assert(!Key_QuartermasterCommand(K_BTN_START, true, live)); /* Preserve the pause menu. */
-    assert(!Key_QuartermasterCommand(K_ESCAPE, true, live));
-    assert(!strcmp(Key_QuartermasterCommand(K_BTN_START, true, live | LAYOUT_QUARTERMASTER), "qm_nav close"));
+    assert(!strcmp(Key_QuartermasterCommand(K_ENTER, false, live, ""), "qm_nav open"));
+    assert(!Key_QuartermasterCommand(K_BTN_START, true, live, "")); /* Preserve the pause menu. */
+    assert(!Key_QuartermasterCommand(K_ESCAPE, true, live, ""));
+    assert(!strcmp(Key_QuartermasterCommand(K_BTN_START, true, live | LAYOUT_QUARTERMASTER, ""), "qm_nav close"));
     int layouts = LAYOUT_DEATHMATCH | LAYOUT_RESPAWN_SHOP;
     cl.frame.playerstate.stats[STAT_LAYOUTS] = layouts | 1;
     assert(!Key_UseGamepadEscape(K_BTN_START, true, 0));
@@ -338,7 +345,7 @@ static void test_respawn_shop_controls(void)
     assert(!strcmp(command_text, "cmd qm_nav select\ncmd qm_nav select\ncmd qm_nav close\ncmd qm_nav spawn\n"));
     cl.frame.playerstate.stats[STAT_LAYOUTS] = LAYOUT_DEATHMATCH;
     assert(Key_UseGamepadEscape(K_BTN_START, true, 0));
-    assert(!Key_QuartermasterCommand(K_ENTER, false, LAYOUT_DEATHMATCH));
+    assert(!Key_QuartermasterCommand(K_ENTER, false, LAYOUT_DEATHMATCH, ""));
     Key_MarkAllUp();
 }
 

@@ -137,6 +137,9 @@ Killed(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 			level.killed_monsters++;
 
 			DropMonsterSprues(targ);
+			if (attacker->client && targ->deadflag == DEAD_NO && targ->classname &&
+				!Q_strncasecmp(targ->classname, "monster_", 8))
+				Campaign_Kill(attacker);
 
 			if (coop->value && attacker->client)
 			{
@@ -641,6 +644,11 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 	}
 
 	meansOfDeath = mod;
+
+	if (damage > 0 && targ->client && (attacker->svflags & SVF_MONSTER) &&
+		!(attacker->monsterinfo.aiflags & AI_GOOD_GUY) && !(dflags & DAMAGE_NO_PROTECTION) &&
+		Campaign_Active(targ, ULT_HARD_SHELL))
+		damage = (damage * 3 + 2) / 5;
 
 	/* Apply both buffs before armor, only on opposing player hits.
 	 * Keep self damage, friendly fire and forced kills unchanged. */

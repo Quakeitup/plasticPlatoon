@@ -70,7 +70,7 @@
 #include "../header/local.h"
 #include "savegame.h"
 /* Keep the version readers in sync with changes to saved fields. */
-#define SAVEGAMEVER "YQ2-10"
+#define SAVEGAMEVER "YQ2-11"
 /* Version 9 widened player_state_t (64 stats, 16 bit pm_flags), which sits at
  * the start of every saved client, so older saves cannot be read. */
 #define SAVEGAME_OLDEST_READABLE 9
@@ -819,6 +819,7 @@ WriteClient(FILE *f, gclient_t *client, qboolean saved_body)
 	fwrite(&temp, saved_client_size, 1, f);
 	fwrite(&client->tips_seen, sizeof(client->tips_seen), 1, f);
 	fwrite(&client->range_progress, sizeof(client->range_progress), 1, f);
+	fwrite(&client->campaign, sizeof(client->campaign), 1, f);
 
 	/* now write any allocated data following the edict */
 	for (field = clientfields; field->name; field++)
@@ -830,6 +831,38 @@ WriteClient(FILE *f, gclient_t *client, qboolean saved_body)
 /*
  * Read the client struct from a file
  */
+static qboolean
+ReadCampaign(FILE *f, campaign_progress_t *kit, short save_ver)
+{
+	/* This block contains only bytes. Keep unused seats uninitialized so
+	 * joining after a restore still gets the normal starter loadout. */
+	_Static_assert(sizeof(*kit) == 13, "version the campaign save block");
+	memset(kit, 0, sizeof(*kit));
+	if (save_ver < 11)
+	{
+		kit->slots = 1;
+		kit->rank[CP_MEDIC] = kit->rank[CP_CRACKSHOT] = 1;
+		return true;
+	}
+	if (fread(kit, sizeof(*kit), 1, f) != 1 || kit->slots > CP_SLOTS ||
+		kit->rank[0] || kit->charge > 100 ||
+		(kit->ultimate != ULT_NONE && kit->ultimate != ULT_MEDIC &&
+		 kit->ultimate != ULT_HARD_SHELL))
+		return false;
+	for (int i = 1; i < CP_COUNT; i++)
+		if (kit->rank[i] > 3) return false;
+	unsigned seen = 0;
+	for (int i = 0; i < CP_SLOTS; i++)
+	{
+		int id = kit->equipped[i];
+		if (!id) continue;
+		if (i >= kit->slots || id >= CP_COUNT || !kit->rank[id] || (seen & (1u << id)))
+			return false;
+		seen |= 1u << id;
+	}
+	return true;
+}
+
 static void
 ReadClient(FILE *f, gclient_t *client, short save_ver)
 {
@@ -877,6 +910,13 @@ ReadClient(FILE *f, gclient_t *client, short save_ver)
 		gi.error("%s: can't read range medals", __func__);
 		return;
 	}
+	if (!ReadCampaign(f, &client->campaign, save_ver))
+	{
+		fclose(f);
+		gi.error("%s: invalid campaign loadout", __func__);
+		return;
+	}
+	Campaign_ResetEffects(client);
 
 	for (field = clientfields; field->name; field++)
 	{
@@ -997,6 +1037,7 @@ ReadGame(const char *filename)
 		{"YQ2-8", 8},
 		{"YQ2-9", 9},
 		{"YQ2-10", 10},
+		{"YQ2-11", 11},
 	};
 
 	for (i=0; i < ARRLEN(version_mappings); ++i)

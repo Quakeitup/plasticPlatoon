@@ -42,6 +42,7 @@
 #define SVF_DEADMONSTER 0x00000002 /* treat as CONTENTS_DEADMONSTER for collision */
 #define SVF_MONSTER 0x00000004 /* treat as CONTENTS_MONSTER for collision */
 #define SVF_BOT 0x00000008 /* local server-controlled player */
+#define SVF_THERMAL_TARGET 0x00000010 /* Live hostile, eligible for campaign thermal vision. */
 
 #define MAX_ENT_CLUSTERS 16
 

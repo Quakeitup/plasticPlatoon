@@ -563,7 +563,10 @@ Cmd_Use_f(edict_t *ent)
 
 	index = ITEM_INDEX(it);
 
-	if (!ent->client->pers.inventory[index])
+	/* A campaign launch pad lends the hook without modifying inventory.
+	 * The item callback validates the same lane and target as a Use press. */
+	if (!ent->client->pers.inventory[index] &&
+		!(it->use == DM_UseGrapple && Campaign_HookAvailable(ent)))
 	{
 		gi.cprintf(ent, PRINT_HIGH, "Out of item: %s\n", s);
 		return;

@@ -942,7 +942,7 @@ static void test_quartermaster_resupply(void)
 
     QM_Shortcut(first, "prev");
     QM_Shortcut(second, "2");
-    assert(!QM_Frame() && strstr(layouts[1], "qmweap") && strstr(layouts[2], "qmres"));
+    assert(!QM_Frame() && strstr(layouts[1], "qmcapults") && strstr(layouts[2], "qmres"));
     QM_Shortcut(first, "next");
     QM_Shortcut(first, "2");
     QM_Shortcut(first, "down");
@@ -1558,9 +1558,12 @@ static void test_respawn_shop(void)
     InitClientPersistant(client);
     shop->progress.sprues = 990;
     QM_Shortcut(player, "open");
-    assert(!client->respawn_shop);
+    assert(client->respawn_shop && !QM_ShopOffersRespawn(player));
     player->health = 0;
     player_die(player, other, other, 10, vec3_origin);
+    QM_RespawnShopFrame(player);
+    assert(client->respawn_shop && strstr(layouts[1], "qmspawn"));
+    QM_Shortcut(player, "close");
     client->resp.spectator = true;
     assert(!QM_CanShopDead(player));
     client->resp.spectator = false;
@@ -2474,6 +2477,43 @@ static void zombie_shop_pmove(pmove_t *pm)
     assert(!pm->cmd.forwardmove && !pm->cmd.sidemove && !pm->cmd.upmove && !pm->cmd.buttons);
 }
 
+static void test_match_shops(void)
+{
+    for (int mode = 0; mode < MATCH_COUNT; ++mode)
+    {
+        for (int teams = 0; teams <= 1; ++teams)
+        {
+            if ((mode == MATCH_CTF && !teams) || (mode == MATCH_ZOMBIES && teams)) continue;
+            mode_setup(mode, teams);
+            edict_t *p = g_edicts + 1;
+            gclient_t *cl = p->client;
+            cl->quartermaster.progress.sprues = 500;
+            G_SetStats(p);
+            assert(QM_CanShopLive(p) && PP_MatchShopAvailable(cl->ps.stats));
+            QM_Shortcut(p, "open");
+            QM_RespawnShopFrame(p);
+            G_SetStats(p);
+            assert(cl->respawn_shop && (cl->ps.stats[STAT_LAYOUTS] & LAYOUT_QUARTERMASTER));
+            assert(!PP_MatchShopAvailable(cl->ps.stats));
+            assert(strstr(layouts[1], "qmperks") && strstr(layouts[1], "qmlive") && strstr(layouts[1], "Close"));
+            assert(!!strstr(layouts[1], "MUTATE") == (mode == MATCH_ZOMBIES));
+            QM_Shortcut(p, "select");
+            QM_Shortcut(p, "2");
+            QM_Shortcut(p, "select");
+            QM_Shortcut(p, "3");
+            QM_Shortcut(p, "select");
+            QM_Shortcut(p, "close");
+            assert(!cl->respawn_shop && cl->gear_deferred && p->health == 100);
+            assert(cl->loadout.perks && cl->loadout.ultimate && cl->quartermaster.progress.tier[QM_HEALTH]);
+            assert(!DM_HasPerk(p, QM_PerkForRow(0)) && !DM_LifeLoadout(cl)->ultimate);
+            PutClientInServer(p);
+            assert(!cl->gear_deferred && p->health == 105 && DM_HasPerk(p, QM_PerkForRow(0)));
+            assert(DM_LifeLoadout(cl)->ultimate == ULT_RESUPPLY);
+        }
+    }
+    puts("Live shopping and next-spawn gear passed in every competitive mode and team setting");
+}
+
 static void test_zombie_shop(void)
 {
     mode_setup(MATCH_ZOMBIES, false);
@@ -2511,13 +2551,13 @@ static void test_zombie_shop(void)
     cl->deathmatch_round.zombie_active = ZULT_RAGE;
     cl->deathmatch_round.ultimate_end = level.framenum + 100;
     G_SetStats(p);
-    assert(PP_ZombieShopAvailable(cl->ps.stats) && !QM_CanShopDead(p));
+    assert(PP_MatchShopAvailable(cl->ps.stats) && !QM_CanShopDead(p));
     gclient_t *human = survivor->client;
     human->quartermaster.progress.sprues = 500;
     human->loadout.ultimate = ULT_MEDIC;
     human->deathmatch_round.ultimate_end = level.framenum + 100;
     G_SetStats(survivor);
-    assert(PP_ZombieShopAvailable(human->ps.stats));
+    assert(PP_MatchShopAvailable(human->ps.stats));
     QM_Shortcut(survivor, "open");
     assert(human->respawn_shop && human->quartermaster.page == QM_PAGE_PERKS);
     QM_Shortcut(survivor, "select");
@@ -2991,6 +3031,19 @@ static void test_round_modes(void)
     b->deadflag = DEAD_DEAD;
     mode_step(1);
     assert(!DM_TeamScore(PP_TEAM_GREEN));
+    /* Eliminated players can prepare the next round without respawning. */
+    G_SetStats(b);
+    assert(PP_MatchShopAvailable(b->client->ps.stats) && QM_CanShopDead(b));
+    assert(!(b->client->ps.stats[STAT_LAYOUTS] & LAYOUT_RESPAWN_SHOP));
+    QM_Shortcut(b, "open");
+    ClientBeginServerFrame(b);
+    assert(strstr(layouts[2], "Close") && !strstr(layouts[2], "Respawn"));
+    QM_Shortcut(b, "spawn");
+    ClientBeginServerFrame(b);
+    assert(b->deadflag && !b->client->respawn_shop && !b->client->latched_buttons);
+    QM_Shortcut(b, "open");
+    b->client->quartermaster.progress.sprues = 500;
+    QM_Shortcut(b, "select");
     c->health = 0;
     mode_step(1);
     assert(DM_TeamScore(PP_TEAM_GREEN) == 1 && b->client->resp.score == 1);
@@ -3001,6 +3054,7 @@ static void test_round_modes(void)
     mode_step(1);
     assert(stats[STAT_OBJECTIVE] == ROUND_LIVE);
     assert(!b->deadflag && b->health > 0 && DM_TeamScore(PP_TEAM_GREEN) == 1);
+    assert(!b->client->respawn_shop && DM_HasPerk(b, QM_PerkForRow(0)));
     mode_setup(MATCH_SURVIVAL, false);
     mode_step(31);
     DM_ModeLeave(b);
@@ -3545,6 +3599,11 @@ static void test_training_roster(void)
     puts("All 15 training bays and 45 drill timers, lane ownership and medals passed");
 }
 
+#include "campaign_shop.inc"
+#include "campaign_hook.inc"
+#include "campaign_radio.inc"
+#include "campaign_progress.inc"
+
 int main(int argc, char **argv)
 {
     assert(argc == 2);
@@ -3580,6 +3639,11 @@ int main(int argc, char **argv)
     test_quartermaster(argv[1]);
     test_quartermaster_weapons(argv[1]);
     test_quartermaster_resupply();
+    test_campaign_shop();
+    test_campaign_hook();
+    test_campaign_radio();
+    test_campaign_effects();
+    test_campaign_saves(argv[1]);
     test_solo_purchase_sounds();
     test_deathmatch_rewards();
     test_deathmatch_upgrades();
@@ -3594,6 +3658,7 @@ int main(int argc, char **argv)
     test_team_awards_music();
     test_solo_awards_music();
     test_mode_tuning();
+    test_match_shops();
     test_hills(); test_ultimate_ready_cue(); test_flags(); test_opening_and_round_cap(); test_round_modes(); test_zombie_shop(); test_zombie_combat();
     test_zombie_attack_poses();
     test_zombie_death_poses();

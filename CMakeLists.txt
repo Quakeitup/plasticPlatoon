@@ -422,6 +422,7 @@ set(Game-Source
 	${GAME_SRC_DIR}/player/pp_feedback.c
 	${GAME_SRC_DIR}/player/hud.c
 	${GAME_SRC_DIR}/player/quartermaster.c
+	${GAME_SRC_DIR}/player/campaign.c
 	${GAME_SRC_DIR}/player/training.c
 	${GAME_SRC_DIR}/player/trail.c
 	${GAME_SRC_DIR}/player/view.c

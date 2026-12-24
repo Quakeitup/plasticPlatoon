@@ -42,6 +42,12 @@ reached ends the match. For exactly five rounds, set `sv_roundlimit 5`,
 `fraglimit 0` and `timelimit 0`. Players can look around during the opening
 countdown and start playing from those positions when the timer ends.
 
+In every competitive mode, press **Enter** or choose **Quartermaster** from
+the match menu (**Esc** or controller **Start**) to change gear for your
+next spawn. The match keeps running and you can still take damage. In
+split-screen each player shops independently. Server rules determine which
+tabs are available. The shop stays hidden when all gear choices are disabled.
+
 At the end of a team match, the losing side hears the defeat music during
 the awards screen. Winners, spectators and tied teams hear the usual theme.
 Split-screen uses Player 1’s result for the shared speakers. During a match,
@@ -67,7 +73,9 @@ disconnect, spectator entry or a team change.
 
 **Survival** gives everyone one life per round. The last player or team
 standing wins. Squads start together where space permits and swap ends each
-round. Late arrivals wait for the next round.
+round. Eliminated players and late arrivals can shop while waiting. Closing
+the shop returns you to the scoreboard. The next round starts on schedule
+even if the shop is still open.
 
 **Zombies** picks one random zombie each round by default. Everyone else starts
 human. When a human dies, even to a hazard, they respawn as a zombie.

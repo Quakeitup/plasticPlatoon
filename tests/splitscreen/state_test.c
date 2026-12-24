@@ -68,7 +68,12 @@ void Com_Error(int code, const char *fmt, ...) { abort(); }
 void Z_Free(void *ptr) { ++freed_entities; free(ptr); }
 int Key_GetEventGamepadIndex(void) { return event_gamepad; }
 qboolean Key_UsingGamepad(void) { return false; }
-const char *Key_QuartermasterCommand(int key, qboolean gamepad, int layouts) { return NULL; }
+const char *Key_QuartermasterCommand(int key, qboolean gamepad, int layouts, const char *layout)
+{
+	if ((layouts & LAYOUT_QUARTERMASTER) && key == K_BTN_EAST && !strcmp(layout, "quartermaster qmbags 1 "))
+		return "qm_nav back";
+	return NULL;
+}
 qboolean Key_GameBirdUltimateChord(int key, int local_player)
 {
 	return key == K_SHOULDER_RIGHT && local_player == 1 && SS_GetSlot(1)->moveleft_down;
@@ -797,15 +802,34 @@ static void test_notify_centerprint_and_dropout(void)
 	assert(SS_SessionActionCount(guest) == SS_SESSION_ACTION_COUNT);
 	assert(!strcmp(SS_SessionActionLabel(guest, SS_SESSION_ACTION_COLLECTION), "Collection"));
 	assert(!strcmp(SS_SessionActionLabel(guest, SS_SESSION_ACTION_SPECIAL), "Quartermaster"));
-	stats[STAT_MATCH_MODE] = MATCH_DEATHMATCH;
+	for (int mode = 0; mode < MATCH_COUNT; ++mode)
+	{
+		stats[STAT_MATCH_MODE] = mode;
+		assert(SS_SessionActionCount(guest) == SS_SESSION_ACTION_COUNT);
+		assert(!strcmp(SS_SessionActionLabel(guest, SS_SESSION_ACTION_SPECIAL), "Quartermaster"));
+		guest->menu_open = true;
+		guest->menu_cursor = SS_SESSION_ACTION_SPECIAL;
+		SS_ActivateMenuSelection(guest);
+		assert(!guest->menu_open && sent_slot == 1 && !strcmp(sent_command, "qm_nav open"));
+	}
+	/* A ruleset with no gear still allows a profile's collection. */
+	stats[STAT_LAYOUTS] &= ~LAYOUT_LOCAL_SHOP;
 	assert(SS_SessionActionCount(guest) == SS_SESSION_ACTION_SPECIAL + 1);
 	assert(!strcmp(SS_SessionActionLabel(guest, SS_SESSION_ACTION_SPECIAL), "Collection"));
 	guest->menu_open = true;
 	guest->menu_cursor = SS_SESSION_ACTION_SPECIAL;
 	SS_ActivateMenuSelection(guest);
 	assert(!guest->menu_open && sent_slot == 1 && !strcmp(sent_command, "qm_nav collection"));
-	stats[STAT_LAYOUTS] |= LAYOUT_QUARTERMASTER;
+	stats[STAT_LAYOUTS] |= LAYOUT_LOCAL_SHOP | LAYOUT_QUARTERMASTER;
 	assert(SS_SessionActionCount(guest) == SS_SESSION_ACTION_SPECIAL);
+	/* The guest is inside Bags while the host is still on the tab strip. */
+	cls.key_dest = key_game;
+	event_gamepad = 1;
+	strcpy(cl.layout, "quartermaster qmbagtab xv 16 ");
+	strcpy(guest->layout, "quartermaster qmbags 1 ");
+	assert(SS_HandleGameplayKey(K_BTN_EAST, true));
+	assert(sent_slot == 1 && !strcmp(sent_command, "qm_nav back"));
+	cl.layout[0] = 0;
 	stats[STAT_LAYOUTS] &= ~LAYOUT_QUARTERMASTER;
 	stats[STAT_MATCH_MODE] = MATCH_ZOMBIES;
 	stats[STAT_SPECTATOR] = 1;

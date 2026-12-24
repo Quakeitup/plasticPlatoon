@@ -635,6 +635,8 @@ SV_BuildClientFrame(client_t *client)
 	 * Include visibility at both the camera and its anchor at the vehicle. */
 	const player_state_t *ps = &clent->client->ps;
 	const qboolean senses = (clent->s.renderfx & RF_PP_INFECTED) && PP_UnnaturalSenses(ps->stats);
+	const int thermal = PP_ThermalRange(ps->stats);
+	int thermal_left = 12;
 	if (ps->pmove.pm_type == PM_VEHICLE && ps->stats[STAT_VEHICLE_ENTITY] > 0 &&
 		ps->stats[STAT_VEHICLE_ENTITY] < ge->num_edicts)
 	{
@@ -701,6 +703,18 @@ SV_BuildClientFrame(client_t *client)
 		/* A mutation reveals individual targets through walls and closed
 		 * doors. Never expand the viewer's area bits or the PVS itself. */
 		qboolean highlight = senses && SV_SurvivorTarget(ent);
+		if (thermal && thermal_left && (ent->svflags & SVF_THERMAL_TARGET) &&
+			(ent->svflags & SVF_MONSTER) && !(ent->svflags & SVF_DEADMONSTER) &&
+			(ent->s.renderfx & RF_PP_ENEMY_COLOR) && ent->s.modelindex)
+		{
+			vec3_t delta;
+			VectorSubtract(ent->s.origin, org, delta);
+			if (VectorLengthSquared(delta) <= thermal * thermal)
+			{
+				highlight = true;
+				thermal_left--;
+			}
+		}
 		if (ent != clent && !highlight)
 		{
 			/* check area */

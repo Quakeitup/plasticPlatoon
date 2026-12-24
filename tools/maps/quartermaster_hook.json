@@ -1,0 +1,41 @@
+[
+  {
+    "name": "range_approach",
+    "pose": [146, 350, 26, 2, 130],
+    "commands": ["r_hudscale 1", "crosshair 1", "cl_gun 1"],
+    "after_pose": [{"command": "noclip", "wait": 0.5}]
+  },
+  {
+    "name": "outside_pad",
+    "pose": [2, 512, 28, -21, 180],
+    "after_pose": [
+      {"command": "+use", "wait": 0.15},
+      {"command": "-use", "wait": 1.0}
+    ],
+    "expect_eye_bounds": {"x": [-4, 8], "z": [40, 60]}
+  },
+  {
+    "name": "unmarked_wall",
+    "pose": [112, 512, 28, -15.4, 0],
+    "after_pose": [
+      {"command": "+use", "wait": 0.15},
+      {"command": "-use", "wait": 1.0}
+    ],
+    "expect_eye_bounds": {"x": [106, 118], "z": [40, 60]}
+  },
+  {
+    "name": "aligned",
+    "pose": [112, 512, 28, -15.4, 180],
+    "after_pose": [{"wait": 1.5}],
+    "expect_eye_bounds": {"x": [106, 118], "z": [40, 60]}
+  },
+  {
+    "name": "cache",
+    "pose": [112, 512, 28, -15.4, 180],
+    "after_pose": [
+      {"command": "+use", "wait": 0.14},
+      {"command": "-use", "wait": 1.52}
+    ],
+    "expect_eye_bounds": {"x": [-292, -208], "z": [134, 158]}
+  }
+]

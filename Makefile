@@ -1085,6 +1085,7 @@ GAME_OBJS_ = \
 	src/game/player/pp_feedback.o \
 	src/game/player/hud.o \
 	src/game/player/quartermaster.o \
+	src/game/player/campaign.o \
 	src/game/player/training.o \
 	src/game/player/trail.o \
 	src/game/player/view.o \

@@ -1361,6 +1361,17 @@ Mortar_TraceUp(vec3_t start, edict_t *ignore, vec3_t hit)
 	return sky;
 }
 
+/* Mission radios require clearance for the full fall. Tall trees over a
+ * clearing can be above the aircraft, so checking all the way to sky
+ * would incorrectly rule out open ground beneath the canopy. */
+qboolean
+Mortar_ClearDrop(edict_t *self, vec3_t ground)
+{
+	vec3_t hit;
+	return Mortar_TraceUp(ground, self, hit) ||
+		hit[2] - ground[2] >= MORTAR_DROP_HEIGHT + 8.0f;
+}
+
 /*
  * Moves point up onto the top of any roofs above it, so it is the spot a shell
  * falling from the sky would hit, and returns the room above that spot.

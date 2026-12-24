@@ -789,6 +789,8 @@ CL_MountPose(const centity_t *cent, vec3_t pivot, vec3_t angles)
 	}
 }
 
+static void CL_MarkerLine(vec3_t start, vec3_t end, int color, int width);
+
 static void
 CL_AddMount(const centity_t *cent)
 {
@@ -805,13 +807,30 @@ CL_AddMount(const centity_t *cent)
 	V_AddEntity(&part);
 
 	CL_MountPose(cent, pivot, part.angles);
+	part.model = cl.model_draw[state->modelindex2];
+	/* The campaign radio pairs the field stand with a battery box.
+	 * Its base sits on the pin and the green beacon marks a live call. */
+	if (!Q_stricmp(cl.configstrings[CS_MODELS + state->modelindex2], PP_RADIO_MODEL))
+	{
+		VectorCopy(pivot, part.origin);
+		part.origin[2] += 6;
+		VectorCopy(part.origin, part.oldorigin);
+		part.skin = NULL;
+		part.flags = RF_FULLBRIGHT;
+		V_AddEntity(&part);
+		vec3_t tip;
+		VectorCopy(part.origin, tip);
+		tip[2] += 27;
+		CL_MarkerLine(part.origin, tip, 31, 2);
+		V_AddLight(tip, 130 + 30 * sinf(cl.time * .007f), .1f, 1, .2f);
+		return;
+	}
 	AngleVectors(part.angles, NULL, NULL, up);
 	/* Undo the pickup mesh's built-in lift and reversed facing. */
 	VectorMA(pivot, -PP_MOUNT_HEIGHT, up, part.origin);
 	VectorCopy(part.origin, part.oldorigin);
 	part.angles[PITCH] *= -1;
 	part.angles[YAW] += 180;
-	part.model = cl.model_draw[state->modelindex2];
 	part.skin = CL_PlayerOwnedModelSkin(owner, cl.configstrings[CS_MODELS + state->modelindex2]);
 	V_AddEntity(&part);
 }
@@ -1510,6 +1529,21 @@ CL_StrikeSight(const player_state_t *ps)
 	vec3_t point = {s[1], s[2], s[3]};
 	qboolean air = s[0] == STRIKE_AIR;
 	int color = air ? 31 : 204;
+	if (air && !(ps->stats[STAT_LAYOUTS] & LAYOUT_DEATHMATCH) && ps->stats[STAT_RADIO_CALLS])
+	{
+		const short *last = ps->stats + STAT_RADIO_END;
+		vec3_t end = {last[0], last[1], last[2]};
+		CL_StrikeRing(point, color, 18, false);
+		if (!VectorCompare(point, end))
+		{
+			CL_StrikeRing(end, color, 18, false);
+			/* Keep the connecting line above small rises between endpoints. */
+			float height = Q_max(point[2], end[2]) + 24;
+			point[2] = end[2] = height;
+			CL_MarkerLine(point, end, color, 3);
+		}
+		return;
+	}
 	CL_StrikeRing(point, color, air ? 26 : 18, false);
 	if (air)
 	{
@@ -2259,7 +2293,8 @@ CL_AddPacketEntities(frame_t *frame)
 
 		/* Submit a separate shell at the interpolated pose so the ordinary
 		 * body and any linked gun retain normal depth in every viewport. */
-		if ((s1->renderfx & RF_PP_SURVIVOR) && PP_UnnaturalSenses(frame->playerstate.stats))
+		if ((s1->renderfx & RF_PP_SURVIVOR) &&
+			(PP_UnnaturalSenses(frame->playerstate.stats) || PP_ThermalRange(frame->playerstate.stats)))
 		{
 			entity_t shell = ent;
 			shell.flags = RF_PP_SURVIVOR | RF_SHELL_RED | RF_TRANSLUCENT | RF_DEPTHHACK | RF_NOSHADOW;

@@ -1,0 +1,52 @@
+[
+  {
+    "name": "entrance",
+    "pose": [288, 645, -832, 0, 90],
+    "commands": ["crosshair 1"],
+    "after_pose": [{"command": "noclip", "wait": 0.6}]
+  },
+  {
+    "name": "radio",
+    "pose": [302, 728, -878, 16, 138],
+    "after_pose": [
+      {"wait": 22},
+      {"command": "cl_bench_pose 0 460 1755 -879 0 0", "wait": 0.35},
+      {"command": "cl_bench_pose 0 1005 1385 -880 0 0", "wait": 0.35},
+      {"command": "cl_bench_pose 0 320 1008 -868 0 0", "wait": 0.35},
+      {"command": "cl_bench_pose 0 0 1510 -892 0 0", "wait": 0.35},
+      {"command": "cl_bench_pose 0 690 1010 -868 0 0", "wait": 0.35},
+      {"command": "cl_bench_pose 0 640 1770 -874 0 0", "wait": 0.35},
+      {"command": "cl_bench_pose 0 302 728 -878 16 138", "wait": 1.2}
+    ],
+    "expect_log": ["Air support ready. Use the green radio"]
+  },
+  {
+    "name": "unsafe",
+    "pose": [290, 800, -879, 45, 90],
+    "after_pose": [
+      {"command": "+use", "wait": 0.2},
+      {"command": "-use", "wait": 0.4},
+      {"command": "+attack", "wait": 0.2},
+      {"command": "-attack", "wait": 0.3}
+    ],
+    "expect_log": ["Fire to call, Use to cancel", "Unsafe pass"]
+  },
+  {
+    "name": "aiming",
+    "pose": [290, 800, -879, 6, 90]
+  },
+  {
+    "name": "called",
+    "pose": [290, 800, -879, 6, 90],
+    "after_pose": [
+      {"command": "+attack", "wait": 0.2},
+      {"command": "-attack", "wait": 0.3}
+    ],
+    "expect_log": ["Air support inbound. Clear the marked area!"]
+  },
+  {
+    "name": "spent",
+    "pose": [302, 728, -878, 16, 138],
+    "after_pose": [{"wait": 1.6}]
+  }
+]

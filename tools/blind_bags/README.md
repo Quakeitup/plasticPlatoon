@@ -6,6 +6,12 @@ Press **Esc** or **Start** and choose **Collection** in a match with a
 saved server profile. Each split-screen player opens their own collection.
 The match continues while you browse. Your character remains vulnerable.
 
+In the Quartermaster, use **Left/Right** or the **D-pad** to move past
+**Bags** like any other tab. Press **Enter** or **A** to enter the counter.
+This first press costs nothing. Inside, the arrows move the cursor.
+Press **Esc** or controller **B** to return to the tabs with Bags highlighted.
+When Collection is the only available screen, Back returns directly to play.
+
 | Keyboard | Controller | Action |
 | --- | --- | --- |
 | Arrows | D-pad | Move the cursor and preview an item |
@@ -15,11 +21,10 @@ The match continues while you browse. Your character remains vulnerable.
 | R | Right stick click | Change series at the counter, on the grid or in the Armory |
 | V | Left stick click | Open the Style Locker or return to the grid |
 | B | Y | Visit the Blind Bag counter |
-| Esc | B | Return to the game or death screen |
+| Esc | B | Return to the tabs or exit a standalone collection |
 | A/D | LB/RB | Cycle screens or available Quartermaster tabs |
 
-From the bag, Up opens All Unlocks and Down opens Collection. The counter
-is also the last tab in the regular Quartermaster while dead or after awards.
+From the bag, Up opens All Unlocks and Down opens Collection.
 The pause shortcut leaves normal gear purchase timing in place.
 
 * A question mark conceals missing skins and their names until you earn them.

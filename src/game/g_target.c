@@ -597,6 +597,7 @@ use_target_secret(edict_t *ent, edict_t *other /* unused */, edict_t *activator 
 	gi.sound(ent, CHAN_VOICE, ent->noise_index, 1, ATTN_NORM, 0);
 
 	level.found_secrets++;
+	Campaign_Objective();
 	QM_AwardSprues(20, true);
 
 	G_UseTargets(ent, activator);
@@ -654,6 +655,7 @@ use_target_goal(edict_t *ent, edict_t *other /* unused */, edict_t *activator /*
 	gi.sound(ent, CHAN_VOICE, ent->noise_index, 1, ATTN_NORM, 0);
 
 	level.found_goals++;
+	Campaign_Objective();
 
 	if (level.found_goals == level.total_goals)
 	{

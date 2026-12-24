@@ -33,7 +33,8 @@ to generate a local copy. Both locations are build outputs.
 
 The Quartermaster uses 384×384 JPEG portraits for perks and ultimates.
 The scrolling shop list and HUD use matching 32×32 PNG thumbnails. The
-five original sheets live in [sources/quartermaster](sources/quartermaster),
+five original sheets and the standalone Thermal Vision portrait live in
+[sources/quartermaster](sources/quartermaster),
 with prompts and references in [asset-provenance.json](asset-provenance.json).
 To regenerate both sizes, the field stand, toy firecracker and shockwave sound, run
 `python3 tools/assets/build_loadout.py` with Pillow and NumPy installed, then
