@@ -1347,6 +1347,8 @@ typedef enum
 #define DM_AWARD_COUNT 6
 #define DM_WINNER_LAYOUT "\n// dmwinner "
 #define QM_WEAPON_VISIBLE_ROWS 7
+/* The themed shop replaces this feedback prefix with the local confirm key. */
+#define QM_SELECT_HINT "Select to "
 
 typedef enum
 {
@@ -1865,6 +1867,7 @@ typedef enum
 	PP_TIP_QUICK_GRENADE,
 	PP_TIP_CYCLE_GRENADE,
 	PP_TIP_ZOMBIE_SHOP,
+	PP_TIP_CAMPAIGN_SHOP, /* Saved per player, displayed inside the shop layout. */
 	PP_TIP_COUNT
 } pp_tip_t;
 

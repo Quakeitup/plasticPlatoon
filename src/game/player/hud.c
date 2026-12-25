@@ -115,7 +115,7 @@ MoveClientToIntermission(edict_t *ent)
 		if (QM_Campaign()) Campaign_Complete(ent->client);
 		QM_Enter(ent);
 	}
-	else if (deathmatch->value || coop->value)
+	else if (deathmatch->value || (coop->value && level.intermission_state != INTERMISSION_RETURN_TO_BASE))
 	{
 		DeathmatchScoreboardMessage(ent, NULL);
 		gi.unicast(ent, true);
@@ -169,11 +169,16 @@ BeginIntermission(edict_t *targ)
 
 	level.intermissiontime = level.time;
 	level.changemap = targ->map;
+	/* Earlier Swing saves ended at the demo card or looped back to Garden. */
+	if (level.changemap && QM_Campaign() && !Q_stricmp(level.mapname, "pp_swing_extraction") &&
+		(!Q_stricmp(level.changemap, "*" PP_DEMO_END_CARD) ||
+		 !Q_stricmp(level.changemap, "*pp_garden_infiltration")))
+		level.changemap = BASE_RETURN;
 	new_unit = level.changemap && strchr(level.changemap, '*') != NULL;
 
 	/* Deployment and the Sandbreak debrief already have their own flow. */
-	mission_complete = QM_Campaign() &&
-		Q_stricmp(level.mapname, "pp_sandstorm_briefing") &&
+	mission_complete = level.changemap && QM_Campaign() &&
+		Q_stricmp(level.mapname, BASE_MAP) &&
 		Q_stricmp(level.mapname, "pp_sandbreak_end") &&
 		Q_stricmp(level.changemap, "pp_sandbreak_end");
 
@@ -206,7 +211,8 @@ BeginIntermission(edict_t *targ)
 			}
 		}
 	}
-	else if (!deathmatch->value && !mission_complete)
+	if (!deathmatch->value && !mission_complete &&
+		(!new_unit || !Q_stricmp(level.mapname, BASE_MAP)))
 	{
 		level.intermission_state = INTERMISSION_EXIT; /* go immediately to the next level */
 		return;
@@ -223,6 +229,9 @@ BeginIntermission(edict_t *targ)
 	}
 	else if (mission_complete)
 	{
+		/* The footlockers take the place of a second shop after extraction. */
+		if (!Q_stricmp(level.changemap, BASE_RETURN))
+			level.intermission_state = INTERMISSION_RETURN_TO_BASE;
 		gi.configstring(CS_CDTRACK, PP_MISSION_COMPLETE_MUSIC);
 	}
 
@@ -815,7 +824,7 @@ G_SetStats(edict_t *ent)
 	}
 	if (ent->client->base.mode == BASE_MENU || ent->client->base.mode == BASE_LOCKER)
 		stats[STAT_LAYOUTS] = LAYOUT_QUARTERMASTER | LAYOUT_LOCAL_SHOP;
-	else if (ent->client->base.mode == BASE_RUN || ent->client->base.hint)
+	else if (ent->client->base.mode == BASE_RUN || ent->client->base.hint[0])
 		stats[STAT_LAYOUTS] |= 1;
 
 	/* frags */

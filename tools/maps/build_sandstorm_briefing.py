@@ -194,7 +194,7 @@ def layout(last_frame):
     point('info_player_intermission', (152,-123,66), angles='7 135 0')
     point('trigger_always', target='briefing_arrival', delay=1)
     point('target_help', targetname='briefing_arrival', spawnflags=1,
-          message='Use a footlocker for Quartermaster. Turn left for training or right to meet the General.')
+          message='Leave the barracks and turn right to meet the General at the map table. Training and shopping are optional.')
     point('trigger_once', brush=box((-154,-119,0),(154,-68,112),'briefing/steel'),
           target='briefing_start', killtarget='briefing_arrival')
     point('target_help', targetname='briefing_start', spawnflags=1,

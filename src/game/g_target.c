@@ -888,7 +888,7 @@ platoon_intermission_use(edict_t *self, edict_t *other, edict_t *activator)
 	}
 	/* Let the extraction finish before opening the Quartermaster. */
 	level.intermissiontime = level.time + duration;
-	if (level.intermission_state != INTERMISSION_QUARTERMASTER)
+	if (level.intermission_state == INTERMISSION_WAITING)
 	{
 		/* The normal any-button exit adds five seconds in ClientThink. */
 		level.intermissiontime -= 5;

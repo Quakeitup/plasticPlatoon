@@ -1095,12 +1095,14 @@ SCR_TouchPics(void)
 	}
 }
 
+static void SCR_BaseHint(char *layout, const frame_t *frame, int left, int top, int width, int height);
+
 static void
-SCR_BaseOverlay(char *layout, int left, int top, int width, int height, qboolean hint)
+SCR_RangeHUD(char *layout, int left, int top, int width, int height)
 {
 	int glyph = Q_max(1, Q_min(width / 38, height / 28));
-	int y = top + (hint ? height * 3 / 4 : glyph);
-	for (int i = 0; i < (hint ? 1 : 2); ++i)
+	int y = top + glyph;
+	for (int i = 0; i < 2; ++i)
 	{
 		char line[35];
 		Q_strlcpy(line, COM_Parse(&layout), sizeof(line));
@@ -1137,9 +1139,14 @@ SCR_ExecuteViewportLayout(char *s, const frame_t *frame, int playernum,
 		return;
 	}
 
-	if (!strncmp(s, "rangehud ", 9) || !strncmp(s, "basehint ", 9))
+	if (!strncmp(s, "basehint ", 9))
 	{
-		SCR_BaseOverlay(s + 9, left, top, width, height, s[0] == 'b');
+		SCR_BaseHint(s + 9, frame, left, top, width, height);
+		return;
+	}
+	if (!strncmp(s, "rangehud ", 9))
+	{
+		SCR_RangeHUD(s + 9, left, top, width, height);
 		return;
 	}
 
@@ -3065,7 +3072,21 @@ SCR_DrawQuartermasterPanel(const quartermaster_panel_t *panel, const cl_qm_purch
 
 		SCR_QMText(&canvas, 302 - ready_width * 8, 210, squad, ready_width, 1.0f, true);
 	}
-	SCR_QMText(&canvas, 20, 222, panel->feedback, 36, 1.0f, true);
+	if (panel->campaign_tabs && !strncmp(panel->feedback, QM_SELECT_HINT, sizeof(QM_SELECT_HINT) - 1))
+	{
+#ifdef PP_VR
+		const char *key = "[A]";
+#else
+		const char *key = gamepad ? "[A]" : "[Enter]";
+#endif
+		const char *action = panel->feedback + sizeof(QM_SELECT_HINT) - 1;
+		SCR_QMFill(&canvas, 12, 220, 296, 11, PP_UI_FOCUS);
+		SCR_QMFill(&canvas, 12, 220, 2, 11, PP_UI_BRASS);
+		SCR_QMText(&canvas, 20, 222, key, 7, 1.0f, true);
+		SCR_QMText(&canvas, 28 + 8 * strlen(key), 222, action, 30, .9375f, false);
+	}
+	else
+		SCR_QMText(&canvas, 20, 222, panel->feedback, 36, 1.0f, true);
 #ifdef PP_VR
 	const char *controls = panel->locker || panel->live ? "GRIPS TABS  A SELECT B BACK" :
 		panel->respawn ? "GRIPS TABS  A SELECT B BACK MENU SPAWN" :
@@ -4356,6 +4377,7 @@ SCR_DrawRangeAward(char *data, quartermaster_canvas_t c, unsigned int age, qbool
 	SCR_QMFill(&c, 16, 181, 288, 29, PP_UI_ROW);
 	SCR_QMFill(&c, 16, 181, 3, 29, color);
 	SCR_QMPicture(&c, 25, 185, 21, 21, "i_sprues.png");
+	const char *status = COM_Parse(&data);
 	if (paid)
 	{
 		Draw_SetUIOpacity(reward);
@@ -4363,7 +4385,13 @@ SCR_DrawRangeAward(char *data, quartermaster_canvas_t c, unsigned int age, qbool
 		Draw_SetUIOpacity(1.f);
 	}
 	else
-		SCR_QMText(&c, 52, 192, COM_Parse(&data), 16, .875f, true);
+		SCR_QMText(&c, 52, 192, status, 16, .875f, true);
+	const char *unlock = COM_Parse(&data);
+	if (*unlock)
+	{
+		SCR_QMFill(&c, 16, 167, 288, 12, PP_UI_FOCUS);
+		SCR_QMText(&c, 160 - 4 * Q_min(36, (int)strlen(unlock)), 169, unlock, 36, 1, true);
+	}
 	const char *total = va("BALANCE %d", balance - paid + credited);
 	SCR_QMText(&c, 295 - 7*(int)strlen(total), 192, total, 18, .875f, false);
 	SCR_QMText(&c, gamepad ? 80 : 56, 218, gamepad ? "A CONTINUE    B EXIT" :
@@ -5026,6 +5054,46 @@ SCR_TipKeyName(int key)
 			}
 			return key >= K_JOY_FIRST_BTN ? Key_KeynumToString_Joy(key) : Key_KeynumToString(key);
 	}
+}
+
+/* Keep the next destination above the sight line and optional actions
+ * below it. Use the binding of the person standing at this station. */
+static void
+SCR_BaseHint(char *layout, const frame_t *frame, int left, int top, int width, int height)
+{
+	quartermaster_canvas_t c = SCR_RangeCanvas(left, top, width, height);
+	char title[37], detail[37], prompt[48];
+	Q_strlcpy(title, COM_Parse(&layout), sizeof(title));
+	Q_strlcpy(detail, COM_Parse(&layout), sizeof(detail));
+	const char *action = COM_Parse(&layout);
+	int w = 8 * Q_max((int)strlen(title), (int)strlen(detail)) + 16;
+	int x = (320 - w) / 2;
+	int h = detail[0] ? 30 : 17;
+	SCR_QMFill(&c, x, 32, w, h, PP_UI_SURFACE);
+	SCR_QMFill(&c, x, 32, 2, h, PP_UI_BRASS);
+	SCR_QMText(&c, x + 8, 37, title, 36, 1, true);
+	SCR_QMText(&c, x + 8, 50, detail, 36, 1, false);
+	if (!*action)
+		return;
+
+	const ss_local_player_t *slot = NULL;
+	for (int i = 0; i < SS_MAX_LOCAL_PLAYERS; ++i)
+	{
+		const ss_local_player_t *s = SS_GetSlot(i);
+		if (s && s->active && frame == (i ? &s->frame : &cl.frame))
+		{
+			slot = s;
+			break;
+		}
+	}
+	qboolean pad = slot ? slot->device_index >= 2 : Key_UsingGamepad();
+	int key = SCR_TipBindingKey(slot, pad, "+use", pad ? K_BTN_WEST : 'e');
+	const char *use = SCR_UsingGameBirdControls(pad) ? "Mod" : key < 0 ? "Use" : SCR_TipKeyName(key);
+	Com_sprintf(prompt, sizeof(prompt), "[%s] %s", use, action);
+	w = Q_min(36, (int)strlen(prompt)) * 8 + 16;
+	x = (320 - w) / 2;
+	SCR_QMFill(&c, x, 164, w, 17, PP_UI_SURFACE);
+	SCR_QMText(&c, x + 8, 169, prompt, 36, 1, true);
 }
 
 /* Climbing Claw has no mutation slot. Show its own small status line

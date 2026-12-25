@@ -394,6 +394,17 @@ static void test_loadout(void)
 
 static void test_campaign_shop(void)
 {
+    char hint[] = "qmup 00000 xv 16 yv 32 string2 \"100 Sprues\" "
+        "yv 78 string2 \"> Reinforced Body        0>I     100\" "
+        "yv 206 string \"Select to buy +25 max HP for 100 Sprues\" qmweapons qmkit ";
+    check_bounds = check_range_bounds = true;
+    for (int pad = 0; pad <= 1; ++pad)
+    {
+        setup(240, 240);
+        SCR_QMDrawMenu(hint, &cl.qm_purchase, 0, 0, 240, 240, false, pad);
+        assert(strstr(rendered_text, pad ? "[A]" : "[Enter]"));
+        assert(strstr(rendered_text, "buy +25 max HP for 100 Sprues"));
+    }
     char perks[] = "qmcapperks xv 16 yv 32 string2 \"175 Sprues\" "
         "yv 61 string2 \"PERKS 2/3       RANK         COST\" "
         "yv 78 string \"  Crackshot      I   EQUIPPED  75\" "
@@ -816,6 +827,20 @@ int main(void)
     test_respawn_shop();
     setup(240, 240);
     check_bounds = check_range_bounds = true;
+    char hint[] = "\"Meet the General\" \"Leave the barracks and turn right\" \"Shop with Sprues\"";
+    keybindings['f'] = "+use";
+    SCR_BaseHint(hint, &cl.frame, 0, 0, 240, 240);
+    assert(strstr(rendered_text, "Meet the General") && strstr(rendered_text, "turn right"));
+    assert(strstr(rendered_text, "[F] Shop with Sprues"));
+    keybindings['f'] = NULL;
+    setup(240, 240);
+    guest.active = true;
+    guest.device_index = 2;
+    SCR_BaseHint(hint, &guest.frame, 0, 0, 240, 240);
+    assert(strstr(rendered_text, "[Mod] Shop with Sprues"));
+    guest.active = false;
+    guest.device_index = 0;
+    setup(240, 240);
     char range[] = "2 \"Double Barrel Shotgun\" \"Recruit / MEDIUM\" \"GOLD   910 PTS   12.5s\" "
         "\"EASY    Scatter line    4 HIT 32s\" \"MEDIUM  Pop ups    5 HIT 28s\" "
         "\"HARD    Double take    6 HIT 24s\" \"Set the first score\" \"Silver 670   /   Gold 850\" "
@@ -826,7 +851,8 @@ int main(void)
     assert(strstr(rendered_text, "YOUR BEST  NONE") && strstr(rendered_text, "GOLD +25 SPRUES"));
     assert(range_badges[2] == 91 && range_badges[1] == 111 && !range_badges[0]);
     setup(240, 240);
-    char award[] = "rangeaward 2 977 1 25 125 \"Double Barrel Shotgun / MEDIUM\" \"3.6s\" \"100%\" \"4 HITS   0 MISSES\"";
+    char award[] = "rangeaward 2 977 1 25 125 \"Double Barrel Shotgun / MEDIUM\" \"3.6s\" \"100%\" \"4 HITS   0 MISSES\" "
+        "\"GOLD CLAIMED\" \"Unlocked Bays 07 to 10\"";
     cls.realtime = 700;
     SCR_QuartermasterPurchase(award, &cl.qm_purchase);
     assert(cl.qm_purchase.start_time == 700);
@@ -835,6 +861,7 @@ int main(void)
     assert(strstr(rendered_text, "977 PTS") && strstr(rendered_text, "NEW DRILL RECORD"));
     assert(strstr(rendered_text, "100%") && strstr(rendered_text, "+25 SPRUES"));
     assert(strstr(rendered_text, "BALANCE 125") && strstr(rendered_text, "A CONTINUE"));
+    assert(strstr(rendered_text, "Unlocked Bays 07 to 10"));
     setup(480, 270);
     char repeat[] = "1 777 0 0 125 \"Shotgun / EASY\" \"5.2s\" \"80%\" \"4 HITS   1 MISS\" \"73 PTS TO GOLD\"";
     SCR_DrawRangeAward(repeat, SCR_RangeCanvas(0, 0, 480, 270), 285, false);

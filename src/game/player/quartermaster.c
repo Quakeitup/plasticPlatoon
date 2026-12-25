@@ -2233,6 +2233,61 @@ QM_SendLayout(edict_t *ent, int upgrade_cost)
 static void QM_Move(quartermaster_t *shop, int rows, int direction, int page);
 static void QM_Tab(edict_t *ent, int index, int direction);
 
+/* Prefer a lasting upgrade. A small wallet can still cover a partial refill.
+ * Use ordinary shop feedback so browsing or selecting dismisses the hint. */
+static void
+QM_SuggestPurchase(edict_t *ent)
+{
+	gclient_t *client = ent->client;
+	quartermaster_t *shop = &client->quartermaster;
+	int balance = shop->progress.sprues;
+	unsigned int seen = 1u << PP_TIP_CAMPAIGN_SHOP;
+	if (balance <= 0 || (client->tips_seen & seen) || !QM_IsPlayer(ent))
+		return;
+
+	for (int i = 0; i < QM_UPGRADE_COUNT; ++i)
+	{
+		int tier = QM_Tier(client, i);
+		if (tier == QM_MaxTier(i) || QM_UpgradePrice(i, tier) > balance)
+			continue;
+		shop->row = i;
+		Com_sprintf(shop->feedback, sizeof(shop->feedback), QM_SELECT_HINT "buy %s for %d Sprues",
+			i == QM_HEALTH ? va("+%d max HP", QM_STAT_STEP) : "a tier", QM_UpgradePrice(i, tier));
+		client->tips_seen |= seen;
+		return;
+	}
+
+	int refills[QM_RESUPPLY_COUNT];
+	int rows = QM_ResupplyRows(ent, refills);
+	for (int i = 0; i < rows; ++i)
+	{
+		quartermaster_refill_t refill = QM_Refill(ent, refills[i]);
+		if (!refill.amount || refill.price > balance)
+			continue;
+		shop->page = QM_PAGE_RESUPPLY;
+		shop->row = i;
+		Com_sprintf(shop->feedback, sizeof(shop->feedback), QM_SELECT_HINT "buy +%d %s for %d Sprue%s",
+			refill.amount, refill.ammo ? "ammo" : refill.name, refill.price, refill.price == 1 ? "" : "s");
+		client->tips_seen |= seen;
+		return;
+	}
+
+	/* With full supplies a perk may be the only affordable purchase.
+	 * Selecting its row opens the actions menu without buying anything. */
+	for (int i = 0; i < ARRLEN(campaign_perks); ++i)
+	{
+		int rank = client->campaign.rank[campaign_perks[i]];
+		if (rank >= ARRLEN(campaign_prices) || campaign_prices[rank] > balance)
+			continue;
+		shop->page = QM_PAGE_CAMPAIGN_PERKS;
+		shop->row = i;
+		Com_sprintf(shop->feedback, sizeof(shop->feedback), QM_SELECT_HINT "view a %d-Sprue perk",
+			campaign_prices[rank]);
+		client->tips_seen |= seen;
+		return;
+	}
+}
+
 static void
 QM_ResetShop(edict_t *ent)
 {
@@ -2249,6 +2304,8 @@ QM_ResetShop(edict_t *ent)
 	else if (QM_Campaign())
 		Campaign_InitClient(ent->client);
 	QM_Tab(ent, 0, 0);
+	if (QM_Campaign())
+		QM_SuggestPurchase(ent);
 	/* Start on the current side without changing the numbered shortcuts. */
 	if (DM_IsZombie(ent))
 	{

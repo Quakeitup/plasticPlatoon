@@ -7,7 +7,7 @@ The [player guide](../../README.md#campaign-perks) describes the playable
 version. All six perks and both personal ultimates are available at the first
 locker, including Combat Diver for maps with water. Hard Shell starts equipped.
 See the [hook lane](../../maps/README-quartermaster-test.md) and
-[field radio](../../maps/README-swing-extraction.md) for authoring examples.
+[field radio tests](../../tests/sandstorm/campaign_radio.inc) for authoring examples.
 Parachutes and Sticky Boots are reserved for a future vertical mission.
 
 The checklist below records the original milestones. Remaining playtests
@@ -25,7 +25,8 @@ ammunition can still complete every required objective.
 | Green Army Base | Open a footlocker. Choose **Crackshot I** or **Field Medic I** for one slot. Both are free to own. Start with Field Medic equipped if the locker is skipped. | Give everyone a build before the first fight, even with zero Sprues. |
 | Garden Infiltration | Try the perk in the opening fights. Finish the breach to open slot two in the Mission Complete shop. | Preserve the pistol and shotgun lessons and reward exploration. |
 | Sandbox Assault | Bring two perks. Recover and extract the printer manual to open slot three at the next shop. | Choose between improving a favorite perk and buying a new one. |
-| Swing Extraction | Bring up to three perks to the defense and helicopter fight. | Let the player use their strongest build before the demo ends. |
+| Swing Extraction | Bring up to three perks to the defense and helicopter fight. | Let the player use their strongest build before returning to base. |
+| Green Army Base after extraction | Spend Sprues, train or take Deploy to finish the demo. | Give the squad a break after the three-mission set. |
 
 For example, two players leaving Garden with 100 Sprues each could make
 different choices. One buys Crackshot II for 75 and pairs it with Field Medic I.
@@ -39,7 +40,7 @@ Body I and equip both free perks.
   as tab 4 at the [barracks lockers](../../maps/README-sandstorm.md#green-army-base)
   and [Mission Complete](../../README.md#mission-complete-quartermaster).
   Keep shortcuts 1–3, controller navigation, private **Close** at base and the
-  squad **Ready** check after missions. No swapping during combat.
+  squad **Ready** check between missions within the set. No swapping during combat.
 - Show slots, wallet, equipped marks, current effect, next effect and price.
   Selecting a perk opens explicit **Buy / Upgrade**, **Equip / Remove** and
   **Back** actions. When full, let the player choose which slot to replace.
@@ -102,7 +103,7 @@ Only maps with explicit authoring enable new abilities.
 | Equipment | Author controls | First use |
 | --- | --- | --- |
 | Grappling Hook | Marked launch area and matching anchor surfaces | Optional elevated cache with a walkable return in the Quartermaster test range |
-| Air Support | Radio, enabled encounter, legal impact area and shared call count | Prototype one optional pass during Swing's second infantry wave |
+| Air Support | Radio, enabled encounter, legal impact area and shared call count | Test fixture only. Swing Extraction uses no radio. |
 | Parachute / Sticky Boots | Designated drop or climb section, with a safe end | Future vertical mission |
 | Tank / Jeep / Helicopter | Existing placed vehicles, room to maneuver, dismount and recovery points | Vehicle ranges, then a purpose-built mission |
 
@@ -130,7 +131,13 @@ Only maps with explicit authoring enable new abilities.
 
 ### Air Support and ultimates
 
-Air Support is a **shared mission call**. Using the marked radio enters
+The field radio prototype is available for custom missions. Place a
+`misc_platoon_radio` point 15 units above ground with a unique `targetname`.
+Set `move_origin` and `distance` to the center and radius of the strike area.
+Target the radio to open access and use `killtarget` to close it. Players
+need line of sight within 96 units. The squad shares `count` calls (default one).
+
+Using the marked radio enters
 targeting. Show the impact line and remaining calls. Fire confirms and
 Use cancels. Share the server query for preview and execution. Check the active
 wave, clear overhead path and every bomb's blast area. Reject unsafe passes
@@ -211,7 +218,9 @@ Keep vehicle summons out of the catalog.
 
 Run the full route from base to end card solo, with two LAN clients and with
 two and four local players. Verify Garden's barrel breach, Sandbox's one-player
-manual extraction and Swing's all-survivor rally. Run once with no perks or
+manual extraction and Swing's all-survivor rally. Check that the flight
+returns everyone to the barracks with their wallets and medals, that the
+briefing stays silent and that Deploy ends the demo. Run once with no perks or
 optional gear. Use the [current Garden route](../../maps/garden-infiltration-level-design.md)
 and check the packaged BSPs. The standalone `pp_sandstorm` radio mission is
 a separate test case.

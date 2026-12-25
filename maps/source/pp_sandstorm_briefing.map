@@ -8844,7 +8844,7 @@
 "classname" "target_help"
 "targetname" "briefing_arrival"
 "spawnflags" "1"
-"message" "Use a footlocker for Quartermaster. Turn left for training or right to meet the General."
+"message" "Leave the barracks and turn right to meet the General at the map table. Training and shopping are optional."
 }
 {
 "classname" "trigger_once"

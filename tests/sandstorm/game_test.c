@@ -789,6 +789,7 @@ static void test_quartermaster(const char *path)
     assert(game.clients[0].range_progress.earned[bay][2] == 5);
     assert(game.clients[1].range_progress.earned[bay][2] == 0);
     assert(game.clients[0].quartermaster.progress.sprues == 67);
+    assert(game.clients[0].tips_seen & (1u << PP_TIP_CAMPAIGN_SHOP));
     assert(game.clients[0].pers.health == 200 && game.clients[0].pers.max_health == 200);
     assert(game.clients[1].quartermaster.progress.tier[QM_BANDOLIER] == 1);
     assert(game.clients[1].quartermaster.progress.tier[QM_ARMOR] == 1);
@@ -3378,6 +3379,89 @@ static void test_bot_orders(void)
     puts("Bot flag roles, hill support, Survival regrouping and zombie pursuit passed");
 }
 
+static char base_command[128];
+static void capture_base_command(char *command)
+{
+    Q_strlcpy(base_command, command, sizeof(base_command));
+}
+
+static void test_base_route(void)
+{
+    reset();
+    strcpy(level.mapname, BASE_MAP);
+    edict_t *first = &g_edicts[1], *locker = G_Spawn();
+    locker->classname = "misc_base_station";
+    VectorSet(first->s.origin, -536, -794, 25);
+    VectorSet(locker->s.origin, -476, -758, 30);
+    Base_Frame(first);
+    assert(strstr(layouts[1], "Meet the General") && strstr(layouts[1], "turn right"));
+    assert(strstr(layouts[1], "Shop with Sprues") && !layouts[2][0]);
+    layouts[1][0] = 0;
+    Base_Frame(first);
+    assert(!layouts[1][0]); /* No reliable message spam. */
+    first->s.origin[1] = -320;
+    Base_Frame(first);
+    assert(strstr(layouts[1], "left to train") && !strstr(layouts[1], "Shop"));
+    first->s.origin[0] = -300;
+    Base_Frame(first);
+    assert(strstr(layouts[1], "gold line"));
+    VectorSet(first->s.origin, 0, -170, 25);
+    Base_Frame(first);
+    assert(strstr(layouts[1], "map table"));
+    first->client->showhelp = true;
+    Base_Frame(first);
+    assert(!first->client->base.hint[0]);
+
+    reset();
+    strcpy(level.mapname, "pp_swing_extraction");
+    G_Spawn()->classname = "info_player_intermission";
+    edict_t *scene = G_Spawn();
+    scene->classname = "target_platoon_intermission";
+    scene->map = "*" PP_DEMO_END_CARD; /* Also handle the previous BSP in a save. */
+    scene->count = 12;
+    SP_target_platoon_intermission(scene);
+    scene->use(scene, first, first);
+    assert(!strcmp(level.changemap, BASE_RETURN) && level.intermissiontime == 22);
+    assert(level.intermission_state == INTERMISSION_RETURN_TO_BASE && !QM_IsOpen());
+    game_import_t imports = gi;
+    imports.AddCommandString = capture_base_command;
+    game_export_t *api = GetGameAPI(&imports);
+    level.framenum = 219;
+    /* Only exercise the server transition, without rendering mock clients. */
+    g_edicts[1].inuse = g_edicts[2].inuse = false;
+    api->RunFrame();
+    assert(!strcmp(base_command, "gamemap \"" BASE_RETURN "\"\n"));
+
+    reset();
+    strcpy(level.mapname, BASE_MAP);
+    strcpy(game.spawnpoint, "debrief");
+    edict_t *spawn = G_Spawn(), *guest = G_Spawn(), *start = G_Spawn(), *door = G_Spawn(), *exit = G_Spawn();
+    spawn->classname = "info_player_start";
+    guest->classname = "info_player_coop";
+    start->classname = "trigger_once";
+    start->target = "briefing_start";
+    door->classname = "trigger_relay";
+    door->targetname = "briefing_complete";
+    door->target = "deployment_door";
+    exit->classname = "target_changelevel";
+    exit->targetname = "start_garden_infiltration";
+    exit->map = "pp_garden_infiltration";
+    Base_Init();
+    assert(!strcmp(spawn->targetname, "debrief") && !strcmp(guest->targetname, "debrief"));
+    assert(!start->inuse && !strcmp(door->targetname, "briefing_arrival"));
+    assert(!strcmp(exit->map, "*" PP_DEMO_END_CARD));
+    Base_Frame(first);
+    assert(strstr(layouts[1], "Operation complete") && strstr(layouts[1], "end the demo"));
+    BeginIntermission(exit);
+    assert(level.intermission_state == INTERMISSION_EXIT);
+    g_edicts[1].inuse = g_edicts[2].inuse = false;
+    api->RunFrame();
+    assert(!strcmp(base_command, "gamemap \"*" PP_DEMO_END_CARD "\"\n"));
+    gi.AddCommandString = NULL;
+    game.spawnpoint[0] = 0;
+    puts("Barracks directions, timed extraction, return and final Deploy passed");
+}
+
 static void test_training(void)
 {
     reset();
@@ -3446,6 +3530,7 @@ static void test_training(void)
     Base_Frame(first);
     assert(b->mode == BASE_MENU && b->showing_award && strstr(layouts[1], "3.6s"));
     assert(strstr(layouts[1], "rangeaward 2 977 1 25 25 ") && strstr(layouts[1], "100%"));
+    assert(strstr(layouts[1], "Unlocked SMG, Rifle & Double Barrel"));
     assert(!strcmp(model_names[purchase_sound_index[1]], "briefing/range_award.wav"));
     assert(!purchase_sounds[2] && !second->client->quartermaster.progress.sprues);
     assert(cl->quartermaster.progress.sprues == 25);
@@ -3470,6 +3555,7 @@ static void test_training(void)
         Base_Frame(first);
         assert(b->showing_award && cl->quartermaster.progress.sprues == 25);
         assert(strstr(layouts[1], "GOLD CLAIMED"));
+        assert(!strstr(layouts[1], "Unlocked"));
         if (!i) assert(strstr(layouts[1], "rangeaward 2 977 0 0 25 "));
         Base_Navigate(first, "select");
         assert(strstr(layouts[1], "GOLD CLAIMED\" 2 -1 -1"));
@@ -3552,6 +3638,33 @@ static void test_training_roster(void)
         SP_misc_base_station(station);
         edict_t *plate = station->target_ent;
         usercmd_t use = {.buttons = BUTTON_USE};
+        /* One personal gold in each earlier group, on any difficulty.
+         * Exhaust all bays at every gate before running their normal drills. */
+        int group = item->weapmodel == WEAP_BLASTER || item->weapmodel == WEAP_KNIFE ||
+            item->weapmodel == WEAP_SHOTGUN ? 0 :
+            item->weapmodel == WEAP_MACHINEGUN || item->weapmodel == WEAP_SMG ||
+            item->weapmodel == WEAP_SUPERSHOTGUN ? 1 :
+            item->weapmodel == WEAP_THUNDERHEAD || item->weapmodel == WEAP_CHAINGUN ||
+            item->weapmodel == WEAP_HYPERBLASTER || item->tag == AMMO_PROX_MINES ? 2 : 3;
+        const char *qualifiers[] = {"weapon_knife", "weapon_smg", "ammo_prox_mines"};
+        for (int g = 0; g < group; ++g)
+        {
+            int id = ITEM_INDEX(FindItemByClassname(qualifiers[g]));
+            cl->range_progress.earned[id][g] = 3; /* bronze + silver */
+            Base_Frame(player);
+            assert(strstr(layouts[1], "LOCKED") && strstr(layouts[1], item->pickup_name));
+            cl->buttons = 0;
+            assert(Base_Input(player, &use));
+            assert(cl->base.mode == BASE_IDLE && !cl->base.item && cl->pers.weapon == FindItem("Pistol"));
+            cl->range_progress.earned[id][g] |= 4;
+        }
+        if (group)
+        {
+            Base_Frame(other);
+            assert(strstr(layouts[2], "LOCKED") && !other->client->base.item);
+            other->client->range_progress = cl->range_progress;
+            cl->buttons = 0;
+        }
         assert(Base_Input(player, &use));
         assert(Base_Input(other, &use));
         int limit = 1000, goal = 0;
@@ -3577,6 +3690,7 @@ static void test_training_roster(void)
             }
             Base_Frame(player);
             assert(b->mode == BASE_MENU && b->showing_award && strstr(layouts[1], "rangeaward 2 "));
+            assert((strstr(layouts[1], "Unlocked") != NULL) == (tier == 0 && group < 3));
             assert(cl->quartermaster.progress.sprues == 25*(tier+1));
             assert(cl->range_progress.earned[i][tier] == 4);
             Base_Navigate(player, "select");
@@ -3634,11 +3748,13 @@ int main(int argc, char **argv)
     test_legacy_dropship_media_restore(argv[1]);
     test_outbound_flight_and_camera(argv[1]);
     test_sprue_pickups(argv[1]);
+    test_base_route();
     test_training();
     test_training_roster();
     test_quartermaster(argv[1]);
     test_quartermaster_weapons(argv[1]);
     test_quartermaster_resupply();
+    test_campaign_purchase_hint();
     test_campaign_shop();
     test_campaign_hook();
     test_campaign_radio();

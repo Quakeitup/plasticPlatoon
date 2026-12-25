@@ -142,74 +142,31 @@ R_DrawRotatedPic(float x, float y, float size, float angle, const char *name)
 void
 RE_Draw_CharScaled(int x, int y, int c, float scale)
 {
-	pixel_t	*dest;
-	byte	*source, *pic_pixels;
-	int	drawline;
-	int	row, col, v, iscale, sscale, width, height;
-
-	iscale = (int) scale;
-
-	if (iscale < 1)
+	/* The shop and other HUDs use fractional scales. Sample exactly one
+	 * cell of the 16x16 font atlas at the same output size on both axes. */
+	int side = (int)(8 * scale);
+	if (side < 1 || (c & 127) == 32 || x >= vid_buffer_width || y >= vid_buffer_height ||
+		x <= -side || y <= -side)
 		return;
 
-	c &= 255;
+	int left = Q_max(0, x), right = Q_min(vid_buffer_width, x + side);
+	int top = Q_max(0, y), bottom = Q_min(vid_buffer_height, y + side);
+	int width = 16 * side, height = width;
+	const byte *pixels = Get_BestImageSize(draw_chars, &width, &height);
+	int cell_w = width / 16, cell_h = height / 16;
+	pixels += ((c & 255) >> 4) * cell_h * width + (c & 15) * cell_w;
 
-	if ((c&127) == 32)
-		return;
-
-	if (y <= -8)
-		return;	// totally off screen
-
-	if ( ( y + 8 ) > vid_buffer_height )	// status text was missing in sw...
-		return;
-
-	row = c>>4;
-	col = c&15;
-
-	width = draw_chars->asset_width * iscale;
-	height = draw_chars->asset_height * iscale;
-	pic_pixels = Get_BestImageSize(draw_chars, &width, &height);
-
-	sscale = width / draw_chars->asset_width;
-	pic_pixels += ((row<<10) * sscale + (col<<3)) * sscale;
-
-	if (y < 0)
-	{	// clipped
-		drawline = 8 + y;
-		pic_pixels -= width * y * sscale;
-		y = 0;
-	}
-	else
-		drawline = 8;
-
-	dest = vid_buffer + y * vid_buffer_width + x;
-
-	// clipped last lines
-	if ((y + iscale * (drawline + 1)) > vid_buffer_height)
+	VID_DamageBuffer(left, top);
+	VID_DamageBuffer(right, bottom);
+	for (int v = top; v < bottom; ++v)
 	{
-		drawline = (vid_buffer_height - y) / scale;
-	}
-
-	VID_DamageBuffer(x, y);
-	VID_DamageBuffer(x + (scale * 8), y + (scale * drawline));
-
-	drawline = drawline * scale;
-
-	for (v=0 ; v < drawline; v++, dest += vid_buffer_width)
-	{
-		int f, fstep, u;
-		int sv = v * height / (iscale * draw_chars->asset_height);
-		source = pic_pixels + sv * width;
-		f = 0;
-		fstep = (width << SHIFT16XYZ) / (scale * draw_chars->asset_width);
-		for (u=0 ; u < (8 * iscale) ; u++)
+		const byte *source = pixels + ((v - y) * cell_h / side) * width;
+		pixel_t *dest = vid_buffer + v * vid_buffer_width;
+		for (int u = left; u < right; ++u)
 		{
-			if (source[f>>16] != TRANSPARENT_COLOR &&
-				(ui_opacity == 16 || Draw_UIPixelVisible(x + u, y + v)))
-			{
-				dest[u] = source[f>>16];
-			}
-			f += fstep;
+			byte pixel = source[(u - x) * cell_w / side];
+			if (pixel != TRANSPARENT_COLOR && (ui_opacity == 16 || Draw_UIPixelVisible(u, v)))
+				dest[u] = pixel;
 		}
 	}
 }

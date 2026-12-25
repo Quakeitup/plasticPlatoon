@@ -424,6 +424,9 @@ CheckRedeploy(void)
 	{
 		edict_t *ent = i == 0 ? patient : third;
 		usercmd_t up = {.forwardmove = 200};
+		/* The first affordable purchase may start on a different row.
+		 * From the top of Upgrades, Up wraps to Ready. */
+		QM_Shortcut(ent, "1");
 		Input(ent, 0);
 		ClientThink(ent, &up);
 		Input(ent, BUTTON_ATTACK);

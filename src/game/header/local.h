@@ -332,7 +332,8 @@ enum
 	INTERMISSION_WAITING,
 	INTERMISSION_EXIT,
 	INTERMISSION_QUARTERMASTER,
-	INTERMISSION_DM_AWARDS
+	INTERMISSION_DM_AWARDS,
+	INTERMISSION_RETURN_TO_BASE
 };
 
 #define DM_SHOP_DURATION 45
@@ -1020,6 +1021,9 @@ void QM_CollectionStatus(const gclient_t *client, char *status);
 void Progress_BagLayout(edict_t *player, int seconds);
 
 /* Green Army base */
+#define BASE_MAP "pp_sandstorm_briefing"
+#define BASE_RETURN "*" BASE_MAP "$debrief"
+void Base_Init(void);
 void SP_misc_base_station(edict_t *station);
 qboolean Base_Input(edict_t *player, usercmd_t *cmd);
 void Base_Frame(edict_t *player);
@@ -1443,7 +1447,8 @@ typedef struct
 {
 	base_mode_t mode;
 	qboolean showing_award;
-	edict_t *station, *hint;
+	edict_t *station;
+	char hint[192]; /* Last private directions sent to this viewport. */
 	gitem_t *item;
 	int difficulty, start, limit, goal, wave_start;
 	int hits, shots, points, last_points, feedback_until;

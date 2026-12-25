@@ -894,6 +894,7 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 
 	G_FindTeams();
 	Campaign_LinkHooks();
+	Base_Init();
 
 	PlayerTrail_Init();
 	MissionLog_LevelStart();

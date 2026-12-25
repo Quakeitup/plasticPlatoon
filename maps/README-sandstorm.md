@@ -11,6 +11,9 @@ enter `map pp_sandstorm`.
 Choose New Game to start in the four-bed barracks. You can also use
 `exec sandstorm_briefing_solo.cfg` or `exec sandstorm_briefing_coop.cfg`.
 In a local split-screen co-op session, use `map pp_sandstorm_briefing`.
+To start the campaign, leave the barracks and turn right. Follow the gold
+line to the briefing room and walk up to the General's map table.
+Shopping and training are optional.
 
 Press **Use** (E or the west face button by default) beside any footlocker
 to open your Quartermaster. Purchases use your existing Sprues. Closing the
@@ -18,8 +21,18 @@ shop returns you to the barracks immediately. Other players can keep moving.
 
 ### Training wing
 
-Leave the barracks and turn left at the signs. Each of the 15 bays has a
-stationary display on the table. Use it to see the best run for that weapon
+Leave the barracks and turn left at the signs. Earn **one gold** on any
+difficulty with any weapon in a group to open the next group. Each player
+unlocks bays with their own campaign medals. The locks apply only to the range.
+
+| Bays | Weapons | Opens after |
+| --- | --- | --- |
+| 01, 02, 04 | Pistol, Knife, Shotgun | Available at the start |
+| 03, 05, 06 | SMG, Rifle, Double Barrel | Gold in 01, 02 or 04 |
+| 07–10 | Heavy Machinegun, Thunderhead, Flamethrower, Proximity Mines | Gold in 03, 05 or 06 |
+| 11–15 | Grenade Launcher, Hand Grenades, Sniper Rifle, Mortar Cannon, Rocket Launcher | Gold in 07–10 |
+
+Each bay has a display on the table. Use it to see the best run for that weapon
 and the record for the selected difficulty. Choose Easy, Medium or Hard with
 the arrow keys or D-pad and confirm with Enter or A. Escape or B closes the
 menu. Each bay supports one active player, so squadmates can take different
@@ -56,6 +69,11 @@ stage starts in the garden and leads to the sandbox breach. Once he finishes,
 the objective updates and the Deploy door opens. Walk through it to enter
 `pp_garden_infiltration`. Loading a save made during the briefing replays the
 performance from the beginning.
+
+After [Swing Extraction](README-swing-extraction.md), the squad returns to
+the barracks with the Deploy door open. Use the footlockers and training
+wing again or take the right turn and walk through Deploy to end the demo.
+The General skips the briefing on this visit.
 
 The editable map is `maps/source/pp_sandstorm_briefing.map`. The mission pack
 `baseq2/operation-sandstorm-briefing.pk3` contains the compiled level, diagrams,

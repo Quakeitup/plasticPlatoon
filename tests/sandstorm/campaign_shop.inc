@@ -1,3 +1,61 @@
+static void test_campaign_purchase_hint(void)
+{
+    reset();
+    coop->value = 1;
+    edict_t *first = &g_edicts[1], *second = &g_edicts[2];
+    quartermaster_t *shop = &first->client->quartermaster;
+    unsigned int seen = 1u << PP_TIP_CAMPAIGN_SHOP;
+    strcpy(level.mapname, "pp_sandstorm_briefing");
+    QM_OpenLocker(first);
+    assert(!strstr(layouts[1], QM_SELECT_HINT) && !(first->client->tips_seen & seen));
+    QM_Shortcut(first, "close");
+
+    /* Skip a full health row and consider the price of a partial refill. */
+    QM_AddArmor(first, 95);
+    shop->progress.sprues = 2;
+    QM_OpenLocker(first);
+    assert(!strstr(layouts[1], QM_SELECT_HINT) && !(first->client->tips_seen & seen));
+    QM_Shortcut(first, "close");
+    shop->progress.sprues = 3;
+    QM_OpenLocker(first);
+    assert(strstr(layouts[1], "> Armor") && strstr(layouts[1], "Select to buy +5 Armor for 3 Sprues"));
+    assert(shop->progress.sprues == 3 && QM_ArmorPoints(first) == 95 && !layouts[2][0]);
+    QM_Shortcut(first, "select");
+    QM_LockerFrame(first);
+    assert(!strstr(layouts[1], QM_SELECT_HINT) && strstr(layouts[1], "Resupply received"));
+    assert(!shop->progress.sprues && QM_ArmorPoints(first) == 100);
+    QM_Shortcut(first, "close");
+
+    /* Each soldier's first affordable visit is independent. */
+    strcpy(level.mapname, "pp_garden_infiltration");
+    shop->progress.sprues = second->client->quartermaster.progress.sprues = 100;
+    G_Spawn()->classname = "info_player_intermission";
+    edict_t *exit = G_Spawn();
+    exit->map = "pp_sandbox_assault";
+    BeginIntermission(exit);
+    assert(!QM_Frame() && !strstr(layouts[1], QM_SELECT_HINT));
+    assert(strstr(layouts[2], "> Reinforced Body") && strstr(layouts[2], "Select to buy +25 max HP for 100 Sprues"));
+    QM_Shortcut(second, "down");
+    assert(!QM_Frame() && !strstr(layouts[2], QM_SELECT_HINT));
+    QM_Shortcut(second, "ready");
+    QM_Shortcut(first, "ready");
+    assert(QM_Frame() && second->client->quartermaster.progress.sprues == 100);
+    assert(!purchase_sounds[2] && second->max_health == 100);
+
+    reset();
+    coop->value = 0;
+    strcpy(level.mapname, "pp_sandstorm_briefing");
+    QM_AddArmor(first, 100);
+    shop->progress.sprues = 50;
+    QM_OpenLocker(first);
+    assert(strstr(layouts[1], "> Salvage") && strstr(layouts[1], "view a 50-Sprue perk"));
+    QM_Shortcut(first, "select");
+    QM_LockerFrame(first);
+    assert(strstr(layouts[1], "> Buy rank I") && shop->progress.sprues == 50);
+    QM_Shortcut(first, "select");
+    assert(first->client->campaign.rank[CP_SALVAGE] == 1 && !shop->progress.sprues);
+}
+
 /* Exercise the same commands used by the footlockers and Mission Complete. */
 static void test_campaign_shop(void)
 {

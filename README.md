@@ -33,11 +33,12 @@ make -j4 all
 The PC launcher opens the main menu in borderless fullscreen at your desktop
 resolution. Use `./release/play-portable.sh` to launch with your saved display
 settings. Choose **New game / saves → Medium** to start in the
-[Green Army barracks](maps/README-sandstorm.md#green-army-base). Use a
-footlocker to visit the Quartermaster. Take the left turn for training or
-the right turn for the Operation Sandstorm briefing. Approach the war table
-to hear the General. When he finishes, walk through
-the Deploy door to enter Level 1, `pp_garden_infiltration`.
+[Green Army barracks](maps/README-sandstorm.md#green-army-base). Leave the
+barracks, turn right and approach the map table to hear the General. When
+he finishes, walk through the Deploy door to enter Garden Infiltration.
+You can also shop at a footlocker or turn left to train. Earn gold with
+the Knife, Pistol or Shotgun on any difficulty to unlock the next three
+[training bays](maps/README-sandstorm.md#training-wing).
 The game uses only its own data
 directory and keeps settings and saves in `release/baseq2`. Copy the entire `release` folder
 to another compatible machine. No numbered Quake II PAKs are release inputs.
@@ -45,9 +46,10 @@ Packaging creates original palette, font, menus, HUD, player icons and support
 sounds, and includes all `baseq2/operation-*.pk3` mission packs. The generated
 interface and support sounds are provisional artwork.
 
-The demo ends after Swing Extraction and the Quartermaster. Its eight-second
-end card uses `baseq2/pics/demo_complete.png`. Replace that PNG and rebuild the
-asset pack to change the image.
+After the third mission, Swing Extraction, the squad returns to the barracks.
+Shop or train as long as you like. Walk through Deploy to finish the demo.
+The eight-second end card uses `baseq2/pics/demo_complete.png`. Replace that
+PNG and rebuild the asset pack to change the image.
 
 To build the Linux x86-64 demo archive and its matching source archive from
 a Git checkout, run `python3 tools/assets/package_linux_demo.py --version 0.1`.
@@ -494,9 +496,15 @@ previous shot (`cl_predict_gun 0` turns that part off).
 ## Mission Complete Quartermaster
 
 In solo and co-op, open a footlocker at Green Army Base or shop at Mission
-Complete. Each soldier has their own wallet, upgrades and loadout. Placed
+Complete after Garden Infiltration and Sandbox Assault. Each soldier has
+their own wallet, upgrades and loadout. Placed
 Sprue packs and secrets pay the whole squad. Loose Sprues dropped by enemies
 go to whoever collects them. The amber frame in the HUD shows your balance.
+
+The first time you can afford a purchase, the Quartermaster highlights a
+suggestion and shows its price. With 100 Sprues, try **Reinforced Body** for
+25 more maximum HP. Press **Enter** or **A** to follow the prompt, or move
+to another row to dismiss it. You can save your Sprues for a later mission.
 
 At the Quartermaster, use Up/Down or forward/back to select a row. Use A/D,
 Left/Right, or Jump to cycle tabs. Keys **1–5** open **Upgrades**,
@@ -558,11 +566,7 @@ ranks with empty loadout slots so you can choose your build at the next shop.
 Mission equipment is free and takes no perk slots. At the
 [Quartermaster test range](maps/README-quartermaster-test.md), stand on
 the **A** tile beyond the blue arch and tap **Use** while aiming at the
-matching wall marker to grapple to the cache. During the second wave in
-[Swing Extraction](maps/README-swing-extraction.md), the squad shares one
-Air Support call. Tap **Use** at the green radio, aim at open ground and
-press **Fire** to confirm. A red X means the pass is unsafe. Tap **Use**
-again or walk away to cancel. Both routes work without using the gear.
+matching wall marker to grapple to the cache.
 Vehicles remain under the level designer's control.
 
 ### Pickups and test range

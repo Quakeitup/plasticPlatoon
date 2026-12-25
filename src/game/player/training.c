@@ -81,6 +81,62 @@ BestMedal(byte earned)
 	return -1;
 }
 
+/* Bay numbers match the signs in tools/maps/green_base.py. Only the loan
+ * at a training station is gated. Field pickups and the shop are independent. */
+static const char *const range_groups[] = {
+	"Pistol, Knife or Shotgun", "Bays 03 / 05 / 06", "Bays 07 to 10", "Bays 11 to 15"
+};
+
+static int
+RangeGroup(const gitem_t *item)
+{
+	switch (item->weapmodel)
+	{
+		case WEAP_BLASTER:
+		case WEAP_KNIFE:
+		case WEAP_SHOTGUN:
+			return 0;
+		case WEAP_SMG:
+		case WEAP_MACHINEGUN:
+		case WEAP_SUPERSHOTGUN:
+			return 1;
+		case WEAP_CHAINGUN:
+		case WEAP_THUNDERHEAD:
+		case WEAP_HYPERBLASTER:
+			return 2;
+		case WEAP_GRENADELAUNCHER:
+		case WEAP_GRENADES:
+		case WEAP_RAILGUN:
+		case WEAP_BFG:
+		case WEAP_ROCKETLAUNCHER:
+			return 3;
+		default:
+			return item->tag == AMMO_PROX_MINES ? 2 : -1;
+	}
+}
+
+/* Read personal campaign medals, never the host's record board. A second
+ * gold in the same group does not bypass the next group. */
+static int
+OpenGroup(const gclient_t *cl)
+{
+	unsigned int gold = 0;
+	for (int i = 1; i < game.num_items; ++i)
+	{
+		const byte *earned = cl->range_progress.earned[i];
+		if ((earned[0] | earned[1] | earned[2]) & (1 << GOLD_MEDAL))
+		{
+			int group = RangeGroup(&itemlist[i]);
+			if (group >= 0)
+				gold |= 1u << group;
+		}
+	}
+	int group = 0;
+	while (group + 1 < ARRLEN(range_groups) && (gold & (1u << group)))
+		++group;
+	return group;
+}
+
 static void
 CleanName(char *name)
 {
@@ -382,6 +438,8 @@ Start(edict_t *player)
 {
 	gclient_t *cl = player->client;
 	base_session_t *b = &cl->base;
+	if (b->mode != BASE_MENU || !b->item || RangeGroup(b->item) > OpenGroup(cl))
+		return;
 	vec3_t mark, angles = {0,0,0};
 	for (int i = 1; i <= game.maxclients; ++i)
 	{
@@ -506,7 +564,33 @@ Nearby(edict_t *player)
 static qboolean
 AtBase(void)
 {
-	return !deathmatch->value && !Q_stricmp(level.mapname, "pp_sandstorm_briefing");
+	return !deathmatch->value && !Q_stricmp(level.mapname, BASE_MAP);
+}
+
+/* The $debrief entry in the map command survives autosaves and co-op
+ * restarts. Reuse the four bunks and open Deploy on the arrival relay. */
+void
+Base_Init(void)
+{
+	if (!AtBase() || Q_stricmp(game.spawnpoint, "debrief"))
+		return;
+	for (int i = game.maxclients + 1; i < globals.num_edicts; ++i)
+	{
+		edict_t *e = &g_edicts[i];
+		if (!e->inuse || !e->classname)
+			continue;
+		if (!strcmp(e->classname, "info_player_start") || !strcmp(e->classname, "info_player_coop"))
+			e->targetname = game.spawnpoint;
+		else if (e->target && !strcmp(e->target, "briefing_start"))
+			G_FreeEdict(e);
+		else if (e->targetname && !strcmp(e->targetname, "briefing_arrival"))
+			e->message = "Operation complete. Shop at a footlocker or train on the left. Take the Deploy door on the right to finish the demo.";
+		else if (e->targetname && !strcmp(e->targetname, "briefing_complete") &&
+			!strcmp(e->classname, "trigger_relay"))
+			e->targetname = "briefing_arrival";
+		else if (e->targetname && !strcmp(e->targetname, "start_garden_infiltration"))
+			e->map = "*" PP_DEMO_END_CARD;
+	}
 }
 
 qboolean
@@ -522,14 +606,21 @@ Base_Input(edict_t *player, usercmd_t *cmd)
 		edict_t *station = Nearby(player);
 		if (!station)
 			return false;
-		b->hint = NULL;
+		gitem_t *item = station->message ? FindItemByClassname(station->message) : NULL;
+		if (station->message && (!item || RangeGroup(item) > OpenGroup(cl)))
+		{
+			/* Stay mobile. The nearby prompt already explains the lock. */
+			cl->buttons = cmd->buttons;
+			return true;
+		}
+		b->hint[0] = '\0';
 		b->station = station;
 		cl->showscores = cl->showinventory = cl->showhelp = false;
 		cl->latched_buttons = 0;
 		VectorClear(player->velocity);
 		if (station->message)
 		{
-			b->item = FindItemByClassname(station->message);
+			b->item = item;
 			b->mode = BASE_MENU;
 			b->input = ~0;
 			Menu(player);
@@ -640,6 +731,7 @@ Finish(edict_t *player, int elapsed)
 		gclient_t *cl = player->client;
 		byte *earned = &cl->range_progress.earned[ITEM_INDEX(b->item)][b->difficulty];
 		int *balance = &cl->quartermaster.progress.sprues;
+		int before = OpenGroup(cl);
 		int paid = 0;
 		if (medal == GOLD_MEDAL && !(*earned & (1 << GOLD_MEDAL)))
 		{
@@ -647,6 +739,7 @@ Finish(edict_t *player, int elapsed)
 			*balance += paid;
 		}
 		*earned |= 1 << medal;
+		int after = OpenGroup(cl);
 		Com_sprintf(b->result, sizeof(b->result), "%s  %d PTS  %.1fs  %d%%  %d MISS",
 			medals[medal], score, elapsed*.1, accuracy, b->shots-b->hits);
 		b->showing_award = true;
@@ -655,6 +748,9 @@ Finish(edict_t *player, int elapsed)
 			medal, score, record, paid, *balance, b->item->pickup_name, tiers[b->difficulty],
 			elapsed*.1, accuracy, b->hits, b->shots-b->hits, b->shots-b->hits == 1 ? "MISS" : "MISSES",
 			*earned & (1 << GOLD_MEDAL) ? "GOLD CLAIMED" : va("%d PTS TO GOLD", GOLD_SCORE-score));
+		if (after > before)
+			Q_strlcat(layout, va(" \"Unlocked %s\"", after == 1 ?
+				"SMG, Rifle & Double Barrel" : range_groups[after]), sizeof(layout));
 		Layout(player, layout, true);
 		G_PlayerSound(player, RANGE_FANFARE);
 		return;
@@ -662,6 +758,92 @@ Finish(edict_t *player, int elapsed)
 	Com_sprintf(b->result, sizeof(b->result), "TIME UP   %d/%d HITS   %d MISSES",
 		b->hits, b->goal, b->shots-b->hits);
 	Menu(player);
+}
+
+/* Follow the route through the barracks, T junction and briefing room.
+ * Proximity actions stay secondary to the objective, even at a bunk spawn. */
+static void
+Base_Directions(edict_t *player)
+{
+	gclient_t *cl = player->client;
+	base_session_t *b = &cl->base;
+	if (cl->showscores || cl->showhelp || cl->showinventory)
+	{
+		b->hint[0] = '\0';
+		return;
+	}
+	const float x = player->s.origin[0], y = player->s.origin[1];
+	edict_t *station = Nearby(player);
+	char locked[48];
+	const char *title, *detail, *action = "";
+	if (station && station->message)
+	{
+		gitem_t *item = FindItemByClassname(station->message);
+		if (!item)
+			return;
+		int group = RangeGroup(item), open = OpenGroup(cl);
+		if (group > open)
+		{
+			Com_sprintf(locked, sizeof(locked), "%s  /  LOCKED", item->pickup_name);
+			title = locked;
+			if (group > open + 1)
+				detail = open == 0 ? "Next goal   Gold in 01, 02 or 04" : "Next goal   Gold in 03, 05 or 06";
+			else
+				detail = open == 0 ? va("Gold with %s", range_groups[0]) :
+					va("Earn one gold in %s", range_groups[open]);
+		}
+		else
+		{
+			title = item->pickup_name;
+			detail = group == open && open + 1 < ARRLEN(range_groups) ?
+				va("Gold opens %s", range_groups[open+1]) : "First gold per drill earns 25 Sprues";
+			action = "Choose a drill";
+		}
+	}
+	else if (x < -900 || (x < -750 && y >= -408))
+	{
+		int open = OpenGroup(cl);
+		title = "Optional training";
+		detail = open == 0 ? va("Start with %s", range_groups[0]) :
+			open + 1 < ARRLEN(range_groups) ? va("Next gold goal   %s", range_groups[open]) :
+			"All 15 weapon bays unlocked";
+	}
+	else
+	{
+		edict_t *general = G_Find(NULL, FOFS(classname), "misc_platoon_briefing");
+		qboolean debrief = !Q_stricmp(game.spawnpoint, "debrief");
+		qboolean deploy = debrief || (general && !general->use && !general->think);
+		if (general && general->think)
+		{
+			b->hint[0] = '\0'; /* Leave the briefing and subtitles unobstructed. */
+			return;
+		}
+		title = debrief ? "Operation complete" : deploy ? "Deploy to the garden" : "Meet the General";
+		if (y < -408)
+			detail = debrief ? "Left to train, right to end demo" :
+				"Leave the barracks and turn right";
+		else if (x < -470)
+			detail = debrief ? "Right to finish demo, left to train" :
+				deploy ? "Right to deploy, left to train" : "Right for briefing, left to train";
+		else if (x < -120)
+			detail = deploy ? "Follow the gold line to Deploy" : "Follow the gold line to Briefing";
+		else if (y < -200)
+			detail = "Enter the briefing room";
+		else if (!deploy)
+			detail = "Walk up to the map table";
+		else
+			detail = debrief ? "Exit through Deploy to end the demo" : "Take the door marked Deploy";
+		if (station)
+			action = "Shop with Sprues";
+	}
+
+	char layout[sizeof(b->hint)];
+	Com_sprintf(layout, sizeof(layout), "basehint \"%s\" \"%s\" \"%s\"", title, detail, action);
+	if (strcmp(layout, b->hint))
+	{
+		Q_strlcpy(b->hint, layout, sizeof(b->hint));
+		Layout(player, layout, true);
+	}
 }
 
 void
@@ -712,11 +894,5 @@ Base_Frame(edict_t *player)
 		Layout(player, line, elapsed == -19);
 	}
 	else if (b->mode == BASE_IDLE)
-	{
-		edict_t *station = cl->showscores || cl->showhelp || cl->showinventory ? NULL : Nearby(player);
-		if (station && station != b->hint)
-			Layout(player, va("basehint \"USE  /  %s\"", station->message ?
-				FindItemByClassname(station->message)->pickup_name : "Quartermaster"), true);
-		b->hint = station;
-	}
+		Base_Directions(player);
 }

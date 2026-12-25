@@ -7130,7 +7130,7 @@
 "origin" "-368 1988 -800"
 "targetname" "swing_mission_complete"
 "target" "swing_dropship"
-"map" "*demo_complete.png"
+"map" "*pp_sandstorm_briefing$debrief"
 "count" "12"
 "message" "MISSION COMPLETE - SQUAD EXTRACTED"
 }
@@ -8090,28 +8090,4 @@
 ( 424 1424 -968 ) ( 608 1424 -968 ) ( 424 1424 -650 ) common/caulk 0 0 0 1 1 1 128 0
 ( 608 1252 -968 ) ( 608 1252 -650 ) ( 608 1424 -968 ) common/caulk 0 0 0 1 1 1 128 0
 }
-}
-// entity 237
-{
-"classname" "misc_platoon_radio"
-"origin" "240 784 -889"
-"targetname" "swing_green_radio"
-"move_origin" "500 1380 -906"
-"distance" "900"
-"count" "1"
-"message" "Air support ready. Use the green radio at the clearing entrance."
-}
-// entity 238
-{
-"classname" "trigger_relay"
-"origin" "320 744 -752"
-"targetname" "swing_wave2"
-"target" "swing_green_radio"
-}
-// entity 239
-{
-"classname" "trigger_relay"
-"origin" "320 768 -752"
-"targetname" "swing_wave3"
-"killtarget" "swing_green_radio"
 }

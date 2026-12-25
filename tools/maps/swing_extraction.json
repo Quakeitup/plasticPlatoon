@@ -1,0 +1,23 @@
+[
+  {
+    "name": "entrance",
+    "pose": [288, 645, -832, 0, 90],
+    "commands": ["crosshair 1"],
+    "after_pose": [{"command": "noclip", "wait": 0.6}]
+  },
+  {
+    "name": "second_wave",
+    "pose": [302, 728, -878, 16, 138],
+    "expect_log": ["Contact! Paratroopers incoming"],
+    "after_pose": [
+      {"wait": 22},
+      {"command": "cl_bench_pose 0 460 1755 -879 0 0", "wait": 0.35},
+      {"command": "cl_bench_pose 0 1005 1385 -880 0 0", "wait": 0.35},
+      {"command": "cl_bench_pose 0 320 1008 -868 0 0", "wait": 0.35},
+      {"command": "cl_bench_pose 0 0 1510 -892 0 0", "wait": 0.35},
+      {"command": "cl_bench_pose 0 690 1010 -868 0 0", "wait": 0.35},
+      {"command": "cl_bench_pose 0 640 1770 -874 0 0", "wait": 0.35},
+      {"command": "cl_bench_pose 0 302 728 -878 16 138", "wait": 1.2}
+    ]
+  }
+]

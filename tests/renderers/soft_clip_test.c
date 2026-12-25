@@ -68,6 +68,31 @@ void Sys_Error(const char *error, ...)
 	abort();
 }
 
+static void check_shop_text(void)
+{
+	static byte atlas[128 * 128];
+	image_t font = {0};
+	font.width = font.asset_width = font.height = font.asset_height = 128;
+	font.pixels[0] = atlas;
+	draw_chars = &font;
+	ui_opacity = 16;
+	/* Label the corners of a single accented glyph. At 1.75x the shop
+	 * needs all 14 columns and must never read the glyph on the next row. */
+	for (int y = 0; y < 8; ++y)
+	for (int x = 0; x < 8; ++x)
+		atlas[(96 + y) * 128 + 8 + x] = 1 + y * 8 + x;
+	memset(vid_buffer, 0, vid_buffer_width * vid_buffer_height);
+	RE_Draw_CharScaled(0, 0, 0xc1, 1.75f);
+	for (int y = 0; y < 14; ++y)
+	for (int x = 0; x < 14; ++x)
+		assert(vid_buffer[y * vid_buffer_width + x] == 1 + (y * 8 / 14) * 8 + x * 8 / 14);
+	RE_Draw_CharScaled(-2, -2, 0xc1, .75f);
+	assert(vid_buffer[0] == 19);
+	RE_Draw_CharScaled(63, 47, 0xc1, 1.5f);
+	assert(vid_buffer[47 * vid_buffer_width + 63] == 1);
+	draw_chars = NULL;
+}
+
 static void check_faded_scaling(image_t *pic)
 {
 	static const int widths[] = {1, 5, 9, 16, 18, 30, 47, 64, 119};
@@ -106,6 +131,7 @@ int main(void)
 
 	vid_buffer = malloc((size_t)(vid_buffer_width * vid_buffer_height));
 	assert(vid_buffer != NULL);
+	check_shop_text();
 	memset(test_pixels, 42, sizeof(test_pixels));
 	test_pixels[0] = TRANSPARENT_COLOR;
 	pic.width = pic.asset_width = 16;

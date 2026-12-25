@@ -449,12 +449,6 @@ ExitLevel(void)
 	const char *nextmap = level.changemap;
 	char command[256];
 
-	/* Older Swing Extraction saves still point their final exit at Garden. */
-	if (!Q_stricmp(level.mapname, "pp_swing_extraction") &&
-	    !Q_stricmp(nextmap, "*pp_garden_infiltration"))
-	{
-		nextmap = "*" PP_DEMO_END_CARD;
-	}
 	Com_sprintf(command, sizeof(command), "gamemap \"%s\"\n", nextmap);
 	gi.AddCommandString(command);
 	level.changemap = NULL;
@@ -635,7 +629,8 @@ G_RunFrame(void)
 		return;
 	}
 
-	if (level.intermission_state == INTERMISSION_EXIT)
+	if (level.intermission_state == INTERMISSION_EXIT ||
+		(level.intermission_state == INTERMISSION_RETURN_TO_BASE && level.time >= level.intermissiontime))
 	{
 		ExitLevel();
 		return;

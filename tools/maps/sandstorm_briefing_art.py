@@ -193,7 +193,7 @@ def write_art(base: Path, fonts: Path):
         'board': board(fonts),
         'terrain': terrain(fonts),
         'general': plate(fonts, 'THE GENERAL', 'FIELD COMMAND', TEAL),
-        'deploy': plate(fonts, 'DEPLOY', 'GARDEN INFILTRATION', AMBER),
+        'deploy': plate(fonts, 'DEPLOY', 'BASE EXIT', AMBER),
         'door': door_panel(fonts),
     }
     palette = load_palette()
