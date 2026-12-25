@@ -34,6 +34,7 @@ typedef struct
 	char name[16];
 	int invert_y;
 	int look_speed;
+	int voice;
 	byte buttons[SS_PAD_BUTTON_COUNT];
 } ss_player_profile_t;
 

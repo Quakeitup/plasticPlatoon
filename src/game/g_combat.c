@@ -27,6 +27,62 @@
 #include "header/local.h"
 #include "header/bot_modes.h"
 
+/* The server selects the actual sample so every listener hears the same take.
+ * Keep cosmetic history out of the saved edict layout. */
+enum { VOICE_ZOMBIE = PP_SOLDIER_VOICES, VOICE_GIANT = 6, VOICE_ROAR, VOICE_COUNT };
+static const char *voice_names[VOICE_COUNT] = {
+	"soldier_01", "soldier_02", "soldier_03", "soldier_04",
+	"zombie_01", "zombie_02", "monstrosity_pain", "monstrosity_roar"
+};
+static byte last_take[VOICE_COUNT][MAX_EDICTS];
+
+static int
+VoiceIndex(int voice, int take)
+{
+	return gi.soundindex(va("voices/%s_%02d.wav", voice_names[voice], take));
+}
+
+void
+G_PrecacheVoices(void)
+{
+	int count = dm_match_mode == MATCH_ZOMBIES ? VOICE_COUNT : VOICE_ZOMBIE;
+	memset(last_take, 0, sizeof(last_take));
+	for (int voice = 0; voice < count; ++voice)
+		for (int take = 1; take <= 4; ++take)
+			VoiceIndex(voice, take);
+}
+
+static void
+PlayVoice(edict_t *actor, int voice, int channel)
+{
+	byte *previous = &last_take[voice][actor->s.number];
+	int take = 1 + randk() % (*previous ? 3 : 4);
+	if (*previous && take >= *previous)
+		++take;
+	*previous = take;
+	gi.sound(actor, channel, VoiceIndex(voice, take), 1, ATTN_NORM, 0);
+}
+
+void
+G_PainVoice(edict_t *actor)
+{
+	/* Client slots start at one, including local split-screen players. */
+	unsigned slot = (unsigned)actor->s.number - 1;
+	int choice = actor->client && !(actor->svflags & SVF_BOT) ?
+		PP_VoiceChoice(Info_ValueForKey(actor->client->pers.userinfo, "pp_voice")) : 0;
+	int voice = PP_SoldierVoiceIndex(choice, slot);
+	if (DM_IsZombie(actor))
+		voice = Z_Active(actor, ZULT_MONSTROSITY) ? VOICE_GIANT : VOICE_ZOMBIE + slot % 2;
+	PlayVoice(actor, voice, CHAN_VOICE);
+}
+
+void
+G_MonstrosityRoar(edict_t *actor)
+{
+	/* Damage immediately after transforming must not cut the warning short. */
+	PlayVoice(actor, VOICE_ROAR, CHAN_AUTO);
+}
+
 /*
  * Returns true if the inflictor can
  * directly damage the target.  Used for

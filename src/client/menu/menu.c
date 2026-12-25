@@ -7028,6 +7028,28 @@ static menubitmap_s s_player_icon_bitmap;
 static menulist_s s_player_model_box;
 static menulist_s s_player_skin_box;
 static menulist_s s_player_team_box;
+static menulist_s s_player_voice_box;
+static menuaction_s s_player_preview_voice;
+static const char *voice_names[] = { "Auto", "Bright", "Gravelly", "Sharp", "Nasal", NULL };
+
+static void
+PreviewVoice(int choice, int playernum)
+{
+	static int next_take[PP_SOLDIER_VOICES];
+	int bank = PP_SoldierVoiceIndex(choice, Q_max(0, playernum));
+	char path[MAX_QPATH];
+	Com_sprintf(path, sizeof(path), "voices/soldier_%02d_%02d.wav",
+		bank + 1, 1 + next_take[bank]);
+	next_take[bank] = (next_take[bank] + 1) % 4;
+	S_StartLocalSound(path);
+}
+
+static void
+PlayerConfig_PreviewVoice(void *unused)
+{
+	PreviewVoice(s_player_voice_box.curvalue, cls.state == ca_active ? cl.playernum : 0);
+}
+
 static menulist_s s_player_rate_box;
 static menuseparator_s s_player_skin_title;
 static menuseparator_s s_player_model_title;
@@ -7861,6 +7883,22 @@ PlayerConfig_MenuInit(void)
 		s_player_team_box.curvalue = PP_TeamFromColor(Cvar_VariableString("pp_team"));
 		s_player_team_box.itemnames = team_names;
 		Menu_AddItem(&s_player_config_menu, &s_player_team_box);
+
+		s_player_voice_box.generic.type = MTYPE_SPINCONTROL;
+		s_player_voice_box.generic.name = "Voice";
+		s_player_voice_box.generic.y = 134;
+		s_player_voice_box.generic.statusbar = "Soldier pain sounds. Auto follows your player slot.";
+		s_player_voice_box.curvalue = PP_VoiceChoice(Cvar_VariableString("pp_voice"));
+		s_player_voice_box.itemnames = voice_names;
+		Menu_AddItem(&s_player_config_menu, &s_player_voice_box);
+
+		s_player_preview_voice.generic.type = MTYPE_ACTION;
+		s_player_preview_voice.generic.name = "Preview voice";
+		s_player_preview_voice.generic.flags = QMF_LEFT_JUSTIFY;
+		s_player_preview_voice.generic.x = -24 * scale;
+		s_player_preview_voice.generic.y = 146;
+		s_player_preview_voice.generic.callback = PlayerConfig_PreviewVoice;
+		Menu_AddItem(&s_player_config_menu, &s_player_preview_voice);
 	}
 
 	if (!Menu_IsCompact()) Menu_AddItem(&s_player_config_menu, &s_player_rate_title);
@@ -8067,6 +8105,7 @@ PlayerConfig_MenuKey(int key)
 		if (M_IsGame(BASEDIRNAME))
 		{
 			Cvar_Set("pp_team", PP_TeamColor(s_player_team_box.curvalue));
+			Cvar_SetValue("pp_voice", s_player_voice_box.curvalue);
 		}
 
 		PlayerModelFree();          // free player skins, models and directories

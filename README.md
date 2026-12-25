@@ -593,6 +593,19 @@ you to Garden Infiltration, where you can check your purchases.
 Rebuild the editable test map and its operation pack with
 `python3 tools/maps/build_quartermaster_test.py`.
 
+## Soldier voices
+
+In **Multiplayer → Player setup**, choose **Voice** and use **Preview voice**
+to hear different takes. Back out to save the choice. **Auto** assigns Bright,
+Gravelly, Sharp and Nasal in server slot order and repeats every four players.
+Choose a specific voice to keep it across slots. Players can share a voice.
+Before joining a server, Auto previews the local seat's default.
+
+This setting controls soldier hurt sounds. The server picks a take for each
+hit that triggers a sound, so nearby listeners hear the same performance.
+Zombies and the Monstrosity keep their own voices. Jump and death sounds
+still use the original player recordings.
+
 ## Local split-screen
 
 Open **Multiplayer**, choose **split-screen** and 2–4 players, then select
@@ -609,8 +622,9 @@ pad can press confirm to join. Disconnecting a pad clears its readiness;
 reconnect and confirm again before starting.
 
 Each player can open **Options** in their lobby card to set their name, color,
-look speed, Y-axis inversion, and gamepad button mappings, or save and load a
-profile. During a match, press **Start** on your controller or **Esc** on your
+voice, look speed, Y-axis inversion, and gamepad button mappings. Use **Save
+profile** to keep a seat's voice and **Load profile** to restore it next time.
+During a match, press **Start** on your controller or **Esc** on your
 assigned keyboard, then choose **Options** in your viewport. Players can edit
 settings simultaneously while anyone outside a menu keeps playing. Player 1
 can also save a co-op campaign or hold confirm on **Exit Match**.

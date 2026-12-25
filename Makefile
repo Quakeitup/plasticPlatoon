@@ -500,6 +500,7 @@ assets:
 	python3 tools/assets/build_player_sounds.py --verify
 	python3 tools/assets/build_feedback_hud.py
 	python3 tools/assets/import_enemy_sounds.py --verify
+	python3 tools/assets/import_voices.py --verify
 	python3 tools/assets/import_soldier_callouts.py --verify
 	python3 tools/assets/import_insect_sounds.py --verify
 	python3 tools/assets/import_support_recordings.py --verify

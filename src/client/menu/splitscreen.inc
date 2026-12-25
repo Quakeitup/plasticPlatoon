@@ -169,6 +169,7 @@ SplitScreenLobby_InitPlayer(int slot_index)
 	if (!slot->profile.name[0])
 	{
 		const char *name = slot_index == 0 ? Cvar_VariableString("name") : "";
+		slot->profile.voice = slot_index == 0 ? PP_VoiceChoice(Cvar_VariableString("pp_voice")) : 0;
 		for (size_t i = 0, j = 0; name[i] && j < sizeof(slot->profile.name) - 1; ++i)
 		{
 			if (SplitScreenLobby_NameChar((unsigned char)name[i]))

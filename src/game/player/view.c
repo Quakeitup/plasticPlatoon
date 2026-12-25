@@ -74,7 +74,6 @@ P_DamageFeedback(edict_t *player)
 	float side;
 	float realcount, count, kick;
 	vec3_t v;
-	int r, l;
 	static vec3_t power_color = {0.0, 1.0, 0.0};
 	static vec3_t acolor = {1.0, 1.0, 1.0};
 	static vec3_t bcolor = {1.0, 0.0, 0.0};
@@ -159,34 +158,14 @@ P_DamageFeedback(edict_t *player)
 		count = 10; /* always make a visible effect */
 	}
 
-	/* play an apropriate pain sound */
+	/* play a pain sound */
 	if ((level.time > player->pain_debounce_time) &&
 		!(player->flags & FL_GODMODE) &&
 		(client->invincible_framenum <= level.framenum) &&
 		player->health > 0)
 	{
-		r = 1 + (randk() & 1);
 		player->pain_debounce_time = level.time + 0.7;
-
-		if (player->health < 25)
-		{
-			l = 25;
-		}
-		else if (player->health < 50)
-		{
-			l = 50;
-		}
-		else if (player->health < 75)
-		{
-			l = 75;
-		}
-		else
-		{
-			l = 100;
-		}
-
-		gi.sound(player, CHAN_VOICE, gi.soundindex(va("*pain%i_%i.wav",
-								l, r)), 1, ATTN_NORM, 0);
+		G_PainVoice(player);
 	}
 
 	/* the total alpha of the blend is always proportional to count */

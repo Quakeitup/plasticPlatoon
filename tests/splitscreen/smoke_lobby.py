@@ -102,7 +102,9 @@ def main():
         parser.error('--input-parity is a separate two-player co-op check')
     if args.profiles and (args.rescue or args.save_resume or args.input_parity or args.deathmatch):
         parser.error('--profiles is a separate co-op check')
-    use_test_range = args.rescue or args.input_parity
+    # Profiles swap Fire and Use. Testing Use beside the starting footlocker
+    # opens Quartermaster and consumes subsequent guest menu inputs.
+    use_test_range = args.rescue or args.input_parity or args.profiles
     width, height = map(int, args.size.split('x'))
     output = (args.output or Path(tempfile.mkdtemp(prefix='pp-lobby-smoke-'))).resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -135,6 +137,8 @@ def main():
     bindings += f'set ip 127.0.0.1\nset port {port}\n'
     if args.team_deathmatch:
         bindings += 'set skin soldier/purple\n'
+    if args.profiles:
+        bindings += 'set pp_voice 3\n'
     if use_test_range:
         shutil.copy2(ROOT/'baseq2/operation-quartermaster-test.pk3', base)
         bindings += ('bind SHOULDR_LEFT "gamemap pp_quartermaster_test"\n'
@@ -282,7 +286,10 @@ def main():
         button(1, 0); button(1, 2)  # Fire -> X.
         shot('button_mappings')
         button(1, 1)
-        for _ in range(3): button(1, 12)
+        button(1, 12); button(1, 12); button(1, 13)  # Voice Auto -> Nasal.
+        button(1, 12); button(1, 0)  # Preview.
+        shot('voice_preview')
+        button(1, 12); button(1, 12)
         button(1, 0)  # Save profile in slot 2.
         button(1, 1); button(1, 12); button(1, 12)
         action('state', 'custom_profile')
@@ -398,6 +405,7 @@ def main():
         button(1, 0); button(1, 3); button(1, 14); button(1, 0); button(1, 6)  # Player B.
         for _ in range(4): button(1, 12)
         button(1, 14)  # Live color change.
+        button(1, 12); button(1, 14)  # Nasal -> Auto while connected.
         action('axis', 0, 5, 32767)  # Hold Fire across opening the host menu.
         action('axis', 0, 1, -32768)
         button(0, 6); button(0, 12); button(0, 0)
@@ -630,6 +638,9 @@ def main():
               and profile[1]['look_speed'] == 2 and profile[1]['west'] == 2
               and profile[1]['name'] == 'Player A', 'controls or name did not stay with seat 2')
         started = state('started')['slots']
+        expected_voices = [3, 4] + [0] * (args.players - 2)
+        check([s['voice'] for s in profile] == expected_voices, 'seat choices leaked')
+        check([s['sent_voice'] for s in started] == expected_voices, 'wrong per-seat voice userinfo')
         check(len(started) == args.players and started[1]['wire_name'] == 'Player A',
               'the server did not receive the guest name')
         start, end = state('before_pitch')['slots'], state('profile_pitch')['slots']
@@ -648,6 +659,7 @@ def main():
               all(s['options_open'] and s['forward'] == 0 for s in slots[1:]),
               'guest options blocked host play or exposed a match exit')
         both = state('concurrent_game_options')['slots']
+        check(len(both) >= 2 and both[1]['sent_voice'] == 0, 'live voice update was not sent')
         check([s['options_open'] for s in both] == [1] * args.players,
               'gameplay options could not open concurrently')
         check(len(both) >= 2 and len(started) >= 2 and both[1]['wire_name'] == 'Player B' and
@@ -697,12 +709,12 @@ def main():
         loaded = state('loaded_profile')['slots']
         check(reload.returncode == 0 and len(loaded) == 2, 'profile reload failed')
         for before, after in zip(profile, loaded):
-            for setting in ('name', 'invert_y', 'look_speed', 'west', 'skin_index'):
+            for setting in ('name', 'invert_y', 'look_speed', 'west', 'skin_index', 'voice'):
                 check(before[setting] == after[setting], f'profile did not restore {setting}')
         retained = state('retained_profile')
         check(retained['lobby'] and len(retained['slots']) == 2, 'guest did not rejoin the reopened lobby')
         for before, after in zip(loaded, retained['slots']):
-            for setting in ('name', 'invert_y', 'look_speed', 'west', 'skin_index'):
+            for setting in ('name', 'invert_y', 'look_speed', 'west', 'skin_index', 'voice'):
                 check(before[setting] == after[setting], f'reopened lobby lost {setting}')
     if args.save_resume:
         save = base/'save'/'coopquick'

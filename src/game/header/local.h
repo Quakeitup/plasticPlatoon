@@ -826,6 +826,9 @@ void vectoangles(vec3_t vec, vec3_t angles);
 
 /* g_combat.c */
 qboolean OnSameTeam(edict_t *ent1, edict_t *ent2);
+void G_PrecacheVoices(void);
+void G_PainVoice(edict_t *actor);
+void G_MonstrosityRoar(edict_t *actor);
 qboolean CanDamage(edict_t *targ, edict_t *inflictor);
 void T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 		vec3_t dir, vec3_t point, vec3_t normal, int damage,

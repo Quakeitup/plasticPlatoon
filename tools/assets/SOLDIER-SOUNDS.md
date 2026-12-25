@@ -3,20 +3,20 @@
 The light, shotgun, SS machinegun, heavy M60 and rocket launcher soldiers reuse
 the custom player recordings originally supplied by the local installation.
 Their original source archive is now `sources/player-sounds.zip`; imports and
-verification use that repository copy without requiring `~/.yq2`. Their firing, pain,
+verification use that repository copy without requiring `~/.yq2`. Their firing,
 death and footstep sounds are included in `plastic-platoon.pk3`.
 Clips are converted to mono PCM16 at their original 48 kHz rate, preserving
 duration and level, so world sounds can be positioned at the enemy. NPC copies
 use `sound/soldier/player/` so the original player files and the user's
 `sound.zip` cannot override them. Original recordings are unchanged.
 
-| Enemy | Firing sound | Pain | Death |
-| --- | --- | --- | --- |
-| Light | `soldier/player/pistol1.wav`–`pistol4.wav` | `soldier/player/pain25_1.wav` | `soldier/player/death2.wav` |
-| Shotgun | `soldier/player/shotgf1b.wav` | `soldier/player/pain50_1.wav` | `soldier/player/death1.wav` |
-| SS machinegun | `soldier/player/machgf1b.wav`–`machgf5b.wav` | `soldier/player/pain100_1.wav` | `soldier/player/death3.wav` |
-| Heavy M60 | `soldier/player/m601.wav`–`m605.wav` | `soldier/player/pain100_1.wav` | `soldier/player/death3.wav` |
-| Rocket launcher | `soldier/player/rocklf1a.wav` | `soldier/player/pain100_1.wav` | `soldier/player/death3.wav` |
+| Enemy | Firing sound | Death |
+| --- | --- | --- |
+| Light | `soldier/player/pistol1.wav`–`pistol4.wav` | `soldier/player/death2.wav` |
+| Shotgun | `soldier/player/shotgf1b.wav` | `soldier/player/death1.wav` |
+| SS machinegun | `soldier/player/machgf1b.wav`–`machgf5b.wav` | `soldier/player/death3.wav` |
+| Heavy M60 | `soldier/player/m601.wav`–`m605.wav` | `soldier/player/death3.wav` |
+| Rocket launcher | `soldier/player/rocklf1a.wav` | `soldier/player/death3.wav` |
 
 Every variant uses the shared plastic shatter (`misc/udeath.wav`) when gibbed,
 including when an existing corpse breaks. Normal death voices are unchanged.
@@ -26,6 +26,25 @@ Variants use copies of the player's `step1.wav`–`step4.wav` under `soldier/pla
 can still supply its original stereo version for this shared effect. Heavy
 and rocket firing already used player recordings; their dedicated NPC copies
 are now packaged with the project. Enemy timing and sound events are unchanged.
+
+## Pain and transformation voices
+
+For human soldiers the server accepts a single digit in the `pp_voice`
+userinfo field (1 Bright, 2 Gravelly, 3 Sharp, 4 Nasal). Auto (0), missing
+and invalid values use the entity slot, as do bots and NPC soldiers.
+The local preview cycles through takes without affecting server history.
+In Zombies mode infected players and bots alternate between two voices
+by slot. The Monstrosity has its own pain voice and a separate transformation
+roar. Each bank has four takes. The server excludes the last take for that
+actor and bank, then sends the chosen sound to nearby listeners.
+
+The project owner confirmed redistribution rights for the 32 game-ready
+voice clips from ElevenLabs Sound Effects v3. The original audition ZIP
+stays outside the checkout. Rebuild the 48 kHz mono PCM16 files under
+`baseq2/sound/voices/` with
+`python3 tools/assets/import_voices.py --source /path/to/Plastic_Platoon_Enemy_Vocals.zip`.
+The normal asset build runs `--verify` against `voices-manifest.json` without
+the ZIP. Run `sh tests/soldier_sounds/run_tests.sh` for gameplay checks.
 
 ## Supplied ElevenLabs replacements
 

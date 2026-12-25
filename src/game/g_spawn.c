@@ -1174,14 +1174,7 @@ SP_worldspawn(edict_t *ent)
 	gi.soundindex("*gurp1.wav"); /* drowning damage */
 	gi.soundindex("*gurp2.wav");
 	gi.soundindex("*jump1.wav"); /* player jump */
-	gi.soundindex("*pain25_1.wav");
-	gi.soundindex("*pain25_2.wav");
-	gi.soundindex("*pain50_1.wav");
-	gi.soundindex("*pain50_2.wav");
-	gi.soundindex("*pain75_1.wav");
-	gi.soundindex("*pain75_2.wav");
-	gi.soundindex("*pain100_1.wav");
-	gi.soundindex("*pain100_2.wav");
+	G_PrecacheVoices();
 
 	/* sexed models: THIS ORDER MUST MATCH THE DEFINES IN g_local.h
 	   you can add more, max 19 (pete change)these models are only

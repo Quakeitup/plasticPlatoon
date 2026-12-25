@@ -193,6 +193,9 @@ static void snapshot(const char *label)
         int playernum = i ? slot->playernum : primary->playernum;
         const char *info = playernum >= 0 && playernum < MAX_CLIENTS ?
             primary->configstrings[CS_PLAYERSKINS + playernum] : "";
+        const char *voice = strstr(slot->userinfo, "\\pp_voice\\");
+        fprintf(stderr, ",\"voice\":%d,\"sent_voice\":%d", slot->profile.voice,
+                voice ? atoi(voice + strlen("\\pp_voice\\")) : -1);
         int name_length = strcspn(info, "\\\"");
         const char *skin = info[name_length] == '\\' ? info + name_length + 1 : "";
         fprintf(stderr, ",\"pitch\":%.3f,\"name\":\"%s\",\"wire_name\":\"%.*s\",\"wire_skin\":\"%.*s\","

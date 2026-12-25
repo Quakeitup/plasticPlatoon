@@ -1893,6 +1893,21 @@ PP_TeamFromColor(const char *color)
 	return PP_TEAM_AUTO;
 }
 
+/* pp_voice on the wire is a single digit. Missing or invalid means Auto. */
+#define PP_SOLDIER_VOICES 4
+static inline int
+PP_VoiceChoice(const char *value)
+{
+	return value && value[0] >= '1' && value[0] <= '0' + PP_SOLDIER_VOICES &&
+		!value[1] ? value[0] - '0' : 0;
+}
+
+static inline int
+PP_SoldierVoiceIndex(int choice, unsigned slot)
+{
+	return choice > 0 && choice <= PP_SOLDIER_VOICES ? choice - 1 : (int)(slot % PP_SOLDIER_VOICES);
+}
+
 /* dmflags->value flags */
 #define DF_NO_HEALTH 0x00000001         /* 1 */
 #define DF_NO_ITEMS 0x00000002          /* 2 */

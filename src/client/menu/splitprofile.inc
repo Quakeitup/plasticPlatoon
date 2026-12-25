@@ -6,6 +6,8 @@ enum
 	SPLIT_PROFILE_SPEED,
 	SPLIT_PROFILE_MAPPINGS,
 	SPLIT_PROFILE_COLOR,
+	SPLIT_PROFILE_VOICE,
+	SPLIT_PROFILE_PREVIEW,
 	SPLIT_PROFILE_PRESET,
 	SPLIT_PROFILE_SAVE,
 	SPLIT_PROFILE_LOAD,
@@ -31,7 +33,7 @@ typedef struct
 static char s_split_presets[SS_MAX_LOCAL_PLAYERS][sizeof(((ss_player_profile_t *)0)->name)];
 
 static const char *split_option_labels[] = {
-	"Name", "Invert Y", "Look speed", "Button map", "Color",
+	"Name", "Invert Y", "Look speed", "Button map", "Color", "Voice", "Preview voice",
 	"Profile slot", "Save profile", "Load profile", "Back"
 };
 static const char *split_pitch_names[] = {"Default", "Off", "On"};
@@ -91,7 +93,9 @@ SplitProfile_ReadFile(const char *path, split_profile_save_t *saved)
 	}
 	valid = valid && SplitProfile_ReadLine(file, line, sizeof(line)) &&
 		strlen(line) < sizeof(loaded.skin) &&
-		SplitProfile_ReadLine(file, settings, sizeof(settings)) && strlen(settings) == 3 &&
+		SplitProfile_ReadLine(file, settings, sizeof(settings)) && /* Older profiles store only pitch and speed. */
+		(strlen(settings) == 3 || (strlen(settings) == 5 && settings[3] == ' ' &&
+			settings[4] >= '0' && settings[4] <= '0' + PP_SOLDIER_VOICES)) &&
 		settings[0] >= '0' && settings[0] < '0' + ARRLEN(split_pitch_names) &&
 		settings[1] == ' ' && settings[2] >= '0' && settings[2] < '0' + ARRLEN(split_speed_names) &&
 		SplitProfile_ReadLine(file, buttons, sizeof(buttons)) &&
@@ -104,6 +108,7 @@ SplitProfile_ReadFile(const char *path, split_profile_save_t *saved)
 	Q_strlcpy(loaded.skin, line, sizeof(loaded.skin));
 	loaded.settings.invert_y = settings[0] - '0';
 	loaded.settings.look_speed = settings[2] - '0';
+	loaded.settings.voice = strlen(settings) == 5 ? settings[4] - '0' : 0;
 	for (int i = 0; i < SS_PAD_BUTTON_COUNT; ++i)
 	{
 		const char *digit = strchr(split_profile_hex, buttons[i]);
@@ -155,8 +160,9 @@ SplitProfile_Save(int preset, const ss_local_player_t *slot)
 		buttons[i] = split_profile_hex[slot->profile.buttons[i]];
 	}
 	buttons[SS_PAD_BUTTON_COUNT] = '\0';
-	int written = fprintf(file, "%s\n%s\n%s\n%d %d\n%s\n", split_profile_header,
-		slot->profile.name, slot->skin, slot->profile.invert_y, slot->profile.look_speed, buttons);
+	int written = fprintf(file, "%s\n%s\n%s\n%d %d %d\n%s\n", split_profile_header,
+		slot->profile.name, slot->skin, slot->profile.invert_y, slot->profile.look_speed,
+		slot->profile.voice, buttons);
 	int closed = fclose(file);
 	if (written >= 0 && !closed)
 	{
@@ -246,6 +252,7 @@ SplitProfile_RowValue(const ss_local_player_t *slot, int row)
 		case SPLIT_PROFILE_NAME: return slot->profile.name;
 		case SPLIT_PROFILE_INVERT: return split_pitch_names[slot->profile.invert_y];
 		case SPLIT_PROFILE_SPEED: return split_speed_names[slot->profile.look_speed];
+		case SPLIT_PROFILE_VOICE: return voice_names[slot->profile.voice];
 		case SPLIT_PROFILE_COLOR: return slot->team != PP_TEAM_AUTO ? "Team locked" : slot->skin;
 		case SPLIT_PROFILE_PRESET:
 		{
@@ -576,6 +583,20 @@ M_SplitProfile_Key(ss_local_player_t *slot, int device, int key, int menu_key)
 			}
 			SplitProfile_SelectColor(slot, NULL, direction);
 			SS_ApplyProfileUserinfo(slot);
+			break;
+		case SPLIT_PROFILE_VOICE:
+			slot->profile.voice = (slot->profile.voice + direction + PP_SOLDIER_VOICES + 1) %
+				(PP_SOLDIER_VOICES + 1);
+			SS_ApplyProfileUserinfo(slot);
+			break;
+		case SPLIT_PROFILE_PREVIEW:
+			if (confirm)
+			{
+				int playernum = slot->local_index ? slot->playernum : cl.playernum;
+				PreviewVoice(slot->profile.voice, cls.state == ca_active && playernum >= 0 ?
+					playernum : slot->local_index);
+				return NULL;
+			}
 			break;
 		case SPLIT_PROFILE_PRESET:
 			menu->preset = (preset + direction + SS_MAX_LOCAL_PLAYERS) % SS_MAX_LOCAL_PLAYERS;

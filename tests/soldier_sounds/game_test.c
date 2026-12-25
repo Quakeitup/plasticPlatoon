@@ -119,7 +119,6 @@ static YQ2_ATTR_NORETURN void error(const char *fmt, ...)
 struct soldier_case {
     char *classname;
     void (*spawn)(edict_t *);
-    const char *pain;
     const char *death;
     const char *weapon;
     int variants;
@@ -127,15 +126,15 @@ struct soldier_case {
 
 static struct soldier_case cases[] = {
     {"monster_soldier_light", SP_monster_soldier_light,
-        "soldier/player/pain25_1.wav", "soldier/player/death2.wav", "soldier/player/pistol%d.wav", 4},
+        "soldier/player/death2.wav", "soldier/player/pistol%d.wav", 4},
     {"monster_soldier", SP_monster_soldier,
-        "soldier/player/pain50_1.wav", "soldier/player/death1.wav", "soldier/player/shotgf1b.wav", 1},
+        "soldier/player/death1.wav", "soldier/player/shotgf1b.wav", 1},
     {"monster_soldier_ss", SP_monster_soldier_ss,
-        "soldier/player/pain100_1.wav", "soldier/player/death3.wav", "soldier/player/machgf%db.wav", 5},
+        "soldier/player/death3.wav", "soldier/player/machgf%db.wav", 5},
     {"monster_soldier_heavy", SP_monster_soldier_heavy,
-        "soldier/player/pain100_1.wav", "soldier/player/death3.wav", "soldier/player/m60%d.wav", 5},
+        "soldier/player/death3.wav", "soldier/player/m60%d.wav", 5},
     {"monster_soldier_rocket", SP_monster_soldier_rocket,
-        "soldier/player/pain100_1.wav", "soldier/player/death3.wav", "soldier/player/rocklf1a.wav", 1},
+        "soldier/player/death3.wav", "soldier/player/rocklf1a.wav", 1},
 };
 
 static edict_t *spawn_soldier_flags(struct soldier_case *test, int aiflags)
@@ -149,10 +148,12 @@ static edict_t *spawn_soldier_flags(struct soldier_case *test, int aiflags)
     g_edicts[0].inuse = true;
     level.time = 10;
     gibsthisframe = 0;
+    soldier->s.number = 2;
     soldier->inuse = true;
     soldier->classname = test->classname;
     soldier->monsterinfo.aiflags = aiflags;
     sound_count = 0; /* Every variant must independently precache its sounds. */
+    G_PrecacheVoices();
     test->spawn(soldier);
     played = 0;
     return soldier;
@@ -169,6 +170,111 @@ static void expect_sound(const char *path, int channel)
     assert(last_channel == channel);
     assert(!strcmp(sound_names[last_sound], path));
     played = 0;
+}
+
+extern void P_DamageFeedback(edict_t *player);
+
+static int expect_voice(const char *bank, int previous, int channel)
+{
+    char path[MAX_QPATH];
+    assert(played == 1 && last_channel == channel && last_sound != previous);
+    played = 0;
+    for (int take = 1; take <= 4; take++)
+    {
+        snprintf(path, sizeof(path), "voices/%s_%02d.wav", bank, take);
+        if (!strcmp(path, sound_names[last_sound]))
+            return last_sound;
+    }
+    assert(!"wrong voice bank");
+    return 0;
+}
+
+static void test_player_voices(void)
+{
+    gclient_t clients[4] = {0};
+    int previous[4] = {0};
+    memset(g_edicts, 0, game.maxentities * sizeof(*g_edicts));
+    memset(&level, 0, sizeof(level));
+    sound_count = played = 0;
+    dm_match_mode = MATCH_DEATHMATCH;
+    G_PrecacheVoices();
+    assert(sound_count == 16);
+    for (int hit = 0; hit < 32; hit++)
+    {
+        level.time += 1;
+        for (int slot = 0; slot < 4; slot++)
+        {
+            edict_t *p = &g_edicts[slot + 1];
+            char bank[32];
+            p->client = &clients[slot];
+            p->s.number = slot + 1;
+            p->health = 100 - 3 * hit;
+            snprintf(bank, sizeof(bank), "soldier_%02d", slot + 1);
+            p->client->damage_blood = 3;
+            P_DamageFeedback(p);
+            previous[slot] = expect_voice(bank, previous[slot], CHAN_VOICE);
+            p->client->damage_blood = 3;
+            P_DamageFeedback(p);
+            assert(!played && sound_count == 16);
+        }
+    }
+    /* Both players can request the same bank. History remains per actor. */
+    int manual[2] = {0};
+    for (int hit = 0; hit < 16; hit++)
+    {
+        level.time += 1;
+        for (int slot = 0; slot < 2; slot++)
+        {
+            strcpy(clients[slot].pers.userinfo, "\\name\\Test\\pp_voice\\4");
+            clients[slot].damage_blood = 1;
+            P_DamageFeedback(&g_edicts[slot + 1]);
+            manual[slot] = expect_voice("soldier_04", manual[slot], CHAN_VOICE);
+        }
+    }
+    const char *invalid[] = {"0", "5", "-1", "2x", "03", "1.0", "99999"};
+    for (int i = 0; i < ARRLEN(invalid); i++)
+    {
+        snprintf(clients[0].pers.userinfo, sizeof(clients[0].pers.userinfo),
+                 "\\pp_voice\\%s", invalid[i]);
+        G_PainVoice(&g_edicts[1]);
+        previous[0] = expect_voice("soldier_01", previous[0], CHAN_VOICE);
+    }
+    g_edicts[1].svflags |= SVF_BOT;
+    strcpy(clients[0].pers.userinfo, "\\pp_voice\\4");
+    G_PainVoice(&g_edicts[1]);
+    expect_voice("soldier_01", previous[0], CHAN_VOICE);
+    dm_match_mode = MATCH_ZOMBIES;
+    G_PrecacheVoices();
+    assert(sound_count == 32);
+    for (int slot = 0; slot < 2; slot++)
+    {
+        edict_t *p = &g_edicts[slot + 1];
+        p->svflags |= SVF_BOT;
+        p->client->deathmatch_round.infected = true;
+        int zombie = 0, roar = 0, giant = 0;
+        for (int cycle = 0; cycle < 12; cycle++)
+        {
+            level.time += 1;
+            p->client->damage_blood = 1;
+            P_DamageFeedback(p);
+            zombie = expect_voice(slot ? "zombie_02" : "zombie_01", zombie, CHAN_VOICE);
+            assert(Z_Activate(p, ZULT_MONSTROSITY));
+            roar = expect_voice("monstrosity_roar", roar, CHAN_AUTO);
+            p->client->deathmatch_round.ultimate_end = level.framenum + 600;
+            level.time += 1;
+            p->client->damage_blood = 1;
+            P_DamageFeedback(p);
+            giant = expect_voice("monstrosity_pain", giant, CHAN_VOICE);
+            Z_EndUltimate(p);
+        }
+        level.time += 1;
+        p->health = 0;
+        p->client->damage_blood = 10;
+        P_DamageFeedback(p);
+        assert(!played && sound_count == 32);
+    }
+    dm_match_mode = MATCH_DEATHMATCH;
+    puts("four client slots, infected bots, transformation, pain, debounce and no repeats passed");
 }
 
 static void test_soldier(struct soldier_case *test)
@@ -218,7 +324,13 @@ static void test_soldier(struct soldier_case *test)
     }
 
     soldier->pain(soldier, &g_edicts[0], 1, 20);
-    expect_sound(test->pain, CHAN_VOICE);
+    int previous = expect_voice("soldier_02", 0, CHAN_VOICE);
+    for (int hit = 0; hit < 12; hit++)
+    {
+        level.time += 4;
+        soldier->pain(soldier, &g_edicts[0], 1, 20);
+        previous = expect_voice("soldier_02", previous, CHAN_VOICE);
+    }
     soldier->pain(soldier, &g_edicts[0], 1, 20);
     assert(played == 0); /* Existing pain debounce remains effective. */
 
@@ -414,6 +526,7 @@ int main(void)
     test_idle_cadence();
     test_debris_ownership();
     test_frame_ownership_refresh();
+    test_player_voices();
     free(game.clients);
     free(g_edicts);
     puts("five soldier variants: all ten alerts, no repeated wording, idle cadence, sight combat behavior, precaches, pain, death, gibs and footsteps passed");

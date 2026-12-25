@@ -313,6 +313,7 @@ Z_Activate(edict_t *p, int ultimate)
 		p->max_health = p->health = 600;
 		p->client->ps.gunindex = gi.modelindex("models/zombie/fists.md2");
 		r->throw_frame = 0;
+		G_MonstrosityRoar(p);
 	}
 	return true;
 }

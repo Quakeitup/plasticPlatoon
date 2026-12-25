@@ -72,9 +72,6 @@ static const struct {
 /* Cosmetic history only: no entity fields or savegame callbacks change. */
 static int soldier_last_alert_phrase = -1;
 
-static int sound_pain_light;
-static int sound_pain;
-static int sound_pain_ss;
 static int sound_death_light;
 static int sound_death;
 static int sound_death_ss;
@@ -716,7 +713,6 @@ soldier_pain(edict_t *self, edict_t *other /* unused */,
 		float kick /* unused */, int damage /* unused */)
 {
 	float r;
-	int n;
 
 	if (!self)
 	{
@@ -743,20 +739,7 @@ soldier_pain(edict_t *self, edict_t *other /* unused */,
 
 	self->pain_debounce_time = level.time + 3;
 
-	n = self->s.skinnum | 1;
-
-	if (n == 1)
-	{
-		gi.sound(self, CHAN_VOICE, sound_pain_light, 1, ATTN_NORM, 0);
-	}
-	else if (n == 3)
-	{
-		gi.sound(self, CHAN_VOICE, sound_pain, 1, ATTN_NORM, 0);
-	}
-	else
-	{
-		gi.sound(self, CHAN_VOICE, sound_pain_ss, 1, ATTN_NORM, 0);
-	}
+	G_PainVoice(self);
 
 	if (self->velocity[2] > 100)
 	{
@@ -1958,7 +1941,6 @@ SP_monster_soldier_light(edict_t *self)
 
 	SP_monster_soldier_x(self);
 
-	sound_pain_light = gi.soundindex("soldier/player/pain25_1.wav");
 	sound_death_light = gi.soundindex("soldier/player/death2.wav");
 	sound_step = gi.soundindex("soldier/player/step1.wav");
 	sound_step2 = gi.soundindex("soldier/player/step2.wav");
@@ -1997,7 +1979,6 @@ SP_monster_soldier(edict_t *self)
 
 	SP_monster_soldier_x(self);
 
-	sound_pain = gi.soundindex("soldier/player/pain50_1.wav");
 	sound_death = gi.soundindex("soldier/player/death1.wav");
 	sound_step = gi.soundindex("soldier/player/step1.wav");
 	sound_step2 = gi.soundindex("soldier/player/step2.wav");
@@ -2031,7 +2012,6 @@ SP_monster_soldier_ss(edict_t *self)
 
 	SP_monster_soldier_x(self);
 
-	sound_pain_ss = gi.soundindex("soldier/player/pain100_1.wav");
 	sound_death_ss = gi.soundindex("soldier/player/death3.wav");
 	sound_step = gi.soundindex("soldier/player/step1.wav");
 	sound_step2 = gi.soundindex("soldier/player/step2.wav");
@@ -2403,7 +2383,7 @@ soldier_heavy_pain(edict_t *self, edict_t *other, float kick, int damage)
 		return;
 	}
 	self->pain_debounce_time = level.time + 2;
-	gi.sound(self, CHAN_VOICE, gi.soundindex("soldier/player/pain100_1.wav"), 1, ATTN_NORM, 0);
+	G_PainVoice(self);
 	/* Heavier hits interrupt a planted burst even on nightmare. */
 	if (damage < 15)
 	{
@@ -2464,7 +2444,6 @@ SP_monster_soldier_heavy(edict_t *self)
 	self->viewheight = PP_SOLDIER_STAND_VIEW_Z;
 	self->s.skinnum = 4;
 	soldier_set_weapon_model(self);
-	sound_pain_ss = gi.soundindex("soldier/player/pain100_1.wav");
 	sound_death_ss = gi.soundindex("soldier/player/death3.wav");
 	gi.soundindex("soldier/player/m601.wav");
 	gi.soundindex("soldier/player/m602.wav");
