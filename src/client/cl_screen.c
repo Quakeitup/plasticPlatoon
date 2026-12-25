@@ -4152,7 +4152,9 @@ SCR_DrawDeathmatchAwards(char *layout, const frame_t *frame, int left, int top, 
 	qboolean has_winner;
 	float scene;
 
-	if (scale <= 0)
+	/* A lost packet can hold back the awards while the snapshot already asks for
+	 * them. Until they arrive, the layout is still the old score list. */
+	if (scale <= 0 || strncmp(layout, "dmawards ", 9))
 	{
 		return;
 	}

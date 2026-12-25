@@ -852,8 +852,14 @@ static void test_match_awards(void)
     /* Letters of a broken size would show slivers of their neighbours. */
     for (int i = 0; i < cell_count; ++i)
         assert(cells[i][2] > 0);
+    /* The packet with the awards got lost: the scores sent before are not drawn in their place. */
+    Com_sprintf(cl.layout, sizeof(cl.layout), "client 0 32 1 0 22 0 %s", table);
+    rendered_text[0] = '\0';
+    fills = text_length = cell_count = 0;
+    SCR_DrawDeathmatchAwards(cl.layout, &cl.frame, 0, 0, 1920, 1080);
+    assert(!fills && !text_length && !cell_count);
     check_bounds = false;
-    puts("Match awards: final scores beside them, no gain, and screens too small passed");
+    puts("Match awards: final scores beside them, no gain, late awards, and screens too small passed");
 }
 
 int main(void)
