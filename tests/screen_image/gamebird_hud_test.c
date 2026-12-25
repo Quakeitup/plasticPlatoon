@@ -52,6 +52,9 @@ static void check_letters(void)
     }
 }
 
+static qboolean scores_held, scores_released;
+qboolean CL_ScoresHeld(void) { return scores_held; }
+qboolean CL_ScoresReleased(void) { return scores_released; }
 void Draw_SetUIOpacity(float opacity)
 {
     assert(opacity >= 0.f && opacity <= 1.f);
@@ -750,6 +753,12 @@ static void test_match_table(void)
             assert(text_length == before);
         }
     }
+    /* Let go: nothing is drawn while the server's answer is on its way. */
+    match_setup(1920, 1080, "100 0 1");
+    scores_released = true;
+    SCR_DrawLayout();
+    assert(!text_length && !fills);
+    scores_released = false;
     /* A cut or strange comment leaves the older drawing. */
     for (int i = 0; i < ARRLEN(cut); ++i)
     {

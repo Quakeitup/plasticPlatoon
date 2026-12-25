@@ -16,6 +16,7 @@ extern void SP_target_platoon_intermission(edict_t *self);
 extern void Killed(edict_t *target, edict_t *inflictor, edict_t *attacker,
                    int damage, vec3_t point);
 extern void CheckDMRules(void);
+extern void Cmd_Score_f(edict_t *ent);
 extern void NoAmmoWeaponChange(edict_t *ent);
 extern void TossClientWeapon(edict_t *ent);
 extern void CopyToBodyQue(edict_t *ent);
@@ -1955,6 +1956,10 @@ static void test_team_match_scores(void)
     puts("Team frags, penalties, HUD stats, ties and team frag limit passed");
 }
 
+static const char *score_word;
+static int score_argc(void) { return score_word ? 2 : 1; }
+static char *score_argv(int i) { return i ? (char *)score_word : "score"; }
+
 /* What the newer client reads behind the positioned scores. */
 static void test_match_comments(void)
 {
@@ -2013,6 +2018,39 @@ static void test_match_comments(void)
         g_edicts[i].inuse = i == 1;
     G_SetStats(&g_edicts[1]);
     assert(!game.clients[0].ps.stats[STAT_RIVAL_SCORE] && !game.clients[0].ps.stats[STAT_RIVAL_PLAYER]);
+
+    /* A held key asks for a state, an older client for the other one. */
+    int (*old_argc)(void) = gi.argc;
+    char *(*old_argv)(int) = gi.argv;
+    gclient_t *reader = &game.clients[0];
+    gi.argc = score_argc;
+    gi.argv = score_argv;
+    score_word = "1";
+    Cmd_Score_f(&g_edicts[1]);
+    assert(reader->showscores);
+    Cmd_Score_f(&g_edicts[1]);
+    assert(reader->showscores);
+    score_word = "0";
+    Cmd_Score_f(&g_edicts[1]);
+    Cmd_Score_f(&g_edicts[1]);
+    assert(!reader->showscores);
+    score_word = NULL;
+    Cmd_Score_f(&g_edicts[1]);
+    assert(reader->showscores);
+    /* Killed with the scores open: they stay, and so do the updates. */
+    layout_message[0] = 0;
+    test_round_kill(&g_edicts[1], &g_edicts[0], MOD_FALLING);
+    assert(reader->showscores && strstr(layout_message, DM_TABLE_LAYOUT));
+    g_edicts[1].deadflag = DEAD_DEAD;
+    Cmd_Score_f(&g_edicts[1]);
+    assert(reader->showscores);
+    g_edicts[1].deadflag = DEAD_NO;
+    level.intermissiontime = 1;
+    Cmd_Score_f(&g_edicts[1]);
+    assert(reader->showscores);
+    level.intermissiontime = 0;
+    gi.argc = old_argc;
+    gi.argv = old_argv;
 
     /* The longest message still fits, and nothing in it is cut. */
     for (int i = 0; i < CROWD; ++i)

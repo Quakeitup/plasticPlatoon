@@ -352,6 +352,10 @@ SCR_DrawMatchLayout(char *layout, const player_state_t *ps, int playernum, const
 	{
 		return false;
 	}
+	if (ps->stats[STAT_HEALTH] > 0 && playernum == cl.playernum && CL_ScoresReleased())
+	{
+		return true;
+	}
 	if (PP_MatchShopAvailable(ps->stats))
 	{
 #ifdef PP_VR
